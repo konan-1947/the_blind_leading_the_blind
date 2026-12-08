@@ -6,17 +6,12 @@
 import { IWorkbenchContribution } from '../../../common/contributions.js';
 import { localize } from '../../../../nls.js';
 import { dirname, basename } from '../../../../base/common/resources.js';
-import { ITextModelService } from '../../../../editor/common/services/resolverService.js';
 import { IDialogService } from '../../../../platform/dialogs/common/dialogs.js';
 import { INativeWorkbenchEnvironmentService } from '../../../services/environment/electron-browser/environmentService.js';
 import { ILifecycleService, LifecyclePhase } from '../../../services/lifecycle/common/lifecycle.js';
-import { PerfviewContrib } from '../browser/perfviewEditor.js';
 import { IExtensionService } from '../../../services/extensions/common/extensions.js';
-import { IClipboardService } from '../../../../platform/clipboard/common/clipboardService.js';
 import { URI } from '../../../../base/common/uri.js';
-import { IOpenerService } from '../../../../platform/opener/common/opener.js';
 import { INativeHostService } from '../../../../platform/native/common/native.js';
-import { IProductService } from '../../../../platform/product/common/productService.js';
 import { IFileService } from '../../../../platform/files/common/files.js';
 import { ILabelService } from '../../../../platform/label/common/label.js';
 
@@ -25,13 +20,9 @@ export class StartupProfiler implements IWorkbenchContribution {
 	constructor(
 		@IDialogService private readonly _dialogService: IDialogService,
 		@INativeWorkbenchEnvironmentService private readonly _environmentService: INativeWorkbenchEnvironmentService,
-		@ITextModelService private readonly _textModelResolverService: ITextModelService,
-		@IClipboardService private readonly _clipboardService: IClipboardService,
 		@ILifecycleService lifecycleService: ILifecycleService,
 		@IExtensionService extensionService: IExtensionService,
-		@IOpenerService private readonly _openerService: IOpenerService,
 		@INativeHostService private readonly _nativeHostService: INativeHostService,
-		@IProductService private readonly _productService: IProductService,
 		@IFileService private readonly _fileService: IFileService,
 		@ILabelService private readonly _labelService: ILabelService,
 	) {
@@ -81,59 +72,15 @@ export class StartupProfiler implements IWorkbenchContribution {
 			return this._dialogService.confirm({
 				type: 'info',
 				message: localize('prof.message', "Successfully created profiles."),
-				detail: localize('prof.detail', "Please create an issue and manually attach the following files:\n{0}", profileFiles),
-				primaryButton: localize({ key: 'prof.restartAndFileIssue', comment: ['&& denotes a mnemonic'] }, "&&Create Issue and Restart"),
+				detail: localize('prof.detail', "The following profile files were created:\n{0}", profileFiles),
+				primaryButton: localize({ key: 'prof.revealAndRestart', comment: ['&& denotes a mnemonic'] }, "&&Reveal Files and Restart"),
 				cancelButton: localize('prof.restart', "Restart")
-			}).then(res => {
-				if (res.confirmed) {
-					Promise.all<any>([
-						this._nativeHostService.showItemInFolder(files[0].fsPath),
-						this._createPerfIssue(files.map(file => basename(file)))
-					]).then(() => {
-						// keep window stable until restart is selected
-						return this._dialogService.confirm({
-							type: 'info',
-							message: localize('prof.thanks', "Thanks for helping us."),
-							detail: localize('prof.detail.restart', "A final restart is required to continue to use '{0}'. Again, thank you for your contribution.", this._productService.nameLong),
-							primaryButton: localize({ key: 'prof.restart.button', comment: ['&& denotes a mnemonic'] }, "&&Restart")
-						}).then(res => {
-							// now we are ready to restart
-							if (res.confirmed) {
-								this._nativeHostService.relaunch({ removeArgs });
-							}
-						});
-					});
-
-				} else {
-					// simply restart
-					this._nativeHostService.relaunch({ removeArgs });
+			}).then(async res => {
+				if (res.confirmed && files.length) {
+					await this._nativeHostService.showItemInFolder(files[0].fsPath);
 				}
+				this._nativeHostService.relaunch({ removeArgs });
 			});
 		});
-	}
-
-	private async _createPerfIssue(files: string[]): Promise<void> {
-		const reportIssueUrl = this._productService.reportIssueUrl;
-		if (!reportIssueUrl) {
-			return;
-		}
-
-		const contrib = PerfviewContrib.get();
-		const ref = await this._textModelResolverService.createModelReference(contrib.getInputUri());
-		try {
-			await this._clipboardService.writeText(ref.object.textEditorModel.getValue());
-		} finally {
-			ref.dispose();
-		}
-
-		const body = `
-1. :warning: We have copied additional data to your clipboard. Make sure to **paste** here. :warning:
-1. :warning: Make sure to **attach** these files from your *home*-directory: :warning:\n${files.map(file => `-\`${file}\``).join('\n')}
-`;
-
-		const baseUrl = reportIssueUrl;
-		const queryStringPrefix = baseUrl.indexOf('?') === -1 ? '?' : '&';
-
-		this._openerService.open(URI.parse(`${baseUrl}${queryStringPrefix}body=${encodeURIComponent(body)}`));
 	}
 }
