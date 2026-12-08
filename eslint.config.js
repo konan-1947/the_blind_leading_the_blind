@@ -395,8 +395,6 @@ export default defineConfig(
 			'src/vs/workbench/contrib/editTelemetry/browser/helpers/documentWithAnnotatedEdits.ts',
 			'src/vs/workbench/contrib/extensions/common/extensionQuery.ts',
 			'src/vs/workbench/contrib/interactive/browser/interactiveEditorInput.ts',
-			'src/vs/workbench/contrib/issue/browser/issueFormService.ts',
-			'src/vs/workbench/contrib/issue/browser/issueQuickAccess.ts',
 			'src/vs/workbench/contrib/markers/browser/markersView.ts',
 			'src/vs/workbench/contrib/mcp/browser/mcpElicitationService.ts',
 			'src/vs/workbench/contrib/mcp/common/mcpLanguageModelToolContribution.ts',
@@ -614,16 +612,7 @@ export default defineConfig(
 			'src/vs/platform/url/common/urlIpc.ts',
 			'src/vs/platform/userDataProfile/common/userDataProfileIpc.ts',
 			'src/vs/platform/userDataProfile/electron-main/userDataProfileStorageIpc.ts',
-			'src/vs/platform/userDataSync/common/abstractSynchronizer.ts',
-			'src/vs/platform/userDataSync/common/extensionsMerge.ts',
-			'src/vs/platform/userDataSync/common/extensionsSync.ts',
-			'src/vs/platform/userDataSync/common/globalStateMerge.ts',
-			'src/vs/platform/userDataSync/common/globalStateSync.ts',
-			'src/vs/platform/userDataSync/common/settingsMerge.ts',
-			'src/vs/platform/userDataSync/common/settingsSync.ts',
-			'src/vs/platform/userDataSync/common/userDataSync.ts',
-			'src/vs/platform/userDataSync/common/userDataSyncIpc.ts',
-			'src/vs/platform/userDataSync/common/userDataSyncServiceIpc.ts',
+			'src/vs/workbench/services/userDataProfile/common/settingsMerge.ts',
 			'src/vs/platform/webview/common/webviewManagerService.ts',
 			'src/vs/platform/instantiation/test/common/instantiationServiceMock.ts',
 			'src/vs/platform/keybinding/test/common/mockKeybindingService.ts',
@@ -1628,8 +1617,6 @@ export default defineConfig(
 					'allow': [
 						'@github/copilot-sdk',
 						'zod',
-						'@microsoft/dev-tunnels-contracts',
-						'@microsoft/dev-tunnels-management',
 						'@parcel/watcher',
 						'@vscode/sqlite3',
 						'@vscode/vscode-languagedetection',
@@ -1664,11 +1651,9 @@ export default defineConfig(
 						// 'path', NOT allowed: use src/vs/base/common/path.ts instead
 						'perf_hooks',
 						'readline',
-						'ssh2',
 						'stream',
 						'string_decoder',
 						'tar',
-						'tas-client',
 						'tls',
 						'undici',
 						'undici-types',
@@ -1678,7 +1663,6 @@ export default defineConfig(
 						'vscode-regexpp',
 						'vscode-textmate',
 						'worker_threads',
-						'ws',
 						'@xterm/addon-clipboard',
 						'@xterm/addon-image',
 						'@xterm/addon-ligatures',
@@ -1801,7 +1785,6 @@ export default defineConfig(
 						'vs/base/~',
 						'vs/base/parts/*/~',
 						'vs/platform/*/~',
-						'tas-client', // node module allowed even in /common/
 						'@xterm/headless', // node module allowed even in /common/
 						'@vscode/tree-sitter-wasm' // used by agentHost for command auto-approval
 					]
@@ -1919,7 +1902,6 @@ export default defineConfig(
 							'when': 'test',
 							'pattern': 'vs/workbench/contrib/*/~'
 						}, // TODO@layers
-						'tas-client', // node module allowed even in /common/
 						'vscode-textmate', // node module allowed even in /common/
 						'@vscode/vscode-languagedetection', // node module allowed even in /common/
 						'@vscode/tree-sitter-wasm', // type import
@@ -2344,7 +2326,6 @@ export default defineConfig(
 							'when': 'test',
 							'pattern': 'vs/workbench/contrib/*/~'
 						}, // TODO@layers
-						'tas-client', // node module allowed even in /common/
 						'vscode-textmate', // node module allowed even in /common/
 						'@vscode/vscode-languagedetection', // node module allowed even in /common/
 						'@vscode/tree-sitter-wasm', // type import

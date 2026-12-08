@@ -5,7 +5,6 @@
 
 import { createLogger, defineConfig, Plugin } from 'vite';
 import path, { join } from 'path';
-import { componentExplorer } from '@vscode/component-explorer-vite-plugin';
 import { statSync } from 'fs';
 import { pathToFileURL } from 'url';
 import { rollupEsmUrlPlugin } from '@vscode/rollup-plugin-esm-url';
@@ -166,11 +165,6 @@ export default defineConfig({
 		rollupEsmUrlPlugin({}),
 		injectBuiltinExtensionsPlugin(),
 		createHotClassSupport(),
-		componentExplorer({
-			logLevel: 'verbose',
-			include: join(__dirname, '../../src/**/*.fixture.ts'),
-			build: 'all',
-		}),
 	],
 	customLogger: logger,
 	resolve: {

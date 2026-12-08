@@ -19,7 +19,6 @@
 **/extensions/terminal-suggest/src/shell/zshBuiltinsCache.ts
 **/extensions/terminal-suggest/src/shell/fishBuiltinsCache.ts
 **/extensions/terminal-suggest/third_party/**
-**/extensions/typescript-language-features/test-workspace/**
 **/extensions/typescript-language-features/package-manager/node-maintainer/**
 **/fixtures/**
 **/node_modules/**

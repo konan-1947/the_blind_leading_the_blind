@@ -38,7 +38,6 @@ RUN_GLOB=""
 GREP_PATTERN=""
 SUITE_FILTER=""
 HELP=false
-AGENT_HOST_E2E_GLOB="**/agentHost/test/node/e2e/{providers/*AgentHostE2E,conformance/*}.integrationTest.js"
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
@@ -78,7 +77,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 # Known suite names (used for help text and validation)
-KNOWN_SUITES="terminal-suggest git-base github-authentication css html json"
+KNOWN_SUITES="terminal-suggest git-base css html json"
 
 if $HELP; then
 	echo "Usage: $0 [options]"
@@ -196,7 +195,7 @@ fi
 if [[ -z "$SUITE_FILTER" ]]; then
 	start_suite "node.js integration tests"
 	if [[ -z "$RUN_GLOB" && -z "$RUN_FILE" ]]; then
-		./scripts/test.sh --runGlob "**/*.integrationTest.js" --excludeRunGlob "$AGENT_HOST_E2E_GLOB" "${EXTRA_ARGS[@]}"
+		./scripts/test.sh --runGlob "**/*.integrationTest.js" "${EXTRA_ARGS[@]}"
 	else
 		./scripts/test.sh "${EXTRA_ARGS[@]}"
 	fi
@@ -237,12 +236,6 @@ fi
 if should_run_suite git-base; then
 start_suite "Git Base tests"
 npm run test-extension -- -l git-base "${GREP_ARGS[@]}"
-kill_app
-fi
-
-if should_run_suite github-authentication; then
-start_suite "GitHub Authentication tests"
-npm run test-extension -- -l github-authentication "${GREP_ARGS[@]}"
 kill_app
 fi
 

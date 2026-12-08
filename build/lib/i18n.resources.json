@@ -83,10 +83,6 @@
 			"project": "vscode-workbench"
 		},
 		{
-			"name": "vs/workbench/services/assignment",
-			"project": "vscode-workbench"
-		},
-		{
 			"name": "vs/workbench/services/auxiliaryWindow",
 			"project": "vscode-workbench"
 		},
@@ -107,15 +103,7 @@
 			"project": "vscode-workbench"
 		},
 		{
-			"name": "vs/workbench/contrib/github",
-			"project": "vscode-workbench"
-		},
-		{
 			"name": "vs/workbench/contrib/html",
-			"project": "vscode-workbench"
-		},
-		{
-			"name": "vs/workbench/contrib/issue",
 			"project": "vscode-workbench"
 		},
 		{
@@ -215,15 +203,7 @@
 			"project": "vscode-workbench"
 		},
 		{
-			"name": "vs/workbench/contrib/tags",
-			"project": "vscode-workbench"
-		},
-		{
 			"name": "vs/workbench/contrib/modernUI",
-			"project": "vscode-workbench"
-		},
-		{
-			"name": "vs/workbench/contrib/surveys",
 			"project": "vscode-workbench"
 		},
 		{
@@ -327,10 +307,6 @@
 			"project": "vscode-workbench"
 		},
 		{
-			"name": "vs/workbench/contrib/bracketPairColorizer2Telemetry",
-			"project": "vscode-workbench"
-		},
-		{
 			"name": "vs/workbench/contrib/scrollLocking",
 			"project": "vscode-workbench"
 		},
@@ -395,10 +371,6 @@
 			"project": "vscode-workbench"
 		},
 		{
-			"name": "vs/workbench/services/github",
-			"project": "vscode-workbench"
-		},
-		{
 			"name": "vs/workbench/services/history",
 			"project": "vscode-workbench"
 		},
@@ -424,10 +396,6 @@
 		},
 		{
 			"name": "vs/workbench/services/language",
-			"project": "vscode-workbench"
-		},
-		{
-			"name": "vs/workbench/services/policies",
 			"project": "vscode-workbench"
 		},
 		{
@@ -572,14 +540,6 @@
 		},
 		{
 			"name": "vs/workbench/contrib/processExplorer",
-			"project": "vscode-workbench"
-		},
-		{
-			"name": "vs/workbench/contrib/telemetry",
-			"project": "vscode-workbench"
-		},
-		{
-			"name": "vs/workbench/services/accounts",
 			"project": "vscode-workbench"
 		},
 		{
