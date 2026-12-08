@@ -19,8 +19,7 @@ export default class ServiceWrapper implements vscode.Disposable {
 	private telemetryReporter: TelemetryReporter;
 
 	constructor(private context: vscode.ExtensionContext) {
-		const { aiKey } = context.extension.packageJSON as { aiKey: string };
-		this.telemetryReporter = new TelemetryReporter(aiKey);
+		this.telemetryReporter = new TelemetryReporter();
 		context.subscriptions.push(this.telemetryReporter);
 	}
 

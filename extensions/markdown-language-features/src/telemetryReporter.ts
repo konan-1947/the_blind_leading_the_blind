@@ -8,7 +8,6 @@ import * as vscode from 'vscode';
 interface IPackageInfo {
 	name: string;
 	version: string;
-	aiKey: string;
 }
 
 export interface TelemetryReporter {
@@ -27,9 +26,9 @@ class ExtensionReporter implements TelemetryReporter {
 	readonly #reporter: VSCodeTelemetryReporter;
 
 	constructor(
-		packageInfo: IPackageInfo
+		_packageInfo: IPackageInfo
 	) {
-		this.#reporter = new VSCodeTelemetryReporter(packageInfo.aiKey);
+		this.#reporter = new VSCodeTelemetryReporter();
 	}
 	sendTelemetryEvent(eventName: string, properties?: {
 		[key: string]: string;
@@ -53,7 +52,6 @@ function getPackageInfo(): IPackageInfo | null {
 		return {
 			name: extension.packageJSON.name,
 			version: extension.packageJSON.version,
-			aiKey: extension.packageJSON.aiKey
 		};
 	}
 	return null;

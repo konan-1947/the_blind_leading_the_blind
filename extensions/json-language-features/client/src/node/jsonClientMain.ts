@@ -19,7 +19,7 @@ let client: AsyncDisposable | undefined;
 // this method is called when vs code is activated
 export async function activate(context: ExtensionContext) {
 	const clientPackageJSON = await getPackageInfo(context);
-	const telemetry = new TelemetryReporter(clientPackageJSON.aiKey);
+	const telemetry = new TelemetryReporter();
 	context.subscriptions.push(telemetry);
 
 	const logOutputChannel = window.createOutputChannel(languageServerDescription, { log: true });
@@ -67,7 +67,6 @@ export async function deactivate(): Promise<any> {
 interface IPackageInfo {
 	name: string;
 	version: string;
-	aiKey: string;
 	main: string;
 }
 
@@ -77,7 +76,7 @@ async function getPackageInfo(context: ExtensionContext): Promise<IPackageInfo> 
 		return JSON.parse((await fs.readFile(location)).toString());
 	} catch (e) {
 		console.log(`Problems reading ${location}: ${e}`);
-		return { name: '', version: '', aiKey: '', main: '' };
+		return { name: '', version: '', main: '' };
 	}
 }
 

@@ -18,7 +18,7 @@ let client: AsyncDisposable | undefined;
 export async function activate(context: ExtensionContext) {
 
 	const clientPackageJSON = await getPackageInfo(context);
-	telemetry = new TelemetryReporter(clientPackageJSON.aiKey);
+	telemetry = new TelemetryReporter();
 
 	const serverMain = `./server/${clientPackageJSON.main.indexOf('/dist/') !== -1 ? 'dist' : 'out'}/node/htmlServerMain`;
 	const serverModule = context.asAbsolutePath(serverMain);
@@ -61,7 +61,6 @@ export async function deactivate(): Promise<void> {
 interface IPackageInfo {
 	name: string;
 	version: string;
-	aiKey: string;
 	main: string;
 }
 
@@ -71,6 +70,6 @@ async function getPackageInfo(context: ExtensionContext): Promise<IPackageInfo> 
 		return JSON.parse(await fs.promises.readFile(location, 'utf8'));
 	} catch (e) {
 		console.log(`Problems reading ${location}: ${e}`);
-		return { name: '', version: '', aiKey: '', main: '' };
+		return { name: '', version: '', main: '' };
 	}
 }

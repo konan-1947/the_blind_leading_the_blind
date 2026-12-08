@@ -9,7 +9,6 @@
     "type": "git",
     "url": "https://github.com/microsoft/vscode.git"
   },
-  "aiKey": "",
   "engines": {
     "vscode": "^1.104.0"
   },

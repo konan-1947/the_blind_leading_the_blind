@@ -12,8 +12,6 @@ type TelemetryMeasurements = { readonly [key: string]: number | undefined };
  */
 export default class TelemetryReporter {
 
-	constructor(_key?: string) { }
-
 	sendTelemetryEvent(_eventName: string, _properties?: TelemetryProperties, _measurements?: TelemetryMeasurements): void { }
 
 	sendTelemetryErrorEvent(_eventName: string, _properties?: TelemetryProperties, _measurements?: TelemetryMeasurements): void { }

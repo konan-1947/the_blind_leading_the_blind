@@ -9,7 +9,6 @@
   "icon": "media/icon.png",
   "publisher": "vscode",
   "license": "MIT",
-  "aiKey": "",
   "engines": {
     "vscode": "^1.70.0"
   },

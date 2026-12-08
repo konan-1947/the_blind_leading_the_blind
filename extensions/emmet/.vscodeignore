@@ -1,5 +1,4 @@
 test/**
-test-workspace/**
 src/**
 out/**
 tsconfig*.json

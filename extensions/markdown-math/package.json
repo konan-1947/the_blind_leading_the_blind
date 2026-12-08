@@ -6,7 +6,6 @@
   "icon": "icon.png",
   "publisher": "vscode",
   "license": "MIT",
-  "aiKey": "",
   "engines": {
     "vscode": "^1.54.0"
   },
