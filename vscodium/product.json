@@ -47,8 +47,6 @@
     "^https:\\/\\/github\\.com\\/[^/]+\\/[^/]+\\/(actions\\/)?workflows\\/.*badge\\.svg"
   ],
   "extensionsEnabledWithApiProposalVersion": [
-    "GitHub.copilot-chat",
-    "ms-vscode.vscode-commander",
     "GitHub.vscode-pull-request-github"
   ],
   "extensionEnabledApiProposals": {
@@ -59,9 +57,6 @@
       "authenticationChallenges"
     ],
     "ms-azuretools.vscode-azureresourcegroups": [
-      "authenticationChallenges"
-    ],
-    "ms-azuretools.vscode-azure-github-copilot": [
       "authenticationChallenges"
     ],
     "ms-azuretools.vscode-dev-azurecloudshell": [
@@ -98,8 +93,7 @@
       "portsAttributes",
       "findTextInFiles",
       "workspaceTrust",
-      "tunnels",
-      "browser"
+      "tunnels"
     ],
     "ms-toolsai.vscode-ai-remote": [
       "resolvers",
@@ -109,7 +103,6 @@
       "resolvers"
     ],
     "ms-python.python": [
-      "codeActionAI",
       "contribEditorContentMenu",
       "quickPickSortByLabel",
       "portsAttributes",
@@ -154,12 +147,10 @@
       "contribViewsWelcome",
       "contribShareMenu",
       "documentFiltersExclusive",
-      "editSessionIdentityProvider",
       "extensionRuntime",
       "fileSearchProvider",
       "quickPickSortByLabel",
       "workspaceTrust",
-      "shareProvider",
       "scmActionButton",
       "scmSelectedProvider",
       "scmValidation",
@@ -205,24 +196,14 @@
       "portsAttributes",
       "findTextInFiles",
       "workspaceTrust",
-      "tunnels",
-      "browser"
+      "tunnels"
     ],
     "ms-vscode.lsif-browser": [
       "documentFiltersExclusive"
     ],
-    "ms-vscode.vscode-speech": [
-      "speech"
-    ],
     "GitHub.vscode-pull-request-github": [
       "activeComment",
-      "agentSessionsWorkspace",
-      "agentsWindowActivation",
       "authIssuers",
-      "chatContextProvider",
-      "chatParticipantAdditions",
-      "chatParticipantPrivate",
-      "chatSessionsProvider",
       "codiconDecoration",
       "codeActionRanges",
       "commentingRangeHint",
@@ -240,98 +221,13 @@
       "contribShareMenu",
       "diffCommand",
       "externalUriOpener",
-      "languageModelToolResultAudience",
       "markdownAlertSyntax",
       "quickDiffProvider",
-      "remoteCodingAgents",
-      "shareProvider",
       "tabInputMultiDiff",
       "tabInputTextMerge",
       "tokenInformation",
       "treeItemMarkdownLabel",
       "treeViewMarkdownMessage"
-    ],
-    "GitHub.copilot": [
-      "inlineCompletionsAdditions",
-      "interactive",
-      "terminalDataWriteEvent",
-      "devDeviceId"
-    ],
-    "GitHub.copilot-nightly": [
-      "inlineCompletionsAdditions",
-      "interactive",
-      "terminalDataWriteEvent",
-      "devDeviceId"
-    ],
-    "GitHub.copilot-chat": [
-      "agentSessionsWorkspace",
-      "agentsWindowConfiguration",
-      "interactive",
-      "terminalDataWriteEvent",
-      "terminalExecuteCommandEvent",
-      "terminalSelection",
-      "terminalQuickFixProvider",
-      "chatParticipantAdditions",
-      "defaultChatParticipant",
-      "embeddings",
-      "chatProvider",
-      "mappedEditsProvider",
-      "aiRelatedInformation",
-      "aiSettingsSearch",
-      "codeActionAI",
-      "findTextInFiles",
-      "findTextInFiles2",
-      "textSearchProvider",
-      "textSearchProvider2",
-      "activeComment",
-      "commentReveal",
-      "contribSourceControlInputBoxMenu",
-      "contribCommentEditorActionsMenu",
-      "contribCommentThreadAdditionalMenu",
-      "contribCommentsViewThreadMenus",
-      "contribChatEditorInlineGutterMenu",
-      "extensionAffinity",
-      "newSymbolNamesProvider",
-      "findFiles2",
-      "chatReferenceDiagnostic",
-      "extensionsAny",
-      "authLearnMore",
-      "testObserver",
-      "aiTextSearchProvider",
-      "documentFiltersExclusive",
-      "chatParticipantPrivate",
-      "contribDebugCreateConfiguration",
-      "inlineCompletionsAdditions",
-      "chatReferenceBinaryData",
-      "languageModelSystem",
-      "languageModelCapabilities",
-      "languageModelThinkingPart",
-      "languageModelToolSupportsModel",
-      "chatStatusItem",
-      "taskProblemMatcherStatus",
-      "contribLanguageModelToolSets",
-      "textDocumentChangeReason",
-      "resolvers",
-      "taskExecutionTerminal",
-      "dataChannels",
-      "chatSessionsProvider",
-      "chatSessionCustomizationProvider",
-      "devDeviceId",
-      "contribEditorContentMenu",
-      "tokenInformation",
-      "toolInvocationApproveCombination",
-      "chatPromptFiles",
-      "mcpServerDefinitions",
-      "tabInputMultiDiff",
-      "workspaceTrust",
-      "chatHooks",
-      "chatDebug",
-      "envIsConnectionMetered",
-      "environmentPower",
-      "terminalTitle",
-      "languageModelPricing",
-      "chatInputNotification",
-      "speech"
     ],
     "GitHub.remotehub": [
       "authIssuers",
@@ -351,8 +247,7 @@
     ],
     "ms-python.vscode-pylance": [
       "terminalShellEnv",
-      "portsAttributes",
-      "codeActionAI"
+      "portsAttributes"
     ],
     "ms-python.debugpy": [
       "contribViewsWelcome",
@@ -395,18 +290,13 @@
       "extensionsAny"
     ],
     "ms-vscode.cpptools": [
-      "terminalDataWriteEvent",
-      "chatParticipantAdditions"
+      "terminalDataWriteEvent"
     ],
     "ms-dotnettools.csdevkit": [
       "inlineCompletionsAdditions"
     ],
     "ms-dotnettools.vscodeintellicode-csharp": [
       "inlineCompletionsAdditions"
-    ],
-    "ms-dotnettools.vscode-dotnet-modernize": [
-      "chatParticipantAdditions",
-      "chatPromptFiles"
     ],
     "microsoft-IsvExpTools.powerplatform-vscode": [
       "fileSearchProvider",
@@ -416,42 +306,9 @@
       "fileSearchProvider",
       "textSearchProvider"
     ],
-    "TeamsDevApp.ms-teams-vscode-extension": [
-      "chatParticipantAdditions",
-      "languageModelSystem",
-      "mcpServerDefinitions"
-    ],
-    "ms-vscode.vscode-copilot-vision": [
-      "chatReferenceBinaryData",
-      "codeActionAI"
-    ],
-    "ms-autodev.vscode-autodev": [
-      "chatParticipantAdditions"
-    ],
     "codetrek.haystack-search": [
       "fileSearchProvider",
       "textSearchProvider2"
-    ],
-    "vscjava.migrate-java-to-azure": [
-      "chatParticipantAdditions",
-      "chatParticipantPrivate"
-    ],
-    "vscjava.vscode-java-upgrade": [
-      "chatParticipantAdditions",
-      "chatParticipantPrivate"
-    ],
-    "FoundryLocal.foundry-local-chat": [
-      "chatProvider"
-    ],
-    "Microsoft.foundry-local-chat": [
-      "chatProvider"
-    ],
-    "ms-wmcp.windows-mcp-server-extension": [
-      "mcpToolDefinitions"
-    ],
-    "openai.chatgpt": [
-      "languageModelProxy",
-      "chatSessionsProvider"
     ],
     "TypeScriptTeam.vscode-typescript": [
       "editorHoverVerbosityLevel",
@@ -461,16 +318,8 @@
       "editorHoverVerbosityLevel",
       "multiDocumentHighlightProvider"
     ],
-    "ms-vscode.vscode-eng-codereview": [
-      "chatContextProvider"
-    ],
-    "ms-vscode.vscode-chat-customizations-evaluations": [
-      "chatSessionCustomizationProvider",
-      "contribEditorContentMenu"
-    ],
     "ms-vscode.vscode-team-tools": [
       "externalUriOpener",
-      "chatParticipantPrivate",
       "terminalCompletionProvider",
       "terminalShellEnv"
     ],
@@ -530,11 +379,6 @@
   "extensionPointExtensionKind": {
     "typescriptServerPlugins": [
       "workspace"
-    ]
-  },
-  "extensionSyncedKeys": {
-    "ritwickdey.liveserver": [
-      "liveServer.setup.version"
     ]
   },
   "extensionVirtualWorkspacesSupport": {
