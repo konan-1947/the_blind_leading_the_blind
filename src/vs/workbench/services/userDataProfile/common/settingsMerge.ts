@@ -3,10 +3,9 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { JSONVisitor, parse, visit } from '../../../base/common/json.js';
-import { applyEdits, setProperty, withFormatting } from '../../../base/common/jsonEdit.js';
-import { Edit, FormattingOptions, getEOL } from '../../../base/common/jsonFormatter.js';
-import * as contentUtil from './content.js';
+import { JSONPath, JSONVisitor, parse, visit } from '../../../../base/common/json.js';
+import { applyEdits, setProperty, withFormatting } from '../../../../base/common/jsonEdit.js';
+import { Edit, FormattingOptions, getEOL } from '../../../../base/common/jsonFormatter.js';
 
 export function updateIgnoredSettings(targetContent: string, sourceContent: string, ignoredSettings: string[], formattingOptions: FormattingOptions): string {
 	if (ignoredSettings.length) {
@@ -23,12 +22,12 @@ export function updateIgnoredSettings(targetContent: string, sourceContent: stri
 
 			// Remove in target
 			if (sourceValue === undefined) {
-				targetContent = contentUtil.edit(targetContent, [key], undefined, formattingOptions);
+				targetContent = editProperty(targetContent, [key], undefined, formattingOptions);
 			}
 
 			// Update in target
 			else if (targetValue !== undefined) {
-				targetContent = contentUtil.edit(targetContent, [key], sourceValue, formattingOptions);
+				targetContent = editProperty(targetContent, [key], sourceValue, formattingOptions);
 			}
 
 			else {
@@ -40,6 +39,14 @@ export function updateIgnoredSettings(targetContent: string, sourceContent: stri
 		settingsToAdd.forEach(s => targetContent = addSetting(s.setting!.key, sourceContent, targetContent, formattingOptions));
 	}
 	return targetContent;
+}
+
+function editProperty(content: string, path: JSONPath, value: unknown, formattingOptions: FormattingOptions): string {
+	const edit = setProperty(content, path, value, formattingOptions)[0];
+	if (edit) {
+		content = content.substring(0, edit.offset) + edit.content + content.substring(edit.offset + edit.length);
+	}
+	return content;
 }
 
 export function addSetting(key: string, sourceContent: string, targetContent: string, formattingOptions: FormattingOptions): string {

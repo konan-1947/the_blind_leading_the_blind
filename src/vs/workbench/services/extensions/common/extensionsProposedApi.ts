@@ -17,6 +17,13 @@ import { Extensions, IExtensionFeatureMarkdownRenderer, IExtensionFeaturesRegist
 import { IMarkdownString, MarkdownString } from '../../../../base/common/htmlContent.js';
 import { Mutable } from '../../../../base/common/types.js';
 
+/**
+ * API proposals this build removed on purpose (e.g. the Integrated Browser).
+ * Built-in extensions such as js-debug still request them but feature-check
+ * before use, so a missing proposal from this list is not an error.
+ */
+const removedApiProposals: ReadonlySet<string> = new Set(['browser']);
+
 export class ExtensionsProposedApi {
 
 	private readonly _envEnablesProposedApiForAll: boolean;
@@ -70,7 +77,12 @@ export class ExtensionsProposedApi {
 			extension.enabledApiProposals = extension.enabledApiProposals.filter(name => {
 				const result = Boolean(allApiProposals[<ApiProposalName>name]);
 				if (!result) {
-					this._logService.error(`Extension '${key}' wants API proposal '${name}' but that proposal DOES NOT EXIST. Likely, the proposal has been finalized (check 'vscode.d.ts') or was abandoned.`);
+					if (removedApiProposals.has(name)) {
+						// Removed on purpose in this build: extensions that ask for it must cope with its absence
+						this._logService.trace(`Extension '${key}' wants API proposal '${name}' which is not available in this build.`);
+					} else {
+						this._logService.error(`Extension '${key}' wants API proposal '${name}' but that proposal DOES NOT EXIST. Likely, the proposal has been finalized (check 'vscode.d.ts') or was abandoned.`);
+					}
 				}
 				return result;
 			});

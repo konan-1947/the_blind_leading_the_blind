@@ -110,8 +110,6 @@ export interface IConfigurationPropertyInformation {
 	restricted?: boolean;
 	included?: boolean;
 	tags?: string[];
-	ignoreSync?: boolean;
-	disallowSyncIgnore?: boolean;
 	disallowConfigurationDefault?: boolean;
 	keywords?: string[];
 	editPresentation?: string;
@@ -126,10 +124,6 @@ export interface IConfigurationPropertyInformation {
 	experiment?: {
 		mode: 'startup' | 'auto';
 		name?: string;
-	};
-	agentsWindow?: {
-		default?: unknown;
-		readOnly?: boolean;
 	};
 	section?: {
 		id?: string;

@@ -34,11 +34,6 @@ export interface IBrowserWorkbenchEnvironmentService extends IWorkbenchEnvironme
 	readonly options?: IWorkbenchConstructionOptions;
 
 	/**
-	 * Title of the agent session that launched this workbench.
-	 */
-	readonly sessionTitle?: string;
-
-	/**
 	 * Gets whether a resolver extension is expected for the environment.
 	 */
 	readonly expectsResolverExtension: boolean;
@@ -127,27 +122,11 @@ export class BrowserWorkbenchEnvironmentService implements IBrowserWorkbenchEnvi
 	@memoize
 	get stateResource(): URI { return joinPath(this.userRoamingDataHome, 'State', 'storage.json'); }
 
-	/**
-	 * In Web every workspace can potentially have scoped user-data
-	 * and/or extensions and if Sync state is shared then it can make
-	 * Sync error prone - say removing extensions from another workspace.
-	 * Hence scope Sync state per workspace. Sync scoped to a workspace
-	 * is capable of handling opening same workspace in multiple windows.
-	 */
-	@memoize
-	get userDataSyncHome(): URI { return joinPath(this.userRoamingDataHome, 'sync', this.workspaceId); }
-
-	@memoize
-	get sync(): 'on' | 'off' | undefined { return undefined; }
-
 	@memoize
 	get keyboardLayoutResource(): URI { return joinPath(this.userRoamingDataHome, 'keyboardLayout.json'); }
 
 	@memoize
 	get untitledWorkspacesHome(): URI { return joinPath(this.userRoamingDataHome, 'Workspaces'); }
-
-	@memoize
-	get agentSessionsWorkspace(): URI { return joinPath(this.userRoamingDataHome, 'agent-sessions.code-workspace'); }
 
 	@memoize
 	get serviceMachineIdResource(): URI { return joinPath(this.userRoamingDataHome, 'machineid'); }
@@ -239,14 +218,17 @@ export class BrowserWorkbenchEnvironmentService implements IBrowserWorkbenchEnvi
 
 	@memoize
 	get webviewExternalEndpoint(): string {
+		// No hosted default: when neither the embedder nor product.json configures an
+		// endpoint, return '' so webviews fail closed instead of loading from a remote CDN.
+		// (Desktop overrides this getter and uses the local vscode-webview:// protocol.)
 		const endpoint = this.options.webviewEndpoint
 			|| this.productService.webviewContentExternalBaseUrlTemplate
-			|| 'https://{{uuid}}.vscode-cdn.net/{{quality}}/{{commit}}/out/vs/workbench/contrib/webview/browser/pre/';
+			|| '';
 
 		const webviewExternalEndpointCommit = this.payload?.get('webviewExternalEndpointCommit');
 		return endpoint
-			.replace('{{commit}}', webviewExternalEndpointCommit ?? this.productService.commit ?? 'ef65ac1ba57f57f2a3961bfe94aa20481caca4c6')
-			.replace('{{quality}}', (webviewExternalEndpointCommit ? 'insider' : this.productService.quality) ?? 'insider');
+			.replace('{{commit}}', webviewExternalEndpointCommit ?? this.productService.commit ?? '')
+			.replace('{{quality}}', this.productService.quality ?? '');
 	}
 
 	@memoize
@@ -274,12 +256,6 @@ export class BrowserWorkbenchEnvironmentService implements IBrowserWorkbenchEnvi
 	get disableWorkspaceTrust(): boolean { return !this.options.enableWorkspaceTrust; }
 
 	@memoize
-	get isSessionsWindow(): boolean { return this.payload?.get('isSessionsWindow') === 'true'; }
-
-	@memoize
-	get sessionTitle(): string | undefined { return this.payload?.get('sessionTitle'); }
-
-	@memoize
 	get profile(): string | undefined { return this.payload?.get('profile'); }
 
 	@memoize
@@ -288,7 +264,6 @@ export class BrowserWorkbenchEnvironmentService implements IBrowserWorkbenchEnvi
 	private payload: Map<string, string> | undefined;
 
 	constructor(
-		private readonly workspaceId: string,
 		readonly logsHome: URI,
 		readonly options: IWorkbenchConstructionOptions,
 		private readonly productService: IProductService

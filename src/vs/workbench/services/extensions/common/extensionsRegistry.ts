@@ -385,11 +385,6 @@ export const schema: IJSONSchema = {
 						description: nls.localize('vscode.extension.activationEvents.onWalkthrough', 'An activation event emitted when a specified walkthrough is opened.'),
 					},
 					{
-						label: 'onIssueReporterOpened',
-						body: 'onIssueReporterOpened',
-						description: nls.localize('vscode.extension.activationEvents.onIssueReporterOpened', 'An activation event emitted when the issue reporter is opened.'),
-					},
-					{
 						label: 'onChatParticipant',
 						body: 'onChatParticipant:${1:participantId}',
 						description: nls.localize('vscode.extension.activationEvents.onChatParticipant', 'An activation event emitted when the specified chat participant is invoked.'),
@@ -580,20 +575,6 @@ export const schema: IJSONSchema = {
 						description: {
 							type: 'string',
 							markdownDescription: nls.localize('vscode.extension.capabilities.untrustedWorkspaces.description', "A description of how workspace trust affects the extensions behavior and why it is needed. This only applies when `supported` is not `true`."),
-						}
-					}
-				},
-				agentsWindow: {
-					description: nls.localize('vscode.extension.capabilities.agentsWindow', "Declares whether the extension should be enabled in the Agents window."),
-					type: 'object',
-					required: ['supported'],
-					defaultSnippets: [
-						{ body: { supported: true } },
-					],
-					properties: {
-						supported: {
-							markdownDescription: nls.localize('vscode.extension.capabilities.agentsWindow.supported', "Declares whether the extension supports running in the Agents window. For non-built-in extensions, this takes effect while the `extensions.experimental.enableAgentsWindowCapability` setting is enabled (the default)."),
-							type: 'boolean'
 						}
 					}
 				}

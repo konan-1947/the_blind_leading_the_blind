@@ -146,11 +146,6 @@ export class Menubar extends Disposable {
 			this.fallbackMenuHandlers['workbench.action.openRequestFeatureUrl'] = () => this.openUrl(requestFeatureUrl, 'openUserVoiceUrl');
 		}
 
-		const reportIssueUrl = this.productService.reportIssueUrl;
-		if (reportIssueUrl) {
-			this.fallbackMenuHandlers['workbench.action.openIssueReporter'] = () => this.openUrl(reportIssueUrl, 'openReportIssues');
-		}
-
 		const licenseUrl = this.productService.licenseUrl;
 		if (licenseUrl) {
 			this.fallbackMenuHandlers['workbench.action.openLicenseUrl'] = () => {

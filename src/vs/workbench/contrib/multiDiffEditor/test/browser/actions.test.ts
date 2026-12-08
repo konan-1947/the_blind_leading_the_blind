@@ -16,8 +16,7 @@ import { ITextModel } from '../../../../../editor/common/model.js';
 import { IModelService } from '../../../../../editor/common/services/model.js';
 import { ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
 import { isISubmenuItem, MenuId, MenuRegistry } from '../../../../../platform/actions/common/actions.js';
-import { AUX_WINDOW_GROUP, IEditorService, PreferredGroup, SIDE_GROUP } from '../../../../services/editor/common/editorService.js';
-import { IWorkbenchEnvironmentService } from '../../../../services/environment/common/environmentService.js';
+import { IEditorService, PreferredGroup, SIDE_GROUP } from '../../../../services/editor/common/editorService.js';
 import { OpenMultiDiffEditorLayoutDebugAction, PositionFileListLeftAction, PositionFileListRightAction, ToggleFileListAction, ViewFileListAsListAction, ViewFileListAsTreeAction } from '../../browser/actions.js';
 
 suite('MultiDiffEditor Actions', () => {
@@ -41,7 +40,7 @@ suite('MultiDiffEditor Actions', () => {
 			group: 'z_files',
 			icon: { id: 'list-flat' },
 			toggleOrder: 100001,
-			togglePreconditionKeys: ['activeEditor', 'config.multiDiffEditor.experimental.fileList', 'isSessionsWindow', 'multiDiffEditorFileListAvailable'],
+			togglePreconditionKeys: ['activeEditor', 'config.multiDiffEditor.experimental.fileList', 'multiDiffEditorFileListAvailable'],
 			entries: [
 				{ id: 'multiDiffEditor.viewFileListAsList', submenu: submenu.submenu.id, group: '1_view', order: 1, toggled: 'multiDiffEditorFileListViewMode == \'list\'' },
 				{ id: 'multiDiffEditor.viewFileListAsTree', submenu: submenu.submenu.id, group: '1_view', order: 2, toggled: 'multiDiffEditorFileListViewMode == \'tree\'' },
@@ -51,7 +50,7 @@ suite('MultiDiffEditor Actions', () => {
 		});
 	});
 
-	async function getLayoutDebugTargetGroup(isSessionsWindow: boolean): Promise<PreferredGroup | undefined> {
+	async function getLayoutDebugTargetGroup(): Promise<PreferredGroup | undefined> {
 		const onWillDispose = disposables.add(new Emitter<void>());
 		let isDisposed = false;
 		const model = disposables.add(new class extends mock<ITextModel>() {
@@ -92,9 +91,6 @@ suite('MultiDiffEditor Actions', () => {
 				return { languageId: 'jsonl', onDidChange: Event.None };
 			}
 		}();
-		const environmentService = new class extends mock<IWorkbenchEnvironmentService>() {
-			override readonly isSessionsWindow = isSessionsWindow;
-		}();
 		const accessor = {
 			get: (service: unknown) => {
 				if (service === IEditorService) {
@@ -106,9 +102,6 @@ suite('MultiDiffEditor Actions', () => {
 				if (service === ILanguageService) {
 					return languageService;
 				}
-				if (service === IWorkbenchEnvironmentService) {
-					return environmentService;
-				}
 				throw new Error('Unexpected service');
 			},
 		} as ServicesAccessor;
@@ -118,13 +111,7 @@ suite('MultiDiffEditor Actions', () => {
 		return targetGroup;
 	}
 
-	test('opens layout debug in an auxiliary window from the Agents Window', async () => {
-		assert.deepStrictEqual({
-			workbench: await getLayoutDebugTargetGroup(false),
-			agentsWindow: await getLayoutDebugTargetGroup(true),
-		}, {
-			workbench: SIDE_GROUP,
-			agentsWindow: AUX_WINDOW_GROUP,
-		});
+	test('opens layout debug to the side', async () => {
+		assert.strictEqual(await getLayoutDebugTargetGroup(), SIDE_GROUP);
 	});
 });

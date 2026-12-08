@@ -8,7 +8,7 @@ import { MainThreadStorageShape, MainContext, ExtHostStorageShape, ExtHostContex
 import { extHostNamedCustomer, IExtHostContext } from '../../services/extensions/common/extHostCustomers.js';
 import { DisposableStore } from '../../../base/common/lifecycle.js';
 import { isWeb } from '../../../base/common/platform.js';
-import { IExtensionIdWithVersion, IExtensionStorageService } from '../../../platform/extensionManagement/common/extensionStorage.js';
+import { IExtensionStorageService } from '../../../platform/extensionManagement/common/extensionStorage.js';
 import { migrateExtensionStorage } from '../../services/extensions/common/extensionStorageMigration.js';
 import { IInstantiationService } from '../../../platform/instantiation/common/instantiation.js';
 import { ILogService } from '../../../platform/log/common/log.js';
@@ -55,10 +55,6 @@ export class MainThreadStorage implements MainThreadStorageShape {
 
 	async $setValue(shared: boolean, key: string, value: object): Promise<void> {
 		this._extensionStorageService.setExtensionState(key, value, shared);
-	}
-
-	$registerExtensionStorageKeysToSync(extension: IExtensionIdWithVersion, keys: string[]): void {
-		this._extensionStorageService.setKeysForSync(extension, keys);
 	}
 
 	private async checkAndMigrateExtensionStorage(extensionId: string, shared: boolean): Promise<void> {

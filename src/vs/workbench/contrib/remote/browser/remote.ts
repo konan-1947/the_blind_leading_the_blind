@@ -204,21 +204,21 @@ class HelpModel extends Disposable {
 			helpItems.push(reviewIssuesHelpItem);
 		}
 
-		if (helpItems.length) {
-			const helpItemValues = this.viewModel.helpInformation.map(info => this.createHelpItemValue(info, 'reportIssue'));
-			const issueReporterItem = this.items?.find(item => item.icon === icons.reportIssuesIcon) ?? new IssueReporterItem(
+		const reportIssues = this.viewModel.helpInformation.filter(info => info.reportIssue);
+		if (reportIssues.length) {
+			const helpItemValues = reportIssues.map((info: HelpInformation) => this.createHelpItemValue(info, 'reportIssue'));
+			const reportIssueHelpItem = this.items?.find(item => item.icon === icons.reportIssuesIcon) ?? new HelpItem(
 				icons.reportIssuesIcon,
 				nls.localize('remote.help.report', "Report Issue"),
 				helpItemValues,
 				this.quickInputService,
 				this.environmentService,
-				this.commandService,
 				this.openerService,
 				this.remoteExplorerService,
 				this.workspaceContextService
 			);
-			issueReporterItem.values = helpItemValues;
-			helpItems.push(issueReporterItem);
+			reportIssueHelpItem.values = helpItemValues;
+			helpItems.push(reportIssueHelpItem);
 		}
 
 		if (helpItems.length) {
@@ -400,46 +400,6 @@ class HelpItem extends HelpItemBase {
 
 	protected async takeAction(extensionDescription: IExtensionDescription, url: string): Promise<void> {
 		await this.openerService.open(URI.parse(url), { allowCommands: true });
-	}
-}
-
-class IssueReporterItem extends HelpItemBase {
-	constructor(
-		icon: ThemeIcon,
-		label: string,
-		values: HelpItemValue[],
-		quickInputService: IQuickInputService,
-		environmentService: IWorkbenchEnvironmentService,
-		private commandService: ICommandService,
-		private openerService: IOpenerService,
-		remoteExplorerService: IRemoteExplorerService,
-		workspaceContextService: IWorkspaceContextService
-	) {
-		super(icon, label, values, quickInputService, environmentService, remoteExplorerService, workspaceContextService);
-	}
-
-	protected override async getActions(): Promise<{
-		label: string;
-		description: string;
-		url: string;
-		extensionDescription: IExtensionDescription;
-	}[]> {
-		return Promise.all(this.values.map(async (value) => {
-			return {
-				label: value.extensionDescription.displayName || value.extensionDescription.identifier.value,
-				description: '',
-				url: await value.url,
-				extensionDescription: value.extensionDescription
-			};
-		}));
-	}
-
-	protected async takeAction(extensionDescription: IExtensionDescription, url: string): Promise<void> {
-		if (!url) {
-			await this.commandService.executeCommand('workbench.action.openIssueReporter', [extensionDescription.identifier.value]);
-		} else {
-			await this.openerService.open(URI.parse(url));
-		}
 	}
 }
 

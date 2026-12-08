@@ -270,7 +270,6 @@ registerAction2(class extends Action2 {
 		const bisectService = accessor.get(IExtensionBisectService);
 		const productService = accessor.get(IProductService);
 		const extensionEnablementService = accessor.get(IGlobalExtensionEnablementService);
-		const commandService = accessor.get(ICommandService);
 
 		if (!bisectService.isActive) {
 			return;
@@ -302,19 +301,15 @@ registerAction2(class extends Action2 {
 
 		} else {
 			// DONE and identified extension
-			const res = await dialogService.confirm({
+			const res = await dialogService.prompt({
 				type: Severity.Info,
 				message: localize('done.msg', "Extension Bisect"),
-				primaryButton: localize({ key: 'report', comment: ['&& denotes a mnemonic'] }, "&&Report Issue & Continue"),
 				cancelButton: localize('continue', "Continue"),
 				detail: localize('done.detail', "Extension Bisect is done and has identified {0} as the extension causing the problem.", done.id),
 				checkbox: { label: localize('done.disbale', "Keep this extension disabled"), checked: true }
 			});
 			if (res.checkboxChecked) {
 				await extensionEnablementService.disableExtension({ id: done.id }, undefined);
-			}
-			if (res.confirmed) {
-				await commandService.executeCommand('workbench.action.openIssueReporter', done.id);
 			}
 		}
 		await bisectService.reset();

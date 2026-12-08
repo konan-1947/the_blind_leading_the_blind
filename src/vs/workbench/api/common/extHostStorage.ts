@@ -7,7 +7,6 @@ import { MainContext, MainThreadStorageShape, ExtHostStorageShape } from './extH
 import { Emitter } from '../../../base/common/event.js';
 import { IExtHostRpcService } from './extHostRpcService.js';
 import { createDecorator } from '../../../platform/instantiation/common/instantiation.js';
-import { IExtensionIdWithVersion } from '../../../platform/extensionManagement/common/extensionStorage.js';
 import { ILogService } from '../../../platform/log/common/log.js';
 
 export interface IStorageChangeEvent {
@@ -30,10 +29,6 @@ export class ExtHostStorage implements ExtHostStorageShape {
 		private readonly _logService: ILogService
 	) {
 		this._proxy = mainContext.getProxy(MainContext.MainThreadStorage);
-	}
-
-	registerExtensionStorageKeysToSync(extension: IExtensionIdWithVersion, keys: string[]): void {
-		this._proxy.$registerExtensionStorageKeysToSync(extension, keys);
 	}
 
 	async initializeExtensionStorage(shared: boolean, key: string, defaultValue?: object): Promise<object | undefined> {

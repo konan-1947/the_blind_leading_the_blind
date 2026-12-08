@@ -53,17 +53,8 @@ export const enum AccessibleViewProviderId {
 	OutputFindHelp = 'outputFindHelp',
 	ChatFindHelp = 'chatFindHelp',
 	ProblemsFilterHelp = 'problemsFilterHelp',
-	SessionsChat = 'sessionsChat',
-	SessionsStorageCleanup = 'sessionsStorageCleanup',
-	SessionsChanges = 'sessionsChanges',
 	EmptyFileEditorSearch = 'emptyFileEditorSearch',
-	SessionsListNotification = 'sessionsListNotification',
-	SessionCanvas = 'sessionCanvas',
-	Survey = 'survey',
-	Automations = 'automations',
 	ConnectionDiagnostics = 'connectionDiagnostics',
-	BrowserElementCommenting = 'browserElementCommenting',
-	ChatPetAchievements = 'chatPetAchievements',
 }
 
 export const enum AccessibleViewType {

@@ -15,7 +15,6 @@ import { localize } from '../../../../nls.js';
 import { ConfigurationTarget, getLanguageTagSettingPlainKey, IConfigurationValue } from '../../../../platform/configuration/common/configuration.js';
 import { ConfigurationDefaultValueSource, ConfigurationScope, EditPresentationTypes, Extensions, IConfigurationRegistry } from '../../../../platform/configuration/common/configurationRegistry.js';
 import { IProductService } from '../../../../platform/product/common/productService.js';
-import { IManagedSettingsPresentationService } from '../../../services/configuration/common/managedSettingsPresentation.js';
 import { Registry } from '../../../../platform/registry/common/platform.js';
 import { USER_LOCAL_AND_REMOTE_SETTINGS } from '../../../../platform/request/common/request.js';
 import { AgentSandboxSettingId } from '../../../../platform/sandbox/common/settings.js';
@@ -23,7 +22,7 @@ import { APPLICATION_SCOPES, FOLDER_SCOPES, IWorkbenchConfigurationService, LOCA
 import { IWorkbenchEnvironmentService } from '../../../services/environment/common/environmentService.js';
 import { IExtensionSetting, ISearchResult, ISetting, ISettingMatch, SettingMatchType, SettingValueType } from '../../../services/preferences/common/preferences.js';
 import { IUserDataProfileService } from '../../../services/userDataProfile/common/userDataProfile.js';
-import { AGENTS_WINDOW_SETTING_TAG, ENABLE_EXTENSION_TOGGLE_SETTINGS, ENABLE_LANGUAGE_FILTER, EXP_ASSIGNMENT_SETTING_TAG, MODIFIED_SETTING_TAG, POLICY_SETTING_TAG, REQUIRE_TRUSTED_WORKSPACE_SETTING_TAG, compareTwoNullableNumbers, wordifyKey } from '../common/preferences.js';
+import { ENABLE_EXTENSION_TOGGLE_SETTINGS, ENABLE_LANGUAGE_FILTER, EXP_ASSIGNMENT_SETTING_TAG, MODIFIED_SETTING_TAG, POLICY_SETTING_TAG, REQUIRE_TRUSTED_WORKSPACE_SETTING_TAG, compareTwoNullableNumbers, wordifyKey } from '../common/preferences.js';
 import { SettingsTarget } from './preferencesWidgets.js';
 import { ITOCEntry, tocData } from './settingsLayout.js';
 import { IExperimentalSettingsService } from '../../../services/configuration/common/experimentalSettings.js';
@@ -160,11 +159,6 @@ export class SettingsTreeSettingElement extends SettingsTreeElement {
 
 	policyValueDescription: string | undefined;
 
-	/**
-	 * Whether the setting is read-only in the Agents window.
-	 */
-	isAgentsWindowReadOnly = false;
-
 	tags?: Set<string>;
 	overriddenScopeList: string[] = [];
 	overriddenDefaultsLanguageList: string[] = [];
@@ -187,9 +181,7 @@ export class SettingsTreeSettingElement extends SettingsTreeElement {
 		private readonly productService: IProductService,
 		private readonly userDataProfileService: IUserDataProfileService,
 		private readonly configurationService: IWorkbenchConfigurationService,
-		private readonly isSessionsWindow: boolean,
 		private readonly experimentalSettingsService: IExperimentalSettingsService,
-		private readonly managedSettingsPresentationService: IManagedSettingsPresentationService,
 	) {
 		super(sanitizeId(parent.id + '_' + setting.key));
 		this.setting = setting;
@@ -319,8 +311,7 @@ export class SettingsTreeSettingElement extends SettingsTreeElement {
 				break;
 		}
 
-		const inheritedValue = this.isSessionsWindow && targetSelector === 'workspaceValue' && !languageSelector ? inspected.value : inspected.defaultValue;
-		let displayValue = isConfigured ? inspected[targetSelector] : inheritedValue;
+		let displayValue = isConfigured ? inspected[targetSelector] : inspected.defaultValue;
 		const overriddenScopeList: string[] = [];
 		const overriddenDefaultsLanguageList: string[] = [];
 		if ((languageSelector || targetSelector !== 'workspaceValue') && typeof inspected.workspaceValue !== 'undefined') {
@@ -362,8 +353,7 @@ export class SettingsTreeSettingElement extends SettingsTreeElement {
 		// so we reset the default value source to the non-language-specific default value source for now.
 		this.defaultValueSource = this.setting.nonLanguageSpecificDefaultValueSource;
 
-		// Runtime restrictions affect presentation only; they are not VS Code configuration policies.
-		const policyValue = this.managedSettingsPresentationService.getValue(this.setting.key, inspected.value) ?? inspected.policyValue;
+		const policyValue = inspected.policyValue;
 		this.hasPolicyValue = policyValue !== undefined;
 		this.policyValueDescription = inspected.policyValue !== undefined
 			? Registry.as<IConfigurationRegistry>(Extensions.Configuration).getConfigurationProperties()[this.setting.key]?.policyValueDescription?.(inspected.policyValue, inspected[targetSelector])
@@ -392,19 +382,9 @@ export class SettingsTreeSettingElement extends SettingsTreeElement {
 			this.defaultValue = inspected.defaultValue;
 		}
 
-		let hasAgentsWindowOverride = false;
-		if (this.isSessionsWindow) {
-			const property = Registry.as<IConfigurationRegistry>(Extensions.Configuration).getConfigurationProperties()[this.setting.key];
-			hasAgentsWindowOverride = !!property?.agentsWindow;
-			this.isAgentsWindowReadOnly = !!property?.agentsWindow?.readOnly;
-			if (this.isAgentsWindowReadOnly) {
-				isConfigured = false;
-			}
-		}
-
 		this.value = displayValue;
 		this.isConfigured = isConfigured;
-		if (isConfigured || this.setting.tags || this.tags || this.setting.restricted || this.hasPolicyValue || hasAgentsWindowOverride || this.hasExPAssignment) {
+		if (isConfigured || this.setting.tags || this.tags || this.setting.restricted || this.hasPolicyValue || this.hasExPAssignment) {
 			// Don't create an empty Set for all 1000 settings, only if needed
 			this.tags = new Set<string>();
 			if (isConfigured) {
@@ -423,10 +403,6 @@ export class SettingsTreeSettingElement extends SettingsTreeElement {
 
 			if (this.hasPolicyValue) {
 				this.tags.add(POLICY_SETTING_TAG);
-			}
-
-			if (hasAgentsWindowOverride) {
-				this.tags.add(AGENTS_WINDOW_SETTING_TAG);
 			}
 		}
 	}
@@ -600,9 +576,7 @@ export class SettingsTreeModel implements IDisposable {
 		@ILanguageService private readonly _languageService: ILanguageService,
 		@IUserDataProfileService private readonly _userDataProfileService: IUserDataProfileService,
 		@IProductService private readonly _productService: IProductService,
-		@IWorkbenchEnvironmentService private readonly _environmentService: IWorkbenchEnvironmentService,
 		@IExperimentalSettingsService private readonly _experimentalSettingsService: IExperimentalSettingsService,
-		@IManagedSettingsPresentationService private readonly _managedSettingsPresentationService: IManagedSettingsPresentationService,
 	) {
 	}
 
@@ -719,9 +693,7 @@ export class SettingsTreeModel implements IDisposable {
 			this._productService,
 			this._userDataProfileService,
 			this._configurationService,
-			this._environmentService.isSessionsWindow,
-			this._experimentalSettingsService,
-			this._managedSettingsPresentationService);
+			this._experimentalSettingsService);
 
 		const nameElements = this._treeElementsBySettingName.get(setting.key) ?? [];
 		nameElements.push(element);
@@ -1020,9 +992,7 @@ function settingTypeEnumRenderable(_type: string | string[]) {
 export const enum SearchResultIdx {
 	Local = 0,
 	Remote = 1,
-	NewExtensions = 2,
-	Embeddings = 3,
-	AiSelected = 4
+	NewExtensions = 2
 }
 
 export class SearchResultModel extends SettingsTreeModel {
@@ -1031,7 +1001,6 @@ export class SearchResultModel extends SettingsTreeModel {
 	private newExtensionSearchResults: ISearchResult | null = null;
 	private searchResultCount: number | null = null;
 	private settingsOrderByTocIndex: Map<string, number> | null;
-	private aiFilterEnabled: boolean = false;
 
 	readonly id = 'searchResultModel';
 
@@ -1045,17 +1014,11 @@ export class SearchResultModel extends SettingsTreeModel {
 		@IUserDataProfileService userDataProfileService: IUserDataProfileService,
 		@IProductService productService: IProductService,
 		@IExperimentalSettingsService experimentalSettingsService: IExperimentalSettingsService,
-		@IManagedSettingsPresentationService managedSettingsPresentationService: IManagedSettingsPresentationService,
 	) {
-		super(viewState, isWorkspaceTrusted, configurationService, languageService, userDataProfileService, productService, environmentService, experimentalSettingsService, managedSettingsPresentationService);
+		super(viewState, isWorkspaceTrusted, configurationService, languageService, userDataProfileService, productService, experimentalSettingsService);
 		this.settingsOrderByTocIndex = settingsOrderByTocIndex;
 		this.cachedUniqueSearchResults = new Map();
 		this.update({ id: 'searchResultModel', label: '' });
-	}
-
-	set showAiResults(show: boolean) {
-		this.aiFilterEnabled = show;
-		this.updateChildren();
 	}
 
 	private sortResults(filterMatches: ISettingMatch[]): ISettingMatch[] {
@@ -1098,7 +1061,7 @@ export class SearchResultModel extends SettingsTreeModel {
 	}
 
 	getUniqueSearchResults(): ISearchResult | null {
-		const cachedResults = this.cachedUniqueSearchResults.get(this.aiFilterEnabled);
+		const cachedResults = this.cachedUniqueSearchResults.get(false);
 		if (cachedResults) {
 			return cachedResults;
 		}
@@ -1108,27 +1071,6 @@ export class SearchResultModel extends SettingsTreeModel {
 		}
 
 		let combinedFilterMatches: ISettingMatch[] = [];
-
-		if (this.aiFilterEnabled) {
-			const aiSelectedKeys = new Set<string>();
-			const aiSelectedResult = this.rawSearchResults[SearchResultIdx.AiSelected];
-			if (aiSelectedResult) {
-				aiSelectedResult.filterMatches.forEach(m => aiSelectedKeys.add(m.setting.key));
-				combinedFilterMatches = aiSelectedResult.filterMatches;
-			}
-
-			const embeddingsResult = this.rawSearchResults[SearchResultIdx.Embeddings];
-			if (embeddingsResult) {
-				embeddingsResult.filterMatches = embeddingsResult.filterMatches.filter(m => !aiSelectedKeys.has(m.setting.key));
-				combinedFilterMatches = combinedFilterMatches.concat(embeddingsResult.filterMatches);
-			}
-			const result = {
-				filterMatches: combinedFilterMatches,
-				exactMatch: false
-			};
-			this.cachedUniqueSearchResults.set(true, result);
-			return result;
-		}
 
 		const localMatchKeys = new Set<string>();
 		const localResult = this.rawSearchResults[SearchResultIdx.Local];
@@ -1275,11 +1217,6 @@ export function parseQuery(query: string): IParsedQuery {
 
 	query = query.replace(`@${POLICY_SETTING_TAG}`, () => {
 		tags.push(POLICY_SETTING_TAG);
-		return '';
-	});
-
-	query = query.replace(`@${AGENTS_WINDOW_SETTING_TAG}`, () => {
-		tags.push(AGENTS_WINDOW_SETTING_TAG);
 		return '';
 	});
 

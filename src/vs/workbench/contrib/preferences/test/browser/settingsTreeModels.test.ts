@@ -4,33 +4,25 @@
  *--------------------------------------------------------------------------------------------*/
 
 import assert from 'assert';
-import { stub } from 'sinon';
-import { Event } from '../../../../../base/common/event.js';
-import { ManagedSettingValue } from '../../../../../base/common/policy.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { settingKeyToDisplayFormat, parseQuery, IParsedQuery, sanitizeId, SearchResultModel, SearchResultIdx, ISettingsEditorViewState, SettingsTreeSettingElement, SettingsTreeModel } from '../../browser/settingsTreeModels.js';
 import { mock } from '../../../../../base/test/common/mock.js';
 import { ILanguageService } from '../../../../../editor/common/languages/language.js';
-import { ConfigurationTarget, IConfigurationOverrides, IConfigurationValue } from '../../../../../platform/configuration/common/configuration.js';
+import { ConfigurationTarget, IConfigurationValue } from '../../../../../platform/configuration/common/configuration.js';
 import { ConfigurationScope, Extensions, IConfigurationNode, IConfigurationRegistry } from '../../../../../platform/configuration/common/configurationRegistry.js';
 import { Registry } from '../../../../../platform/registry/common/platform.js';
 import { TestConfigurationService } from '../../../../../platform/configuration/test/common/testConfigurationService.js';
 import { TestInstantiationService } from '../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
 import { IProductService } from '../../../../../platform/product/common/productService.js';
 import { AgentNetworkDomainSettingId } from '../../../../../platform/networkFilter/common/settings.js';
-import { MANAGED_SANDBOX_ALLOWED_HOSTS_KEY, MANAGED_SANDBOX_ALLOW_BYPASS_KEY, MANAGED_SANDBOX_ALLOW_DEV_TOOL_ACCESS_KEY, MANAGED_SANDBOX_ALLOW_LOCAL_NETWORK_KEY, MANAGED_SANDBOX_ALLOW_OUTBOUND_KEY, MANAGED_SANDBOX_DENIED_PATHS_KEY, MANAGED_SANDBOX_ENABLED_KEY, MANAGED_SANDBOX_LSP_SERVERS_KEY, MANAGED_SANDBOX_MCP_SERVERS_KEY, MANAGED_SANDBOX_READONLY_PATHS_KEY, IManagedSettingsService, NullManagedSettingsService } from '../../../../../platform/policy/common/managedSettings.js';
-import { AgentSandboxEnabledValue, AgentSandboxSettingId } from '../../../../../platform/sandbox/common/settings.js';
+import { AgentSandboxSettingId } from '../../../../../platform/sandbox/common/settings.js';
 import { IWorkbenchConfigurationService } from '../../../../services/configuration/common/configuration.js';
 import { ExperimentalSettingsService, IExperimentalSettingsService } from '../../../../services/configuration/common/experimentalSettings.js';
 import { IWorkbenchEnvironmentService } from '../../../../services/environment/common/environmentService.js';
 import { ISetting, SettingMatchType } from '../../../../services/preferences/common/preferences.js';
 import { IUserDataProfileService } from '../../../../services/userDataProfile/common/userDataProfile.js';
 import { TestProductService, TestUserDataProfileService } from '../../../../test/common/workbenchTestServices.js';
-import { EXP_ASSIGNMENT_SETTING_TAG, POLICY_SETTING_TAG } from '../../common/preferences.js';
-import { SettingsTarget } from '../../browser/preferencesWidgets.js';
-import { LayoutSettings, ModernUIDensity } from '../../../../services/layout/browser/layoutService.js';
-import { IManagedSettingsPresentationService, ManagedSettingsPresentationService } from '../../../../services/configuration/common/managedSettingsPresentation.js';
-import { terminalContribConfiguration } from '../../../terminal/terminalContribExports.js';
+import { EXP_ASSIGNMENT_SETTING_TAG } from '../../common/preferences.js';
 import { SettingMatches } from '../../browser/preferencesSearch.js';
 import { getIndicatorsLabelAriaLabel } from '../../browser/settingsEditorSettingIndicators.js';
 import { IUserDataProfilesService } from '../../../../../platform/userDataProfile/common/userDataProfile.js';
@@ -73,10 +65,8 @@ suite('SettingsTree managed default descriptions', () => {
 			instantiationService.stub(ILanguageService, { isRegisteredLanguageId: () => true });
 			instantiationService.stub(IUserDataProfileService, new TestUserDataProfileService());
 			instantiationService.stub(IProductService, TestProductService);
-			instantiationService.stub(IWorkbenchEnvironmentService, { isSessionsWindow: false });
+			instantiationService.stub(IWorkbenchEnvironmentService, {});
 			instantiationService.stub(IExperimentalSettingsService, store.add(new ExperimentalSettingsService()));
-			instantiationService.stub(IManagedSettingsService, new NullManagedSettingsService());
-			instantiationService.stub(IManagedSettingsPresentationService, store.add(instantiationService.createInstance(ManagedSettingsPresentationService)));
 			const model = store.add(instantiationService.createInstance(SettingsTreeModel, { settingsTarget: target }, true));
 			model.update({
 				id: 'test', label: 'Test',
@@ -117,346 +107,6 @@ suite('SettingsTree managed default descriptions', () => {
 	}
 });
 
-suite('SettingsTree Agents Window density', () => {
-	const store = ensureNoDisposablesAreLeakedInTestSuite();
-
-	function createModel(isSessionsWindow: boolean, settingsTarget: SettingsTarget) {
-		const key = LayoutSettings.MODERN_UI_DENSITY;
-		const defaults = new TestConfigurationService({ [key]: ModernUIDensity.Default });
-		const workspace = new TestConfigurationService();
-		const configuration = new class extends TestConfigurationService {
-			isSettingAppliedForAllProfiles(): boolean { return false; }
-			override inspect<T>(key: string, overrides?: IConfigurationOverrides): IConfigurationValue<T> {
-				const inspected = super.inspect<T>(key, overrides);
-				const defaultValue = defaults.getValue<T>(key);
-				const workspaceValue = workspace.getValue<T>(key);
-				return { ...inspected, defaultValue, workspaceValue, value: workspaceValue ?? inspected.userValue ?? defaultValue };
-			}
-		}({ [key]: ModernUIDensity.Compact });
-		for (const service of [defaults, workspace, configuration]) {
-			store.add(service.onDidChangeConfigurationEmitter);
-		}
-		const instantiationService = store.add(new TestInstantiationService());
-		instantiationService.stub(IWorkbenchConfigurationService, configuration);
-		instantiationService.stub(ILanguageService, { isRegisteredLanguageId: () => true });
-		instantiationService.stub(IUserDataProfileService, new TestUserDataProfileService());
-		instantiationService.stub(IProductService, TestProductService);
-		instantiationService.stub(IWorkbenchEnvironmentService, { isSessionsWindow });
-		instantiationService.stub(IExperimentalSettingsService, store.add(new ExperimentalSettingsService()));
-		instantiationService.stub(IManagedSettingsService, new NullManagedSettingsService());
-		instantiationService.stub(IManagedSettingsPresentationService, store.add(instantiationService.createInstance(ManagedSettingsPresentationService)));
-		const model = store.add(instantiationService.createInstance(SearchResultModel, { settingsTarget }, null, true));
-		model.setResult(SearchResultIdx.Local, {
-			filterMatches: [{
-				setting: new class extends mock<ISetting>() {
-					override key = key;
-					override type = 'string';
-					override enum = [ModernUIDensity.Default, ModernUIDensity.Compact];
-					override description = [];
-					override scope = ConfigurationScope.WINDOW;
-				}(),
-				matches: [], matchType: SettingMatchType.None, keyMatchScore: 0, score: 0,
-			}],
-			exactMatch: false,
-		});
-		const read = () => {
-			const element = model.getElementsByName(key)![0];
-			element.inspectSelf();
-			return { value: element.value, defaultValue: element.defaultValue, configured: element.isConfigured };
-		};
-		return { workspace, read, key };
-	}
-
-	test('shows inherited density until an Agents Window override is set', async () => {
-		const { workspace, read, key } = createModel(true, ConfigurationTarget.WORKSPACE);
-		const inherited = read();
-		await workspace.setUserConfiguration(key, ModernUIDensity.Default);
-		const overridden = read();
-		await workspace.setUserConfiguration(key, undefined);
-
-		const inheritedState = { value: ModernUIDensity.Compact, defaultValue: ModernUIDensity.Default, configured: false };
-		assert.deepStrictEqual({ inherited, overridden, reset: read() }, {
-			inherited: inheritedState,
-			overridden: { value: ModernUIDensity.Default, defaultValue: ModernUIDensity.Default, configured: true },
-			reset: inheritedState,
-		});
-	});
-
-	test('preserves the existing editor-window and User scope display', () => {
-		assert.deepStrictEqual({
-			editorWorkspace: createModel(false, ConfigurationTarget.WORKSPACE).read(),
-			agentsUser: createModel(true, ConfigurationTarget.USER_LOCAL).read(),
-		}, {
-			editorWorkspace: { value: ModernUIDensity.Default, defaultValue: ModernUIDensity.Default, configured: false },
-			agentsUser: { value: ModernUIDensity.Compact, defaultValue: ModernUIDensity.Default, configured: true },
-		});
-	});
-});
-
-suite('SettingsTree managed sandbox', () => {
-	const store = ensureNoDisposablesAreLeakedInTestSuite();
-	const registry = Registry.as<IConfigurationRegistry>(Extensions.Configuration);
-	assert.ok(terminalContribConfiguration);
-	const configurationNode = { id: 'sandboxPresentationTest', properties: Object.fromEntries(Object.entries({ ...terminalContribConfiguration }).filter(([, property]) => property.managedSettingsPresentation)) };
-	suiteSetup(() => registry.registerConfiguration(configurationNode));
-	suiteTeardown(() => registry.deregisterConfigurations([configurationNode]));
-
-	function createModel(settingsTarget: SettingsTarget = ConfigurationTarget.USER_LOCAL, localAccess = true, settingKeys?: (AgentSandboxSettingId | AgentNetworkDomainSettingId)[], managed: Record<string, ManagedSettingValue | undefined> = {}) {
-		const instantiationService = store.add(new TestInstantiationService());
-		const configuration = new class extends TestConfigurationService {
-			isSettingAppliedForAllProfiles(): boolean { return false; }
-		}({
-			[AgentSandboxSettingId.AgentSandboxEnabled]: AgentSandboxEnabledValue.Off,
-			[AgentSandboxSettingId.AgentSandboxAllowUnsandboxedCommands]: localAccess,
-			[AgentSandboxSettingId.AgentSandboxAllowNetwork]: localAccess,
-			[AgentSandboxSettingId.AgentSandboxMcpServers]: localAccess,
-			[AgentSandboxSettingId.AgentSandboxLspServers]: localAccess,
-			[AgentSandboxSettingId.AgentSandboxAllowDevToolAccess]: localAccess,
-			[AgentSandboxSettingId.AgentSandboxAllowLocalNetwork]: localAccess,
-			[AgentNetworkDomainSettingId.AllowedNetworkDomains]: ['local.example'],
-			[AgentSandboxSettingId.AgentSandboxUserConfiguredPaths]: { readwritePaths: ['local.write'], readonlyPaths: ['local.read'], deniedPaths: ['local.deny'] },
-		});
-		store.add(configuration.onDidChangeConfigurationEmitter);
-		instantiationService.stub(IManagedSettingsService, new class extends mock<IManagedSettingsService>() {
-			override readonly onDidChangeManagedSettings = Event.None;
-			override getManagedSettingValue(key: string) { return managed[key]; }
-		}());
-		instantiationService.stub(IManagedSettingsPresentationService, store.add(instantiationService.createInstance(ManagedSettingsPresentationService)));
-		instantiationService.stub(IWorkbenchConfigurationService, configuration);
-		instantiationService.stub(ILanguageService, { isRegisteredLanguageId: () => true });
-		instantiationService.stub(IUserDataProfileService, new TestUserDataProfileService());
-		instantiationService.stub(IProductService, TestProductService);
-		instantiationService.stub(IWorkbenchEnvironmentService, { isSessionsWindow: false });
-		instantiationService.stub(IExperimentalSettingsService, store.add(new ExperimentalSettingsService()));
-		const viewState: ISettingsEditorViewState = { settingsTarget };
-		const model = store.add(instantiationService.createInstance(SearchResultModel, viewState, null, true));
-		const keys = settingKeys ?? [AgentSandboxSettingId.AgentSandboxEnabled, AgentSandboxSettingId.AgentSandboxAllowUnsandboxedCommands, AgentSandboxSettingId.AgentSandboxAllowNetwork];
-		model.setResult(SearchResultIdx.Local, {
-			filterMatches: keys.map(key => ({
-				setting: new class extends mock<ISetting>() {
-					override key = key;
-					override type = key === AgentSandboxSettingId.AgentSandboxUserConfiguredPaths ? 'object' : key === AgentNetworkDomainSettingId.AllowedNetworkDomains ? 'array' : key === AgentSandboxSettingId.AgentSandboxEnabled ? 'string' : 'boolean';
-					override arrayItemType = key === AgentNetworkDomainSettingId.AllowedNetworkDomains ? 'string' : undefined;
-					override description = [];
-					override scope = ConfigurationScope.RESOURCE;
-				}(),
-				matches: [], matchType: SettingMatchType.None, keyMatchScore: 0, score: 0,
-			})),
-			exactMatch: false,
-		});
-		const read = () => keys.map(key => {
-			const element = model.getElementsByName(key)![0];
-			element.inspectSelf();
-			return {
-				value: element.value,
-				managed: element.hasPolicyValue,
-				policyFilter: element.matchesAllTags(new Set([POLICY_SETTING_TAG])),
-			};
-		});
-		return { model, managed, configuration, read, keys, viewState };
-	}
-
-	for (const allowedHosts of [[], ['managed.example', '*.managed.example']]) {
-		test(`managed allowlist ${JSON.stringify(allowedHosts)} locks allowed domains and restores local preferences after removal`, () => {
-			const key = AgentNetworkDomainSettingId.AllowedNetworkDomains;
-			const { managed, configuration, read } = createModel(ConfigurationTarget.USER_LOCAL, true, [key]);
-			const initial = read();
-			managed[MANAGED_SANDBOX_ALLOWED_HOSTS_KEY] = JSON.stringify(allowedHosts);
-			const locked = read();
-			delete managed[MANAGED_SANDBOX_ALLOWED_HOSTS_KEY];
-			assert.deepStrictEqual({ initial, locked, removed: read(), stored: configuration.getValue(key) }, {
-				initial: [{ value: ['local.example'], managed: false, policyFilter: false }],
-				locked: [{ value: allowedHosts, managed: true, policyFilter: true }],
-				removed: initial,
-				stored: ['local.example'],
-			});
-		});
-	}
-
-	test('ignores malformed managed allowlists in the presentation and preserves local values', () => {
-		const key = AgentNetworkDomainSettingId.AllowedNetworkDomains;
-		const { managed, configuration, read } = createModel(ConfigurationTarget.USER_LOCAL, true, [key]);
-		const consoleWarn = stub(console, 'warn');
-		try {
-			const settings = ['not JSON', '["managed.example",1]', '{}', 'null', false].map(value => {
-				managed[MANAGED_SANDBOX_ALLOWED_HOSTS_KEY] = value;
-				return read();
-			});
-			assert.deepStrictEqual({
-				settings,
-				stored: configuration.getValue(key),
-				warnings: consoleWarn.callCount,
-			}, {
-				settings: Array.from({ length: 5 }, () => [{ value: ['local.example'], managed: false, policyFilter: false }]),
-				stored: ['local.example'],
-				warnings: 5,
-			});
-		} finally {
-			consoleWarn.restore();
-		}
-	});
-
-	test('composes managed filesystem presentation with local paths and restores preferences on removal', () => {
-		const key = AgentSandboxSettingId.AgentSandboxUserConfiguredPaths;
-		const { managed, configuration, read } = createModel(ConfigurationTarget.USER_LOCAL, true, [key]);
-		const initial = read();
-		managed[MANAGED_SANDBOX_DENIED_PATHS_KEY] = '["managed.deny"]';
-		const denied = read();
-		managed[MANAGED_SANDBOX_READONLY_PATHS_KEY] = '[]';
-		const restricted = read();
-		delete managed[MANAGED_SANDBOX_DENIED_PATHS_KEY];
-		delete managed[MANAGED_SANDBOX_READONLY_PATHS_KEY];
-		const local = { readwritePaths: ['local.write'], readonlyPaths: ['local.read'], deniedPaths: ['local.deny'] };
-		assert.deepStrictEqual({ initial, denied, restricted, removed: read(), stored: configuration.getValue(key) }, {
-			initial: [{ value: local, managed: false, policyFilter: false }],
-			denied: [{ value: { ...local, deniedPaths: ['local.deny', 'managed.deny'] }, managed: true, policyFilter: true }],
-			restricted: [{ value: { ...local, readonlyPaths: [], deniedPaths: ['local.deny', 'managed.deny'] }, managed: true, policyFilter: true }],
-			removed: initial,
-			stored: local,
-		});
-	});
-
-	test('ignores malformed managed filesystem paths without hiding saved local paths', () => {
-		const key = AgentSandboxSettingId.AgentSandboxUserConfiguredPaths;
-		const consoleWarn = stub(console, 'warn');
-		try {
-			const { managed, configuration, read } = createModel(ConfigurationTarget.USER_LOCAL, true, [key], {
-				[MANAGED_SANDBOX_DENIED_PATHS_KEY]: 'private.enterprise.path',
-			});
-			const settings = ['private.enterprise.path', '[123]', '{}', 'null', false].map(value => {
-				managed[MANAGED_SANDBOX_DENIED_PATHS_KEY] = value;
-				return read();
-			});
-			const local = { readwritePaths: ['local.write'], readonlyPaths: ['local.read'], deniedPaths: ['local.deny'] };
-			assert.deepStrictEqual({ settings, stored: configuration.getValue(key) }, {
-				settings: Array.from({ length: 5 }, () => [{ value: local, managed: false, policyFilter: false }]),
-				stored: local,
-			});
-		} finally {
-			consoleWarn.restore();
-		}
-	});
-
-	for (const enabled of [undefined, false, true]) {
-		for (const allowBypass of [undefined, false, true]) {
-			test(`resolved enabled=${enabled}, allowBypass=${allowBypass}`, () => {
-				const { managed, read, configuration, keys } = createModel();
-				managed[MANAGED_SANDBOX_ENABLED_KEY] = enabled;
-				managed[MANAGED_SANDBOX_ALLOW_BYPASS_KEY] = allowBypass;
-				const required = enabled === true;
-				const bypassRestricted = (required && allowBypass !== true) || allowBypass === false;
-
-				assert.deepStrictEqual({
-					settings: read(),
-					configured: keys.map(key => configuration.getValue(key)),
-				}, {
-					settings: [
-						{ value: required ? 'on' : 'off', managed: required, policyFilter: required },
-						{ value: !bypassRestricted, managed: bypassRestricted, policyFilter: bypassRestricted },
-						{ value: true, managed: false, policyFilter: false },
-					],
-					configured: ['off', true, true],
-				});
-			});
-		}
-	}
-
-	for (const target of [ConfigurationTarget.USER_LOCAL, ConfigurationTarget.USER_REMOTE, ConfigurationTarget.WORKSPACE] as const) {
-		for (const localAccess of [false, true]) {
-			for (const [key, policyKey, otherPolicyKey, managedValue] of [
-				[AgentSandboxSettingId.AgentSandboxMcpServers, MANAGED_SANDBOX_MCP_SERVERS_KEY, MANAGED_SANDBOX_LSP_SERVERS_KEY, true],
-				[AgentSandboxSettingId.AgentSandboxLspServers, MANAGED_SANDBOX_LSP_SERVERS_KEY, MANAGED_SANDBOX_MCP_SERVERS_KEY, true],
-				[AgentSandboxSettingId.AgentSandboxAllowDevToolAccess, MANAGED_SANDBOX_ALLOW_DEV_TOOL_ACCESS_KEY, MANAGED_SANDBOX_ALLOW_OUTBOUND_KEY, false],
-				[AgentSandboxSettingId.AgentSandboxAllowLocalNetwork, MANAGED_SANDBOX_ALLOW_LOCAL_NETWORK_KEY, MANAGED_SANDBOX_ALLOW_OUTBOUND_KEY, false],
-			] as const) {
-				test(`managed ${key} preserves local ${localAccess} in target ${target}`, () => {
-					const { managed, read, configuration } = createModel(target, localAccess, [key]);
-					const initial = read();
-					managed[otherPolicyKey] = managedValue;
-					const independent = read();
-					managed[policyKey] = managedValue;
-					const required = read();
-					managed[policyKey] = !managedValue;
-					const optional = read();
-					delete managed[policyKey];
-					assert.deepStrictEqual({ independent, required, optional, removed: read(), stored: configuration.getValue(key) }, {
-						independent: initial,
-						required: [{ value: managedValue, managed: true, policyFilter: true }],
-						optional: initial,
-						removed: initial,
-						stored: localAccess,
-					});
-				});
-			}
-
-			test(`managed access restrictions preserve local ${localAccess} in target ${target}`, () => {
-				const { managed, read, configuration, keys } = createModel(target, localAccess);
-				const initial = read();
-				managed[MANAGED_SANDBOX_ALLOW_BYPASS_KEY] = false;
-				managed[MANAGED_SANDBOX_ALLOW_OUTBOUND_KEY] = false;
-				const denied = read().slice(1);
-				managed[MANAGED_SANDBOX_ALLOW_BYPASS_KEY] = true;
-				managed[MANAGED_SANDBOX_ALLOW_OUTBOUND_KEY] = true;
-				const allowed = read();
-				delete managed[MANAGED_SANDBOX_ALLOW_BYPASS_KEY];
-				delete managed[MANAGED_SANDBOX_ALLOW_OUTBOUND_KEY];
-				assert.deepStrictEqual({ denied, allowed, removed: read(), configured: keys.slice(1).map(key => configuration.getValue(key)) }, {
-					denied: [
-						{ value: false, managed: true, policyFilter: true },
-						{ value: false, managed: true, policyFilter: true },
-					],
-					allowed: initial,
-					removed: initial,
-					configured: [localAccess, localAccess],
-				});
-			});
-		}
-
-		test(`refreshes existing rows and restores preferences after removal in target ${target}`, () => {
-			const { managed, read } = createModel(target);
-			const initial = read();
-			managed[MANAGED_SANDBOX_ENABLED_KEY] = true;
-			const required = read();
-			managed[MANAGED_SANDBOX_ALLOW_BYPASS_KEY] = true;
-			const bypassAllowed = read();
-			delete managed[MANAGED_SANDBOX_ENABLED_KEY];
-			delete managed[MANAGED_SANDBOX_ALLOW_BYPASS_KEY];
-
-			assert.deepStrictEqual({ required: required.slice(0, 2), bypassAllowed, removed: read() }, {
-				required: [
-					{ value: 'on', managed: true, policyFilter: true },
-					{ value: false, managed: true, policyFilter: true },
-				],
-				bypassAllowed: [
-					{ value: 'on', managed: true, policyFilter: true },
-					...initial.slice(1),
-				],
-				removed: initial,
-			});
-		});
-	}
-
-	test('runtime restrictions take precedence in the UI and leave configuration policies intact', () => {
-		const { managed, configuration, read } = createModel();
-		configuration.inspect = <T>(key: string) => ({
-			policyValue: configuration.getValue<T>(key),
-		});
-		managed[MANAGED_SANDBOX_ENABLED_KEY] = true;
-		const required = read().slice(0, 2);
-		delete managed[MANAGED_SANDBOX_ENABLED_KEY];
-		assert.deepStrictEqual({ required, removed: read().slice(0, 2) }, {
-			required: [
-				{ value: 'on', managed: true, policyFilter: true },
-				{ value: false, managed: true, policyFilter: true },
-			],
-			removed: [
-				{ value: 'off', managed: true, policyFilter: true },
-				{ value: true, managed: true, policyFilter: true },
-			],
-		});
-	});
-});
-
 suite('SettingsTree ExP assignments', () => {
 	const store = ensureNoDisposablesAreLeakedInTestSuite();
 
@@ -471,10 +121,8 @@ suite('SettingsTree ExP assignments', () => {
 		instantiationService.stub(ILanguageService, { isRegisteredLanguageId: () => true });
 		instantiationService.stub(IUserDataProfileService, new TestUserDataProfileService());
 		instantiationService.stub(IProductService, TestProductService);
-		instantiationService.stub(IWorkbenchEnvironmentService, { isSessionsWindow: false });
+		instantiationService.stub(IWorkbenchEnvironmentService, {});
 		instantiationService.stub(IExperimentalSettingsService, assignments);
-		instantiationService.stub(IManagedSettingsService, new NullManagedSettingsService());
-		instantiationService.stub(IManagedSettingsPresentationService, store.add(instantiationService.createInstance(ManagedSettingsPresentationService)));
 		const viewState: ISettingsEditorViewState = { settingsTarget: ConfigurationTarget.USER_LOCAL, tagFilters: new Set([EXP_ASSIGNMENT_SETTING_TAG]) };
 		const model = store.add(instantiationService.createInstance(SearchResultModel, viewState, null, true));
 		const settings = ['test.assigned', 'test.experimental', 'test.modified', 'test.spoofed'].map(key => new class extends mock<ISetting>() {
@@ -595,10 +243,8 @@ suite('SettingsTree deprecation warnings', () => {
 			instantiationService.stub(ILanguageService, { isRegisteredLanguageId: () => true });
 			instantiationService.stub(IUserDataProfileService, new TestUserDataProfileService());
 			instantiationService.stub(IProductService, TestProductService);
-			instantiationService.stub(IWorkbenchEnvironmentService, { isSessionsWindow: false });
+			instantiationService.stub(IWorkbenchEnvironmentService, {});
 			instantiationService.stub(IExperimentalSettingsService, store.add(new ExperimentalSettingsService()));
-			instantiationService.stub(IManagedSettingsService, new NullManagedSettingsService());
-			instantiationService.stub(IManagedSettingsPresentationService, store.add(instantiationService.createInstance(ManagedSettingsPresentationService)));
 			const viewState: ISettingsEditorViewState = { settingsTarget: ConfigurationTarget.USER_LOCAL };
 			const model = store.add(search
 				? instantiationService.createInstance(SearchResultModel, viewState, null, true)
@@ -656,10 +302,8 @@ suite('SettingsTree sandbox network search ordering', () => {
 		instantiationService.stub(ILanguageService, { isRegisteredLanguageId: () => true });
 		instantiationService.stub(IUserDataProfileService, new TestUserDataProfileService());
 		instantiationService.stub(IProductService, TestProductService);
-		instantiationService.stub(IWorkbenchEnvironmentService, { isSessionsWindow: false });
+		instantiationService.stub(IWorkbenchEnvironmentService, {});
 		instantiationService.stub(IExperimentalSettingsService, store.add(new ExperimentalSettingsService()));
-		instantiationService.stub(IManagedSettingsService, new NullManagedSettingsService());
-		instantiationService.stub(IManagedSettingsPresentationService, store.add(instantiationService.createInstance(ManagedSettingsPresentationService)));
 		const keys = [
 			AgentSandboxSettingId.AgentSandboxUserConfiguredPaths,
 			AgentNetworkDomainSettingId.AllowedNetworkDomains,
@@ -703,10 +347,8 @@ suite('SettingsTree search results', () => {
 		instantiationService.stub(ILanguageService, { isRegisteredLanguageId: () => true });
 		instantiationService.stub(IUserDataProfileService, new TestUserDataProfileService());
 		instantiationService.stub(IProductService, TestProductService);
-		instantiationService.stub(IWorkbenchEnvironmentService, { isSessionsWindow: false });
+		instantiationService.stub(IWorkbenchEnvironmentService, {});
 		instantiationService.stub(IExperimentalSettingsService, store.add(new ExperimentalSettingsService()));
-		instantiationService.stub(IManagedSettingsService, new NullManagedSettingsService());
-		instantiationService.stub(IManagedSettingsPresentationService, store.add(instantiationService.createInstance(ManagedSettingsPresentationService)));
 		return store.add(instantiationService.createInstance(SearchResultModel,
 			{ settingsTarget: ConfigurationTarget.USER_LOCAL, query: 'test' }, null, true));
 	}
@@ -747,19 +389,6 @@ suite('SettingsTree search results', () => {
 			keys: model.root.children.map(child => child instanceof SettingsTreeSettingElement ? child.setting.key : child.id),
 			count: model.getUniqueResultsCount(),
 		}, { results: { filterMatches: [match], exactMatch: false }, keys: ['test.remote'], count: 1 });
-	});
-
-	test('switches from AI results without local results', () => {
-		const model = createModel();
-		model.showAiResults = true;
-		model.setResult(SearchResultIdx.Embeddings, { filterMatches: [createMatch('test.ai')], exactMatch: false });
-		model.showAiResults = false;
-		model.updateChildren();
-
-		assert.deepStrictEqual({
-			results: model.getUniqueSearchResults(),
-			count: model.getUniqueResultsCount(),
-		}, { results: { filterMatches: [], exactMatch: false }, count: 0 });
 	});
 
 	test('preserves local exact matches and remote deduplication', () => {

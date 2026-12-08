@@ -27,11 +27,6 @@ interface IConfiguration extends IWindowsConfiguration {
 	security?: { workspace?: { trust?: { enabled?: boolean } }; restrictUNCAccess?: boolean };
 	window: IWindowSettings;
 	workbench?: { enableExperiments?: boolean };
-	telemetry?: { feedback?: { enabled?: boolean } };
-	chat?: {
-		extensionUnification?: { enabled?: boolean };
-		agentSessions?: { migrateLegacyCopilotCli?: boolean };
-	};
 	_extensionsGallery?: { enablePPE?: boolean };
 	accessibility?: { verbosity?: { debug?: boolean } };
 }
@@ -51,9 +46,6 @@ export class SettingsChangeRelauncher extends Disposable implements IWorkbenchCo
 		'_extensionsGallery.enablePPE',
 		'security.restrictUNCAccess',
 		'accessibility.verbosity.debug',
-		'telemetry.feedback.enabled',
-		'chat.extensionUnification.enabled',
-		'chat.agentSessions.migrateLegacyCopilotCli'
 	];
 
 	private readonly titleBarStyle = new ChangeObserver<TitlebarStyle>('string');
@@ -68,9 +60,6 @@ export class SettingsChangeRelauncher extends Disposable implements IWorkbenchCo
 	private readonly enablePPEExtensionsGallery = new ChangeObserver('boolean');
 	private readonly restrictUNCAccess = new ChangeObserver('boolean');
 	private readonly accessibilityVerbosityDebug = new ChangeObserver('boolean');
-	private readonly telemetryFeedbackEnabled = new ChangeObserver('boolean');
-	private readonly extensionUnificationEnabled = new ChangeObserver('boolean');
-	private readonly agentSessionsMigrateLegacyCopilotCli = new ChangeObserver('boolean');
 
 	constructor(
 		@IHostService private readonly hostService: IHostService,
@@ -145,14 +134,6 @@ export class SettingsChangeRelauncher extends Disposable implements IWorkbenchCo
 		processChanged(this.productService.quality !== 'stable' && this.enablePPEExtensionsGallery.handleChange(config._extensionsGallery?.enablePPE));
 
 		// Enable Feedback
-		processChanged(this.telemetryFeedbackEnabled.handleChange(config.telemetry?.feedback?.enabled));
-
-		// Extension Unification (only when turning on)
-		processChanged(this.extensionUnificationEnabled.handleChange(config.chat?.extensionUnification?.enabled) && config.chat?.extensionUnification?.enabled === true);
-
-		// The legacy Copilot CLI migration gate is snapshotted at startup by both the
-		// renderer and the shared agent-host process, so a change only applies after a restart.
-		processChanged(this.agentSessionsMigrateLegacyCopilotCli.handleChange(config.chat?.agentSessions?.migrateLegacyCopilotCli));
 
 		if (askToRelaunch && changed && this.hostService.hasFocus) {
 			this.doConfirm(
@@ -224,10 +205,6 @@ export class WorkspaceChangeExtHostRelauncher extends Disposable implements IWor
 		this.extensionHostRestarter = this._register(new RunOnceScheduler(async () => {
 			if (!!environmentService.extensionTestsLocationURI) {
 				return; // no restart when in tests: see https://github.com/microsoft/vscode/issues/66936
-			}
-
-			if (environmentService.isSessionsWindow) {
-				return; // no restart for sessions window
 			}
 
 			if (environmentService.remoteAuthority) {

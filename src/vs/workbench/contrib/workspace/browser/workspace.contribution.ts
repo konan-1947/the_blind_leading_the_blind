@@ -27,9 +27,7 @@ import { WorkspaceTrustEditorInput } from '../../../services/workspaces/browser/
 import { WORKSPACE_TRUST_BANNER, WORKSPACE_TRUST_EMPTY_WINDOW, WORKSPACE_TRUST_ENABLED, WORKSPACE_TRUST_STARTUP_PROMPT, WORKSPACE_TRUST_UNTRUSTED_FILES } from '../../../services/workspaces/common/workspaceTrust.js';
 import { IEditorSerializer, IEditorFactoryRegistry, EditorExtensions } from '../../../common/editor.js';
 import { EditorInput } from '../../../common/editor/editorInput.js';
-import { ITelemetryService } from '../../../../platform/telemetry/common/telemetry.js';
 import { isEmptyWorkspaceIdentifier, ISingleFolderWorkspaceIdentifier, isSingleFolderWorkspaceIdentifier, IWorkspaceContextService, IWorkspaceFoldersWillChangeEvent, toWorkspaceIdentifier, WorkbenchState } from '../../../../platform/workspace/common/workspace.js';
-import { dirname, resolve } from '../../../../base/common/path.js';
 import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
 import { IMarkdownString, MarkdownString } from '../../../../base/common/htmlContent.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
@@ -53,21 +51,6 @@ import { IFileService } from '../../../../platform/files/common/files.js';
 const BANNER_RESTRICTED_MODE = 'workbench.banner.restrictedMode';
 const STARTUP_PROMPT_SHOWN_KEY = 'workspace.trust.startupPrompt.shown';
 const BANNER_RESTRICTED_MODE_DISMISSED_KEY = 'workbench.banner.restrictedMode.dismissed';
-
-/**
- * Returns a trust note string for the sessions window explaining that trusting
- * a folder/workspace also persists trust to the parent VS Code install.
- * Returns `undefined` when not running in the sessions window.
- */
-function getSessionsWindowTrustNote(environmentService: IWorkbenchEnvironmentService, productService: IProductService, isWorkspace: boolean): string | undefined {
-	if (!environmentService.isSessionsWindow) {
-		return undefined;
-	}
-	if (isWorkspace) {
-		return localize('sessionsWindowWorkspaceTrustNote', "Trusting this workspace will also mark it as trusted in {0}.", productService.nameLong);
-	}
-	return localize('sessionsWindowFolderTrustNote', "Trusting this folder will also mark it as trusted in {0}.", productService.nameLong);
-}
 
 export class WorkspaceTrustContextKeys extends Disposable implements IWorkbenchContribution {
 
@@ -108,9 +91,7 @@ export class WorkspaceTrustRequestHandler extends Disposable implements IWorkben
 		@ILabelService private readonly labelService: ILabelService,
 		@IWorkspaceContextService private readonly workspaceContextService: IWorkspaceContextService,
 		@IWorkspaceTrustManagementService private readonly workspaceTrustManagementService: IWorkspaceTrustManagementService,
-		@IWorkspaceTrustRequestService private readonly workspaceTrustRequestService: IWorkspaceTrustRequestService,
-		@IWorkbenchEnvironmentService private readonly environmentService: IWorkbenchEnvironmentService,
-		@IProductService private readonly productService: IProductService) {
+		@IWorkspaceTrustRequestService private readonly workspaceTrustRequestService: IWorkspaceTrustRequestService) {
 		super();
 
 		this.registerListeners();
@@ -175,10 +156,6 @@ export class WorkspaceTrustRequestHandler extends Disposable implements IWorkben
 				`\`${this.labelService.getUriLabel(options.uri)}\``
 			];
 
-			const sessionsTrustNote = getSessionsWindowTrustNote(this.environmentService, this.productService, false);
-			if (sessionsTrustNote) {
-				markdownDetails.push(sessionsTrustNote);
-			}
 
 			// Dialog
 			await this.dialogService.prompt<void>({
@@ -229,10 +206,6 @@ export class WorkspaceTrustRequestHandler extends Disposable implements IWorkben
 				{ markdown: new MarkdownString(details) },
 				{ markdown: new MarkdownString(localize('immediateTrustRequestLearnMore', "If you don't trust the authors of these files, we do not recommend continuing as the files may be malicious. See [our docs](https://aka.ms/vscode-workspace-trust) to learn more.")) }
 			];
-			const sessionsTrustNote = getSessionsWindowTrustNote(this.environmentService, this.productService, this.useWorkspaceLanguage);
-			if (sessionsTrustNote) {
-				markdownDetails.push({ markdown: new MarkdownString(sessionsTrustNote) });
-			}
 			const { result } = await this.dialogService.prompt({
 				type: Severity.Info,
 				message,
@@ -351,11 +324,7 @@ export class WorkspaceTrustUXHandler extends Disposable implements IWorkbenchCon
 					const addedFoldersTrustInfo = await Promise.all(e.changes.added.map(folder => this.workspaceTrustManagementService.getUriTrustInfo(folder.uri)));
 
 					if (!addedFoldersTrustInfo.map(info => info.trusted).every(trusted => trusted)) {
-						let detail = localize('addWorkspaceFolderDetail', "You are adding files that are not currently trusted to a trusted workspace. Do you trust the authors of these new files?");
-						const sessionsTrustNote = getSessionsWindowTrustNote(this.environmentService, this.productService, false);
-						if (sessionsTrustNote) {
-							detail += '\n\n' + sessionsTrustNote;
-						}
+						const detail = localize('addWorkspaceFolderDetail', "You are adding files that are not currently trusted to a trusted workspace. Do you trust the authors of these new files?");
 						const { confirmed } = await this.dialogService.confirm({
 							type: Severity.Info,
 							message: localize('addWorkspaceFolderMessage', "Do you trust the authors of the files in this folder?"),
@@ -415,10 +384,6 @@ export class WorkspaceTrustUXHandler extends Disposable implements IWorkbenchCon
 				!isEmptyWindow ?
 					`\`${this.labelService.getWorkspaceLabel(workspaceIdentifier, { verbose: Verbosity.LONG })}\`` : '',
 			];
-			const sessionsTrustNote = getSessionsWindowTrustNote(this.environmentService, this.productService, !isSingleFolderWorkspace);
-			if (sessionsTrustNote) {
-				markdownStrings.push(sessionsTrustNote);
-			}
 			this.doShowModal(
 				title,
 				{ label: trustOption ?? localize({ key: 'trustOption', comment: ['&& denotes a mnemonic'] }, "&&Yes, I trust the authors"), sublabel: isSingleFolderWorkspace ? localize('trustFolderOptionDescription', "Trust folder and enable all features") : localize('trustWorkspaceOptionDescription', "Trust workspace and enable all features") },
@@ -851,125 +816,3 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration)
 			}
 		}
 	});
-
-class WorkspaceTrustTelemetryContribution extends Disposable implements IWorkbenchContribution {
-	constructor(
-		@IWorkbenchEnvironmentService private readonly environmentService: IWorkbenchEnvironmentService,
-		@ITelemetryService private readonly telemetryService: ITelemetryService,
-		@IWorkspaceContextService private readonly workspaceContextService: IWorkspaceContextService,
-		@IWorkspaceTrustEnablementService private readonly workspaceTrustEnablementService: IWorkspaceTrustEnablementService,
-		@IWorkspaceTrustManagementService private readonly workspaceTrustManagementService: IWorkspaceTrustManagementService,
-	) {
-		super();
-
-		this.workspaceTrustManagementService.workspaceTrustInitialized
-			.then(() => {
-				this.logInitialWorkspaceTrustInfo();
-				this.logWorkspaceTrust(this.workspaceTrustManagementService.isWorkspaceTrusted());
-
-				this._register(this.workspaceTrustManagementService.onDidChangeTrust(isTrusted => this.logWorkspaceTrust(isTrusted)));
-			});
-	}
-
-	private logInitialWorkspaceTrustInfo(): void {
-		if (!this.workspaceTrustEnablementService.isWorkspaceTrustEnabled()) {
-			const disabledByCliFlag = this.environmentService.disableWorkspaceTrust;
-
-			type WorkspaceTrustDisabledEventClassification = {
-				owner: 'sbatten';
-				comment: 'Logged when workspace trust is disabled';
-				reason: { classification: 'SystemMetaData'; purpose: 'FeatureInsight'; comment: 'The reason workspace trust is disabled. e.g. cli or setting' };
-			};
-
-			type WorkspaceTrustDisabledEvent = {
-				reason: 'setting' | 'cli';
-			};
-
-			this.telemetryService.publicLog2<WorkspaceTrustDisabledEvent, WorkspaceTrustDisabledEventClassification>('workspaceTrustDisabled', {
-				reason: disabledByCliFlag ? 'cli' : 'setting'
-			});
-			return;
-		}
-
-		type WorkspaceTrustInfoEventClassification = {
-			owner: 'sbatten';
-			comment: 'Information about the workspaces trusted on the machine';
-			trustedFoldersCount: { classification: 'SystemMetaData'; purpose: 'FeatureInsight'; comment: 'The number of trusted folders on the machine' };
-		};
-
-		type WorkspaceTrustInfoEvent = {
-			trustedFoldersCount: number;
-		};
-
-		this.telemetryService.publicLog2<WorkspaceTrustInfoEvent, WorkspaceTrustInfoEventClassification>('workspaceTrustFolderCounts', {
-			trustedFoldersCount: this.workspaceTrustManagementService.getTrustedUris().length,
-		});
-	}
-
-	private async logWorkspaceTrust(isTrusted: boolean): Promise<void> {
-		if (!this.workspaceTrustEnablementService.isWorkspaceTrustEnabled()) {
-			return;
-		}
-
-		type WorkspaceTrustStateChangedEvent = {
-			workspaceId: string;
-			isTrusted: boolean;
-		};
-
-		type WorkspaceTrustStateChangedEventClassification = {
-			owner: 'sbatten';
-			comment: 'Logged when the workspace transitions between trusted and restricted modes';
-			workspaceId: { classification: 'SystemMetaData'; purpose: 'FeatureInsight'; comment: 'An id of the workspace' };
-			isTrusted: { classification: 'SystemMetaData'; purpose: 'FeatureInsight'; comment: 'true if the workspace is trusted' };
-		};
-
-		this.telemetryService.publicLog2<WorkspaceTrustStateChangedEvent, WorkspaceTrustStateChangedEventClassification>('workspaceTrustStateChanged', {
-			workspaceId: this.workspaceContextService.getWorkspace().id,
-			isTrusted: isTrusted
-		});
-
-		if (isTrusted) {
-			type WorkspaceTrustFolderInfoEventClassification = {
-				owner: 'sbatten';
-				comment: 'Some metrics on the trusted workspaces folder structure';
-				trustedFolderDepth: { classification: 'SystemMetaData'; purpose: 'FeatureInsight'; comment: 'The number of directories deep of the trusted path' };
-				workspaceFolderDepth: { classification: 'SystemMetaData'; purpose: 'FeatureInsight'; comment: 'The number of directories deep of the workspace path' };
-				delta: { classification: 'SystemMetaData'; purpose: 'FeatureInsight'; comment: 'The difference between the trusted path and the workspace path directories depth' };
-			};
-
-			type WorkspaceTrustFolderInfoEvent = {
-				trustedFolderDepth: number;
-				workspaceFolderDepth: number;
-				delta: number;
-			};
-
-			const getDepth = (folder: string): number => {
-				let resolvedPath = resolve(folder);
-
-				let depth = 0;
-				while (dirname(resolvedPath) !== resolvedPath && depth < 100) {
-					resolvedPath = dirname(resolvedPath);
-					depth++;
-				}
-
-				return depth;
-			};
-
-			for (const folder of this.workspaceContextService.getWorkspace().folders) {
-				const { trusted, uri } = await this.workspaceTrustManagementService.getUriTrustInfo(folder.uri);
-				if (!trusted) {
-					continue;
-				}
-
-				const workspaceFolderDepth = getDepth(folder.uri.fsPath);
-				const trustedFolderDepth = getDepth(uri.fsPath);
-				const delta = workspaceFolderDepth - trustedFolderDepth;
-
-				this.telemetryService.publicLog2<WorkspaceTrustFolderInfoEvent, WorkspaceTrustFolderInfoEventClassification>('workspaceFolderDepthBelowTrustedFolder', { workspaceFolderDepth, trustedFolderDepth, delta });
-			}
-		}
-	}
-}
-
-Registry.as<IWorkbenchContributionsRegistry>(WorkbenchExtensions.Workbench)
-	.registerWorkbenchContribution(WorkspaceTrustTelemetryContribution, LifecyclePhase.Restored);

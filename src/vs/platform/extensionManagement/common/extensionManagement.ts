@@ -32,7 +32,6 @@ export const EXTENSION_INSTALL_CLIENT_TARGET_PLATFORM_CONTEXT = 'clientTargetPla
 
 export const enum ExtensionInstallSource {
 	COMMAND = 'command',
-	SETTINGS_SYNC = 'settingsSync',
 }
 
 export interface IProductVersion {

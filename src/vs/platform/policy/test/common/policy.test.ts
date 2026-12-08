@@ -23,36 +23,6 @@ suite('AbstractPolicyService', () => {
 
 	ensureNoDisposablesAreLeakedInTestSuite();
 
-	test('serialize() omits the non-cloneable value callback so policiesData can be sent over IPC', async () => {
-		const service = new TestPolicyService();
-
-		await service.updatePolicyDefinitions({
-			'WithCallback': {
-				type: 'boolean',
-				value: (policyData) => policyData.chat_preview_features_enabled === false ? false : undefined,
-				restrictedValue: false,
-			},
-			'PlainDefinition': {
-				type: 'string',
-			}
-		});
-
-		const serialized = service.serialize();
-
-		// The callback must not survive serialization...
-		assert.strictEqual(typeof serialized['WithCallback'].definition.value, 'undefined');
-		// ...while the structured-clone-safe metadata is preserved.
-		assert.strictEqual(serialized['WithCallback'].definition.type, 'boolean');
-		assert.strictEqual(serialized['WithCallback'].definition.restrictedValue, false);
-		assert.strictEqual(serialized['PlainDefinition'].definition.type, 'string');
-
-		// The whole payload must be structured-clone-safe (this is how it is delivered to the
-		// renderer as part of the window configuration's policiesData).
-		assert.doesNotThrow(() => structuredClone(serialized));
-
-		service.dispose();
-	});
-
 	test('tracks value and source changes together', () => {
 		const service = new TestPolicyService();
 		const states: { changed: boolean; value: PolicyValue | undefined; source: PolicyValueSource | undefined }[] = [];
@@ -66,16 +36,14 @@ suite('AbstractPolicyService', () => {
 		};
 
 		update(false, undefined);
-		update(false, PolicyValueSource.Account);
-		update(false, PolicyValueSource.AccountGate);
-		update(false, PolicyValueSource.AccountGate);
+		update(false, PolicyValueSource.Device);
+		update(true, PolicyValueSource.Device);
 		update(undefined, undefined);
 
 		assert.deepStrictEqual(states, [
 			{ changed: true, value: false, source: PolicyValueSource.Device },
-			{ changed: true, value: false, source: PolicyValueSource.Account },
-			{ changed: true, value: false, source: PolicyValueSource.AccountGate },
-			{ changed: false, value: false, source: PolicyValueSource.AccountGate },
+			{ changed: false, value: false, source: PolicyValueSource.Device },
+			{ changed: true, value: true, source: PolicyValueSource.Device },
 			{ changed: true, value: undefined, source: undefined },
 		]);
 

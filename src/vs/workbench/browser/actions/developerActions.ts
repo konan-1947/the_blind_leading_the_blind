@@ -46,21 +46,12 @@ import product from '../../../platform/product/common/product.js';
 import { CommandsRegistry, ICommandService } from '../../../platform/commands/common/commands.js';
 import { IEnvironmentService } from '../../../platform/environment/common/environment.js';
 import { IProductService } from '../../../platform/product/common/productService.js';
-import { IDefaultAccountService } from '../../../platform/defaultAccount/common/defaultAccount.js';
-import { isManagedSettingsFreshnessBlocking } from '../../../platform/policy/common/managedSettingsFreshness.js';
 import { IAuthenticationService } from '../../services/authentication/common/authentication.js';
 import { IAuthenticationAccessService } from '../../services/authentication/browser/authenticationAccessService.js';
 import { IPolicyService, PolicyValueSource } from '../../../platform/policy/common/policy.js';
-import { MANAGED_ENABLED_PLUGINS_KEY, MANAGED_EXTRA_MARKETPLACES_KEY, MANAGED_STRICT_MARKETPLACES_KEY, INativeManagedSettingsService, IFileManagedSettingsService, ManagedSettingsChannel, ManagedSettingsSource, normalizeManagedSettings, projectManagedSettings, pickManagedSettings } from '../../../platform/policy/common/managedSettings.js';
-import { IManagedSettingPolicyDefinition, ManagedSettingsData } from '../../../base/common/policy.js';
-import { APPROVED_ACCOUNT_ORGANIZATIONS_POLICY_NAME, IAccountPolicyGateService } from '../../services/policies/common/accountPolicyService.js';
-import { adaptManagedSettings, IManagedSettingsResponse } from '../../services/accounts/browser/managedSettings.js';
-import { isObject } from '../../../base/common/types.js';
-import * as json from '../../../base/common/json.js';
-import { getParseErrorMessage } from '../../../base/common/jsonErrorMessages.js';
 import { IProgressService, ProgressLocation } from '../../../platform/progress/common/progress.js';
 import { INotificationService } from '../../../platform/notification/common/notification.js';
-import { markdownDetails, markdownJsonBlock, markdownTable, markdownText, policyDiagnosticsReport } from './policyDiagnosticsMarkdown.js';
+import { markdownDetails, markdownTable, markdownText, policyDiagnosticsReport } from './policyDiagnosticsMarkdown.js';
 
 class InspectContextKeysAction extends Action2 {
 
@@ -679,47 +670,11 @@ class StopTrackDisposables extends Action2 {
 	}
 }
 
-/** Human-readable label for a managed-settings {@link ManagedSettingsSource} in the diagnostics report. */
-function managedSettingsSourceLabel(source: ManagedSettingsSource): string {
-	switch (source) {
-		case 'server': return 'GitHub Server API';
-		case 'nativeMdm': return 'Native MDM';
-		case 'file': return 'File (managed-settings.json)';
-		case 'none': return 'None (no managed settings active)';
-	}
-}
-
-/** Compact label for the "Policy Source" column, where the adjacent "Managed Settings" column already lists the key. */
-function managedSettingsSourceShortLabel(source: ManagedSettingsSource): string {
-	switch (source) {
-		case 'server': return 'Server';
-		case 'nativeMdm': return 'Native MDM';
-		case 'file': return 'File';
-		case 'none': return 'None';
-	}
-}
-
 function policyValueSourceLabel(source: PolicyValueSource | undefined): string {
 	switch (source) {
 		case PolicyValueSource.Device: return 'Device';
-		case PolicyValueSource.NativeMdm: return 'Managed Settings: Native MDM';
-		case PolicyValueSource.ServerManagedSettings: return 'Managed Settings: Server';
-		case PolicyValueSource.FileManagedSettings: return 'Managed Settings: File';
-		case PolicyValueSource.MixedManagedSettings: return 'Managed Settings: Mixed';
-		case PolicyValueSource.Account: return 'Account';
-		case PolicyValueSource.AccountGate: return 'Account Policy Gate';
 		case undefined: return 'Unknown';
 	}
-}
-
-function managedSettingsPipeline(rawLabel: string, raw: unknown | undefined, normalized: ManagedSettingsData, projected: ManagedSettingsData, rawUnavailableMessage?: string): string {
-	let content = `**${markdownText(rawLabel)}**\n\n`;
-	content += raw === undefined ? `*${markdownText(rawUnavailableMessage ?? 'Unavailable')}*\n\n` : markdownJsonBlock(raw);
-	content += '**Normalized bag**\n\n';
-	content += markdownJsonBlock(normalized);
-	content += '**VS Code policy projection**\n\n';
-	content += markdownJsonBlock(projected);
-	return markdownDetails('Source, normalized, and VS Code projection', content);
 }
 
 function formatDiagnosticValue(value: unknown): string {
@@ -728,10 +683,6 @@ function formatDiagnosticValue(value: unknown): string {
 
 
 interface IPolicyDiagnosticsSummary {
-	accountPolicyGate: string;
-	managedSettingsSources: string;
-	effectiveManagedSettings: string;
-	managedSettingsIssues: string;
 	policyControlledSettings: string;
 }
 
@@ -741,13 +692,9 @@ interface IPolicyDiagnosticsServices {
 	notificationService: INotificationService;
 	configurationService: IConfigurationService;
 	productService: IProductService;
-	defaultAccountService: IDefaultAccountService;
 	authenticationService: IAuthenticationService;
 	authenticationAccessService: IAuthenticationAccessService;
 	policyService: IPolicyService;
-	accountPolicyGateService: IAccountPolicyGateService;
-	nativeManagedSettingsService: INativeManagedSettingsService | undefined;
-	fileManagedSettingsService: IFileManagedSettingsService | undefined;
 }
 
 class PolicyDiagnosticsAction extends Action2 {
@@ -767,30 +714,10 @@ class PolicyDiagnosticsAction extends Action2 {
 		const notificationService = accessor.get(INotificationService);
 		const configurationService = accessor.get(IConfigurationService);
 		const productService = accessor.get(IProductService);
-		const defaultAccountService = accessor.get(IDefaultAccountService);
 		const authenticationService = accessor.get(IAuthenticationService);
 		const authenticationAccessService = accessor.get(IAuthenticationAccessService);
 		const policyService = accessor.get(IPolicyService);
-		const accountPolicyGateService = accessor.get(IAccountPolicyGateService);
 		const progressService = accessor.get(IProgressService);
-		// Native MDM is a desktop-only channel, registered in the renderer service collection on
-		// desktop and Agents windows but absent in web. Resolve it now, synchronously, because the
-		// accessor is only valid before the first `await` below.
-		let nativeManagedSettingsService: INativeManagedSettingsService | undefined;
-		try {
-			nativeManagedSettingsService = accessor.get(INativeManagedSettingsService);
-		} catch {
-			// no native MDM channel in this window (e.g. web)
-		}
-		// File-based managed settings is likewise a desktop-only channel registered in the renderer
-		// service collection on desktop and Agents windows, absent in web.
-		let fileManagedSettingsService: IFileManagedSettingsService | undefined;
-		try {
-			fileManagedSettingsService = accessor.get(IFileManagedSettingsService);
-		} catch {
-			// no file channel in this window (e.g. web)
-		}
-
 		return progressService.withProgress({
 			location: ProgressLocation.Notification,
 			title: localize('policyDiagnostics.progress', "Generating policy diagnostics..."),
@@ -801,13 +728,9 @@ class PolicyDiagnosticsAction extends Action2 {
 			notificationService,
 			configurationService,
 			productService,
-			defaultAccountService,
 			authenticationService,
 			authenticationAccessService,
 			policyService,
-			accountPolicyGateService,
-			nativeManagedSettingsService,
-			fileManagedSettingsService,
 		}));
 	}
 
@@ -818,21 +741,13 @@ class PolicyDiagnosticsAction extends Action2 {
 			notificationService,
 			configurationService,
 			productService,
-			defaultAccountService,
 			authenticationService,
 			authenticationAccessService,
 			policyService,
-			accountPolicyGateService,
-			nativeManagedSettingsService,
-			fileManagedSettingsService,
 		} = services;
 		const configurationRegistry = Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration);
 
 		const summary: IPolicyDiagnosticsSummary = {
-			accountPolicyGate: 'Unavailable',
-			managedSettingsSources: 'Unavailable',
-			effectiveManagedSettings: 'Unavailable',
-			managedSettingsIssues: 'Unavailable',
 			policyControlledSettings: 'Unavailable'
 		};
 
@@ -846,244 +761,6 @@ class PolicyDiagnosticsAction extends Action2 {
 				['Commit', productService.commit || 'n/a']
 			]
 		);
-
-		// Account information
-		content += '## Account Information\n\n';
-		try {
-			const account = await defaultAccountService.getDefaultAccount();
-			const sensitiveKeys = ['sessionId', 'analytics_tracking_id'];
-			if (account) {
-				// Try to get username/display info from the authentication session
-				let username = 'Unknown';
-				let accountLabel = 'Unknown';
-				try {
-					const providerIds = authenticationService.getProviderIds();
-					for (const providerId of providerIds) {
-						const sessions = await authenticationService.getSessions(providerId);
-						const matchingSession = sessions.find(session => session.id === account.sessionId);
-						if (matchingSession) {
-							username = matchingSession.account.id;
-							accountLabel = matchingSession.account.label;
-							break;
-						}
-					}
-				} catch (error) {
-					// Fallback to just session info
-				}
-
-				content += '### Default Account Summary\n\n';
-				content += markdownTable(
-					['Property', 'Value'],
-					[
-						['Account ID/Username', username],
-						['Account Label', accountLabel]
-					]
-				);
-
-				const accountPropertyRows: string[][] = [];
-				for (const [key, value] of Object.entries(account)) {
-					if (value !== undefined && value !== null) {
-						const displayValue = sensitiveKeys.includes(key)
-							? '***'
-							: typeof value === 'object' ? formatDiagnosticValue(value) : String(value);
-						accountPropertyRows.push([key, displayValue]);
-					}
-				}
-				const policyData = defaultAccountService.policyData;
-				accountPropertyRows.push(['policyData', policyData ? formatDiagnosticValue(policyData) : 'No Policy Data']);
-				content += markdownDetails(
-					'Detailed account properties',
-					markdownTable(['Property', 'Value'], accountPropertyRows)
-				);
-			} else {
-				content += '*No default account configured*\n\n';
-			}
-		} catch (error) {
-			content += `*Error retrieving account information: ${markdownText(getErrorMessage(error))}*\n\n`;
-		}
-
-		// Account Policy Gate (forces AI features off until an admin-approved
-		// GitHub account is signed in AND its account-side policy data has resolved).
-		content += '## Account Policy Gate\n\n';
-		try {
-			const gateInfo = accountPolicyGateService.gateInfo;
-			const approvedOrgsRaw = policyService.getPolicyValue(APPROVED_ACCOUNT_ORGANIZATIONS_POLICY_NAME);
-			summary.accountPolicyGate = gateInfo.reason ? `${gateInfo.state} (${gateInfo.reason})` : gateInfo.state;
-			content += markdownTable(
-				['Property', 'Value'],
-				[
-					['State', gateInfo.state],
-					['Reason', gateInfo.reason ?? 'n/a'],
-					[APPROVED_ACCOUNT_ORGANIZATIONS_POLICY_NAME, approvedOrgsRaw !== undefined ? String(approvedOrgsRaw) : 'not set']
-				]
-			);
-			content += '**Legend**\n\n';
-			content += '- `inactive`: gate disabled (no approved orgs configured) — policies behave as account data dictates.\n';
-			content += '- `satisfied`: gate active and approved — account policy values flow normally.\n';
-			content += '- `restricted`: gate active and not satisfied — opted-in policies forced to their restricted value.\n';
-			content += '  - `noAccount`: no default account signed in.\n';
-			content += '  - `wrongProvider`: signed in with a non-GitHub provider.\n';
-			content += '  - `orgNotApproved`: signed in but account is not a member of any approved organization.\n';
-			content += '  - `policyNotResolved`: signed in to an approved org but account-side policy data has not yet been fetched.\n\n';
-		} catch (error) {
-			content += `*Error retrieving account policy gate info: ${markdownText(getErrorMessage(error))}*\n\n`;
-		}
-
-		content += '## Managed Settings\n\n';
-		try {
-			const policyData = defaultAccountService.policyData;
-			const serverManagedSettings = policyData?.managedSettings ?? {};
-			const nativeManagedSettings = nativeManagedSettingsService?.managedSettings ?? {};
-			const fileManagedSettings = fileManagedSettingsService?.managedSettings ?? {};
-			const fileRawManagedSettings = fileManagedSettingsService?.rawManagedSettings;
-
-			const declaredDefinitions: Record<string, IManagedSettingPolicyDefinition> = {};
-			for (const property of [...Object.values(configurationRegistry.getConfigurationProperties()), ...Object.values(configurationRegistry.getExcludedConfigurationProperties())]) {
-				const declared = property.policy?.managedSettings;
-				if (declared) {
-					Object.assign(declaredDefinitions, declared);
-				}
-			}
-
-			const pick = pickManagedSettings(nativeManagedSettings, serverManagedSettings, fileManagedSettings);
-			const parseErrors: { stage: string; message: string }[] = [];
-			const projectChannel = (channel: ManagedSettingsChannel, values: ManagedSettingsData): ManagedSettingsData => projectManagedSettings(
-				values,
-				declaredDefinitions,
-				message => parseErrors.push({ stage: `${channel}: project`, message })
-			);
-			const channelContributes = (channel: ManagedSettingsChannel) => pick.activeSources.includes(channel);
-			const nativeProjected = projectChannel('nativeMdm', nativeManagedSettings);
-			const fileProjected = projectChannel('file', fileManagedSettings);
-			const effective = projectManagedSettings(pick.values, declaredDefinitions, message => parseErrors.push({ stage: 'effective: project', message }));
-
-			const rawResponse = defaultAccountService.managedSettingsRawResponse;
-			if (isObject(rawResponse)) {
-				adaptManagedSettings(rawResponse as IManagedSettingsResponse, message => parseErrors.push({ stage: 'adapt', message }));
-			}
-			if (fileRawManagedSettings) {
-				normalizeManagedSettings(fileRawManagedSettings, message => parseErrors.push({ stage: 'file: normalize', message }));
-			}
-
-			for (const key of [MANAGED_ENABLED_PLUGINS_KEY, MANAGED_STRICT_MARKETPLACES_KEY, MANAGED_EXTRA_MARKETPLACES_KEY]) {
-				const value = effective[key];
-				if (typeof value !== 'string') {
-					continue;
-				}
-				const jsonErrors: json.ParseError[] = [];
-				json.parse(value, jsonErrors);
-				for (const error of jsonErrors) {
-					parseErrors.push({ stage: 'parse', message: `${key} @ offset ${error.offset}: ${getParseErrorMessage(error.error)}` });
-				}
-			}
-
-			const activeSources = pick.activeSources.length > 0
-				? pick.activeSources.map(managedSettingsSourceLabel).join(', ')
-				: managedSettingsSourceLabel('none');
-			const effectiveKeyCount = Object.keys(effective).length;
-			summary.managedSettingsSources = activeSources;
-			summary.effectiveManagedSettings = `${effectiveKeyCount} ${effectiveKeyCount === 1 ? 'key' : 'keys'}`;
-			summary.managedSettingsIssues = `${parseErrors.length} ${parseErrors.length === 1 ? 'issue' : 'issues'}`;
-
-			const resolutions = [...pick.resolutions.entries()].filter(([key]) => key !== 'telemetry').sort(([first], [second]) => first.localeCompare(second));
-			const suppressedTelemetry = [...pick.suppressedTelemetry.entries()].filter(([key]) => key !== 'telemetry').sort(([first], [second]) => first.localeCompare(second));
-			const telemetrySource = [...pick.resolutions.entries()].find(([key]) => key === 'telemetry' || key.startsWith('telemetry.'))?.[1].source;
-			content += markdownTable(
-				['Property', 'Value'],
-				[
-					['Active sources (precedence order)', activeSources],
-					['Supplied keys', String(resolutions.length + suppressedTelemetry.length)],
-					[localize('telemetryBlockSource', "Selected telemetry block"), managedSettingsSourceShortLabel(telemetrySource ?? 'none')],
-					['Effective VS Code policy keys', String(effectiveKeyCount)]
-				]
-			);
-			content += `*${localize('managedSettingsPrecedence', "Precedence is native MDM, then server, then file. Most settings resolve per key, filling gaps from lower channels. Telemetry selects one whole block: omitted leaves never inherit from weaker blocks. Empty or unknown-only server/file objects still select a block; native MDM exposes only declared flat keys. The internal telemetry presence marker is not a policy setting. For sandbox.enabled, any managed true wins regardless of channel precedence, matching the runtime sandbox floor.")}*\n\n`;
-
-			content += '### Effective Resolution\n\n';
-			if (resolutions.length > 0) {
-				content += markdownTable(
-					['Key', 'Effective Value', 'Winning Source'],
-					resolutions.map(([key, resolution]) => [
-						key,
-						formatDiagnosticValue(resolution.value),
-						managedSettingsSourceShortLabel(resolution.source)
-					])
-				);
-
-				const contributionRows = resolutions.flatMap(([key, resolution]) => resolution.contributions.map(contribution => [
-					key,
-					managedSettingsSourceShortLabel(contribution.channel),
-					formatDiagnosticValue(contribution.value),
-					contribution.channel === resolution.source ? 'Effective' : 'Overridden'
-				]));
-				content += markdownDetails(
-					'Per-channel contributions',
-					markdownTable(['Key', 'Source', 'Value', 'Status'], contributionRows)
-				);
-			} else {
-				content += `*${localize('noSelectedManagedSettingsKeys', "The selected sources supply no managed-settings leaves.")}*\n\n`;
-			}
-			if (suppressedTelemetry.length > 0) {
-				content += markdownDetails(
-					localize('excludedTelemetryContributions', "Telemetry contributions excluded by the selected block"),
-					markdownTable(
-						['Key', 'Source', 'Status'],
-						suppressedTelemetry.flatMap(([key, contributions]) => contributions.map(contribution => [
-							key,
-							managedSettingsSourceShortLabel(contribution.channel),
-							localize('excludedTelemetryStatus', "Excluded by higher-priority telemetry block (value omitted)"),
-						]))
-					)
-				);
-			}
-			content += markdownDetails('Merged normalized bag', markdownJsonBlock(pick.values));
-			content += markdownDetails('Effective VS Code policy bag', markdownJsonBlock(effective));
-
-			content += `### Normalization and Parse Issues (${parseErrors.length})\n\n`;
-			if (parseErrors.length > 0) {
-				content += markdownTable(
-					['Stage', 'Message'],
-					parseErrors.map(({ stage, message }) => [stage, message])
-				);
-			} else {
-				content += '*None.*\n\n';
-			}
-
-			content += '### Delivery Channel Details\n\n';
-			content += '#### Native MDM\n\n';
-			content += markdownTable(
-				['Property', 'Value'],
-				[
-					['Available', nativeManagedSettingsService ? 'yes' : 'no'],
-					['Contributes winning keys', channelContributes('nativeMdm') ? 'yes' : 'no']
-				]
-			);
-			if (nativeManagedSettingsService) {
-				content += '*The native policy watcher exposes only declared scalar keys, so its source values are already definition-scoped and canonical.*\n\n';
-				content += managedSettingsPipeline('Source values (definition-scoped)', nativeManagedSettings, nativeManagedSettings, nativeProjected);
-			}
-
-			content += '#### File (managed-settings.json)\n\n';
-			content += markdownTable(
-				['Property', 'Value'],
-				[
-					['Available', fileManagedSettingsService ? 'yes' : 'no'],
-					['Contributes winning keys', channelContributes('file') ? 'yes' : 'no']
-				]
-			);
-			if (fileManagedSettingsService) {
-				content += managedSettingsPipeline('Raw parsed file', fileRawManagedSettings, fileManagedSettings, fileProjected);
-			}
-
-			content += markdownDetails(
-				'VS Code managed-settings schema',
-				'*Only keys declared here can reach VS Code policy callbacks. Runtime-owned keys may still be enforced by the Copilot runtime even when absent from the projections above.*\n\n' +
-				markdownJsonBlock(declaredDefinitions)
-			);
-
-		} catch (error) {
-			content += `*Error rendering managed settings diagnostics: ${markdownText(getErrorMessage(error))}*\n\n`;
-		}
 
 		content += '## Policy-Controlled Settings\n\n';
 
@@ -1144,14 +821,12 @@ class PolicyDiagnosticsAction extends Action2 {
 
 				let policyDetails = '';
 				for (const setting of appliedPolicy) {
-					const managedSettingsKeys = setting.property.policy?.managedSettings ? Object.keys(setting.property.policy.managedSettings).join(', ') : '';
 					policyDetails += `**${markdownText(setting.key)}**\n\n`;
 					policyDetails += markdownTable(
 						['Property', 'Value'],
 						[
 							['Policy name', setting.name],
 							['Policy source', getPolicySource(setting.name)],
-							['Managed settings', managedSettingsKeys || 'n/a'],
 							['Default value', formatDiagnosticValue(setting.property.default)],
 							['Current value', formatDiagnosticValue(setting.inspection.value)],
 							['Policy value', formatDiagnosticValue(setting.inspection.policyValue)]
@@ -1235,10 +910,6 @@ class PolicyDiagnosticsAction extends Action2 {
 			markdownTable(
 				['Diagnostic', 'Result'],
 				[
-					['Account policy gate', summary.accountPolicyGate],
-					['Managed-settings sources', summary.managedSettingsSources],
-					['Effective managed settings', summary.effectiveManagedSettings],
-					['Managed-settings issues', summary.managedSettingsIssues],
 					['Policy-controlled settings', summary.policyControlledSettings]
 				]
 			) +
@@ -1276,49 +947,12 @@ class PolicyDiagnosticsAction extends Action2 {
 	}
 }
 
-class SyncAccountPolicyAction extends Action2 {
-
-	constructor() {
-		super({
-			id: 'workbench.action.syncAccountPolicy',
-			title: localize2('syncAccountPolicy', 'Sync Account Policy'),
-			category: Categories.Developer,
-			f1: true
-		});
-	}
-
-	async run(accessor: ServicesAccessor): Promise<void> {
-		const defaultAccountService = accessor.get(IDefaultAccountService);
-		const dialogService = accessor.get(IDialogService);
-		const logService = accessor.get(ILogService);
-
-		try {
-			logService.info('[DefaultAccount] Manually syncing account policy');
-			await defaultAccountService.refresh({ forceRefresh: true, retryManagedSettings: true });
-			if (isManagedSettingsFreshnessBlocking(defaultAccountService.managedSettingsFreshness)) {
-				logService.warn('[DefaultAccount] Account policy sync completed without satisfying managed settings freshness');
-				await dialogService.error(localize('syncAccountPolicy.blocked', "Failed to sync account policy."), localize('syncAccountPolicy.blocked.detail', "The required managed settings could not be refreshed."));
-				return;
-			}
-			await dialogService.info(localize('syncAccountPolicy.success', "Account policy has been synced."));
-		} catch (error) {
-			logService.error('[DefaultAccount] Failed to sync account policy', error);
-			await dialogService.error(
-				localize('syncAccountPolicy.error', "Failed to sync account policy."),
-				error instanceof Error ? error.message : String(error)
-			);
-		}
-	}
-}
-
-// --- Actions Registration
 registerAction2(InspectContextKeysAction);
 registerAction2(ToggleScreencastModeAction);
 registerAction2(LogStorageAction);
 registerAction2(LogWorkingCopiesAction);
 registerAction2(RemoveLargeStorageEntriesAction);
 registerAction2(PolicyDiagnosticsAction);
-registerAction2(SyncAccountPolicyAction);
 if (!product.commit) {
 	registerAction2(StartTrackDisposables);
 	registerAction2(SnapshotTrackedDisposables);

@@ -8,28 +8,22 @@ import { ITreeNode } from '../../../../../base/browser/ui/tree/tree.js';
 import { ToolBar } from '../../../../../base/browser/ui/toolbar/toolbar.js';
 import { IAction } from '../../../../../base/common/actions.js';
 import { Disposable, toDisposable } from '../../../../../base/common/lifecycle.js';
-import { Event } from '../../../../../base/common/event.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { ConfigurationTarget, IConfigurationOverrides, IConfigurationValue } from '../../../../../platform/configuration/common/configuration.js';
-import { ConfigurationScope, Extensions, IConfigurationRegistry } from '../../../../../platform/configuration/common/configurationRegistry.js';
-import { Registry } from '../../../../../platform/registry/common/platform.js';
+import { ConfigurationScope } from '../../../../../platform/configuration/common/configurationRegistry.js';
 import { TestConfigurationService } from '../../../../../platform/configuration/test/common/testConfigurationService.js';
 import { IContextMenuService } from '../../../../../platform/contextview/browser/contextView.js';
-import { MANAGED_SANDBOX_ALLOWED_HOSTS_KEY, MANAGED_SANDBOX_ALLOW_BYPASS_KEY, MANAGED_SANDBOX_ALLOW_DEV_TOOL_ACCESS_KEY, MANAGED_SANDBOX_ALLOW_LOCAL_NETWORK_KEY, MANAGED_SANDBOX_ALLOW_OUTBOUND_KEY, MANAGED_SANDBOX_ENABLED_KEY, MANAGED_SANDBOX_LSP_SERVERS_KEY, MANAGED_SANDBOX_MCP_SERVERS_KEY, IManagedSettingsService, NullManagedSettingsService } from '../../../../../platform/policy/common/managedSettings.js';
-import { AgentSandboxSettingId } from '../../../../../platform/sandbox/common/settings.js';
 import { ISetting } from '../../../../services/preferences/common/preferences.js';
 import { SettingsTarget } from '../../browser/preferencesWidgets.js';
 import { AbstractSettingRenderer, ISettingChangeEvent, SettingTreeRenderers } from '../../browser/settingsTree.js';
 import { SettingsTreeElement, SettingsTreeGroupElement, SettingsTreeModel, SettingsTreeSettingElement } from '../../browser/settingsTreeModels.js';
 import { ExperimentalSettingsService, IExperimentalSettingsService } from '../../../../services/configuration/common/experimentalSettings.js';
 import { APPLY_ALL_PROFILES_SETTING } from '../../../../services/configuration/common/configuration.js';
-import { IWorkbenchEnvironmentService } from '../../../../services/environment/common/environmentService.js';
 import { mock } from '../../../../../base/test/common/mock.js';
 import { TestContextMenuService, workbenchInstantiationService } from '../../../../test/browser/workbenchTestServices.js';
-import { IManagedSettingsPresentationService, ManagedSettingsPresentationService } from '../../../../services/configuration/common/managedSettingsPresentation.js';
+import { AgentSandboxSettingId } from '../../../../../platform/sandbox/common/settings.js';
 import { terminalContribConfiguration } from '../../../terminal/terminalContribExports.js';
-import { AgentNetworkDomainSettingId } from '../../../../../platform/networkFilter/common/settings.js';
 
 class TestSettingRenderer extends AbstractSettingRenderer {
 	readonly templateId = 'test';
@@ -47,7 +41,6 @@ class TestSettingRenderer extends AbstractSettingRenderer {
 					dispose() { },
 					updateScopeOverrides() { },
 					updateWorkspaceTrust() { },
-					updateSyncIgnored() { },
 					updateDefaultOverrideIndicator() { },
 					updatePreviewIndicator() { },
 					updateAdvancedIndicator() { },
@@ -102,9 +95,7 @@ function createSettingElement(deprecationMessageSeverity: 'warning' | 'info'): S
 		{ extensionRecommendations: undefined } as never,
 		{ currentProfile: { isDefault: true } } as never,
 		new TestConfigurationService() as unknown as never,
-		false,
 		new class extends mock<IExperimentalSettingsService>() { override hasAssignment() { return false; } }(),
-		new class extends mock<IManagedSettingsPresentationService>() { override getValue() { return undefined; } }(),
 	);
 	element.inspectSelf = () => { };
 	return element;
@@ -112,18 +103,13 @@ function createSettingElement(deprecationMessageSeverity: 'warning' | 'info'): S
 
 suite('SettingsTree renderer', () => {
 	const store = ensureNoDisposablesAreLeakedInTestSuite();
-	const registry = Registry.as<IConfigurationRegistry>(Extensions.Configuration);
-	assert.ok(terminalContribConfiguration);
-	const configurationNode = { id: 'sandboxRendererPresentationTest', properties: Object.fromEntries(Object.entries({ ...terminalContribConfiguration }).filter(([, property]) => property.managedSettingsPresentation)) };
-	suiteSetup(() => registry.registerConfiguration(configurationNode));
-	suiteTeardown(() => registry.deregisterConfigurations([configurationNode]));
 
 	suite('array overrides', () => {
-		function renderArray(settingsTarget: SettingsTarget, defaultValue: string[], inherited = false) {
+		function renderArray(settingsTarget: SettingsTarget, defaultValue: string[]) {
 			const key = 'terminal.integrated.commandsToSkipShell';
 			const userValue = [...defaultValue, '-workbench.action.quickOpen'];
 			const defaults = new TestConfigurationService({ [key]: defaultValue });
-			const scoped = new TestConfigurationService(inherited ? {} : { [key]: userValue });
+			const scoped = new TestConfigurationService({ [key]: userValue });
 			const configuration = new class extends TestConfigurationService {
 				isSettingAppliedForAllProfiles(): boolean { return false; }
 				override inspect<T>(key: string, overrides?: IConfigurationOverrides): IConfigurationValue<T> {
@@ -143,9 +129,6 @@ suite('SettingsTree renderer', () => {
 				store.add(service.onDidChangeConfigurationEmitter);
 			}
 			const instantiationService = workbenchInstantiationService({ configurationService: () => configuration }, store);
-			instantiationService.stub(IWorkbenchEnvironmentService, { isSessionsWindow: true });
-			instantiationService.stub(IManagedSettingsService, new NullManagedSettingsService());
-			instantiationService.stub(IManagedSettingsPresentationService, store.add(instantiationService.createInstance(ManagedSettingsPresentationService)));
 			instantiationService.stub(IExperimentalSettingsService, store.add(new ExperimentalSettingsService()));
 			const contextMenuService = new class extends TestContextMenuService {
 				delegate: Parameters<IContextMenuService['showContextMenu']>[0] | undefined;
@@ -190,25 +173,6 @@ suite('SettingsTree renderer', () => {
 			return { changes, removeLastItem, reset, render, scoped, key, element, userValue };
 		}
 
-		for (const defaultValue of [[], ['default-command']]) {
-			test(`preserves the explicit ${defaultValue.length ? 'nonempty' : 'empty'} default array when clearing an inherited Agents value`, async () => {
-				const { changes, removeLastItem, render, scoped, key, element } = renderArray(ConfigurationTarget.WORKSPACE, defaultValue, true);
-				removeLastItem();
-				await scoped.setUserConfiguration(key, changes[0].value);
-				render();
-
-				assert.deepStrictEqual({
-					changes,
-					displayed: element.value,
-					configured: element.isConfigured,
-				}, {
-					changes: [{ value: defaultValue, manualReset: false }],
-					displayed: defaultValue,
-					configured: true,
-				});
-			});
-		}
-
 		for (const { name, target, expected } of [
 			{ name: 'Workspace', target: ConfigurationTarget.WORKSPACE, expected: [] },
 			{ name: 'Folder', target: URI.file('/workspace'), expected: [] },
@@ -220,159 +184,7 @@ suite('SettingsTree renderer', () => {
 				assert.deepStrictEqual(changes, [{ value: expected, manualReset: false }]);
 			});
 		}
-
-		test('Reset Setting still removes the Agents array override and restores inheritance', async () => {
-			const { changes, reset, render, scoped, key, element, userValue } = renderArray(ConfigurationTarget.WORKSPACE, []);
-			await reset();
-			await scoped.setUserConfiguration(key, changes[0].value);
-			render();
-
-			assert.deepStrictEqual({
-				changes,
-				displayed: element.value,
-				configured: element.isConfigured,
-			}, {
-				changes: [{ value: undefined, manualReset: true }],
-				displayed: userValue,
-				configured: false,
-			});
-		});
 	});
-
-	for (const key of [AgentSandboxSettingId.AgentSandboxEnabled, AgentSandboxSettingId.AgentSandboxAllowUnsandboxedCommands, AgentSandboxSettingId.AgentSandboxAllowNetwork, AgentSandboxSettingId.AgentSandboxAllowLocalNetwork, AgentSandboxSettingId.AgentSandboxAllowDevToolAccess, AgentSandboxSettingId.AgentSandboxMcpServers, AgentSandboxSettingId.AgentSandboxLspServers]) {
-		test(`renders managed state and unlocks ${key} after policy removal`, () => {
-			const isEnabled = key === AgentSandboxSettingId.AgentSandboxEnabled;
-			const isServerSandbox = key === AgentSandboxSettingId.AgentSandboxMcpServers || key === AgentSandboxSettingId.AgentSandboxLspServers;
-			const configuration = new class extends TestConfigurationService {
-				isSettingAppliedForAllProfiles(): boolean { return false; }
-			}({ [key]: isEnabled ? 'off' : !isServerSandbox, [APPLY_ALL_PROFILES_SETTING]: [] });
-			store.add(configuration.onDidChangeConfigurationEmitter);
-			const instantiationService = workbenchInstantiationService({ configurationService: () => configuration }, store);
-			let required = true;
-			let allowBypass: boolean | undefined = false;
-			let allowOutbound: boolean | undefined = false;
-			let sandboxServers: boolean | undefined = true;
-			instantiationService.stub(IManagedSettingsService, new class extends mock<IManagedSettingsService>() {
-				override readonly onDidChangeManagedSettings = Event.None;
-				override getManagedSettingValue(key: string) {
-					if (key === MANAGED_SANDBOX_MCP_SERVERS_KEY || key === MANAGED_SANDBOX_LSP_SERVERS_KEY) {
-						return sandboxServers;
-					}
-					if (key === MANAGED_SANDBOX_ALLOW_OUTBOUND_KEY || key === MANAGED_SANDBOX_ALLOW_LOCAL_NETWORK_KEY || key === MANAGED_SANDBOX_ALLOW_DEV_TOOL_ACCESS_KEY) {
-						return allowOutbound;
-					}
-					return key === MANAGED_SANDBOX_ALLOW_BYPASS_KEY ? allowBypass : key === MANAGED_SANDBOX_ENABLED_KEY && required ? true : undefined;
-				}
-			}());
-			instantiationService.stub(IExperimentalSettingsService, store.add(new ExperimentalSettingsService()));
-			instantiationService.stub(IManagedSettingsPresentationService, store.add(instantiationService.createInstance(ManagedSettingsPresentationService)));
-			const model = store.add(instantiationService.createInstance(SettingsTreeModel, { settingsTarget: ConfigurationTarget.USER_LOCAL }, true));
-			model.update({
-				id: 'test', label: 'Test',
-				settings: [new class extends mock<ISetting>() {
-					override key = key;
-					override type = isEnabled ? 'string' : 'boolean';
-					override enum = isEnabled ? ['off', 'on'] : undefined;
-					override description = ['Sandbox setting'];
-					override scope = ConfigurationScope.RESOURCE;
-				}()],
-			});
-			const element = model.getElementsByName(key)![0];
-			const renderers = store.add(instantiationService.createInstance(SettingTreeRenderers));
-			const renderer = renderers.allRenderers.find(renderer => renderer.templateId === (isEnabled ? 'settings.enum.template' : 'settings.bool.template'))!;
-			const container = document.createElement('div');
-			const template = renderer.renderTemplate(container);
-			store.add(toDisposable(() => renderer.disposeTemplate(template)));
-			const node = new class extends mock<ITreeNode<SettingsTreeElement, never>>() { override element = element; }();
-			const render = () => {
-				renderer.renderElement(node, 0, template);
-				return {
-					disabled: isEnabled ? container.querySelector('select')!.disabled : container.querySelector('[role="checkbox"]')!.getAttribute('aria-disabled') === 'true',
-					value: isEnabled ? container.querySelector('select')!.selectedOptions[0].text : container.querySelector('[role="checkbox"]')!.getAttribute('aria-checked') === 'true',
-					indicator: container.textContent?.includes('Managed by organization'),
-				};
-			};
-			const managed = render();
-			allowBypass = true;
-			allowOutbound = true;
-			sandboxServers = false;
-			const bypassAllowed = render();
-			required = false;
-			allowBypass = undefined;
-			allowOutbound = undefined;
-			sandboxServers = undefined;
-			assert.deepStrictEqual({ managed, bypassAllowed, removed: render() }, {
-				managed: { disabled: true, value: isEnabled ? 'on' : isServerSandbox, indicator: true },
-				bypassAllowed: { disabled: isEnabled, value: isEnabled ? 'on' : !isServerSandbox, indicator: isEnabled },
-				removed: { disabled: false, value: isEnabled ? 'off' : !isServerSandbox, indicator: false },
-			});
-		});
-	}
-
-	for (const allowedHosts of [[], ['managed.example', '*.managed.example']]) {
-		test(`makes managed allowed domains ${JSON.stringify(allowedHosts)} read-only and restores editing after removal`, () => {
-			const key = AgentNetworkDomainSettingId.AllowedNetworkDomains;
-			const localHosts = ['local.example'];
-			const configuration = new class extends TestConfigurationService {
-				isSettingAppliedForAllProfiles(): boolean { return false; }
-			}({ [key]: localHosts, [APPLY_ALL_PROFILES_SETTING]: [] });
-			store.add(configuration.onDidChangeConfigurationEmitter);
-			const instantiationService = workbenchInstantiationService({ configurationService: () => configuration }, store);
-			let managedHosts: string | undefined;
-			instantiationService.stub(IManagedSettingsService, new class extends mock<IManagedSettingsService>() {
-				override readonly onDidChangeManagedSettings = Event.None;
-				override getManagedSettingValue(key: string) { return key === MANAGED_SANDBOX_ALLOWED_HOSTS_KEY ? managedHosts : undefined; }
-			}());
-			instantiationService.stub(IManagedSettingsPresentationService, store.add(instantiationService.createInstance(ManagedSettingsPresentationService)));
-			instantiationService.stub(IExperimentalSettingsService, store.add(new ExperimentalSettingsService()));
-			const model = store.add(instantiationService.createInstance(SettingsTreeModel, { settingsTarget: ConfigurationTarget.USER_LOCAL }, true));
-			model.update({
-				id: 'test', label: 'Test',
-				settings: [new class extends mock<ISetting>() {
-					override key = key;
-					override type = 'array';
-					override arrayItemType = 'string';
-					override description = [];
-					override scope = ConfigurationScope.APPLICATION;
-				}()],
-			});
-			const element = model.getElementsByName(key)![0];
-			const renderers = store.add(instantiationService.createInstance(SettingTreeRenderers));
-			const changes: ISettingChangeEvent[] = [];
-			store.add(renderers.onDidChangeSetting(change => changes.push(change)));
-			const renderer = renderers.allRenderers.find(renderer => renderer.templateId === 'settings.array.template')!;
-			const container = document.createElement('div');
-			const template = renderer.renderTemplate(container);
-			store.add(toDisposable(() => renderer.disposeTemplate(template)));
-			const node = new class extends mock<ITreeNode<SettingsTreeElement, never>>() { override element = element; }();
-			const render = () => {
-				renderer.renderElement(node, 0, template);
-				return {
-					values: Array.from(container.querySelectorAll('.setting-list-value'), row => row.textContent),
-					addHidden: !!container.querySelector('.setting-list-hide-add-button'),
-					actions: container.querySelectorAll('[aria-label="Edit Item"], [aria-label="Remove Item"]').length,
-					draggable: Array.from(container.querySelectorAll<HTMLElement>('.setting-list-row'), row => row.draggable),
-					indicator: container.textContent?.includes('Managed by organization'),
-				};
-			};
-			const initial = render();
-			container.querySelector<HTMLElement>('.setting-list-row')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-			assert.ok(container.querySelector('input'), 'The local list should be editable before policy arrives');
-			managedHosts = JSON.stringify(allowedHosts);
-			const locked = render();
-			container.querySelector<HTMLElement>('.setting-list-row')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-			const editing = !!container.querySelector('input');
-			managedHosts = undefined;
-			assert.deepStrictEqual({ initial, locked, editing, removed: render(), changes, stored: configuration.getValue(key) }, {
-				initial: { values: localHosts, addHidden: false, actions: 2, draggable: [true], indicator: false },
-				locked: { values: allowedHosts, addHidden: true, actions: 0, draggable: allowedHosts.map(() => false), indicator: true },
-				editing: false,
-				removed: initial,
-				changes: [],
-				stored: localHosts,
-			});
-		});
-	}
 
 	test('disposes the setting toolbar with its template', () => {
 		const renderer = new TestSettingRenderer();

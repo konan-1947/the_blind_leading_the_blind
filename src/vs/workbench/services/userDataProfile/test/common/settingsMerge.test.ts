@@ -4,12 +4,12 @@
  *--------------------------------------------------------------------------------------------*/
 
 import assert from 'assert';
-import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
+import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { addSetting, updateIgnoredSettings } from '../../common/settingsMerge.js';
 
 const formattingOptions = { eol: '\n', insertSpaces: false, tabSize: 4 };
 
-suite('SettingsMerge - Compute Remote Content', () => {
+suite('SettingsMerge - Update Ignored Settings', () => {
 
 	ensureNoDisposablesAreLeakedInTestSuite();
 

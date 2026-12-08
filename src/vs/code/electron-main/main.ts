@@ -66,7 +66,6 @@ import { IPolicyService, NullPolicyService } from '../../platform/policy/common/
 import { NativePolicyService } from '../../platform/policy/node/nativePolicyService.js';
 import { FilePolicyService } from '../../platform/policy/common/filePolicyService.js';
 import { MultiplexPolicyService } from '../../platform/policy/common/multiplexPolicyService.js';
-import { INativeManagedSettingsService, IFileManagedSettingsService, NullNativeManagedSettingsService, NullFileManagedSettingsService } from '../../platform/policy/common/managedSettings.js';
 import { DisposableStore } from '../../base/common/lifecycle.js';
 import { IUriIdentityService } from '../../platform/uriIdentity/common/uriIdentity.js';
 import { UriIdentityService } from '../../platform/uriIdentity/common/uriIdentityService.js';
@@ -228,10 +227,6 @@ class CodeMain {
 		} else if (environmentMainService.policyFile) {
 			policyServices.push(disposables.add(new FilePolicyService(environmentMainService.policyFile, fileService, logService)));
 		}
-
-		// Managed settings sources tied to GitHub Copilot (registry/plist/well-known files) are removed from this build
-		services.set(INativeManagedSettingsService, new NullNativeManagedSettingsService());
-		services.set(IFileManagedSettingsService, new NullFileManagedSettingsService());
 
 		if (policyServices.length > 1) {
 			policyService = disposables.add(new MultiplexPolicyService(policyServices, logService));

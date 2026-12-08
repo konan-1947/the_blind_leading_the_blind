@@ -5,9 +5,8 @@
 
 import { Emitter, Event, EventMultiplexer } from '../../../../base/common/event.js';
 import {
-	ILocalExtension, IGalleryExtension, IExtensionIdentifier, IExtensionsControlManifest, IExtensionGalleryService, InstallOptions, UninstallOptions, InstallExtensionResult, ExtensionManagementError, ExtensionManagementErrorCode, Metadata, InstallOperation, EXTENSION_INSTALL_SOURCE_CONTEXT, InstallExtensionInfo,
+	ILocalExtension, IGalleryExtension, IExtensionIdentifier, IExtensionsControlManifest, IExtensionGalleryService, InstallOptions, UninstallOptions, InstallExtensionResult, ExtensionManagementError, ExtensionManagementErrorCode, Metadata, InstallOperation, InstallExtensionInfo,
 	IProductVersion,
-	ExtensionInstallSource,
 	DidUpdateExtensionMetadata,
 	UninstallExtensionInfo,
 	IAllowedExtensionsService,
@@ -464,12 +463,10 @@ export class ExtensionManagementService extends CommontExtensionManagementServic
 					throw new Error(localize('Manifest is not found', "Installing Extension {0} failed: Manifest is not found.", extension.displayName || extension.name));
 				}
 
-				if (options?.context?.[EXTENSION_INSTALL_SOURCE_CONTEXT] !== ExtensionInstallSource.SETTINGS_SYNC) {
-					await this.checkForWorkspaceTrust(manifest, false);
+				await this.checkForWorkspaceTrust(manifest, false);
 
-					if (!options?.donotIncludePackAndDependencies) {
-						await this.checkInstallingExtensionOnWeb(extension, manifest);
-					}
+				if (!options?.donotIncludePackAndDependencies) {
+					await this.checkInstallingExtensionOnWeb(extension, manifest);
 				}
 
 				const servers = await this.getExtensionManagementServersToInstall(extension, manifest);
@@ -510,13 +507,10 @@ export class ExtensionManagementService extends CommontExtensionManagementServic
 			await this.checkForTrustedPublishers([{ extension: gallery, manifest, checkForPackAndDependencies: !installOptions?.donotIncludePackAndDependencies }],);
 		}
 
-		if (installOptions?.context?.[EXTENSION_INSTALL_SOURCE_CONTEXT] !== ExtensionInstallSource.SETTINGS_SYNC) {
+		await this.checkForWorkspaceTrust(manifest, false);
 
-			await this.checkForWorkspaceTrust(manifest, false);
-
-			if (!installOptions?.donotIncludePackAndDependencies) {
-				await this.checkInstallingExtensionOnWeb(gallery, manifest);
-			}
+		if (!installOptions?.donotIncludePackAndDependencies) {
+			await this.checkInstallingExtensionOnWeb(gallery, manifest);
 		}
 
 		servers = servers?.length ? this.validServers(gallery, manifest, servers) : await this.getExtensionManagementServersToInstall(gallery, manifest);

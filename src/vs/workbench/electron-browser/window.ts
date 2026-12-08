@@ -272,20 +272,6 @@ export class NativeWindow extends BaseWindow {
 			);
 		});
 
-		ipcRenderer.on('vscode:showArgvParseWarning', () => {
-			this.notificationService.prompt(
-				Severity.Warning,
-				localize("showArgvParseWarning", "The runtime arguments file 'argv.json' contains errors. Please correct them and restart."),
-				[{
-					label: localize('showArgvParseWarningAction', "Open File"),
-					run: () => this.editorService.openEditor({ resource: this.nativeEnvironmentService.argvResource })
-				}],
-				{
-					priority: NotificationPriority.URGENT
-				}
-			);
-		});
-
 		// Fullscreen Events
 		ipcRenderer.on('vscode:enterFullScreen', () => setFullscreen(true, mainWindow));
 		ipcRenderer.on('vscode:leaveFullScreen', () => setFullscreen(false, mainWindow));

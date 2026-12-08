@@ -108,15 +108,11 @@ export class ExtensionMemento implements vscode.Memento {
 
 export class ExtensionGlobalMemento extends ExtensionMemento {
 
-	private readonly _extension: IExtensionDescription;
-
-	setKeysForSync(keys: string[]): void {
-		this._storage.registerExtensionStorageKeysToSync({ id: this._id, version: this._extension.version }, keys);
-	}
+	// Settings Sync is removed from this build: the stable API is kept but has no effect.
+	setKeysForSync(_keys: readonly string[]): void { }
 
 	constructor(extensionDescription: IExtensionDescription, storage: ExtHostStorage) {
 		super(extensionDescription.identifier.value, true, storage);
-		this._extension = extensionDescription;
 	}
 
 }
