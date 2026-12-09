@@ -46,15 +46,20 @@ Biến bản fork VS Code 1.143.1 này thành app riêng tên **"The Blind Leadi
 
 ### Checkpoint 2 — Đưa extension vào dạng built-in (bước đệm)
 Mục đích: app luôn chạy được trong lúc chuyển dần sang core.
-- [ ] Lấy nguồn từ nhánh `main` (5.1.1) của repo extension
-- [ ] Copy vào `extensions/ai-cli-diff-view/` (không lấy `.git`, `out`, file nháp); thêm vào [build/npm/dirs.ts](build/npm/dirs.ts)
-- [ ] `esbuild.mts` theo mẫu [extensions/git/esbuild.mts](extensions/git/esbuild.mts): bundle `src/extension.ts`, `vscode` và `node-pty` external; copy `media/`, `res/webview/` và thư viện webview
+- [ ] Lấy nguồn từ nhánh **`dev`** (6.3.1, 2026-12-06) của repo extension. Không dùng `main` (5.1.1, 2026-11-15): bản đó thiếu Claude UI, OMP, Sessions và phần gắn file với session (attribution)
+- [ ] Copy vào `extensions/ai-cli-diff-view/` (không lấy `.git`, `out`, `dist`, file nháp, `code_to_test/`); thêm vào [build/npm/dirs.ts](build/npm/dirs.ts)
+- [ ] Build theo mẫu [extensions/git/esbuild.mts](extensions/git/esbuild.mts): bundle `src/extension.ts`, `vscode` và `node-pty` external; copy `media/`, `res/webview/` và thư viện webview
+- [ ] Build app Vue `webview-ui/claude/` (Vite, ra `dist/claude-ui/`) trong quá trình build của repo; `@anthropic-ai/claude-agent-sdk` không bundle binary CLI của SDK
 - [ ] **node-pty:** dùng bản của core, bỏ `@electron/rebuild`; bỏ thứ chỉ dành cho marketplace (`@vscode/vsce`, `vscode:prepublish`…)
 - [ ] Chặn bản trên Open VSX (`konan1947.ai-cli-diff-view`) ghi đè bản built-in
 - [ ] Bật mặc định, hiện trong mục Built-in
 - [ ] **Đo mốc hiệu năng:** RAM và độ trễ mở tab khi có 20 và 50 diff mở cùng lúc
 
 **Giấy phép:** extension là code của chủ dự án (`konan-1947`), hiện phát hành theo AGPL-3.0; VS Code dùng MIT. Các người đóng góp bên ngoài (PR #27 của Mr. Chip/zouyu, commit `20aa526` của Lem) đã đồng ý cho dùng phần code của họ trong app (2026-12-09), nên có thể đưa code extension vào core dưới giấy phép tuỳ chọn.
+
+**Cần chốt trước khi đưa bản `dev` vào core:**
+- `@anthropic-ai/claude-agent-sdk` có điều khoản riêng (`SEE LICENSE IN README.md`), cần đọc trước khi đóng gói vào app.
+- Checkpoint 3–6 được lập theo bản 5.1.1; bản `dev` thêm Claude UI, OMP (`src/omp2/`), Sessions (`src/sessions/`), attribution (`src/diff/attributionLedger.ts`), kiểu Watch của Agent mode, nên cần lập lại các checkpoint này.
 
 ### Checkpoint 3 — Giao diện diff native (lợi nhiều nhất)
 Vì sao: hiện mỗi file diff là một iframe chứa riêng một bản Monaco, bật `retainContextWhenHidden`; diff Myers O(n²) chạy trong extension host.
@@ -90,3 +95,4 @@ Vì sao: hiện mỗi file diff là một iframe chứa riêng một bản Monac
 - 2026-12-08: Xong Checkpoint 0. Lập lộ trình tích hợp AI CLI Diff View và đổi tên thương hiệu.
 - 2026-12-09: Thử vẽ lại logo theo hướng hài hước (`branding/drafts/`), cuối cùng chọn dùng logo gốc. Xong Checkpoint 1 (đổi tên + bộ logo), chưa commit.
 - 2026-12-09: Phân tích khả năng tích hợp native AI CLI Diff View vào core. Đã xin và được người đóng góp ngoài đồng ý dùng code trong app, nên giấy phép không còn là rào cản. Extension đã archive nên chốt chuyển hẳn vào core, làm dần; lập lại Checkpoint 2–7.
+- 2026-12-09: Đổi nguồn tích hợp sang nhánh `dev` (6.3.1) thay cho `main` (5.1.1). Ghi lại các việc cần chốt: giấy phép Agent SDK, lập lại Checkpoint 3–6. Claude UI (uic) là code của chủ dự án (đã viết lại, không còn code Claudix); đã cập nhật tài liệu trên nhánh `dev` của extension.
