@@ -7,10 +7,10 @@
  * is still tracked.
  *
  * On top of the built-in list below, users can add `.gitignore`-style patterns
- * through `ai-cli-diff-view.excludedPaths` (see `refreshPathExclusions()`).
+ * through `aiCli.excludedPaths` (see `refreshPathExclusions()`).
  * They only ADD to the built-in list; they never replace it.
  *
- * With `ai-cli-diff-view.respectGitignore` (default on), files matched by the
+ * With `aiCli.respectGitignore` (default on), files matched by the
  * repo's own `.gitignore` files / `.git/info/exclude` are skipped too, so build
  * output or unpacked packages an agent writes in bulk never open a diff (issue #37).
  */
@@ -18,6 +18,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import ignore from 'ignore';
+import { aiCliConfig, AiCliKey } from '../util/aiCliConfig';
 
 const EXCLUDED_SEGMENTS = new Set([
   'node_modules',
@@ -103,13 +104,13 @@ export function clearGitignoreCache(): void {
  * Called on activation and whenever the configuration changes — see `extension.ts`.
  */
 export function refreshPathExclusions(): void {
-  const config = vscode.workspace.getConfiguration('ai-cli-diff-view');
-  const entries = config.get<unknown>('excludedPaths', []);
+  const config = aiCliConfig();
+  const entries = config.get<unknown>(AiCliKey.excludedPaths, []);
   const patterns = Array.isArray(entries)
     ? entries.filter((e): e is string => typeof e === 'string' && e.trim() !== '').map(e => e.trim())
     : [];
 
-  respectGitignore = config.get<boolean>('respectGitignore', true) !== false;
+  respectGitignore = config.get<boolean>(AiCliKey.respectGitignore, true) !== false;
   clearGitignoreCache();
 
   userRules = undefined;

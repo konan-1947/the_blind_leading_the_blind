@@ -8,6 +8,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import ignore, { Ignore } from 'ignore';
 import { splitByWorkspaceFolder } from './pathExclusions';
+import { aiCliConfig, AiCliKey } from '../util/aiCliConfig';
 
 type FileDetectionMode = 'defaultAndCustom' | 'customOnly';
 
@@ -137,12 +138,10 @@ export function looksBinary(content: string): boolean {
 }
 
 export function refreshTextFileRules(): void {
-  const config = vscode.workspace.getConfiguration('ai-cli-diff-view');
-  const mode = config.get<FileDetectionMode>('supportedFileDetectionMode', 'defaultAndCustom');
-  const patterns = [
-    ...stringList(config.get<unknown>('includedPaths', [])),
-    ...legacyIncludePatterns(config),
-  ];
+  const config = aiCliConfig();
+  const mode = config.get<FileDetectionMode>(AiCliKey.supportedFileDetectionMode, 'defaultAndCustom');
+  // The deprecated supportedFile* settings are merged into includedPaths by the core's setting migration.
+  const patterns = stringList(config.get<unknown>(AiCliKey.includedPaths, []));
 
   let included: Ignore | undefined;
   if (patterns.length > 0) {
@@ -161,63 +160,6 @@ export function refreshTextFileRules(): void {
     filenamePatterns: builtIn ? DEFAULT_TEXT_FILENAME_PATTERNS : [],
     included,
   };
-}
-
-const LEGACY_KEYS = ['supportedFileExtensions', 'supportedFilenames', 'supportedFilenamePatterns'] as const;
-type LegacyKey = typeof LEGACY_KEYS[number];
-
-/**
- * 3 setting cũ (deprecated) đổi sang mẫu `.gitignore`: đuôi `.prisma` → `*.prisma`,
- * tên file và mẫu `*`/`?` giữ nguyên (cùng chỉ so tên file, khớp ở mọi cấp).
- */
-function legacyToPattern(key: LegacyKey, value: string): string {
-  const v = value.trim();
-  if (key === 'supportedFileExtensions') {
-    return `*${v.startsWith('.') ? v : `.${v}`}`;
-  }
-  // `#` / `!` đầu dòng có nghĩa riêng trong .gitignore; `[` mở một lớp ký tự.
-  const escaped = key === 'supportedFilenames' ? v.replace(/[*?[\\]/g, '\\$&') : v.replace(/\[/g, '\\[');
-  return /^[#!]/.test(escaped) ? `\\${escaped}` : escaped;
-}
-
-function legacyIncludePatterns(config: vscode.WorkspaceConfiguration): string[] {
-  return LEGACY_KEYS.flatMap((key) =>
-    stringList(config.get<unknown>(key, [])).map((v) => legacyToPattern(key, v)));
-}
-
-/**
- * Chuyển một lần giá trị Global của 3 setting cũ (bảng "Custom file extensions"
- * cũ ghi ở Global) sang `includedPaths`, rồi xoá chúng — để bảng "Included files"
- * hiện đúng những gì user đã thêm. Giá trị ở mức Workspace vẫn được đọc qua
- * legacyIncludePatterns(), không bị động tới.
- */
-export async function migrateLegacyTextFileSettings(): Promise<void> {
-  const config = vscode.workspace.getConfiguration('ai-cli-diff-view');
-  const migrated: string[] = [];
-  const toClear: LegacyKey[] = [];
-  for (const key of LEGACY_KEYS) {
-    const values = stringList(config.inspect<unknown>(key)?.globalValue);
-    if (config.inspect<unknown>(key)?.globalValue === undefined) { continue; }
-    toClear.push(key);
-    migrated.push(...values.map((v) => legacyToPattern(key, v)));
-  }
-  if (toClear.length === 0) { return; }
-
-  const current = stringList(config.inspect<unknown>('includedPaths')?.globalValue);
-  const next = [...current];
-  for (const p of migrated) {
-    if (!next.includes(p)) { next.push(p); }
-  }
-  try {
-    if (next.length !== current.length) {
-      await config.update('includedPaths', next, vscode.ConfigurationTarget.Global);
-    }
-    for (const key of toClear) {
-      await config.update(key, undefined, vscode.ConfigurationTarget.Global);
-    }
-  } catch (err) {
-    console.warn('[ai-cli-diff] migrating legacy text file settings failed:', err);
-  }
 }
 
 function stringList(values: unknown): string[] {

@@ -21,6 +21,7 @@ import { exceedsLineLimit, exceedsSizeLimitByBytes } from './fileSizeLimit';
 import { BurstMeterConfig, WriteBurstMeter } from './writeBurstMeter';
 import { AutoOpenQueue } from './autoOpenQueue';
 import { notify } from '../util/notify';
+import { affectsAiCli, aiCliConfig, AiCliKey } from '../util/aiCliConfig';
 
 interface ExternalWriteOptions {
   burstHoldOverride?: boolean;
@@ -101,11 +102,7 @@ export class WorkspaceWatcher {
     this.watchWorkspaceFolders();
     this.applyBurstConfig();
     const d = vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration('ai-cli-diff-view.burstDetectionEnabled') ||
-          e.affectsConfiguration('ai-cli-diff-view.burstDetectionWindowMs') ||
-          e.affectsConfiguration('ai-cli-diff-view.burstDetectionThreshold') ||
-          e.affectsConfiguration('ai-cli-diff-view.burstDetectionHoldMs') ||
-          e.affectsConfiguration('ai-cli-diff-view.maxAutoOpenDiffs')) {
+      if (affectsAiCli(e, 'burstDetectionEnabled', 'burstDetectionWindowMs', 'burstDetectionThreshold', 'burstDetectionHoldMs', 'maxAutoOpenDiffs')) {
         this.applyBurstConfig();
       }
     });
@@ -114,19 +111,19 @@ export class WorkspaceWatcher {
 
   private applyBurstConfig(): void {
     this.burstMeter.updateConfig(this.loadBurstMeterConfig());
-    const config = vscode.workspace.getConfiguration('ai-cli-diff-view');
-    const holdMs = config.get<number>('burstDetectionHoldMs', 2000);
+    const config = aiCliConfig();
+    const holdMs = config.get<number>(AiCliKey.burstDetectionHoldMs, 2000);
     this.holdMs = Number.isFinite(holdMs) ? Math.min(10000, Math.max(500, holdMs)) : 2000;
-    const maxAutoOpen = config.get<number>('maxAutoOpenDiffs', 50);
+    const maxAutoOpen = config.get<number>(AiCliKey.maxAutoOpenDiffs, 50);
     this.maxAutoOpenDiffs = Number.isFinite(maxAutoOpen) ? Math.min(1000, Math.max(0, Math.floor(maxAutoOpen))) : 50;
   }
 
   private loadBurstMeterConfig(): BurstMeterConfig {
-    const config = vscode.workspace.getConfiguration('ai-cli-diff-view');
-    const windowMs = config.get<number>('burstDetectionWindowMs', 300);
-    const threshold = config.get<number>('burstDetectionThreshold', 8);
+    const config = aiCliConfig();
+    const windowMs = config.get<number>(AiCliKey.burstDetectionWindowMs, 300);
+    const threshold = config.get<number>(AiCliKey.burstDetectionThreshold, 8);
     return {
-      enabled: config.get<boolean>('burstDetectionEnabled', true),
+      enabled: config.get<boolean>(AiCliKey.burstDetectionEnabled, true),
       windowMs: Number.isFinite(windowMs) ? Math.min(5000, Math.max(50, windowMs)) : 300,
       threshold: Number.isFinite(threshold) ? Math.min(500, Math.max(2, threshold)) : 8,
     };

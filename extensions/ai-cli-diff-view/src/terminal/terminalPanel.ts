@@ -44,6 +44,7 @@ import {
 import { THEME_PRESET_IDS } from './terminalThemes';
 import { renameTabInteractive } from '../sessions/tabActions';
 import type { TabLinks } from '../sessions/tabLinks';
+import { aiCliConfig, AiCliKey } from '../util/aiCliConfig';
 
 const SETTINGS_KEY = 'ai-cli-diff-view.terminal.settings';
 const CLAUDE_UI_APPEARANCE_KEY = 'ai-cli-diff-view.claudeUi.appearance';
@@ -415,26 +416,26 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
   }
 
   private loadExclusionSettings(): ExclusionSettings {
-    const config = vscode.workspace.getConfiguration('ai-cli-diff-view');
+    const config = aiCliConfig();
     return {
       excludedPaths: this.normalizeExclusionList(
-        config.get<string[]>('excludedPaths', DEFAULT_EXCLUSION_SETTINGS.excludedPaths)
+        config.get<string[]>(AiCliKey.excludedPaths, DEFAULT_EXCLUSION_SETTINGS.excludedPaths)
       ),
-      respectGitignore: config.get<boolean>('respectGitignore', DEFAULT_EXCLUSION_SETTINGS.respectGitignore),
+      respectGitignore: config.get<boolean>(AiCliKey.respectGitignore, DEFAULT_EXCLUSION_SETTINGS.respectGitignore),
     };
   }
 
   private async saveExclusionSettings(incoming: Partial<ExclusionSettings>): Promise<void> {
     const current = this.loadExclusionSettings();
-    const config = vscode.workspace.getConfiguration('ai-cli-diff-view');
+    const config = aiCliConfig();
     // Every write fires onDidChangeConfiguration → baseline rescan, so skip each
     // update when Apply was pressed for some unrelated setting.
     const next = this.normalizeExclusionList(incoming.excludedPaths);
     if (!(next.length === current.excludedPaths.length && next.every((entry, i) => entry === current.excludedPaths[i]))) {
-      await config.update('excludedPaths', next, vscode.ConfigurationTarget.Global);
+      await config.update(AiCliKey.excludedPaths, next, vscode.ConfigurationTarget.Global);
     }
     if (typeof incoming.respectGitignore === 'boolean' && incoming.respectGitignore !== current.respectGitignore) {
-      await config.update('respectGitignore', incoming.respectGitignore, vscode.ConfigurationTarget.Global);
+      await config.update(AiCliKey.respectGitignore, incoming.respectGitignore, vscode.ConfigurationTarget.Global);
     }
   }
 
@@ -456,9 +457,9 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
   }
 
   private loadFileLimitSettings(): FileLimitSettings {
-    const config = vscode.workspace.getConfiguration('ai-cli-diff-view');
-    const value = config.get<number>('maxFileLines', DEFAULT_FILE_LIMIT_SETTINGS.maxFileLines);
-    const maxAutoOpen = config.get<number>('maxAutoOpenDiffs', DEFAULT_FILE_LIMIT_SETTINGS.maxAutoOpenDiffs);
+    const config = aiCliConfig();
+    const value = config.get<number>(AiCliKey.maxFileLines, DEFAULT_FILE_LIMIT_SETTINGS.maxFileLines);
+    const maxAutoOpen = config.get<number>(AiCliKey.maxAutoOpenDiffs, DEFAULT_FILE_LIMIT_SETTINGS.maxAutoOpenDiffs);
     return {
       maxFileLines: Number.isFinite(value)
         ? Math.min(MAX_FILE_LINES_CEILING, Math.max(0, Math.floor(value)))
@@ -472,9 +473,9 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
   private async saveFileLimitSettings(incoming: Partial<FileLimitSettings>): Promise<void> {
     const next = this.loadFileLimitSettings();
     const value = incoming.maxFileLines;
-    const config = vscode.workspace.getConfiguration('ai-cli-diff-view');
+    const config = aiCliConfig();
     await config.update(
-      'maxFileLines',
+      AiCliKey.maxFileLines,
       typeof value === 'number' && Number.isFinite(value)
         ? Math.min(MAX_FILE_LINES_CEILING, Math.max(0, Math.floor(value)))
         : next.maxFileLines,
@@ -482,7 +483,7 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
     );
     const maxAutoOpen = incoming.maxAutoOpenDiffs;
     await config.update(
-      'maxAutoOpenDiffs',
+      AiCliKey.maxAutoOpenDiffs,
       typeof maxAutoOpen === 'number' && Number.isFinite(maxAutoOpen)
         ? Math.min(MAX_AUTO_OPEN_DIFFS_CEILING, Math.max(0, Math.floor(maxAutoOpen)))
         : next.maxAutoOpenDiffs,
@@ -514,7 +515,7 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
     const config = vscode.workspace.getConfiguration('ai-cli-diff-view');
     return {
       preventAltMenuFocus: config.get<boolean>('preventAltMenuFocus', DEFAULT_FOCUS_SETTINGS.preventAltMenuFocus),
-      revealInExplorer: config.get<boolean>('revealInExplorer', DEFAULT_FOCUS_SETTINGS.revealInExplorer),
+      revealInExplorer: aiCliConfig().get<boolean>(AiCliKey.revealInExplorer, DEFAULT_FOCUS_SETTINGS.revealInExplorer),
       agentModeStyle: getAgentModeStyle(),
     };
   }
@@ -523,25 +524,25 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
   private async saveFocusSettings(incoming: Partial<FocusSettings>): Promise<void> {
     const current = this.loadFocusSettings();
     const config = vscode.workspace.getConfiguration('ai-cli-diff-view');
-    for (const key of ['preventAltMenuFocus', 'revealInExplorer'] as const) {
-      const value = incoming[key];
-      if (typeof value === 'boolean' && value !== current[key]) {
-        await config.update(key, value, vscode.ConfigurationTarget.Global);
-      }
+    if (typeof incoming.preventAltMenuFocus === 'boolean' && incoming.preventAltMenuFocus !== current.preventAltMenuFocus) {
+      await config.update('preventAltMenuFocus', incoming.preventAltMenuFocus, vscode.ConfigurationTarget.Global);
+    }
+    if (typeof incoming.revealInExplorer === 'boolean' && incoming.revealInExplorer !== current.revealInExplorer) {
+      await aiCliConfig().update(AiCliKey.revealInExplorer, incoming.revealInExplorer, vscode.ConfigurationTarget.Global);
     }
     const style = incoming.agentModeStyle;
     if ((style === 'review' || style === 'watch') && style !== current.agentModeStyle) {
-      await config.update('agentModeStyle', style, vscode.ConfigurationTarget.Global);
+      await aiCliConfig().update(AiCliKey.agentModeStyle, style, vscode.ConfigurationTarget.Global);
     }
   }
 
   private loadBurstDetectionSettings(): BurstDetectionSettings {
-    const config = vscode.workspace.getConfiguration('ai-cli-diff-view');
-    const windowMs = config.get<number>('burstDetectionWindowMs', DEFAULT_BURST_DETECTION_SETTINGS.burstDetectionWindowMs);
-    const threshold = config.get<number>('burstDetectionThreshold', DEFAULT_BURST_DETECTION_SETTINGS.burstDetectionThreshold);
-    const holdMs = config.get<number>('burstDetectionHoldMs', DEFAULT_BURST_DETECTION_SETTINGS.burstDetectionHoldMs);
+    const config = aiCliConfig();
+    const windowMs = config.get<number>(AiCliKey.burstDetectionWindowMs, DEFAULT_BURST_DETECTION_SETTINGS.burstDetectionWindowMs);
+    const threshold = config.get<number>(AiCliKey.burstDetectionThreshold, DEFAULT_BURST_DETECTION_SETTINGS.burstDetectionThreshold);
+    const holdMs = config.get<number>(AiCliKey.burstDetectionHoldMs, DEFAULT_BURST_DETECTION_SETTINGS.burstDetectionHoldMs);
     return {
-      burstDetectionEnabled: config.get<boolean>('burstDetectionEnabled', DEFAULT_BURST_DETECTION_SETTINGS.burstDetectionEnabled),
+      burstDetectionEnabled: config.get<boolean>(AiCliKey.burstDetectionEnabled, DEFAULT_BURST_DETECTION_SETTINGS.burstDetectionEnabled),
       burstDetectionWindowMs: Number.isFinite(windowMs)
         ? Math.min(5000, Math.max(50, windowMs))
         : DEFAULT_BURST_DETECTION_SETTINGS.burstDetectionWindowMs,
@@ -559,25 +560,25 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
     const windowMs = incoming.burstDetectionWindowMs;
     const threshold = incoming.burstDetectionThreshold;
     const holdMs = incoming.burstDetectionHoldMs;
-    const config = vscode.workspace.getConfiguration('ai-cli-diff-view');
+    const config = aiCliConfig();
     await Promise.all([
       config.update(
-        'burstDetectionEnabled',
+        AiCliKey.burstDetectionEnabled,
         typeof incoming.burstDetectionEnabled === 'boolean' ? incoming.burstDetectionEnabled : next.burstDetectionEnabled,
         vscode.ConfigurationTarget.Global
       ),
       config.update(
-        'burstDetectionWindowMs',
+        AiCliKey.burstDetectionWindowMs,
         typeof windowMs === 'number' && Number.isFinite(windowMs) ? Math.min(5000, Math.max(50, windowMs)) : next.burstDetectionWindowMs,
         vscode.ConfigurationTarget.Global
       ),
       config.update(
-        'burstDetectionThreshold',
+        AiCliKey.burstDetectionThreshold,
         typeof threshold === 'number' && Number.isFinite(threshold) ? Math.min(500, Math.max(2, threshold)) : next.burstDetectionThreshold,
         vscode.ConfigurationTarget.Global
       ),
       config.update(
-        'burstDetectionHoldMs',
+        AiCliKey.burstDetectionHoldMs,
         typeof holdMs === 'number' && Number.isFinite(holdMs) ? Math.min(10000, Math.max(500, holdMs)) : next.burstDetectionHoldMs,
         vscode.ConfigurationTarget.Global
       ),
@@ -585,8 +586,8 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
   }
 
   private loadIncludedPaths(): string[] {
-    const config = vscode.workspace.getConfiguration('ai-cli-diff-view');
-    return this.normalizeExclusionList(config.get<string[]>('includedPaths', []));
+    const config = aiCliConfig();
+    return this.normalizeExclusionList(config.get<string[]>(AiCliKey.includedPaths, []));
   }
 
   private async saveIncludedPaths(values: unknown): Promise<void> {
@@ -594,8 +595,8 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
     const current = this.loadIncludedPaths();
     const next = this.normalizeExclusionList(values);
     if (next.length === current.length && next.every((entry, i) => entry === current[i])) { return; }
-    const config = vscode.workspace.getConfiguration('ai-cli-diff-view');
-    await config.update('includedPaths', next, vscode.ConfigurationTarget.Global);
+    const config = aiCliConfig();
+    await config.update(AiCliKey.includedPaths, next, vscode.ConfigurationTarget.Global);
   }
 
   resolveWebviewView(webviewView: vscode.WebviewView): void {

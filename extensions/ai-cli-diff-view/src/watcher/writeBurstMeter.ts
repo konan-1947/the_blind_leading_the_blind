@@ -3,7 +3,7 @@
  *
  * Đo tốc độ ghi file thực tế để phân biệt batch operation (git checkout) với
  * AI tool edit — mô tả ở docs/GIT_VS_AI_EDIT_DETECTION.md. Ngưỡng/cửa sổ có
- * thể chỉnh qua settings `ai-cli-diff-view.burstDetection*` (xem Advanced
+ * thể chỉnh qua settings `aiCli.burstDetection.*` (xem Advanced
  * section trong Settings popover của terminal panel).
  *
  * `record()` trả về quyết định (có vượt ngưỡng burst hay không) để

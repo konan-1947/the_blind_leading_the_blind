@@ -13,7 +13,7 @@ import { groupPendingBySession } from './sessions/sessionGroups';
 import { buildSessionRows } from './sessions/sessionRows';
 import { IAiRunner } from './runner/aiRunner';
 import { WorkspaceWatcher } from './watcher/workspaceWatcher';
-import { migrateLegacyTextFileSettings, refreshTextFileRules } from './watcher/fileTypeRules';
+import { refreshTextFileRules } from './watcher/fileTypeRules';
 import { refreshFileSizeLimit } from './watcher/fileSizeLimit';
 import { clearGitignoreCache, isExcludedPathSegment, refreshPathExclusions } from './watcher/pathExclusions';
 import { GitBranchWatcher } from './watcher/gitBranchWatcher';
@@ -26,6 +26,7 @@ import { TerminalSessionStore } from './terminal/terminalSessions';
 import { createClaudeUiBackend } from './claude/claudeUi';
 import { forgetOpenedBeside, hasOpenedBeside, isOpenedBeside, onDidChangeOpenedBeside } from './preview/openBeside';
 import { coalesce } from './util/coalesce';
+import { affectsAiCli, aiCliConfig, AiCliKey } from './util/aiCliConfig';
 
 const LOG_PREFIX = '[ai-cli-diff-view]';
 const AGENT_MODE_TABS_STATE_KEY = 'ai-cli-diff-view.agentMode.editorTabsState';
@@ -73,7 +74,6 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
   debugLog(`activate:start mode=${context.extensionMode} workspace=${vscode.workspace.workspaceFile?.fsPath ?? 'none'}`);
 
   // Before the first read, so the rules and the Included files table see the result.
-  await migrateLegacyTextFileSettings();
   refreshTextFileRules();
   refreshFileSizeLimit();
   refreshPathExclusions();
@@ -115,7 +115,7 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
     (filePath) => {
       if (agentModeActive) {
         const opened = !!agentModeTerminal?.openPendingFileInAgent(filePath);
-        if (opened && vscode.workspace.getConfiguration('ai-cli-diff-view').get<boolean>('revealInExplorer', false)) {
+        if (opened && aiCliConfig().get<boolean>(AiCliKey.revealInExplorer, false)) {
           void revealInExplorerKeepingFocus(filePath);
         }
         return opened;
@@ -191,28 +191,23 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
 
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration('ai-cli-diff-view.supportedFileDetectionMode') ||
-          e.affectsConfiguration('ai-cli-diff-view.includedPaths') ||
-          e.affectsConfiguration('ai-cli-diff-view.supportedFileExtensions') ||
-          e.affectsConfiguration('ai-cli-diff-view.supportedFilenames') ||
-          e.affectsConfiguration('ai-cli-diff-view.supportedFilenamePatterns')) {
+      if (affectsAiCli(e, 'supportedFileDetectionMode', 'includedPaths')) {
         refreshTextFileRules();
         // A newly included file has no baseline yet: its next write would look
         // brand new and Revert all would delete it (same as excludedPaths below).
         workspaceWatcher.rebuildBaselineAfterRuleChange();
       }
-      if (e.affectsConfiguration('ai-cli-diff-view.maxFileLines')) {
+      if (affectsAiCli(e, 'maxFileLines')) {
         refreshFileSizeLimit();
       }
-      if (e.affectsConfiguration('ai-cli-diff-view.excludedPaths') ||
-          e.affectsConfiguration('ai-cli-diff-view.respectGitignore')) {
+      if (affectsAiCli(e, 'excludedPaths', 'respectGitignore')) {
         refreshPathExclusions();
         // Files that were excluded during the initial scan have no baseline, so
         // dropping an exclusion would make them look brand new — and Revert all
         // would delete them. Rebuild the baseline against the new rules.
         workspaceWatcher.rebuildBaselineAfterRuleChange();
       }
-      if (e.affectsConfiguration('ai-cli-diff-view.agentModeStyle')) {
+      if (affectsAiCli(e, 'agentModeStyle')) {
         agentModeTerminal?.refreshAgentStyle();
         agentChangesPanel.resetPageForStyle();
         agentChangesPanel.scheduleRefresh();
