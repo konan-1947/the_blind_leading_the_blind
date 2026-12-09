@@ -24,7 +24,7 @@ import {
 	ExtensionSignatureVerificationCode,
 	IAllowedExtensionsService
 } from './extensionManagement.js';
-import { areSameExtensions, ExtensionKey, getExtensionBlockedMessage, getGalleryExtensionId, getGalleryExtensionTelemetryData, getLocalExtensionTelemetryData, isMalicious } from './extensionManagementUtil.js';
+import { areSameExtensions, ExtensionKey, getExtensionBlockedMessage, getGalleryExtensionId, getGalleryExtensionTelemetryData, getLocalExtensionTelemetryData, isBuiltInFeatureExtension, isMalicious } from './extensionManagementUtil.js';
 import { ExtensionType, IExtensionManifest, isApplicationScopedExtension, TargetPlatform } from '../../extensions/common/extensions.js';
 import { ILogService } from '../../log/common/log.js';
 import { IProductService } from '../../product/common/productService.js';
@@ -74,6 +74,10 @@ export abstract class CommontExtensionManagementService extends Disposable imple
 	async canInstall(extension: IGalleryExtension): Promise<true | IMarkdownString> {
 		if (extension.blockingInfo) {
 			return getExtensionBlockedMessage(extension.blockingInfo);
+		}
+
+		if (isBuiltInFeatureExtension(this.productService, extension.identifier.id)) {
+			return new MarkdownString(nls.localize('built in feature extension', "This extension is not needed: its features are already built into {0}.", this.productService.nameLong));
 		}
 
 		const allowedToInstall = this.allowedExtensionsService.isAllowed({ id: extension.identifier.id, publisherDisplayName: extension.publisherDisplayName });

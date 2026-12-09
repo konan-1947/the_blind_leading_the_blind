@@ -97,3 +97,22 @@ test/unit/electron/renderer.js
 test/unit/fullJsonStreamReporter.js
 test/unit/node/index.js
 test/unit/reporter.js
+
+# AI CLI Diff View (built-in tạm thời): script webview, xoá dần ở Checkpoint 4/6/9 khi phần đó vào core
+extensions/ai-cli-diff-view/media/xterm/addon-fit.js
+extensions/ai-cli-diff-view/media/xterm/xterm.js
+extensions/ai-cli-diff-view/res/webview/aggregateDiff.js
+extensions/ai-cli-diff-view/res/webview/claudeFrame.js
+extensions/ai-cli-diff-view/res/webview/diff.monaco.js
+extensions/ai-cli-diff-view/res/webview/fileTab.js
+extensions/ai-cli-diff-view/res/webview/monacoColorize.js
+extensions/ai-cli-diff-view/res/webview/paneLayout.js
+extensions/ai-cli-diff-view/res/webview/preview/code.js
+extensions/ai-cli-diff-view/res/webview/preview/csv.js
+extensions/ai-cli-diff-view/res/webview/preview/image.js
+extensions/ai-cli-diff-view/res/webview/preview/index.js
+extensions/ai-cli-diff-view/res/webview/preview/libs.js
+extensions/ai-cli-diff-view/res/webview/preview/markdown.js
+extensions/ai-cli-diff-view/res/webview/preview/mermaid.js
+extensions/ai-cli-diff-view/res/webview/preview/zoom.js
+extensions/ai-cli-diff-view/res/webview/sessionsMenu.js

@@ -168,5 +168,8 @@
 			"type": "light"
 		}
 	],
-	"builtInExtensionsEnabledWithAutoUpdates": []
+	"builtInExtensionsEnabledWithAutoUpdates": [],
+	"builtInFeatureExtensions": [
+		"konan1947.ai-cli-diff-view"
+	]
 }

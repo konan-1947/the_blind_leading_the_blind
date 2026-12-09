@@ -180,6 +180,8 @@ export interface IProductConfiguration {
 	}>;
 	readonly extensionsForceVersionByQuality?: readonly string[];
 	readonly builtInExtensionsEnabledWithAutoUpdates: readonly string[];
+	/** Extensions whose features are built into the app (AI CLI); they cannot be installed and are disabled if present. */
+	readonly builtInFeatureExtensions?: readonly string[];
 
 	readonly msftInternalDomains?: string[];
 	readonly linkProtectionTrustedDomains?: readonly string[];

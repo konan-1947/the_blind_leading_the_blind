@@ -1,0 +1,7 @@
+src/**
+out/**
+webview-ui/**
+tsconfig*.json
+**/*.tsbuildinfo
+esbuild*.mts
+package-lock.json
