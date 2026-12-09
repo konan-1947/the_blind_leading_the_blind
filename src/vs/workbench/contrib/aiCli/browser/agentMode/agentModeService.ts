@@ -212,6 +212,12 @@ export class AiCliAgentModeService extends Disposable implements IAiCliAgentMode
 		}
 		group.lock(true);
 		this.storageService.store(LOCKED_GROUP_KEY, groupId, StorageScope.WORKSPACE, StorageTarget.MACHINE);
+		// Empty groups left from the layout would only take room from the agent.
+		for (const other of this.editorGroupsService.groups) {
+			if (other.id !== groupId && other.isEmpty) {
+				this.editorGroupsService.removeGroup(other);
+			}
+		}
 		const tabs = this.editorGroupsService.mainPart.enforcePartOptions({ showTabs: 'none' });
 		this.agentGroup = groupId;
 		this.layout.value = {
