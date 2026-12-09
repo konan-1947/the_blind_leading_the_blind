@@ -13,7 +13,7 @@
  * với profile tạm, chờ extension kích hoạt, rồi một tiến trình ngoài sửa N file
  * trong 2 s. Ghi lại:
  *   - pendingMs: thời gian từ lần ghi đầu tới khi cả N file thành pending
- *     (đọc storage của workspace);
+ *     (đọc `aiCli.snapshots` trong storage của workspace);
  *   - settleMs: thời gian tới khi RAM của cả cây tiến trình app ổn định
  *     (thay đổi < 2% trong 5 s) — xấp xỉ lúc mọi tab diff đã mở xong;
  *   - rssBeforeMB / rssPeakMB / rssAfterMB: tổng RSS cây tiến trình app.
@@ -64,9 +64,11 @@ function pendingCount(userDataDir: string): number {
 		}
 		try {
 			const db = new DatabaseSync(file, { readOnly: true });
-			const row = db.prepare(`SELECT value FROM ItemTable WHERE key = 'tbltb.ai-cli-diff-view'`).get() as { value?: string } | undefined;
+			// Core owns the pending state since Checkpoint 5 (`aiCli.snapshots`); before, the extension did.
+			const core = db.prepare(`SELECT value FROM ItemTable WHERE key = 'aiCli.snapshots'`).get() as { value?: string } | undefined;
+			const extension = db.prepare(`SELECT value FROM ItemTable WHERE key = 'tbltb.ai-cli-diff-view'`).get() as { value?: string } | undefined;
 			db.close();
-			const snapshots = row?.value ? JSON.parse(row.value)['ai-cli-diff.snapshots'] : undefined;
+			const snapshots = core?.value ? JSON.parse(core.value) : extension?.value ? JSON.parse(extension.value)['ai-cli-diff.snapshots'] : undefined;
 			count += snapshots ? Object.keys(snapshots).length : 0;
 		} catch {
 			// database busy: try again on the next poll
