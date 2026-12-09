@@ -62,13 +62,13 @@
           "id": "ai-cli-diff-view.terminal",
           "name": "AI CLI",
           "type": "webview",
-          "when": "ai-cli-diff-view.terminalVisible"
+          "when": "!aiCli.agentModeActive"
         },
         {
           "id": "ai-cli-diff-view.agentChanges",
           "name": "PENDING FILES",
           "type": "webview",
-          "when": "ai-cli-diff-view.agentModeActive"
+          "when": "aiCli.agentModeActive"
         }
       ]
     },
@@ -76,19 +76,6 @@
       {
         "command": "ai-cli-diff-view.startSession",
         "title": "AI CLI Diff: Start Claude Session"
-      },
-      {
-        "command": "ai-cli-diff-view.toggleAgentMode",
-        "title": "AI CLI Diff: Toggle Agent Mode"
-      },
-      {
-        "command": "ai-cli-diff-view.closeBesideEditors",
-        "title": "AI CLI Diff: Close Side Editor"
-      },
-      {
-        "command": "ai-cli-diff-view.focusAgentTerminal",
-        "title": "Back to Agent",
-        "icon": "$(terminal)"
       },
       {
         "command": "ai-cli-diff-view.acceptAllHunks",

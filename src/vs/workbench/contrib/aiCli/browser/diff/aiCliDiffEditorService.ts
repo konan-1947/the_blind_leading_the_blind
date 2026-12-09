@@ -7,6 +7,7 @@ import { Disposable } from '../../../../../base/common/lifecycle.js';
 import { isEqual } from '../../../../../base/common/resources.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { isDiffEditor } from '../../../../../editor/browser/editorBrowser.js';
+import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { IContextKeyService } from '../../../../../platform/contextkey/common/contextkey.js';
 import { IFileService } from '../../../../../platform/files/common/files.js';
 import { createDecorator, IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
@@ -17,7 +18,8 @@ import { IEditorGroup, IEditorGroupsService } from '../../../../services/editor/
 import { ACTIVE_GROUP, IEditorService } from '../../../../services/editor/common/editorService.js';
 import { ITextEditorService } from '../../../../services/textfile/common/textEditorService.js';
 import { FILE_EDITOR_INPUT_ID } from '../../../files/common/files.js';
-import { AiCliHasPending, AiCliPendingCount, EXTENSION_AGENT_MODE_CONTEXT } from '../../common/aiCli.js';
+import { AiCliAgentModeActive, AiCliHasPending, AiCliPendingCount } from '../../common/aiCli.js';
+import { AiCliSetting } from '../../common/aiCliConfiguration.js';
 import { AiCliDiffEditorInput } from './aiCliDiffEditorInput.js';
 import { IAiCliDiffService } from './aiCliDiffService.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
@@ -93,6 +95,7 @@ export class AiCliDiffEditorService extends Disposable implements IAiCliDiffEdit
 		@IContextKeyService private readonly contextKeyService: IContextKeyService,
 		@IAiCliDiffService private readonly diffModel: IAiCliDiffService,
 		@INotificationService private readonly notificationService: INotificationService,
+		@IConfigurationService private readonly configurationService: IConfigurationService,
 	) {
 		super();
 
@@ -346,8 +349,9 @@ export class AiCliDiffEditorService extends Disposable implements IAiCliDiffEdit
 		if (!this.diffModel.has(active.resource)) {
 			return;
 		}
-		// The extension's Agent mode routes editors itself (removed in Checkpoint 6).
-		if (this.contextKeyService.getContextKeyValue<boolean>(EXTENSION_AGENT_MODE_CONTEXT)) {
+		// Watch style shows pending files as file tabs of the extension's panel (until Task 6.5).
+		if (this.contextKeyService.getContextKeyValue<boolean>(AiCliAgentModeActive.key)
+			&& this.configurationService.getValue<string>(AiCliSetting.AgentModeStyle) === 'watch') {
 			return;
 		}
 		const replacement = AiCliDiffEditorInput.create(this.instantiationService, active.resource);

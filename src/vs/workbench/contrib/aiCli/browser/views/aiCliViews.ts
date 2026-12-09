@@ -17,7 +17,7 @@ import { ViewPaneContainer } from '../../../../browser/parts/views/viewPaneConta
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../../common/contributions.js';
 import { Extensions as ViewExtensions, IViewContainersRegistry, IViewsRegistry, ViewContainerLocation } from '../../../../common/views.js';
 import { IStatusbarEntryAccessor, IStatusbarService, StatusbarAlignment } from '../../../../services/statusbar/browser/statusbar.js';
-import { AiCliHasPending, EXTENSION_AGENT_MODE_CONTEXT } from '../../common/aiCli.js';
+import { AiCliAgentModeActive, AiCliHasPending } from '../../common/aiCli.js';
 import { AiCliSetting } from '../../common/aiCliConfiguration.js';
 import { IAiCliDiffEditorService } from '../diff/aiCliDiffEditorService.js';
 import { IAiCliDiffService } from '../diff/aiCliDiffService.js';
@@ -27,8 +27,8 @@ import { AI_CLI_CHANGES_VIEW_ID, AI_CLI_VIEW_CONTAINER_ID, AiCliChangesView } fr
 const aiCliViewIcon = registerIcon('ai-cli-view-icon', Codicon.diffMultiple, localize('aiCliViewIcon', "View icon of the AI CLI view."));
 const category = localize2('aiCli', "AI CLI");
 const inChangesView = ContextKeyExpr.equals('view', AI_CLI_CHANGES_VIEW_ID);
-const watchStyle = ContextKeyExpr.and(ContextKeyExpr.has(EXTENSION_AGENT_MODE_CONTEXT), ContextKeyExpr.equals(`config.${AiCliSetting.AgentModeStyle}`, 'watch'));
-const notWatchStyle = ContextKeyExpr.or(ContextKeyExpr.not(EXTENSION_AGENT_MODE_CONTEXT), ContextKeyExpr.notEquals(`config.${AiCliSetting.AgentModeStyle}`, 'watch'));
+const watchStyle = ContextKeyExpr.and(AiCliAgentModeActive, ContextKeyExpr.equals(`config.${AiCliSetting.AgentModeStyle}`, 'watch'));
+const notWatchStyle = ContextKeyExpr.or(AiCliAgentModeActive.negate(), ContextKeyExpr.notEquals(`config.${AiCliSetting.AgentModeStyle}`, 'watch'));
 
 class AcceptAllAction extends Action2 {
 	static readonly ID = 'aiCli.acceptAll';

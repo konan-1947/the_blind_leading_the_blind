@@ -18,7 +18,7 @@ import { InMemoryFileSystemProvider } from '../../../../../platform/files/common
 import { NullLogService } from '../../../../../platform/log/common/log.js';
 import { IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
 import { workbenchInstantiationService } from '../../../../test/browser/workbenchTestServices.js';
-import { EXTENSION_AGENT_MODE_CONTEXT } from '../../common/aiCli.js';
+import { AiCliAgentModeActive } from '../../common/aiCli.js';
 import { IAiCliDiffEditorService } from '../../browser/diff/aiCliDiffEditorService.js';
 import { AiCliDiffService, IAiCliDiffService } from '../../browser/diff/aiCliDiffService.js';
 import { AiCliWorkspaceWatcher } from '../../browser/watcher/aiCliWorkspaceWatcher.js';
@@ -118,7 +118,7 @@ suite('AiCli - AiCliWorkspaceWatcher', function () {
 
 	test('in Agent mode a write is pending but no diff opens', async () => {
 		await start({ 'a.ts': 'old\n' });
-		contextKeyService.createKey(EXTENSION_AGENT_MODE_CONTEXT, true);
+		AiCliAgentModeActive.bindTo(contextKeyService).set(true);
 		const a = joinPath(root, 'a.ts');
 		await write(a, 'new\n');
 		await until(() => diffService.has(a), 'pending');

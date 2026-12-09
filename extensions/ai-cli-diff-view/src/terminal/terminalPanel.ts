@@ -680,7 +680,7 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
       switch (msg.type) {
         case 'toggleAgentMode':
           console.log('[ai-cli-diff-view] terminal:toggleAgentMode');
-          void vscode.commands.executeCommand('ai-cli-diff-view.toggleAgentMode');
+          void vscode.commands.executeCommand('aiCli.toggleAgentMode');
           return;
         case 'pendingOverlay':
           this.pendingOverlayOpen = !!msg.open;

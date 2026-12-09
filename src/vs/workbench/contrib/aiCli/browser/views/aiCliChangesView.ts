@@ -38,7 +38,7 @@ import { IViewPaneOptions, ViewPane } from '../../../../browser/parts/views/view
 import { IViewDescriptorService } from '../../../../common/views.js';
 import { createFileIconThemableTreeContainerScope } from '../../../files/browser/views/explorerView.js';
 import { SessionKey } from '../../common/attributionLedger.js';
-import { EXTENSION_AGENT_MODE_CONTEXT } from '../../common/aiCli.js';
+import { AiCliAgentModeActive } from '../../common/aiCli.js';
 import { AiCliSetting } from '../../common/aiCliConfiguration.js';
 import { groupBySession } from '../../common/sessionGroups.js';
 import { IAiCliDiffEditorService } from '../diff/aiCliDiffEditorService.js';
@@ -47,7 +47,7 @@ import { IAiCliDiffService, IAiCliDiffStats } from '../diff/aiCliDiffService.js'
 export const AI_CLI_VIEW_CONTAINER_ID = 'workbench.view.aiCli';
 export const AI_CLI_CHANGES_VIEW_ID = 'workbench.aiCli.changes';
 
-/** In Agent mode the extension opens a pending file in its own panel (until Agent mode moves to core). */
+/** Watch style: the extension opens a pending file as a file tab of its panel (until Task 6.5). */
 const EXTENSION_OPEN_PENDING_FILE = 'ai-cli-diff-view.openPendingFile';
 
 interface ISessionElement {
@@ -113,7 +113,7 @@ export class AiCliChangesView extends ViewPane {
 		this._register(diffService.onDidChangeDiffs(() => this.refreshSoon.schedule()));
 		this._register(diffService.onDidChangeAttribution(() => this.refreshSoon.schedule()));
 		this._register(contextKeyService.onDidChangeContext(e => {
-			if (e.affectsSome(new Set([EXTENSION_AGENT_MODE_CONTEXT]))) {
+			if (e.affectsSome(new Set([AiCliAgentModeActive.key]))) {
 				this.refreshSoon.schedule();
 			}
 		}));
@@ -125,7 +125,7 @@ export class AiCliChangesView extends ViewPane {
 	}
 
 	private watchStyle(): boolean {
-		return !!this.contextKeyService.getContextKeyValue<boolean>(EXTENSION_AGENT_MODE_CONTEXT)
+		return !!this.contextKeyService.getContextKeyValue<boolean>(AiCliAgentModeActive.key)
 			&& this.configurationService.getValue<string>(AiCliSetting.AgentModeStyle) === 'watch';
 	}
 
@@ -186,7 +186,8 @@ export class AiCliChangesView extends ViewPane {
 	}
 
 	private open(file: URI, preserveFocus: boolean): void {
-		if (this.contextKeyService.getContextKeyValue<boolean>(EXTENSION_AGENT_MODE_CONTEXT) && CommandsRegistry.getCommand(EXTENSION_OPEN_PENDING_FILE)) {
+		// Review style (and outside Agent mode): the diff editor, beside the agent panel in Agent mode.
+		if (this.watchStyle() && CommandsRegistry.getCommand(EXTENSION_OPEN_PENDING_FILE)) {
 			this.commandService.executeCommand(EXTENSION_OPEN_PENDING_FILE, file.fsPath);
 			return;
 		}
