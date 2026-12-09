@@ -24,6 +24,12 @@ export interface IAiCliHostPong {
 	readonly path: string | undefined;
 }
 
+/** A pending file a commit changed: its content at that commit, null when the commit deleted it. */
+export interface IAiCliCommittedFile {
+	readonly path: string;
+	readonly content: string | null;
+}
+
 /**
  * The AI CLI host: a Node process for what needs Node (spawning CLIs, git, `~/.claude`, `/proc`).
  * Every method must be callable over IPC (`ProxyChannel`): arguments and results are plain data.
@@ -39,4 +45,10 @@ export interface IAiCliHost {
 	setEnvironment(env: IProcessEnvironment): Promise<void>;
 
 	ping(): Promise<IAiCliHostPong>;
+
+	/**
+	 * The files of `only` (absolute paths) that commit `sha` changed, in the repository holding
+	 * `folder`, with their content at that commit. Rejects when git fails.
+	 */
+	readCommit(folder: string, sha: string, only: readonly string[]): Promise<IAiCliCommittedFile[]>;
 }

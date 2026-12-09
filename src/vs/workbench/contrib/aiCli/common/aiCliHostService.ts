@@ -7,6 +7,9 @@ import { Event } from '../../../../base/common/event.js';
 import { createDecorator } from '../../../../platform/instantiation/common/instantiation.js';
 import { IAiCliHost, IAiCliHostPong } from '../../../../platform/aiCli/common/aiCliHost.js';
 
+/** Command `(folder, sha, only: string[]) => IAiCliCommittedFile[]`, registered only where the host runs (desktop). */
+export const AI_CLI_HOST_READ_COMMIT = '_aiCli.host.readCommit';
+
 export const IAiCliHostService = createDecorator<IAiCliHostService>('aiCliHostService');
 
 /**

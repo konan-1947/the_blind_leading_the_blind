@@ -12,7 +12,6 @@ import { ClaudeProcessSource } from './sessions/claudeProcessSource';
 import { groupPendingBySession } from './sessions/sessionGroups';
 import { buildSessionRows } from './sessions/sessionRows';
 import { IAiRunner } from './runner/aiRunner';
-import { registerGitCommitted } from './git/gitCommitted';
 import { registerAllCommands } from './commands/commandsRegistry';
 import { applyAltMenuFocus } from './commands/altMenuFocus';
 import { AgentChangesPanel } from './views/agentChangesPanel';
@@ -74,7 +73,7 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
   // The pending state, the workspace and git watchers live in core (contrib/aiCli);
   // DiffManager mirrors the state for this extension's views.
   const diffManager       = new DiffManager(context);
-  context.subscriptions.push(diffManager, registerGitCommitted(diffManager));
+  context.subscriptions.push(diffManager);
   await diffManager.start();
   let agentModeActive = false;
   /** Agent mode kiểu Watch (docs/superpowers/specs/2026-12-03-agent-mode-watch-design.md). */

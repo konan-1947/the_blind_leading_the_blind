@@ -7,7 +7,8 @@ import { Emitter } from '../../../base/common/event.js';
 import { Disposable } from '../../../base/common/lifecycle.js';
 import { IProcessEnvironment } from '../../../base/common/platform.js';
 import { LogLevel } from '../../log/common/log.js';
-import { IAiCliHost, IAiCliHostLogMessage, IAiCliHostPong } from '../common/aiCliHost.js';
+import { IAiCliCommittedFile, IAiCliHost, IAiCliHostLogMessage, IAiCliHostPong } from '../common/aiCliHost.js';
+import { readCommit } from './gitCommitReader.js';
 
 export class AiCliHost extends Disposable implements IAiCliHost {
 
@@ -28,5 +29,9 @@ export class AiCliHost extends Disposable implements IAiCliHost {
 
 	async ping(): Promise<IAiCliHostPong> {
 		return { pid: process.pid, path: this.env.PATH };
+	}
+
+	readCommit(folder: string, sha: string, only: readonly string[]): Promise<IAiCliCommittedFile[]> {
+		return readCommit(this.env, folder, sha, only);
 	}
 }

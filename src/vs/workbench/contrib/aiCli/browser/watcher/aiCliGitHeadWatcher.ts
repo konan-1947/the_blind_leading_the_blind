@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { RunOnceScheduler } from '../../../../../base/common/async.js';
+import { Schemas } from '../../../../../base/common/network.js';
 import { Disposable, DisposableMap, DisposableStore } from '../../../../../base/common/lifecycle.js';
 import { isAbsolute } from '../../../../../base/common/path.js';
 import { joinPath } from '../../../../../base/common/resources.js';
@@ -16,7 +17,9 @@ import { IFileService } from '../../../../../platform/files/common/files.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
 import { IWorkspaceContextService, IWorkspaceFolder } from '../../../../../platform/workspace/common/workspace.js';
+import { IAiCliCommittedFile } from '../../../../../platform/aiCli/common/aiCliHost.js';
 import { AiCliAgentModeActive } from '../../common/aiCli.js';
+import { AI_CLI_HOST_READ_COMMIT } from '../../common/aiCliHostService.js';
 import { AiCliSetting } from '../../common/aiCliConfiguration.js';
 import { IAiCliDiffEditorService } from '../diff/aiCliDiffEditorService.js';
 import { IAiCliDiffService } from '../diff/aiCliDiffService.js';
@@ -29,13 +32,10 @@ const REFLOG_COMMIT = /^commit( \((amend|initial|merge)\))?:/i;
 /** Reflog actions that rewrite the working tree on the same branch. */
 const REFLOG_BATCH = /^(pull|merge|rebase|reset)\b/i;
 
-/** The extension reads a commit with git (Watch style of Agent mode), then calls `_aiCli.rebaseSnapshots`. */
 /** What this needs of the workspace watcher that owns it. */
 export interface IExternalBatchTarget {
 	notifyExternalBatch(windowMs?: number): void;
 }
-
-const EXTENSION_GIT_COMMITTED = 'ai-cli-diff-view._gitCommitted';
 
 /**
  * Watches `.git/HEAD` and `.git/logs/HEAD` of each workspace folder (following
@@ -191,15 +191,36 @@ export class AiCliGitHeadWatcher extends Disposable {
 		const message = tab >= 0 ? lastLine.slice(tab + 1).trim() : '';
 		if (REFLOG_COMMIT.test(message)) {
 			const sha = lastLine.split(' ')[1];
-			if (sha && this.watchStyleOn() && CommandsRegistry.getCommand(EXTENSION_GIT_COMMITTED)) {
-				// Reading the commit needs git: the extension does it (moves to the AI CLI host later).
-				this.commandService.executeCommand(EXTENSION_GIT_COMMITTED, folder.uri.fsPath, sha).catch(() => { /* files stay pending */ });
+			if (sha && this.watchStyleOn()) {
+				void this.rebaseOnCommit(folder.uri.fsPath, sha);
 			}
 			return;
 		}
 		if (REFLOG_BATCH.test(message)) {
 			// Same branch: pending diffs stay valid, only the held burst is dropped.
 			this.workspaceWatcher.notifyExternalBatch();
+		}
+	}
+
+	/**
+	 * Watch style: the committed content becomes the baseline of the committed pending files (fully
+	 * committed files leave pending). Reading the commit needs git, which the AI CLI host runs (desktop).
+	 */
+	private async rebaseOnCommit(folder: string, sha: string): Promise<void> {
+		if (!CommandsRegistry.getCommand(AI_CLI_HOST_READ_COMMIT)) {
+			return;
+		}
+		const pending = this.diffService.files().filter(file => file.scheme === Schemas.file).map(file => file.fsPath);
+		if (!pending.length) {
+			return;
+		}
+		try {
+			const committed = await this.commandService.executeCommand<IAiCliCommittedFile[]>(AI_CLI_HOST_READ_COMMIT, folder, sha, pending);
+			if (committed?.length) {
+				await this.diffService.rebaseSnapshots(committed.map(entry => ({ file: URI.file(entry.path), content: entry.content })));
+			}
+		} catch {
+			// git missing or the commit unreadable: the files simply stay pending.
 		}
 	}
 

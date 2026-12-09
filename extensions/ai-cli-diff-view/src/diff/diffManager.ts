@@ -78,8 +78,6 @@ const core = {
     vscode.commands.executeCommand<void>('_aiCli.rejectHunk', uri, newOriginal, newCurrent, true),
   acceptAll: () => vscode.commands.executeCommand<number>('_aiCli.acceptAll'),
   markSeen: (uris: readonly vscode.Uri[]) => vscode.commands.executeCommand<number>('_aiCli.markSeen', uris),
-  rebaseSnapshots: (entries: readonly { uri: vscode.Uri; content: string | null }[]) =>
-    vscode.commands.executeCommand<number>('_aiCli.rebaseSnapshots', entries),
   getActiveDiff: () => vscode.commands.executeCommand<string | undefined>('_aiCli.getActiveDiff'),
   getOpenDiffs: () => vscode.commands.executeCommand<string[]>('_aiCli.getOpenDiffs'),
 };
@@ -292,15 +290,6 @@ export class DiffManager implements vscode.Disposable {
     const uris = filePaths.filter((p) => this.hasPendingDiff(p)).map((p) => this.uriOf(p));
     if (uris.length === 0) { return 0; }
     const count = await core.markSeen(uris);
-    await this.refresh();
-    return count ?? 0;
-  }
-
-  /** Watch: a commit's content becomes the baseline (`content` null = not in the commit). */
-  async rebaseSnapshots(entries: readonly { filePath: string; content: string | null }[]): Promise<number> {
-    const pending = entries.filter((e) => this.hasPendingDiff(e.filePath));
-    if (pending.length === 0) { return 0; }
-    const count = await core.rebaseSnapshots(pending.map((e) => ({ uri: this.uriOf(e.filePath), content: e.content })));
     await this.refresh();
     return count ?? 0;
   }
