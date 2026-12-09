@@ -113,7 +113,7 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
       return true;
     },
     {
-      toggleDiff: () => agentModeTerminal?.toggleDiffPreview(),
+      toggleDiff: () => { void vscode.commands.executeCommand('aiCli.viewAllChanges'); },
       showIntroduce: () => { void vscode.commands.executeCommand('workbench.action.openWalkthrough', 'aiCli', false); },
       showSettings: () => agentModeTerminal?.showSettings(),
       toggleAgentMode: () => { void vscode.commands.executeCommand('aiCli.toggleAgentMode'); },
@@ -304,18 +304,6 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
     agentModePanel = panel;
     terminal.setAgentMode(true);
     terminal.focusTerminal();
-    context.subscriptions.push(
-      terminal.onDidChangePreviewActiveFile((filePath) => {
-        if (agentModeActive && agentModeTerminal === terminal) {
-          agentChangesPanel.setActiveFile(filePath);
-        }
-      }),
-      terminal.onDidChangePreviewVisibility((open) => {
-        if (agentModeActive && agentModeTerminal === terminal) {
-          agentChangesPanel.setPreviewOpen(open);
-        }
-      }),
-    );
     debugLog('agent-mode:central terminal panel created');
 
     panel.onDidDispose(() => {
