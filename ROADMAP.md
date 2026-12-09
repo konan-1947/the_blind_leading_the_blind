@@ -28,7 +28,7 @@ Biến bản fork VS Code 1.143.1 này thành app riêng tên **"The Blind Leadi
 - [x] Bỏ dead code và dịch vụ online của Microsoft; dọn built-in extensions, build scripts, dependencies
 - [x] Đã commit và push: `ee4a790..a606116` trên `origin/main`
 
-### Checkpoint 1 — Đổi tên thương hiệu thành "The Blind Leading the Blind" ✅ (2026-12-09, chưa commit)
+### Checkpoint 1 — Đổi tên thương hiệu thành "The Blind Leading the Blind" ✅ (2026-12-09, commit `e272db8`)
 - [x] Sửa [product.json](product.json):
   - tên `The Blind Leading the Blind`; tên kỹ thuật `tbltb` (lệnh CLI, file chạy, `urlProtocol`, `linuxDesktopName`, `linuxIconName`)
   - thư mục dữ liệu `.tbltb`, `.tbltb-shared`, `.tbltb-server`; server/tunnel `tbltb-server`, `tbltb-tunnel`
@@ -43,6 +43,8 @@ Biến bản fork VS Code 1.143.1 này thành app riêng tên **"The Blind Leadi
 - [x] Đổi các chuỗi tên còn sót: `resources/server/manifest.json`, `VisualElementsManifest.xml`, `scripts/code.sh`, giá trị mặc định trong `product.ts` và CLI Rust (`cli/src/constants.rs`, `cli/build.rs`), metadata gói Linux (appdata, deb, rpm, snap), README
   - Giữ nguyên: tên package npm `code-oss-dev`, thư mục dev `~/.vscode-oss-dev` cho control.json, test/fixture, `resources/win32/appx/AppxManifest.xml` (publisher phải khớp chứng chỉ ký)
 - [x] `npm run electron` (file chạy dev giờ là `.build/electron/tbltb`), `npm run compile` 0 lỗi; chạy `./scripts/code.sh`: tiêu đề "The Blind Leading the Blind Dev", logo mới trên thanh tiêu đề và hình mờ editor
+
+> **Kế hoạch chi tiết thay cho Checkpoint 2–7 dưới đây:** [docs/superpowers/plans/2026-12-09-ai-cli-diff-view-native-port.md](docs/superpowers/plans/2026-12-09-ai-cli-diff-view-native-port.md) (Checkpoint 2–12, có quyết định cần chốt Q1–Q4). Các mục bên dưới giữ để đối chiếu.
 
 ### Checkpoint 2 — Đưa extension vào dạng built-in (bước đệm)
 Mục đích: app luôn chạy được trong lúc chuyển dần sang core.
@@ -91,8 +93,40 @@ Vì sao: hiện mỗi file diff là một iframe chứa riêng một bản Monac
 
 ---
 
+## Nhược điểm đã biết
+
+### Sub session (`session_spawn`, bản `dev` 6.3.1, `src/sessions/subSessions.ts`)
+So với subagent (tool Agent):
+
+**Do bản chất của cách làm**
+- [ ] **Tốn hơn subagent:** mỗi sub session là một phiên Claude đầy đủ (system prompt chính, CLAUDE.md, mọi MCP, hook, settings), có prompt cache riêng và tính vào hạn mức 5 giờ như một phiên độc lập.
+- [ ] **Tab cha bị treo tới khi tab con xong lượt đầu:** `session_spawn` chờ không giới hạn thời gian. Tab con dừng lại hỏi (xin quyền, `AskUserQuestion`) thì tab cha đứng chờ theo, và người dùng phải tự sang tab con để trả lời.
+- [ ] **Tab con không thấy hội thoại của tab cha:** prompt phải tự đầy đủ.
+- [ ] **Các tab chạy chung một thư mục:** tab cha và các tab con cùng sửa file trong một worktree. Attribution chỉ ghi ai sửa file nào, không ngăn được ghi đè lẫn nhau.
+- [ ] **Không preview được nội dung đa phương tiện** trong sub session.
+
+**Do cách cài đặt hiện tại**
+- [ ] **Chỉ lượt đầu được trả về tự động.** Sau đó tab con báo về qua `send_to_parent` / `call_parent`. Tin để trong hộp thư chỉ được đọc khi tab cha tự gọi `read_sub_sessions`; lời nhắc chỉ chèn vào khi người dùng gõ prompt tiếp theo cho tab cha.
+- [ ] **Giới hạn 4 tab con chỉ áp dụng trong lượt đầu:** `running` xoá tab con khi lượt đầu kết thúc, nên thực tế có thể quá 4 tab con cùng chạy.
+- [ ] **Ngắt tab cha không dừng tab con:** tab con vẫn chạy và tốn token, phải dừng từng tab.
+- [ ] **Reload cửa sổ làm mất lời gọi đang chờ:** `running` chỉ nằm trong bộ nhớ; tab con được khôi phục nhưng câu trả lời lượt đầu không về tab cha.
+- [ ] **Hộp thư gắn với session ID của tab cha:** tab cha `/branch` sang ID mới thì tin cũ có thể kẹt dưới ID cũ (chưa chạy thử). Mỗi tin cắt ở 8000 ký tự, giữ tối đa 50 tin, lọc tin theo tên tab nên hai tab con trùng tên bị lẫn.
+- [ ] **Chỉ có ở tab Claude UI:** `claude` trong terminal và tab OMP không dùng được; chỉ một cấp lồng nhau.
+- [ ] **Chưa chắc Claude chọn sub session:** phụ thuộc server instructions và `alwaysLoad` (commit `93694ec` vừa sửa lỗi Claude gọi Agent); đổi model hoặc bản Claude Code có thể quay lại lỗi này.
+- [ ] **Kết quả chỉ là text:** tab cha không nhận danh sách file tab con đã sửa (kéo thả "Read the result" thì có, `session_spawn` thì không).
+
+**Nên sửa trước**
+- [ ] Báo trạng thái "cần bạn" của tab con lên tab cha; nút dừng cả nhóm khi interrupt tab cha
+- [ ] Đếm giới hạn theo số tab con còn đang chạy
+- [ ] Hộp thư gắn theo tab cha (hoặc chuyển tin khi `/branch`); lọc tin theo ID tab con thay vì tên
+- [ ] Tuỳ chọn chạy tab con trong worktree riêng cho việc có sửa file
+
+---
+
 ## Nhật ký
 - 2026-12-08: Xong Checkpoint 0. Lập lộ trình tích hợp AI CLI Diff View và đổi tên thương hiệu.
 - 2026-12-09: Thử vẽ lại logo theo hướng hài hước (`branding/drafts/`), cuối cùng chọn dùng logo gốc. Xong Checkpoint 1 (đổi tên + bộ logo), chưa commit.
 - 2026-12-09: Phân tích khả năng tích hợp native AI CLI Diff View vào core. Đã xin và được người đóng góp ngoài đồng ý dùng code trong app, nên giấy phép không còn là rào cản. Extension đã archive nên chốt chuyển hẳn vào core, làm dần; lập lại Checkpoint 2–7.
 - 2026-12-09: Đổi nguồn tích hợp sang nhánh `dev` (6.3.1) thay cho `main` (5.1.1). Ghi lại các việc cần chốt: giấy phép Agent SDK, lập lại Checkpoint 3–6. Claude UI (uic) là code của chủ dự án (đã viết lại, không còn code Claudix); đã cập nhật tài liệu trên nhánh `dev` của extension.
+- 2026-12-09: Commit và push Checkpoint 1 (`e272db8`) và cập nhật roadmap (`f04d432`). Lập kế hoạch chi tiết đưa nhánh `dev` vào core (Checkpoint 2–12), phát hiện khoá API lộ trong lịch sử repo extension và vài đoạn code ghi nguồn từ bản giải nén.
+- 2026-12-09: Ghi lại nhược điểm đã biết của sub session (bản `dev` 6.3.1), gồm cả việc không preview được nội dung đa phương tiện.
