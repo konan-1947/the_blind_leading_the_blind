@@ -66,14 +66,14 @@ else {
 	if (Object.keys(product).length === 0) {
 		Object.assign(product, {
 			version: '1.104.0-dev',
-			nameShort: 'Code - OSS Dev',
-			nameLong: 'Code - OSS Dev',
-			applicationName: 'code-oss',
-			dataFolderName: '.vscode-oss',
-			urlProtocol: 'code-oss',
+			nameShort: 'The Blind Leading the Blind Dev',
+			nameLong: 'The Blind Leading the Blind Dev',
+			applicationName: 'tbltb',
+			dataFolderName: '.tbltb',
+			urlProtocol: 'tbltb',
 			licenseName: 'MIT',
-			licenseUrl: 'https://github.com/microsoft/vscode/blob/main/LICENSE.txt',
-			serverLicenseUrl: 'https://github.com/microsoft/vscode/blob/main/LICENSE.txt',
+			licenseUrl: 'https://github.com/konan-1947/the_blind_leading_the_blind/blob/main/LICENSE.txt',
+			serverLicenseUrl: 'https://github.com/konan-1947/the_blind_leading_the_blind/blob/main/LICENSE.txt',
 		});
 	}
 }

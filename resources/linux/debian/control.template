@@ -5,14 +5,9 @@ Depends: @@DEPENDS@@
 Recommends: @@RECOMMENDS@@
 Priority: optional
 Architecture: @@ARCHITECTURE@@
-Maintainer: Microsoft Corporation <vscode-linux@microsoft.com>
-Homepage: https://code.visualstudio.com/
+Maintainer: konan-1947 <noreply@users.noreply.github.com>
+Homepage: https://github.com/konan-1947/the_blind_leading_the_blind
 Installed-Size: @@INSTALLEDSIZE@@
-Provides: visual-studio-@@NAME@@
-Conflicts: visual-studio-@@NAME@@
-Replaces: visual-studio-@@NAME@@
-Description: Code editing. Redefined.
- Visual Studio Code is a new choice of tool that combines the simplicity of
- a code editor with what developers need for the core edit-build-debug cycle.
- See https://code.visualstudio.com/docs/setup/linux for installation
- instructions and FAQ.
+Description: Code editor that lets you review what your AI CLI agent changed.
+ A VS Code fork without built-in Microsoft AI or online services, with a
+ Cursor-like inline diff review for AI CLI agent edits built in.

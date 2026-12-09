@@ -1,10 +1,9 @@
 name: @@NAME@@
 version: '@@VERSION@@'
-summary: Code editing. Redefined.
+summary: Code editor that lets you review what your AI CLI agent changed.
 description: |
-  Visual Studio Code is a new choice of tool that combines the
-  simplicity of a code editor with what developers need for the core
-  edit-build-debug cycle.
+  A VS Code fork without built-in Microsoft AI or online services, with a
+  Cursor-like inline diff review for AI CLI agent edits built in.
 
 architectures:
   - build-on: amd64
