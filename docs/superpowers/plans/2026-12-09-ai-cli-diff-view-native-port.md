@@ -300,10 +300,12 @@ Hiện mỗi file diff là một webview chứa riêng một bản Monaco (`reta
 
 ### Task 5.6: Setting vào core + migration
 **Files:** Create `common/aiCliConfiguration.ts`, Modify `browser/aiCli.contribution.ts`
-- [ ] Đăng ký qua `Registry.as<IConfigurationRegistry>(Extensions.Configuration)`: `aiCli.includedPaths`, `aiCli.excludedPaths`, `aiCli.respectGitignore`, `aiCli.supportedFileDetectionMode`, `aiCli.maxFileLines`, `aiCli.maxAutoOpenDiffs`, `aiCli.baselineScanConcurrency`, `aiCli.burstDetection.{enabled,windowMs,threshold,holdMs}`, `aiCli.agentMode.style`, `aiCli.revealInExplorer` (đủ kiểu/mặc định/khoảng trong Phụ lục B, mục Setting). Mô tả `includedPaths` giữ nguyên markdown cũ.
-- [ ] Migration bằng `Registry.as<IConfigurationMigrationRegistry>(WorkbenchExtensions.ConfigurationMigration).registerConfigurationMigrations` (`src/vs/workbench/common/configuration.ts:58-65`): mỗi `ai-cli-diff-view.X` → `aiCli.X`; ba setting deprecated (`supportedFileExtensions`, `supportedFilenames`, `supportedFilenamePatterns`) → gộp vào `aiCli.includedPaths` như `migrateLegacyTextFileSettings`.
-- [ ] Đổi setting → `rebuildBaselineAfterRuleChange()`; `.gitignore` đổi → xoá cache + rebuild.
-- [ ] Bỏ phần `configuration` tương ứng trong `package.json` của extension; extension đọc `aiCli.*` nếu còn cần.
+- [x] Đăng ký qua `Registry.as<IConfigurationRegistry>(Extensions.Configuration)`: `aiCli.includedPaths`, `aiCli.excludedPaths`, `aiCli.respectGitignore`, `aiCli.supportedFileDetectionMode`, `aiCli.maxFileLines`, `aiCli.maxAutoOpenDiffs`, `aiCli.baselineScanConcurrency`, `aiCli.burstDetection.{enabled,windowMs,threshold,holdMs}`, `aiCli.agentMode.style`, `aiCli.revealInExplorer` (đủ kiểu/mặc định/khoảng trong Phụ lục B, mục Setting). Mô tả `includedPaths` giữ nguyên markdown cũ.
+- [x] Migration bằng `Registry.as<IConfigurationMigrationRegistry>(WorkbenchExtensions.ConfigurationMigration).registerConfigurationMigrations` (`src/vs/workbench/common/configuration.ts:58-65`): mỗi `ai-cli-diff-view.X` → `aiCli.X`; ba setting deprecated (`supportedFileExtensions`, `supportedFilenames`, `supportedFilenamePatterns`) → gộp vào `aiCli.includedPaths` như `migrateLegacyTextFileSettings`.
+- [ ] (cùng Task 5.2, watcher vẫn ở extension và nghe `aiCli.*`) Đổi setting → `rebuildBaselineAfterRuleChange()`; `.gitignore` đổi → xoá cache + rebuild.
+- [x] Bỏ phần `configuration` tương ứng trong `package.json` của extension; extension đọc `aiCli.*` nếu còn cần.
+- Đã làm ở PR CP5a: `common/aiCliConfiguration.ts`; extension đọc `aiCli.*` qua `src/util/aiCliConfig.ts`. Migration chạy với mọi target (user, workspace), nên bỏ `migrateLegacyTextFileSettings()` của extension. Kiểm tay: settings.json cũ có `maxFileLines`, `burstDetectionHoldMs`, `agentModeStyle`, `includedPaths`, `supportedFileExtensions` → sau khi mở app thành `aiCli.*`, đuôi cũ gộp vào `aiCli.includedPaths`, `claudeCliPath` giữ nguyên.
+
 - **Kiểm tra:** B01–B06, E01–E05, S01–S03, V01, G01, D01 trong `docs/TEST_BASELINE_AND_DIFF.md`; unit test mới cho thứ tự xử lý watcher với `FileService` + `InMemoryFileSystemProvider` (`test/browser/aiCliWorkspaceWatcher.test.ts`); đổi branch trên repo VS Code (không mở hàng loạt diff); khởi động lại với pending → khôi phục.
 - **Xong khi:** extension không còn `src/diff/`, `src/watcher/`.
 

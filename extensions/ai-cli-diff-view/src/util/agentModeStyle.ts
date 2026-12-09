@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { aiCliConfig, AiCliKey } from './aiCliConfig';
 
 /**
  * Agent mode có hai kiểu: `review` (accept/revert từng hunk, như Cursor) và `watch` (chỉ xem diff,
@@ -7,6 +8,6 @@ import * as vscode from 'vscode';
 export type AgentModeStyle = 'review' | 'watch';
 
 export function getAgentModeStyle(): AgentModeStyle {
-  const value = vscode.workspace.getConfiguration('ai-cli-diff-view').get<string>('agentModeStyle', 'review');
+  const value = aiCliConfig().get<string>(AiCliKey.agentModeStyle, 'review');
   return value === 'watch' ? 'watch' : 'review';
 }

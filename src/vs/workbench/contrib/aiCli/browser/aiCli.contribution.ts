@@ -18,6 +18,7 @@ import { IProductService } from '../../../../platform/product/common/productServ
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
 import { EnablementState, IWorkbenchExtensionEnablementService, IWorkbenchExtensionManagementService } from '../../../services/extensionManagement/common/extensionManagement.js';
 import { AI_CLI_DIFF_EDITOR_ID, AI_CLI_DIFF_EDITOR_INPUT_ID } from '../common/aiCli.js';
+import { registerAiCliConfiguration } from '../common/aiCliConfiguration.js';
 import { AiCliBaselineProvider } from './diff/aiCliBaselineProvider.js';
 import { registerAiCliBridgeCommands } from './diff/aiCliBridge.js';
 import { AiCliDiffEditor } from './diff/aiCliDiffEditor.js';
@@ -71,6 +72,10 @@ class BuiltInFeatureExtensionsContribution extends Disposable implements IWorkbe
 }
 
 registerWorkbenchContribution2(BuiltInFeatureExtensionsContribution.ID, BuiltInFeatureExtensionsContribution, WorkbenchPhase.Eventually);
+
+// --- Settings
+
+registerAiCliConfiguration();
 
 // --- Native diff (Checkpoint 4)
 

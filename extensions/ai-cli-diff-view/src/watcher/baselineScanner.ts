@@ -12,6 +12,7 @@ import { isExcludedPathSegment } from './pathExclusions';
 import { exceedsLineLimit, exceedsSizeLimitByBytes } from './fileSizeLimit';
 import { BaselineStore } from './baselineStore';
 import { isTextFile, looksBinary } from './fileTypeRules';
+import { aiCliConfig, AiCliKey } from '../util/aiCliConfig';
 
 export class BaselineScanner {
   private static readonly DEFAULT_CONCURRENCY = 4;
@@ -44,9 +45,8 @@ export class BaselineScanner {
   }
 
   private readConcurrency(): number {
-    const configured = vscode.workspace
-      .getConfiguration('ai-cli-diff-view')
-      .get<number>('baselineScanConcurrency', BaselineScanner.DEFAULT_CONCURRENCY);
+    const configured = aiCliConfig()
+      .get<number>(AiCliKey.baselineScanConcurrency, BaselineScanner.DEFAULT_CONCURRENCY);
     if (!Number.isFinite(configured)) {
       return BaselineScanner.DEFAULT_CONCURRENCY;
     }
