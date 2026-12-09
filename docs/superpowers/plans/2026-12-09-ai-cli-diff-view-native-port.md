@@ -373,9 +373,9 @@ Hiện mỗi file diff là một webview chứa riêng một bản Monaco (`reta
 - [ ] Xoá `res/webview/fileTab.js`, Monaco trong terminal webview (nếu preview code đã chuyển hết).
 
 ### Task 6.6: Preview trong Agent mode
-- [ ] Bản cũ có preview code/markdown/mermaid/csv/ảnh trong popup. Bản core: mở editor tương ứng ở group "agent" hoặc cạnh.
-- [ ] Mermaid: core không có renderer; repo có built-in `extensions/mermaid-markdown-features` (đã có trong danh sách build media). Kiểm nó còn trong fork; nếu còn, markdown preview vẽ được mermaid. File `.mmd` đứng riêng: mở bằng markdown preview bọc trong khối ```` ```mermaid ```` (command nhỏ `aiCli.previewMermaid`).
-- [ ] Xoá `res/webview/preview/*`, `src/preview/*` trong extension (trừ những gì Claude UI dùng: mermaid cho chat — chuyển vào bundle Vue ở CP8).
+- [x] (Agent mode khoá group agent nên mọi editor mở cạnh: markdown preview, media-preview cho ảnh, CSV mở text) Bản cũ có preview code/markdown/mermaid/csv/ảnh trong popup. Bản core: mở editor tương ứng ở group "agent" hoặc cạnh.
+- [x] (`mermaid-markdown-features` còn và vẽ được; `aiCli.previewMermaid` trên title editor và menu Explorer của `.mmd`/`.mermaid`, doc ảo `ai-cli-mermaid:` theo model của file nên cập nhật trực tiếp khi agent ghi) Mermaid: core không có renderer; repo có built-in `extensions/mermaid-markdown-features` (đã có trong danh sách build media). Kiểm nó còn trong fork; nếu còn, markdown preview vẽ được mermaid. File `.mmd` đứng riêng: mở bằng markdown preview bọc trong khối ```` ```mermaid ```` (command nhỏ `aiCli.previewMermaid`).
+- [ ] (chờ Task 6.5: file tab của Watch và overlay preview trong panel còn dùng) Xoá `res/webview/preview/*`, `src/preview/*` trong extension (trừ những gì Claude UI dùng: mermaid cho chat — chuyển vào bundle Vue ở CP8).
 
 ### Task 6.7: Introduce / onboarding
 - [x] (ảnh chụp lại từ UI core, không dùng ảnh cũ vì chúng là UI webview đã bỏ) Slideshow Introduce (`media/introduce/*.png`) → walkthrough của trang Welcome (`welcomeGettingStarted`, đăng ký bằng `IWalkthroughsService` hoặc qua `product.json`), mở một lần ở lần chạy đầu.

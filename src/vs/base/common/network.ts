@@ -169,6 +169,11 @@ export namespace Schemas {
 	export const aiCliBaseline = 'ai-cli-baseline';
 
 	/**
+	 * A Mermaid file wrapped in a Markdown fence, for the Markdown preview to render
+	 */
+	export const aiCliMermaid = 'ai-cli-mermaid';
+
+	/**
 	 * Multi diff editor source listing every pending AI CLI change
 	 */
 	export const aiCliPending = 'ai-cli-pending';
