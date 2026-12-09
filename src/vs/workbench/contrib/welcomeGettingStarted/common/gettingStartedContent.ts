@@ -57,6 +57,7 @@ gettingStartedContentRegistry.registerProvider('vs/workbench/contrib/welcomeGett
 gettingStartedContentRegistry.registerProvider('vs/workbench/contrib/welcomeGettingStarted/common/media/empty', () => '');
 
 const setupIcon = registerIcon('getting-started-setup', Codicon.zap, localize('getting-started-setup-icon', "Icon used for the setup category of welcome page"));
+const aiCliIcon = registerIcon('getting-started-ai-cli', Codicon.diffMultiple, localize('getting-started-ai-cli-icon', "Icon used for the AI CLI category of welcome page"));
 const beginnerIcon = registerIcon('getting-started-beginner', Codicon.lightbulb, localize('getting-started-beginner-icon', "Icon used for the beginner category of welcome page"));
 
 export type BuiltinGettingStartedStep = {
@@ -230,6 +231,49 @@ export const walkthroughs: GettingStartedWalkthroughContent = [
 					description: localize('gettingStarted.videoTutorial.description.interpolated', "Watch the first in a series of short & practical video tutorials for VS Code's key features.\n{0}", Button(localize('watch', "Watch Tutorial"), 'https://aka.ms/vscode-getting-started-video')),
 					media: { type: 'svg', altText: 'VS Code Settings', path: 'learn.svg' },
 				}
+			]
+		}
+	},
+
+	{
+		id: 'aiCli',
+		title: localize('gettingStarted.aiCli.title', "Review what your AI CLI writes"),
+		description: localize('gettingStarted.aiCli.description', "Every file an AI coding agent edits becomes a diff you accept or reject"),
+		isFeatured: true,
+		icon: aiCliIcon,
+		when: '!isWeb',
+		walkthroughPageTitle: localize('gettingStarted.aiCli.walkthroughPageTitle', 'AI CLI'),
+		content: {
+			type: 'steps',
+			steps: [
+				{
+					id: 'aiCliReview',
+					title: localize('gettingStarted.aiCliReview.title', "Review every AI edit"),
+					description: localize('gettingStarted.aiCliReview.description.interpolated', "When an AI CLI such as Claude Code writes a file, the file opens as a diff against its content before the edit. Accept or reject each change from the gutter (Ctrl+Y / Ctrl+N), or the whole file from the editor title. The AI Changes view lists every pending file.\n{0}", Button(localize('aiCliShowChanges', "Show AI Changes"), 'command:workbench.action.aiCli.focusChanges')),
+					completionEvents: ['onCommand:aiCli.acceptFile', 'onCommand:aiCli.acceptHunk', 'onCommand:aiCli.acceptAll'],
+					media: { type: 'image', altText: localize('gettingStarted.aiCliReview.altText', "A file edited by an AI CLI, shown as a diff next to the AI Changes view"), path: 'aiCli/review.png' },
+				},
+				{
+					id: 'aiCliAllChanges',
+					title: localize('gettingStarted.aiCliAllChanges.title', "See all changes on one page"),
+					description: localize('gettingStarted.aiCliAllChanges.description.interpolated', "Read what the agent did across files in a single scrollable page, and accept or reject whole files from their headers.\n{0}", Button(localize('aiCliViewAll', "View All AI Changes"), 'command:aiCli.viewAllChanges')),
+					completionEvents: ['onCommand:aiCli.viewAllChanges'],
+					media: { type: 'image', altText: localize('gettingStarted.aiCliAllChanges.altText', "All pending AI changes in one multi-file diff"), path: 'aiCli/allChanges.png' },
+				},
+				{
+					id: 'aiCliAgentMode',
+					title: localize('gettingStarted.aiCliAgentMode.title', "Work beside the agent"),
+					description: localize('gettingStarted.aiCliAgentMode.description.interpolated', "Agent mode gives the agent terminal the editor area. Files and diffs you open go beside it, and closing the agent ends Agent mode. Choose between reviewing diffs and watching files with the Agent Mode Style setting.\n{0}", Button(localize('aiCliToggleAgentMode', "Turn On Agent Mode"), 'command:aiCli.toggleAgentMode')),
+					completionEvents: ['onCommand:aiCli.toggleAgentMode'],
+					media: { type: 'image', altText: localize('gettingStarted.aiCliAgentMode.altText', "The agent terminal with a diff open beside it"), path: 'aiCli/agentMode.png' },
+				},
+				{
+					id: 'aiCliTrackedFiles',
+					title: localize('gettingStarted.aiCliTrackedFiles.title', "Choose which files are tracked"),
+					description: localize('gettingStarted.aiCliTrackedFiles.description.interpolated', "Source and text files are tracked by default, and files ignored by git are skipped. Add or exclude paths with the AI CLI settings.\n{0}", Button(localize('aiCliOpenSettings', "Open AI CLI Settings"), 'command:toSide:workbench.action.openSettings?%5B%22aiCli.%22%5D')),
+					completionEvents: ['onSettingChanged:aiCli.includedPaths', 'onSettingChanged:aiCli.excludedPaths'],
+					media: { type: 'svg', altText: localize('gettingStarted.aiCliTrackedFiles.altText', "Settings"), path: 'settings.svg' },
+				},
 			]
 		}
 	},

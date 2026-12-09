@@ -378,7 +378,8 @@ Hiện mỗi file diff là một webview chứa riêng một bản Monaco (`reta
 - [ ] Xoá `res/webview/preview/*`, `src/preview/*` trong extension (trừ những gì Claude UI dùng: mermaid cho chat — chuyển vào bundle Vue ở CP8).
 
 ### Task 6.7: Introduce / onboarding
-- [ ] Slideshow Introduce (`media/introduce/*.png`) → walkthrough của trang Welcome (`welcomeGettingStarted`, đăng ký bằng `IWalkthroughsService` hoặc qua `product.json`), mở một lần ở lần chạy đầu.
+- [x] (ảnh chụp lại từ UI core, không dùng ảnh cũ vì chúng là UI webview đã bỏ) Slideshow Introduce (`media/introduce/*.png`) → walkthrough của trang Welcome (`welcomeGettingStarted`, đăng ký bằng `IWalkthroughsService` hoặc qua `product.json`), mở một lần ở lần chạy đầu.
+  - Đã làm ở PR CP6d: walkthrough `aiCli` trong `gettingStartedContent.ts` (4 bước: diff, All AI Changes, Agent mode, file được theo dõi; ảnh ở `welcomeGettingStarted/common/media/aiCli/`). Mở một lần khi panel AI CLI tải lần đầu (giữ chỗ và key `ai-cli-diff-view.introduce.seen` của slideshow cũ, người đã xem slideshow không bị mở lại); nút Introduce mở walkthrough. Xoá overlay, CSS, script và `media/introduce/` của extension.
 - **Kiểm tra checkpoint:** bật/tắt Agent mode 10 lần không đổi `settings.json`; Review: agent sửa 5 file → diff/Changes đúng; Watch: file tab khoá khi session bận, seen theo 3 tín hiệu; reload giữ Agent mode.
 
 **Gợi ý commit:** `aiCli: native Changes view, commands and Agent mode layout`.
