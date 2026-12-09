@@ -74,6 +74,7 @@ export class AiCliWatchFileTabs extends Disposable implements IAiCliWatchFileTab
 	) {
 		super();
 		this.activePending = AiCliActiveEditorPending.bindTo(contextKeyService);
+		this.wasWatching = this.watching();
 
 		this._register(editorService.onDidActiveEditorChange(() => this.updateActivePending()));
 		this._register(diffService.onDidChangeDiffs(() => {
