@@ -14,7 +14,7 @@ import * as os from 'os';
 import * as vscode from 'vscode';
 import { TerminalSessionStore } from '../terminal/terminalSessions';
 import { coalesce } from '../util/coalesce';
-import { SessionKey, UNKNOWN_SESSION } from '../diff/attributionLedger';
+import { SessionKey, UNKNOWN_SESSION } from '../diff/sessionKey';
 import { SessionRow, SessionRowKind, SessionRowState } from './sessionTypes';
 import type { OmpActivity } from '../omp2/tspEngine';
 
@@ -181,6 +181,11 @@ export class SessionMonitor implements vscode.Disposable {
       });
     }
     return result;
+  }
+
+  /** Every session with its turn and whether it is busy, for core's attribution of writes. */
+  sessionStates(): { key: SessionKey; turn: number; busy: boolean }[] {
+    return [...this.tracked.values()].map((t) => ({ key: t.key, turn: t.turn, busy: t.busy }));
   }
 
   turnOf(key: SessionKey): number {

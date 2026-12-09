@@ -40,14 +40,14 @@ export interface FocusSettings {
   agentModeStyle: 'review' | 'watch';
 }
 
-/** Giới hạn kích thước file được theo dõi. Xem `src/watcher/fileSizeLimit.ts`. */
+/** Giới hạn kích thước file được theo dõi. Xem core `contrib/aiCli/common/fileSizeLimit.ts`. */
 export interface FileLimitSettings {
   maxFileLines: number;
-  /** Most diff tabs opened automatically; 0 = no limit. See `src/watcher/autoOpenQueue.ts`. */
+  /** Most diff tabs opened automatically; 0 = no limit. See core `contrib/aiCli/browser/watcher/aiCliWorkspaceWatcher.ts`. */
   maxAutoOpenDiffs: number;
 }
 
-/** User-configured path exclusions. See `src/watcher/pathExclusions.ts`. */
+/** User-configured path exclusions. See core `contrib/aiCli/browser/watcher/aiCliPathFilter.ts`. */
 export interface ExclusionSettings {
   excludedPaths: string[];
   respectGitignore: boolean;
@@ -99,7 +99,7 @@ export const DEFAULT_CLAUDE_UI_APPEARANCE: ClaudeUiAppearance = {
 
 export interface TerminalSettingsPayload
   extends TerminalSettings, BurstDetectionSettings, SoundNotificationSettings, FocusSettings, FileLimitSettings, ExclusionSettings {
-  /** `.gitignore`-style patterns of extra files to track. See `src/watcher/fileTypeRules.ts`. */
+  /** `.gitignore`-style patterns of extra files to track. See core `contrib/aiCli/browser/watcher/aiCliPathFilter.ts`. */
   includedPaths: string[];
   claudeUi: ClaudeUiAppearance;
 }

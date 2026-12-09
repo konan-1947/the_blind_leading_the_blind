@@ -13,7 +13,7 @@
 import { spawn } from 'child_process';
 import * as vscode from 'vscode';
 import { locateClaudeCli } from '../claude/cliLocator';
-import type { SessionKey } from '../diff/attributionLedger';
+import type { SessionKey } from '../diff/sessionKey';
 import type { SessionMonitor } from './sessionMonitor';
 
 /** Wait after the turn ends, so the CLI has written the transcript's last lines. */
