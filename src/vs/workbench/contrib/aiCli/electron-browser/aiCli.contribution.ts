@@ -10,13 +10,18 @@ import { CommandsRegistry } from '../../../../platform/commands/common/commands.
 import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
 import { ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
 import { INotificationService } from '../../../../platform/notification/common/notification.js';
-import { IAiCliHostService } from '../common/aiCliHostService.js';
+import { AI_CLI_HOST_READ_COMMIT, IAiCliHostService } from '../common/aiCliHostService.js';
 import { AiCliHostService } from './aiCliHostService.js';
 
 registerSingleton(IAiCliHostService, AiCliHostService, InstantiationType.Delayed);
 
 /** Internal: the host's pid and PATH (checks that the host answers). */
 CommandsRegistry.registerCommand('_aiCli.pingHost', accessor => accessor.get(IAiCliHostService).ping());
+
+/** Internal: what a commit changed in these pending files (see IAiCliHost.readCommit); used by the git HEAD watcher. */
+CommandsRegistry.registerCommand(AI_CLI_HOST_READ_COMMIT, async (accessor, folder: string, sha: string, only: readonly string[]) => {
+	return (await accessor.get(IAiCliHostService).host()).readCommit(folder, sha, only);
+});
 
 registerAction2(class PingAiCliHostAction extends Action2 {
 	constructor() {

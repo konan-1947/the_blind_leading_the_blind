@@ -400,7 +400,7 @@ Mọi thứ cần Node (SDK, `child_process`, `~/.claude`, `/proc`, git, omp) ch
 
 ### Task 7.2: Chuyển git, CLI locator, process source
 **Files:** Create `node/git/gitCommitReader.ts`, `node/claude/cliLocator.ts`, `node/sessions/claudeProcessSource.ts`
-- [ ] `gitCommitReader` (38 dòng): `execFile git diff-tree`, `git show` (timeout 10 s). Task 5.3 gọi cái này thay command extension.
+- [x] (`platform/aiCli/node/gitCommitReader.ts` + test node; `IAiCliHost.readCommit(folder, sha, only)`, git chạy với shell env; watcher HEAD gọi qua command `_aiCli.host.readCommit` (chỉ có trên desktop) rồi `rebaseSnapshots` thẳng trong core; xoá `src/git/*` và `rebaseSnapshots` của extension; e2e: commit file pending ở Watch → file rời danh sách) `gitCommitReader` (38 dòng): `execFile git diff-tree`, `git show` (timeout 10 s). Task 5.3 gọi cái này thay command extension.
 - [ ] `cliLocator` (236 dòng): thứ tự tìm trong Phụ lục D; setting `aiCli.claude.cliPath`.
 - [ ] `claudeProcessSource` (265 dòng, chỉ Linux): đọc `~/.claude/sessions/<pid>.json`, `/proc`, tail transcript; đẩy sự kiện lên renderer (`onExternalSession`, `onExternalWrite`).
 
