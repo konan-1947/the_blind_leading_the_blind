@@ -108,6 +108,9 @@ import './contrib/logs/electron-browser/logs.contribution.js';
 // Localizations
 import './contrib/localization/electron-browser/localization.contribution.js';
 
+// AI CLI (host process)
+import './contrib/aiCli/electron-browser/aiCli.contribution.js';
+
 // Explorer
 import './contrib/files/electron-browser/fileActions.contribution.js';
 

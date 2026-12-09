@@ -1,0 +1,42 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+import { Event } from '../../../base/common/event.js';
+import { IProcessEnvironment } from '../../../base/common/platform.js';
+import { LogLevel } from '../../log/common/log.js';
+
+/** Module the AI CLI host process runs (a utility process per window). */
+export const AI_CLI_HOST_MODULE = 'vs/platform/aiCli/node/aiCliHostMain';
+
+/** IPC channel the host serves `IAiCliHost` on. */
+export const AI_CLI_HOST_CHANNEL = 'aiCliHost';
+
+export interface IAiCliHostLogMessage {
+	readonly level: LogLevel;
+	readonly message: string;
+}
+
+export interface IAiCliHostPong {
+	readonly pid: number;
+	/** PATH the host runs CLIs (claude, omp, git) with: the user's shell PATH once `setEnvironment` ran. */
+	readonly path: string | undefined;
+}
+
+/**
+ * The AI CLI host: a Node process for what needs Node (spawning CLIs, git, `~/.claude`, `/proc`).
+ * Every method must be callable over IPC (`ProxyChannel`): arguments and results are plain data.
+ */
+export interface IAiCliHost {
+	/** Log lines of the host, written by the renderer to the "AI CLI Host" output. */
+	readonly onLog: Event<IAiCliHostLogMessage>;
+
+	/**
+	 * The environment to run CLIs with: the user's resolved shell environment, so `claude`, `omp`
+	 * and `git` are found on PATH also when the app starts from a GUI launcher.
+	 */
+	setEnvironment(env: IProcessEnvironment): Promise<void>;
+
+	ping(): Promise<IAiCliHostPong>;
+}

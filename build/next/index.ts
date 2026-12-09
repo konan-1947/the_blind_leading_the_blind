@@ -102,6 +102,7 @@ const desktopEntryPoints = [
 	'vs/workbench/workbench.desktop.main',
 	'vs/platform/files/node/watcher/watcherMain',
 	'vs/platform/terminal/node/ptyHostMain',
+	'vs/platform/aiCli/node/aiCliHostMain',
 	'vs/workbench/api/node/extensionHostProcess',
 ];
 
