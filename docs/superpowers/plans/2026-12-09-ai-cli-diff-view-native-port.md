@@ -99,70 +99,70 @@ test/unit: src/vs/workbench/contrib/aiCli/test/{common,browser}/…
 
 ---
 
-## Checkpoint 2: Extension built-in (bước đệm)
+## Checkpoint 2: Extension built-in (bước đệm) ✅ 2026-12-09
 
 Mục đích: app có đủ tính năng 6.3.1 ngay, trước khi chuyển gì vào core.
 
 ### Task 2.1: Lấy nguồn sạch
 **Files:** Create `extensions/ai-cli-diff-view/**`
-- [ ] Ở repo extension: làm R1, R2 trước.
-- [ ] Copy từ `dev@98e9400` (sau khi sửa R1/R2): `src/`, `res/`, `media/`, `webview-ui/claude/` (không lấy `node_modules`, `dist`), `package.json`, `tsconfig.json`, `esbuild.cjs`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, `icon.png`.
-- [ ] Không lấy: `.git`, `out`, `dist`, `code_to_test/`, `*.vsix`, `ts_error.txt`, `plan.md`, `QWEN.md`, `AGENTS.md`, `CLAUDE.md`, `CURSOR_DIFF_CHECKLIST.md`, `meo_*.png` ở gốc, `scripts/`, `.idea`, `.vscode`, `docs/` (giữ `docs/` ở repo extension; file này dẫn chiếu sang đó).
-- [ ] Xoá code chết đã biết: `src/views/diffActionPanel.ts`, `NavigationManager.getNavigationInfo`, `WorkspaceWatcher.updateSnapshot`, `AttributionLedger.dropOlderThan`/`byPath`, message `turnDone`, khối IIFE "viewTooNarrow" lặp ở `terminalHtml.ts` (~dòng 3046–3083).
+- [x] R1, R2: làm trên bản sao trong repo này (repo extension giữ nguyên). Thu hồi khoá ở nhà cung cấp: việc của chủ dự án.
+- [x] Copy từ `dev@98e9400` (sau khi sửa R1/R2): `src/`, `res/`, `media/`, `webview-ui/claude/` (không lấy `node_modules`, `dist`), `package.json`, `tsconfig.json`, `esbuild.cjs`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, `icon.png`.
+- [x] Không lấy: `.git`, `out`, `dist`, `code_to_test/`, `*.vsix`, `ts_error.txt`, `plan.md`, `QWEN.md`, `AGENTS.md`, `CLAUDE.md`, `CURSOR_DIFF_CHECKLIST.md`, `meo_*.png` ở gốc, `scripts/`, `.idea`, `.vscode`, `docs/` (giữ `docs/` ở repo extension; file này dẫn chiếu sang đó).
+- [x] Xoá code chết đã biết: `src/views/diffActionPanel.ts`, `NavigationManager.getNavigationInfo`, `WorkspaceWatcher.updateSnapshot`, `AttributionLedger.dropOlderThan`/`byPath`, message `turnDone`, khối IIFE "viewTooNarrow" lặp ở `terminalHtml.ts` (~dòng 3046–3083).
 - **Kiểm tra:** `grep -rn "sk-\|anyrouter\|extension.unpack\|rZe(" extensions/ai-cli-diff-view` không ra gì.
 - **Xong khi:** thư mục chỉ chứa nguồn cần build.
 
 ### Task 2.2: package.json cho built-in
 **Files:** Modify `extensions/ai-cli-diff-view/package.json`
-- [ ] `publisher`: đổi sang `tbltb` (id built-in thành `tbltb.ai-cli-diff-view`, khác id trên Open VSX `konan1947.ai-cli-diff-view`, nên bản Open VSX không thể đè; xem Task 2.7).
-- [ ] `main`: `./out/extension.js` lúc dev (gulp compile ra `out/`); `updateExtensionPackageJSON` tự đổi sang `dist/` khi đóng gói.
-- [ ] Bỏ `scripts.vscode:prepublish`, `@vscode/vsce`, `@electron/rebuild`; bỏ `node-pty`, `@xterm/xterm`, `@xterm/addon-fit` khỏi dependencies (Task 2.4).
-- [ ] `engines.vscode`: `^1.143.0`. `license`: giữ `AGPL-3.0-only` tới khi chốt Q2.
-- [ ] Thêm `"allowScripts"` cho mọi dependency có install script (kiểm bằng `build/npm/check-allow-scripts.ts`).
+- [x] `publisher`: đổi sang `tbltb` (id built-in thành `tbltb.ai-cli-diff-view`, khác id trên Open VSX `konan1947.ai-cli-diff-view`, nên bản Open VSX không thể đè; xem Task 2.7).
+- [x] `main`: `./out/extension.js` lúc dev (gulp compile ra `out/`); `updateExtensionPackageJSON` tự đổi sang `dist/` khi đóng gói.
+- [x] Bỏ `scripts.vscode:prepublish`, `@vscode/vsce`, `@electron/rebuild`; bỏ `node-pty`, `@xterm/xterm`, `@xterm/addon-fit` khỏi dependencies (Task 2.4).
+- [x] `engines.vscode`: `^1.143.0`. `license`: giữ `AGPL-3.0-only` tới khi chốt Q2.
+- [x] Thêm `"allowScripts"` cho mọi dependency có install script (kiểm bằng `build/npm/check-allow-scripts.ts`).
 - **Xong khi:** `node build/npm/check-allow-scripts.ts` qua.
 
 ### Task 2.3: Đưa vào build của repo
 **Files:** Modify `build/npm/dirs.ts`, `build/gulpfile.extensions.ts` (mảng `compilations`, dòng 52–84), `build/lib/extensions.ts` (`esbuildMediaScripts` dòng 590–599, `packagedDependenciesByExtension` dòng 155), Create `extensions/ai-cli-diff-view/esbuild.mts`, `extensions/ai-cli-diff-view/esbuild.webview.mts`, `extensions/ai-cli-diff-view/.vscodeignore`, `extensions/ai-cli-diff-view/tsconfig.json`
-- [ ] `dirs.ts`: thêm `'extensions/ai-cli-diff-view'`.
-- [ ] `tsconfig.json`: theo mẫu `extensions/git/tsconfig.json` (extends `../tsconfig.base.json`, `rootDir ./src`, `outDir ./out`, include `../../src/vscode-dts/vscode.d.ts`). Giữ `experimentalDecorators` (DI của Claude UI). Loại `webview-ui/` khỏi `include`.
-- [ ] `compilations`: thêm `'extensions/ai-cli-diff-view/tsconfig.json'`.
-- [ ] `esbuild.mts`: theo mẫu `extensions/git/esbuild.mts`: entry `src/extension.ts` → `dist/extension.js`, external `vscode`, `node-pty`, `@anthropic-ai/claude-agent-sdk`; `didBuild` copy `res/`, `media/`.
-- [ ] `esbuild.webview.mts`: chạy `vite build --config webview-ui/claude/vite.config.mts`, nhận `--outputRoot` và `--watch` như `extensions/esbuild-webview-common.mts`; ghi ra `dist/claude-ui/`. Thêm cặp `{script, tsconfig}` vào `esbuildMediaScripts`.
-- [ ] `packagedDependenciesByExtension['ai-cli-diff-view'] = ['@anthropic-ai/claude-agent-sdk', 'monaco-editor', 'marked', 'dompurify', 'mermaid', '@vscode/codicons']` (những gói webview nạp từ `node_modules`); `.vscodeignore` chỉ giữ `node_modules/monaco-editor/min/**`, `node_modules/@anthropic-ai/claude-agent-sdk/{package.json,sdk.mjs}` và các file UMD cần thiết.
-- [ ] Hygiene: thêm loại trừ trong `build/filters.ts` (`copyrightFilter`, `unicodeFilter`, `indentationFilter`) cho `extensions/ai-cli-diff-view/**` (code không mang header Microsoft) và vào `.eslint-ignore`.
+- [x] `dirs.ts`: thêm `'extensions/ai-cli-diff-view'`.
+- [x] `tsconfig.json`: theo mẫu `extensions/git/tsconfig.json` (extends `../tsconfig.base.json`, `rootDir ./src`, `outDir ./out`, include `../../src/vscode-dts/vscode.d.ts`). Giữ `experimentalDecorators` (DI của Claude UI). Loại `webview-ui/` khỏi `include`.
+- [x] `compilations`: thêm `'extensions/ai-cli-diff-view/tsconfig.json'`.
+- [x] `esbuild.mts`: theo mẫu `extensions/git/esbuild.mts`: entry `src/extension.ts` → `dist/extension.js`, external `vscode`, `node-pty`, `@anthropic-ai/claude-agent-sdk`; `didBuild` copy `res/`, `media/`.
+- [x] `esbuild.webview.mts`: chạy `vite build --config webview-ui/claude/vite.config.mts`, nhận `--outputRoot` và `--watch` như `extensions/esbuild-webview-common.mts`; ghi ra `dist/claude-ui/`. Thêm cặp `{script, tsconfig}` vào `esbuildMediaScripts`.
+- [x] `packagedDependenciesByExtension['ai-cli-diff-view'] = ['@anthropic-ai/claude-agent-sdk', 'monaco-editor', 'marked', 'dompurify', 'mermaid', '@vscode/codicons']` (những gói webview nạp từ `node_modules`); `.vscodeignore` chỉ giữ `node_modules/monaco-editor/min/**`, `node_modules/@anthropic-ai/claude-agent-sdk/{package.json,sdk.mjs}` và các file UMD cần thiết.
+- [x] Hygiene: thêm loại trừ trong `build/filters.ts` (`copyrightFilter`, `unicodeFilter`, `indentationFilter`) cho `extensions/ai-cli-diff-view/**` (code không mang header Microsoft) và vào `.eslint-ignore`.
 - **Kiểm tra:** `npm install` (chạy postinstall vào thư mục mới), `npm run compile`, `npm run gulp compile-extension-media`; `ls .build/extensions/ai-cli-diff-view/dist/claude-ui/` có `main.js`, `style.css`.
 - **Xong khi:** build sạch, không cảnh báo hygiene.
 
 ### Task 2.4: node-pty và xterm của core
 **Files:** Modify `extensions/ai-cli-diff-view/src/terminal/ptySession.ts`, `src/terminal/terminalSessions.ts`, `src/claude/services/claude/claudeCli.ts`
-- [ ] Viết `loadCoreModule(name)`: thử `path.join(vscode.env.appRoot, 'node_modules', name)`, rồi `node_modules.asar.unpacked`, rồi `node_modules.asar`. Dùng cho `node-pty` và `@xterm/headless`, `@xterm/addon-serialize` (core có sẵn trong `package.json` gốc và `remote/package.json`).
-- [ ] So sánh phiên bản: core `node-pty ^1.2.0-beta.15`, extension `^1.2.0-beta.13`; core `@xterm/*` 6.1 beta, extension 6.0. Chạy thử API `spawn`, `onData`, `resize`, `SerializeAddon.serialize`.
-- [ ] Webview vẫn dùng bản xterm UMD đã vendor ở `media/xterm` (không đổi trong checkpoint này).
+- [x] Viết `loadCoreModule(name)`: thử `path.join(vscode.env.appRoot, 'node_modules', name)`, rồi `node_modules.asar.unpacked`, rồi `node_modules.asar`. Dùng cho `node-pty` và `@xterm/headless`, `@xterm/addon-serialize` (core có sẵn trong `package.json` gốc và `remote/package.json`).
+- [x] So sánh phiên bản: core `node-pty ^1.2.0-beta.15`, extension `^1.2.0-beta.13`; core `@xterm/*` 6.1 beta, extension 6.0. Chạy thử API `spawn`, `onData`, `resize`, `SerializeAddon.serialize`.
+- [x] Webview vẫn dùng bản xterm UMD đã vendor ở `media/xterm` (không đổi trong checkpoint này).
 - **Kiểm tra:** mở panel terminal, gõ lệnh, resize, đóng/mở Agent mode (snapshot + restore), `claude auth login` trong Settings của Claude UI.
 - **Xong khi:** không còn bản node-pty nào trong `extensions/ai-cli-diff-view/node_modules`.
 
 ### Task 2.5: Agent SDK khi đóng gói
 **Files:** Modify `extensions/ai-cli-diff-view/src/claude/services/claude/sdkLoader.ts`
-- [ ] Giữ `import()` động (SDK là ESM). Đảm bảo đường dẫn đúng cả khi dev (`extensions/ai-cli-diff-view/node_modules`) và khi đóng gói (`resources/app/extensions/ai-cli-diff-view/node_modules`).
-- [ ] Không đóng gói gói CLI theo nền tảng (`@anthropic-ai/claude-agent-sdk-<platform>`, ~356 MB); app dùng `claude` người dùng đã cài (`cliLocator.ts`).
-- [ ] Tạm thời: có đóng gói `sdk.mjs` hay không phụ thuộc Q1. Trong lúc chưa chốt, chỉ dùng khi chạy dev, không chạy `gulp vscode-*` để phát hành.
+- [x] Giữ `import()` động (SDK là ESM). Đảm bảo đường dẫn đúng cả khi dev (`extensions/ai-cli-diff-view/node_modules`) và khi đóng gói (`resources/app/extensions/ai-cli-diff-view/node_modules`).
+- [x] Không đóng gói gói CLI theo nền tảng (`@anthropic-ai/claude-agent-sdk-<platform>`, ~356 MB); app dùng `claude` người dùng đã cài (`cliLocator.ts`).
+- [x] Tạm thời: có đóng gói `sdk.mjs` hay không phụ thuộc Q1. Trong lúc chưa chốt, chỉ dùng khi chạy dev, không chạy `gulp vscode-*` để phát hành.
 - **Xong khi:** mở tab Claude UI, gửi tin nhắn, có trả lời, có permission prompt.
 
 ### Task 2.6: Đổi chuỗi thương hiệu trong extension
 **Files:** Modify các file của `extensions/ai-cli-diff-view/**`
-- [ ] `displayName`, tiêu đề view container ("AI CLI"), output channel giữ nguyên nội dung; bỏ link marketplace/issues của repo extension đã archive trong UI (Introduce, Settings).
-- [ ] Không đổi tên setting/command ở checkpoint này (đổi một lần ở CP5/CP6 kèm migration).
+- [x] `displayName`, tiêu đề view container ("AI CLI"), output channel giữ nguyên nội dung; bỏ link marketplace/issues của repo extension đã archive trong UI (Introduce, Settings).
+- [x] Không đổi tên setting/command ở checkpoint này (đổi một lần ở CP5/CP6 kèm migration).
 
 ### Task 2.7: Chặn bản Open VSX
 **Files:** Modify `src/vs/platform/extensionManagement/common/abstractExtensionManagementService.ts` (`canInstall`, ~dòng 74), `product.json`
-- [ ] Với id mới `tbltb.ai-cli-diff-view` thì Open VSX không có bản trùng id (đã đủ để không bị đè).
-- [ ] Thêm danh sách chặn `aiCliBlockedExtensions: ["konan1947.ai-cli-diff-view"]` trong `product.json`; `canInstall` trả lỗi "Tính năng này đã có sẵn trong app"; khi khởi động, nếu bản đó đã được cài thì tắt nó (`IWorkbenchExtensionEnablementService`) và báo một lần.
+- [x] Với id mới `tbltb.ai-cli-diff-view` thì Open VSX không có bản trùng id (đã đủ để không bị đè).
+- [x] Thêm danh sách chặn `builtInFeatureExtensions: ["konan1947.ai-cli-diff-view"]` trong `product.json`; `canInstall` trả lỗi "Tính năng này đã có sẵn trong app"; khi khởi động, nếu bản đó đã được cài thì tắt nó (`IWorkbenchExtensionEnablementService`) và báo một lần.
 - **Kiểm tra:** cài `.vsix` 6.3.1 cũ bằng "Install from VSIX" → bị từ chối; copy tay vào `~/.tbltb/extensions` → bị tắt khi mở app.
 
 ### Task 2.8: Bật mặc định, đo mốc hiệu năng
-- [ ] Mở app với workspace mới: view "AI CLI" ở auxiliary bar, extension hiện trong mục Built-in.
-- [ ] Viết script đo `scripts/ai-cli/bench-diff.mjs`: tạo workspace tạm có N file 300 dòng, một tiến trình ngoài sửa N file trong 2 s, đo (a) thời gian tới khi N tab diff mở xong, (b) RAM của renderer + extension host + mọi webview (`ps -o rss` theo pid trong `Help > Open Process Explorer`), (c) độ trễ chuyển tab diff (Alt+L, đo bằng performance mark trong webview).
-- [ ] Ghi kết quả N=20 và N=50 vào ROADMAP (mục Nhật ký) làm mốc so sánh cho CP4.
+- [x] Mở app với workspace mới: view "AI CLI" ở auxiliary bar, extension hiện trong mục Built-in.
+- [x] Viết script đo `scripts/ai-cli/bench-diff.mts`: tạo workspace tạm có N file 300 dòng, một tiến trình ngoài sửa N file trong 2 s, đo (a) thời gian tới khi N tab diff mở xong, (b) RAM của renderer + extension host + mọi webview (`ps -o rss` theo pid trong `Help > Open Process Explorer`), (c) độ trễ chuyển tab diff (Alt+L, đo bằng performance mark trong webview — chưa tự động, làm ở CP4).
+- [x] Ghi kết quả N=20 và N=50 vào ROADMAP (mục Nhật ký) làm mốc so sánh cho CP4.
 - **Xong khi:** có số mốc.
 
 **Gợi ý commit:** `Add AI CLI Diff View 6.3.1 as a built-in extension`.

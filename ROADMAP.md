@@ -46,16 +46,23 @@ Biến bản fork VS Code 1.143.1 này thành app riêng tên **"The Blind Leadi
 
 > **Kế hoạch chi tiết thay cho Checkpoint 2–7 dưới đây:** [docs/superpowers/plans/2026-12-09-ai-cli-diff-view-native-port.md](docs/superpowers/plans/2026-12-09-ai-cli-diff-view-native-port.md) (Checkpoint 2–12, có quyết định cần chốt Q1–Q4). Các mục bên dưới giữ để đối chiếu.
 
-### Checkpoint 2 — Đưa extension vào dạng built-in (bước đệm)
+### Checkpoint 2 — Đưa extension vào dạng built-in (bước đệm) ✅ (2026-12-09)
 Mục đích: app luôn chạy được trong lúc chuyển dần sang core.
-- [ ] Lấy nguồn từ nhánh **`dev`** (6.3.1, 2026-12-06) của repo extension. Không dùng `main` (5.1.1, 2026-11-15): bản đó thiếu Claude UI, OMP, Sessions và phần gắn file với session (attribution)
-- [ ] Copy vào `extensions/ai-cli-diff-view/` (không lấy `.git`, `out`, `dist`, file nháp, `code_to_test/`); thêm vào [build/npm/dirs.ts](build/npm/dirs.ts)
-- [ ] Build theo mẫu [extensions/git/esbuild.mts](extensions/git/esbuild.mts): bundle `src/extension.ts`, `vscode` và `node-pty` external; copy `media/`, `res/webview/` và thư viện webview
-- [ ] Build app Vue `webview-ui/claude/` (Vite, ra `dist/claude-ui/`) trong quá trình build của repo; `@anthropic-ai/claude-agent-sdk` không bundle binary CLI của SDK
-- [ ] **node-pty:** dùng bản của core, bỏ `@electron/rebuild`; bỏ thứ chỉ dành cho marketplace (`@vscode/vsce`, `vscode:prepublish`…)
-- [ ] Chặn bản trên Open VSX (`konan1947.ai-cli-diff-view`) ghi đè bản built-in
-- [ ] Bật mặc định, hiện trong mục Built-in
-- [ ] **Đo mốc hiệu năng:** RAM và độ trễ mở tab khi có 20 và 50 diff mở cùng lúc
+- [x] Lấy nguồn từ nhánh **`dev`** `98e9400` (6.3.1) vào `extensions/ai-cli-diff-view/`; bản sao đã xoá khoá API lộ (R1) và các comment trích code đã giải nén (R2); bỏ code chết
+- [x] Build: gulp `compile` biên dịch ra `out/` khi dev; `esbuild.mts` bundle ra `dist/` khi đóng gói; Claude UI (Vite) ra `dist/claude-ui/` qua `compile-extension-media` (`esbuild.webview.mts`); typecheck media bằng `webview-ui/claude/tsconfig.tsgo.json` (tsgo không đọc `.vue`, vue-tsc vẫn chạy qua `npm run typecheck` của extension)
+- [x] Đóng gói chỉ những file webview cần trong `node_modules` (`packagedDependenciesByExtension` nhận cả file lẻ, ví dụ `mermaid/dist/mermaid.min.js`); không đóng gói CLI theo nền tảng của SDK
+- [x] **node-pty, @xterm/headless, @xterm/addon-serialize:** nạp bản của core (`src/util/coreModules.ts`); bỏ `@electron/rebuild`, `@vscode/vsce`, `vscode:prepublish`
+- [x] Agent SDK nạp bằng `import()` theo file URL (`require.resolve`), chạy được cả từ `out/` lẫn `dist/`
+- [x] Chặn bản Open VSX/VSIX `konan1947.ai-cli-diff-view`: `product.json#builtInFeatureExtensions`; `canInstall` và `installVSIX` từ chối, bản đã cài bị tắt khi mở app (`contrib/aiCli/browser/aiCli.contribution.ts`)
+- [x] Extension built-in `tbltb.ai-cli-diff-view` kích hoạt khi mở app; watcher bắt được ghi từ ngoài và giữ baseline đúng
+- [x] **Mốc hiệu năng** (`node scripts/ai-cli/bench-diff.mts`, bản dev, tổng RSS cây tiến trình):
+
+  | N | pending sau | ổn định sau | RSS trước | RSS đỉnh | RSS sau |
+  |---|---|---|---|---|---|
+  | 20 | 3.1 s | 14.0 s | 2247 MB | 3082 MB | 2770 MB |
+  | 50 | 5.8 s | 18.8 s | 2297 MB | 3143 MB | 2737 MB |
+
+- Ghi chú: extension không khai báo hỗ trợ workspace chưa tin cậy nên không chạy ở Restricted Mode (giống bản cũ). Còn phải kiểm tay trong UI: gửi tin nhắn ở Claude UI, terminal của Agent mode, đăng nhập `claude auth login`.
 
 **Giấy phép:** extension là code của chủ dự án (`konan-1947`), hiện phát hành theo AGPL-3.0; VS Code dùng MIT. Các người đóng góp bên ngoài (PR #27 của Mr. Chip/zouyu, commit `20aa526` của Lem) đã đồng ý cho dùng phần code của họ trong app (2026-12-09), nên có thể đưa code extension vào core dưới giấy phép tuỳ chọn.
 
@@ -130,3 +137,4 @@ So với subagent (tool Agent):
 - 2026-12-09: Đổi nguồn tích hợp sang nhánh `dev` (6.3.1) thay cho `main` (5.1.1). Ghi lại các việc cần chốt: giấy phép Agent SDK, lập lại Checkpoint 3–6. Claude UI (uic) là code của chủ dự án (đã viết lại, không còn code Claudix); đã cập nhật tài liệu trên nhánh `dev` của extension.
 - 2026-12-09: Commit và push Checkpoint 1 (`e272db8`) và cập nhật roadmap (`f04d432`). Lập kế hoạch chi tiết đưa nhánh `dev` vào core (Checkpoint 2–12), phát hiện khoá API lộ trong lịch sử repo extension và vài đoạn code ghi nguồn từ bản giải nén.
 - 2026-12-09: Ghi lại nhược điểm đã biết của sub session (bản `dev` 6.3.1), gồm cả việc không preview được nội dung đa phương tiện.
+- 2026-12-09: Xong Checkpoint 2 (extension built-in, chặn bản Open VSX, mốc hiệu năng). **Việc của chủ dự án:** thu hồi khoá API `anyrouter` còn trong lịch sử git repo extension (R1).
