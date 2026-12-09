@@ -6,8 +6,8 @@
  * which implements the Myers diff algorithm internally.
  *
  * The public export `calculateHunks()` is the sole entry point, used by
- * `DiffManager` and `DiffWebviewPanel` to produce the Hunk[] that drives
- * both the visual diff decorations and the accept/reject logic.
+ * `DiffManager` for the Pending Files counters, the "nothing left" checks and
+ * the Agent mode aggregate preview (the editor diff is the core's own).
  */
 
 import { diffArrays } from 'diff';
@@ -25,8 +25,8 @@ export interface Hunk {
    *
    * Các hunk cùng `groupId` luôn nằm liền nhau và không có dòng không đổi xen
    * giữa. Đây là ranh giới NGOÀI mà UI dùng để gom nút Accept/Reject; bên trong
-   * một `groupId`, webview còn cắt thêm ở mỗi chuyển tiếp dòng-thêm → dòng-xoá
-   * (xem `buildGroups()` trong res/webview/diff.monaco.js). Hunk không bị tách
+   * một `groupId`, aggregate preview còn cắt thêm ở mỗi chuyển tiếp dòng-thêm → dòng-xoá
+   * (xem res/webview/aggregateDiff.js). Hunk không bị tách
    * mang `groupId` bằng chính `id` của nó.
    */
   groupId: string;

@@ -5,12 +5,27 @@
 
 import { Disposable } from '../../../../base/common/lifecycle.js';
 import { localize } from '../../../../nls.js';
+import { registerAction2 } from '../../../../platform/actions/common/actions.js';
+import { SyncDescriptor } from '../../../../platform/instantiation/common/descriptors.js';
+import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
+import { Registry } from '../../../../platform/registry/common/platform.js';
+import { EditorPaneDescriptor, IEditorPaneRegistry } from '../../../browser/editor.js';
+import { EditorExtensions, IEditorFactoryRegistry } from '../../../common/editor.js';
 import { isBuiltInFeatureExtension } from '../../../../platform/extensionManagement/common/extensionManagementUtil.js';
 import { ExtensionType, IExtension } from '../../../../platform/extensions/common/extensions.js';
 import { INotificationService, Severity } from '../../../../platform/notification/common/notification.js';
 import { IProductService } from '../../../../platform/product/common/productService.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
 import { EnablementState, IWorkbenchExtensionEnablementService, IWorkbenchExtensionManagementService } from '../../../services/extensionManagement/common/extensionManagement.js';
+import { AI_CLI_DIFF_EDITOR_ID, AI_CLI_DIFF_EDITOR_INPUT_ID } from '../common/aiCli.js';
+import { AiCliBaselineProvider } from './diff/aiCliBaselineProvider.js';
+import { registerAiCliBridgeCommands } from './diff/aiCliBridge.js';
+import { AiCliDiffEditor } from './diff/aiCliDiffEditor.js';
+import { AiCliDiffEditorInput, AiCliDiffEditorInputSerializer } from './diff/aiCliDiffEditorInput.js';
+import { AiCliDiffEditorService, IAiCliDiffEditorService } from './diff/aiCliDiffEditorService.js';
+import { AiCliDiffModel, IAiCliDiffModel } from './diff/aiCliDiffModel.js';
+import { registerAiCliHunkActions } from './diff/aiCliHunkActions.js';
+import { AiCliMultiDiffSource, ViewAllAiChangesAction } from './diff/aiCliMultiDiffSource.js';
 
 /**
  * Disables user-installed copies of extensions whose features are built into the app
@@ -56,3 +71,28 @@ class BuiltInFeatureExtensionsContribution extends Disposable implements IWorkbe
 }
 
 registerWorkbenchContribution2(BuiltInFeatureExtensionsContribution.ID, BuiltInFeatureExtensionsContribution, WorkbenchPhase.Eventually);
+
+// --- Native diff (Checkpoint 4)
+
+registerSingleton(IAiCliDiffModel, AiCliDiffModel, InstantiationType.Delayed);
+registerSingleton(IAiCliDiffEditorService, AiCliDiffEditorService, InstantiationType.Eager);
+
+Registry.as<IEditorPaneRegistry>(EditorExtensions.EditorPane).registerEditorPane(
+	EditorPaneDescriptor.create(AiCliDiffEditor, AI_CLI_DIFF_EDITOR_ID, localize('aiCliDiffEditor', "AI Changes Editor")),
+	[new SyncDescriptor(AiCliDiffEditorInput)]
+);
+Registry.as<IEditorFactoryRegistry>(EditorExtensions.EditorFactory).registerEditorSerializer(AI_CLI_DIFF_EDITOR_INPUT_ID, AiCliDiffEditorInputSerializer);
+
+/** Creates the diff editor service at startup so it routes pending files opened as text and keeps `aiCli.hasPending` up to date. */
+class AiCliDiffEditorServiceStarter implements IWorkbenchContribution {
+	static readonly ID = 'workbench.contrib.aiCli.diffEditorService';
+	constructor(@IAiCliDiffEditorService _service: IAiCliDiffEditorService) { }
+}
+
+registerWorkbenchContribution2(AiCliDiffEditorServiceStarter.ID, AiCliDiffEditorServiceStarter, WorkbenchPhase.AfterRestored);
+registerWorkbenchContribution2(AiCliBaselineProvider.ID, AiCliBaselineProvider, WorkbenchPhase.BlockStartup);
+registerWorkbenchContribution2(AiCliMultiDiffSource.ID, AiCliMultiDiffSource, WorkbenchPhase.BlockStartup);
+
+registerAiCliBridgeCommands();
+registerAiCliHunkActions();
+registerAction2(ViewAllAiChangesAction);

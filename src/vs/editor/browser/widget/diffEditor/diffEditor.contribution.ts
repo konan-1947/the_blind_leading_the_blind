@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { Codicon } from '../../../../base/common/codicons.js';
+import { Schemas } from '../../../../base/common/network.js';
 import { AccessibleDiffViewerNext, AccessibleDiffViewerPrev, CollapseAllUnchangedRegions, ExitCompareMove, RevertHunkOrSelection, ShowAllUnchangedRegions, SwitchSide, ToggleCollapseUnchangedRegions, ToggleShowMovedCodeBlocks, ToggleUseInlineViewWhenSpaceIsLimited } from './commands.js';
 import { EditorContextKeys } from '../../../common/editorContextKeys.js';
 import { localize } from '../../../../nls.js';
@@ -41,7 +42,8 @@ for (const ctx of [
 			title: localize('revertHunk', "Revert Block"),
 			icon: ctx.icon,
 		},
-		when: ContextKeyExpr.and(EditorContextKeys.diffEditorModifiedWritable, ctx.key),
+		// AI CLI diffs have their own Accept / Reject Change actions instead
+		when: ContextKeyExpr.and(EditorContextKeys.diffEditorModifiedWritable, ctx.key, ContextKeyExpr.regex('diffEditorOriginalUri', new RegExp(`^${Schemas.aiCliBaseline}:`)).negate()),
 		order: 5,
 		group: 'primary',
 	});

@@ -103,7 +103,6 @@ extensions/ai-cli-diff-view/media/xterm/addon-fit.js
 extensions/ai-cli-diff-view/media/xterm/xterm.js
 extensions/ai-cli-diff-view/res/webview/aggregateDiff.js
 extensions/ai-cli-diff-view/res/webview/claudeFrame.js
-extensions/ai-cli-diff-view/res/webview/diff.monaco.js
 extensions/ai-cli-diff-view/res/webview/fileTab.js
 extensions/ai-cli-diff-view/res/webview/monacoColorize.js
 extensions/ai-cli-diff-view/res/webview/paneLayout.js

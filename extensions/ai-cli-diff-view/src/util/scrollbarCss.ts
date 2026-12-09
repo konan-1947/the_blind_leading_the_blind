@@ -1,4 +1,4 @@
-/** Shared by every webview the extension builds; uic (webview-ui/claude/src/styles/claude-theme.css) and diff.monaco.css keep their own copy. */
+/** Shared by every webview the extension builds; uic (webview-ui/claude/src/styles/claude-theme.css) keeps its own copy. */
 export const SCROLLBAR_CSS = `
 /* Thin rounded scrollbars in place of the 10px square default (webview) or the
    native one (iframe): the thumb is inset 2px in an 8px track and widens on hover. */

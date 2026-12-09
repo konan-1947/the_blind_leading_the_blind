@@ -2,8 +2,8 @@
  * diffManager.ts
  *
  * Snapshot + accept/revert state cho các file đang được AI sửa.
- * Render delegate hoàn toàn sang DiffEditorProvider (CustomTextEditorProvider).
- * Mỗi pending file = 1 tab webview riêng.
+ * Diff hiển thị bằng diff editor native của core (xem coreDiff.ts): mọi
+ * snapshot được đồng bộ sang core qua setSnapshot/deleteSnapshot/clearSnapshots.
  */
 
 import * as fs from 'fs';
@@ -14,7 +14,7 @@ import { detectEol, fromLf, toLf } from './eol';
 import { detectLanguageId } from './language';
 import { exceedsLineLimit } from '../watcher/fileSizeLimit';
 import { looksBinary } from '../watcher/fileTypeRules';
-import { DIFF_EDITOR_VIEW_TYPE } from './diffWebviewPanel';
+import { coreDiff, diffTabFile, openDiffTabFiles } from './coreDiff';
 import { SnapshotStore, SnapshotState } from './snapshotStore';
 import { sortLikePendingTree } from './treeOrder';
 import { coalesce } from '../util/coalesce';
@@ -104,10 +104,6 @@ export class DiffManager {
   private readonly saveSoon = coalesce(() => this.saveNow());
   private savePending = false;
   private lastSaveAt = 0;
-  /** filePath (normalized) -> active webview panel. */
-  private panels: Map<string, vscode.WebviewPanel> = new Map();
-  /** filePath (normalized) -> last cursor + top visible line seen in Monaco modified editor. */
-  private lastCursors: Map<string, { line: number; column: number; topLine?: number }> = new Map();
 
   /**
    * filePath (normalized) của tab đang active NGAY TRƯỚC khi WorkspaceWatcher
@@ -153,6 +149,9 @@ export class DiffManager {
     this.snapshots = this.store.load();
     this.attribution = new AttributionLedger(context.workspaceState);
     this.attribution.load((p) => this.snapshots.has(p));
+    coreDiff.setBaselines([...this.snapshots].map(([key, snapshot]) => ({
+      uri: this.uriOf(key), content: snapshot.content, existedBefore: snapshot.fileExistedBefore,
+    })));
     this.disposables.push(vscode.workspace.onDidChangeTextDocument((event) => {
       if (event.contentChanges.length === 0 || event.document.uri.scheme !== 'file') { return; }
       if (this.snapshots.has(normalizePath(event.document.uri.fsPath))) {
@@ -236,30 +235,9 @@ export class DiffManager {
 
     const preserveFocus = options?.preserveFocus === true;
 
-    const existing = this.panels.get(absPath);
-    if (existing) {
-      existing.reveal(vscode.ViewColumn.Active, preserveFocus);
-      this._onDidChangeDiffs.fire();
-      return;
-    }
-
-    await this.closeTextTabsFor(absPath);
-
-    await vscode.commands.executeCommand(
-      'vscode.openWith',
-      vscode.Uri.file(canonicalCasePath(absPath)),
-      DIFF_EDITOR_VIEW_TYPE,
-      { preview: false, preserveFocus } satisfies vscode.TextDocumentShowOptions
-    );
+    // Core reveals an open diff, or closes the file's (non-dirty) text tabs and opens one.
+    await coreDiff.openDiff(this.uriOf(absPath), { preserveFocus });
     this._onDidChangeDiffs.fire();
-  }
-
-  /**
-   * Đóng mọi tab text editor đang trỏ tới file này, để diff editor mới mở
-   * không tạo tab thứ hai cùng file.
-   */
-  private async closeTextTabsFor(absPath: string): Promise<void> {
-    await this.closeTextTabsForAll(new Set([absPath]));
   }
 
   private async closeTextTabsForAll(absPaths: ReadonlySet<string>): Promise<void> {
@@ -320,8 +298,7 @@ export class DiffManager {
 
     this.deleteSnapshot(absPath);
     this.saveNow();
-    this.closePanel(absPath);
-    await this.reopenAsTextEditor(absPath);
+    await this.closeDiffAsText(absPath);
 
     if (nextTarget) {
       await this.openDiff(nextTarget);
@@ -348,11 +325,10 @@ export class DiffManager {
 
     this.deleteSnapshot(absPath);
     this.saveNow();
-    this.closePanel(absPath);
     if (snapshot.fileExistedBefore) {
-      await this.reopenAsTextEditor(absPath);
+      await this.closeDiffAsText(absPath);
     } else {
-      this.lastCursors.delete(absPath);
+      this.closePanel(absPath);
     }
 
     if (nextTarget) {
@@ -384,7 +360,6 @@ export class DiffManager {
     for (const key of forgotten) {
       this.deleteSnapshot(key);
       this.closePanel(key);
-      this.lastCursors.delete(key);
       this.displayPaths.delete(key);
     }
     this.saveNow();
@@ -425,7 +400,7 @@ export class DiffManager {
 
   /** Diff tabs currently open, for the auto-open cap (AutoOpenQueue). */
   getOpenPanelCount(): number {
-    return this.panels.size;
+    return openDiffTabFiles().length;
   }
 
   getPendingCount(): number {
@@ -485,10 +460,11 @@ export class DiffManager {
     // Overwriting an existing key keeps its position, so the order only changes on add.
     if (!this.snapshots.has(absPath)) { this.pendingOrder = undefined; }
     this.snapshots.set(absPath, snapshot);
+    coreDiff.setBaseline(this.uriOf(absPath), snapshot.content, snapshot.fileExistedBefore);
   }
 
   private deleteSnapshot(absPath: string): void {
-    this.snapshots.delete(absPath);
+    if (this.snapshots.delete(absPath)) { coreDiff.clearBaseline(this.uriOf(absPath)); }
     this.metadataCache.delete(absPath);
     this.pendingOrder = undefined;
     if (this.attribution.entries(absPath).length > 0) {
@@ -498,6 +474,7 @@ export class DiffManager {
   }
 
   private clearSnapshots(): void {
+    if (this.snapshots.size > 0) { coreDiff.clearAll(); }
     this.snapshots.clear();
     this.metadataCache.clear();
     this.pendingOrder = undefined;
@@ -643,11 +620,6 @@ export class DiffManager {
 
   getSnapshot(filePath: string): string | undefined {
     return this.snapshots.get(normalizePath(filePath))?.content;
-  }
-
-  /** Alias dùng bởi DiffEditorProvider; trả về content của snapshot (left side). */
-  getSnapshotContent(filePath: string): string | undefined {
-    return this.getSnapshot(filePath);
   }
 
   /**
@@ -848,20 +820,12 @@ export class DiffManager {
     this._onDidChangeDiffs.fire();
   }
 
-  setLastCursor(filePath: string, line: number, column: number, topLine?: number): void {
-    this.lastCursors.set(normalizePath(filePath), { line, column, topLine });
-  }
-
   getActiveFilePath(): string | undefined {
-    const active = vscode.window.tabGroups.activeTabGroup.activeTab;
-    if (active?.input instanceof vscode.TabInputCustom) {
-      if (active.input.viewType === DIFF_EDITOR_VIEW_TYPE) {
-        return normalizePath(active.input.uri.fsPath);
-      }
-    }
-    // Fallback: first panel in map.
-    const first = this.panels.keys().next();
-    return first.done ? undefined : first.value;
+    const active = diffTabFile(vscode.window.tabGroups.activeTabGroup.activeTab);
+    if (active) { return normalizePath(active.fsPath); }
+    // Fallback: first open diff tab.
+    const first = openDiffTabFiles()[0];
+    return first ? normalizePath(first.fsPath) : undefined;
   }
 
   disposeAll(): void {
@@ -870,11 +834,6 @@ export class DiffManager {
     this.disposables.length = 0;
     this.clearSnapshots();
     this.displayPaths.clear();
-    this.lastCursors.clear();
-    for (const panel of this.panels.values()) {
-      panel.dispose();
-    }
-    this.panels.clear();
   }
 
   /**
@@ -891,28 +850,27 @@ export class DiffManager {
     const activeDiffPath = hint.captured
       ? (hint.path !== undefined && this.snapshots.has(hint.path) ? hint.path : undefined)
       : this.getLiveActiveDiffPath();
+    // Before disposeAll() forgets the display paths.
+    const activeUri = activeDiffPath ? this.uriOf(activeDiffPath) : undefined;
 
     this.disposeAll();
     this.saveSoon.dispose();
     this.savePending = false;
     await this.store.clear();
-    // disposeAll() xoá panels trước khi chúng dispose nên unregisterPanel() không
-    // bắn event; các file pending không có tab thì không có panel nào. Phải báo
-    // thẳng để Pending Files / nav bar / Changes / context key refresh (issue #43).
+    // Báo thẳng để Pending Files / nav bar / Changes / context key refresh (issue #43).
     this._onDidChangeDiffs.fire();
 
-    if (activeDiffPath) {
-      await this.reopenAsTextEditor(activeDiffPath);
+    if (activeUri) {
+      await this.showAsText(activeUri);
     }
+    // Every other diff tab goes away (dirty ones become text editors in core).
+    await coreDiff.closeAllDiffs();
   }
 
   private getLiveActiveDiffPath(): string | undefined {
-    const activeTab = vscode.window.tabGroups.activeTabGroup.activeTab;
-    return activeTab?.input instanceof vscode.TabInputCustom &&
-      activeTab.input.viewType === DIFF_EDITOR_VIEW_TYPE &&
-      this.panels.has(normalizePath(activeTab.input.uri.fsPath))
-        ? normalizePath(activeTab.input.uri.fsPath)
-        : undefined;
+    const active = diffTabFile(vscode.window.tabGroups.activeTabGroup.activeTab);
+    const key = active && normalizePath(active.fsPath);
+    return key && this.snapshots.has(key) ? key : undefined;
   }
 
   /**
@@ -933,6 +891,7 @@ export class DiffManager {
     const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
     const uri =
       tab?.input instanceof vscode.TabInputText ? tab.input.uri :
+      tab?.input instanceof vscode.TabInputTextDiff ? tab.input.modified :
       tab?.input instanceof vscode.TabInputCustom ? tab.input.uri :
       tab?.input instanceof vscode.TabInputNotebook ? tab.input.uri :
       undefined;
@@ -954,86 +913,50 @@ export class DiffManager {
     return { captured, path };
   }
 
-  // ---- Panel registry (gọi bởi DiffEditorProvider) ----
+  // ---- Diff tabs (native diff editor in core) ----
 
-  registerPanel(filePath: string, panel: vscode.WebviewPanel): void {
-    const absPath = normalizePath(filePath);
-
-    // openDiff() là async (await vscode.openWith) — nếu clearAll()/disposeAll()
-    // chạy xong TRƯỚC khi tab này kịp mở (vd: git branch confirm ngay giữa lúc
-    // đang mở), snapshot đã bị xoá nhưng panel này chưa kịp đăng ký nên không
-    // bị đóng theo. Không có gì để diff nữa — đóng luôn ở đây (đồng bộ, sớm
-    // hơn nhiều so với việc chờ webview Monaco load xong rồi tự đóng qua
-    // postSet()).
-    if (!this.snapshots.has(absPath)) {
-      panel.dispose();
-      return;
-    }
-
-    const existing = this.panels.get(absPath);
-    if (existing && existing !== panel) {
-      existing.dispose();
-    }
-    this.panels.set(absPath, panel);
-  }
-
-  unregisterPanel(filePath: string, panel: vscode.WebviewPanel): void {
-    const absPath = normalizePath(filePath);
-    const existing = this.panels.get(absPath);
-    if (existing === panel) {
-      this.panels.delete(absPath);
-      this._onDidChangeDiffs.fire();
-    }
+  /** The URI the core and the editors know a pending file by (its on-disk case). */
+  private uriOf(absPath: string): vscode.Uri {
+    return vscode.Uri.file(this.getDisplayPath(absPath));
   }
 
   private closePanel(absPath: string): void {
-    const panel = this.panels.get(absPath);
-    if (panel) {
-      this.panels.delete(absPath);
-      panel.dispose();
-    }
+    void coreDiff.closeDiff(this.uriOf(absPath), false);
   }
 
-  private async reopenAsTextEditor(absPath: string): Promise<void> {
+  /**
+   * The file left pending: its diff tabs become text editors in place (cursor and
+   * scroll kept); with no diff tab open the file is opened as text instead.
+   */
+  private async closeDiffAsText(absPath: string): Promise<void> {
+    await this.showAsText(this.uriOf(absPath));
+  }
+
+  private async showAsText(uri: vscode.Uri): Promise<void> {
+    const key = normalizePath(uri.fsPath);
+    if (openDiffTabFiles().some((file) => normalizePath(file.fsPath) === key)) {
+      await coreDiff.closeDiff(uri, true);
+      return;
+    }
     try {
-      await vscode.workspace.fs.stat(vscode.Uri.file(absPath));
+      await vscode.workspace.fs.stat(uri);
     } catch (err) {
       if (!isFileNotFound(err)) {
         console.error('[ai-cli-diff] cannot stat file before reopening:', err);
       }
-      this.lastCursors.delete(absPath);
       return;
     }
-    const cursor = this.lastCursors.get(absPath);
-    this.lastCursors.delete(absPath);
-    const uri = vscode.Uri.file(canonicalCasePath(absPath));
-    const showOptions: vscode.TextDocumentShowOptions = { preview: false };
-    if (cursor) {
-      const pos = new vscode.Position(
-        Math.max(0, cursor.line - 1),
-        Math.max(0, cursor.column - 1)
-      );
-      showOptions.selection = new vscode.Range(pos, pos);
-    }
     try {
-      const editor = await vscode.window.showTextDocument(uri, showOptions);
-      if (cursor?.topLine !== undefined) {
-        const lastLine = Math.max(0, editor.document.lineCount - 1);
-        const top = Math.min(lastLine, Math.max(0, cursor.topLine - 1));
-        editor.revealRange(
-          new vscode.Range(top, 0, top, 0),
-          vscode.TextEditorRevealType.AtTop
-        );
-      }
+      await vscode.window.showTextDocument(uri, { preview: false });
     } catch (err) {
-      console.error('[ai-cli-diff] reopenAsTextEditor failed:', err);
+      console.error('[ai-cli-diff] showAsText failed:', err);
     }
   }
 
   // ---- Hunk-level operations (gọi bởi webview qua provider) ----
 
   /**
-   * Accept 1 hunk: webview đã tính newOriginal (snapshot trồi lên include hunk),
+   * Accept 1 hunk: core đã tính newOriginal (snapshot trồi lên include hunk),
    * newCurrent giữ nguyên. Chỉ update snapshot + có thể đóng nếu hết hunk.
    */
   async applyHunkAcceptFromWebview(
