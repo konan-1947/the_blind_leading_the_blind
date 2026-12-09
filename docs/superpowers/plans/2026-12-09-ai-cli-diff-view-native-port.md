@@ -393,10 +393,10 @@ Mọi thứ cần Node (SDK, `child_process`, `~/.claude`, `/proc`, git, omp) ch
 
 ### Task 7.1: Khung tiến trình
 **Files:** Create `src/vs/platform/aiCli/common/aiCli.ts`, `node/aiCliHostMain.ts`, `node/aiCliHostService.ts`, `electron-main/aiCliHostStarter.ts`; Modify `src/vs/code/electron-main/app.ts`, `src/vs/workbench/contrib/aiCli/electron-browser/aiCli.contribution.ts`, `src/vs/workbench/workbench.desktop.main.ts`
-- [ ] Theo đúng mẫu ptyHost: starter chạy `aiCliHostMain` trong `UtilityProcess` (electron-main), cổng `MessagePort` tới renderer; client tự khởi động lại khi tiến trình chết (tối đa 5 lần/phút), báo lỗi qua `INotificationService`.
-- [ ] Môi trường: dùng shell env đã resolve (`getResolvedShellEnv`) để `claude`, `omp`, `git` tìm thấy được trên PATH khi app mở từ GUI (đặc biệt macOS).
-- [ ] Log riêng (`aiCliHost.log` trong thư mục log, mở qua Output "AI CLI Host").
-- [ ] `IAiCliHostService` ban đầu chỉ có `ping()`; test tích hợp gọi được từ renderer.
+- [x] (dùng `IUtilityProcessWorkerWorkbenchService` như file watcher thay vì starter riêng ở electron-main: mỗi cửa sổ một utility process, cổng MessagePort thẳng tới renderer, không sửa `app.ts`; `RestartBudget` 5 lần/phút, quá thì báo lỗi; entry `vs/platform/aiCli/node/aiCliHostMain` thêm vào `build/next/index.ts`) Theo đúng mẫu ptyHost: starter chạy `aiCliHostMain` trong `UtilityProcess` (electron-main), cổng `MessagePort` tới renderer; client tự khởi động lại khi tiến trình chết (tối đa 5 lần/phút), báo lỗi qua `INotificationService`.
+- [x] (renderer gửi `IShellEnvironmentService.getShellEnv()` xuống bằng `setEnvironment` mỗi lần host khởi động) Môi trường: dùng shell env đã resolve (`getResolvedShellEnv`) để `claude`, `omp`, `git` tìm thấy được trên PATH khi app mở từ GUI (đặc biệt macOS).
+- [x] (host bắn `onLog`, renderer ghi vào logger `aiCliHost`) Log riêng (`aiCliHost.log` trong thư mục log, mở qua Output "AI CLI Host").
+- [x] (lệnh Developer "Check AI CLI Host Process" và `_aiCli.pingHost`; e2e: ping trả pid, `kill -9` → tự khởi động lại, ping trả pid mới) `IAiCliHostService` ban đầu chỉ có `ping()`; test tích hợp gọi được từ renderer.
 
 ### Task 7.2: Chuyển git, CLI locator, process source
 **Files:** Create `node/git/gitCommitReader.ts`, `node/claude/cliLocator.ts`, `node/sessions/claudeProcessSource.ts`
