@@ -184,8 +184,12 @@ export class SessionMonitor implements vscode.Disposable {
   }
 
   /** Every session with its turn and whether it is busy, for core's attribution of writes. */
-  sessionStates(): { key: SessionKey; turn: number; busy: boolean }[] {
-    return [...this.tracked.values()].map((t) => ({ key: t.key, turn: t.turn, busy: t.busy }));
+  sessionStates(): { key: SessionKey; turn: number; busy: boolean; label: string }[] {
+    // In the Sessions menu order, with the names it shows: core groups pending files by them.
+    return this.rows().map((row) => {
+      const t = this.tracked.get(row.key);
+      return { key: row.key, turn: t?.turn ?? 0, busy: t?.busy ?? false, label: row.label };
+    });
   }
 
   turnOf(key: SessionKey): number {

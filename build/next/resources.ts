@@ -26,6 +26,8 @@ const commonResourcePatterns = [
 	'vs/workbench/browser/media/code-icon.svg',
 	'vs/workbench/browser/parts/editor/media/letterpress*.svg',
 	'vs/workbench/contrib/chat/browser/widget/media/chatPet/**/*.{gif,png}',
+	// AI CLI Changes view (loaded with FileAccess)
+	'vs/workbench/contrib/aiCli/browser/views/media/*.png',
 ];
 
 // Resources for desktop target

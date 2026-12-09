@@ -44,6 +44,8 @@ export interface IAiCliSessionState {
 	readonly key: SessionKey;
 	readonly turn: number;
 	readonly busy: boolean;
+	/** Name shown for the session (its tab title), for grouping pending files by session. */
+	readonly label?: string;
 }
 
 export const IAiCliDiffService = createDecorator<IAiCliDiffService>('aiCliDiffService');
@@ -116,6 +118,8 @@ export interface IAiCliDiffService {
 	// --- Attribution
 
 	setSessions(sessions: readonly IAiCliSessionState[]): void;
+	/** The sessions as the extension last reported them, in its Sessions menu order. */
+	sessions(): readonly IAiCliSessionState[];
 	/** `key` undefined: the writer is not known (watcher); the only busy session, else unknown. */
 	recordWrite(file: URI, key: SessionKey | undefined, at?: number): void;
 	reattributeWrite(file: URI, key: SessionKey, near: number): void;
@@ -159,7 +163,7 @@ export class AiCliDiffService extends Disposable implements IAiCliDiffService {
 	private readonly baselines: ResourceMap<IAiCliBaseline>;
 	private readonly ledger: AttributionLedger;
 	private order: URI[] | undefined;
-	private sessions: readonly IAiCliSessionState[] = [];
+	private sessionList: readonly IAiCliSessionState[] = [];
 	private readonly statsCache: ResourceMap<{ baseline: string; stamp: string; stats: IAiCliDiffStats | undefined }>;
 
 	private readonly _onDidChange = this._register(new Emitter<readonly URI[]>());
@@ -718,16 +722,26 @@ export class AiCliDiffService extends Disposable implements IAiCliDiffService {
 	// --- Attribution
 
 	setSessions(sessions: readonly IAiCliSessionState[]): void {
-		this.sessions = sessions;
+		const names = (list: readonly IAiCliSessionState[]) => list.map(s => `${s.key}\0${s.label ?? ''}`).join('\n');
+		const renamed = names(sessions) !== names(this.sessionList);
+		this.sessionList = sessions;
+		if (renamed) {
+			// Pending files are grouped by session in Watch: the groups changed.
+			this.attributionChangedSoon.schedule();
+		}
+	}
+
+	sessions(): readonly IAiCliSessionState[] {
+		return this.sessionList;
 	}
 
 	private implicitWriter(): SessionKey {
-		const busy = this.sessions.filter(s => s.busy);
+		const busy = this.sessionList.filter(s => s.busy);
 		return busy.length === 1 ? busy[0].key : UNKNOWN_SESSION;
 	}
 
 	private turnOf(key: SessionKey): number {
-		return this.sessions.find(s => s.key === key)?.turn ?? 0;
+		return this.sessionList.find(s => s.key === key)?.turn ?? 0;
 	}
 
 	recordWrite(file: URI, key: SessionKey | undefined, at = Date.now()): void {

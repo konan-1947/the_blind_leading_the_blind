@@ -59,6 +59,7 @@ export interface SessionState {
   readonly key: SessionKey;
   readonly turn: number;
   readonly busy: boolean;
+  readonly label?: string;
 }
 
 /** Core commands (src/vs/workbench/contrib/aiCli/browser/diff/aiCliBridge.ts). */
