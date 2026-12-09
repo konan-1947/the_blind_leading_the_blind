@@ -163,13 +163,6 @@ export type IncomingMessage =
   | { type: 'sendTabResult'; from: string; to: string }
   | { type: 'waitTab'; source: string; target: string }
   | { type: 'unwaitTab'; source: string; target: string }
-  // File tabs (Agent mode kiểu Watch, res/webview/fileTab.js)
-  | { type: 'fileTabOpen'; path: string }
-  | { type: 'fileTabClose'; path: string }
-  | { type: 'fileTabSeen'; path: string }
-  | { type: 'fileTabRevert'; path: string }
-  | { type: 'fileTabEdit'; path: string; content: string }
-  | { type: 'fileTabCompare'; path: string; content: string }
   | { type: 'toggleAgentMode' }
   | { type: 'pendingOverlay'; open: boolean }
   | { type: 'openPendingFile'; path: string }

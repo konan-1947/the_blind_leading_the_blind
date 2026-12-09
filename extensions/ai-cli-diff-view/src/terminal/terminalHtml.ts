@@ -75,7 +75,6 @@ const TAB_ICON_ATTRS = 'viewBox="0 0 24 24" width="16" height="16" fill="none" s
 const TAB_ICON_LIST = `<svg ${TAB_ICON_ATTRS}><path d="M4 6.5h16M4 12h16M4 17.5h9"/></svg>`;
 const TAB_ICON_INFO = `<svg ${TAB_ICON_ATTRS}><circle cx="12" cy="12" r="8.75"/><path d="M12 11v5.5"/><path d="M12 7.5h.01"/></svg>`;
 const TAB_ICON_SESSIONS = `<svg ${TAB_ICON_ATTRS}><circle cx="5.5" cy="6.5" r="1.6"/><circle cx="5.5" cy="12" r="1.6"/><circle cx="5.5" cy="17.5" r="1.6"/><path d="M10 6.5h10M10 12h10M10 17.5h6"/></svg>`;
-const TAB_ICON_FILE = `<svg ${TAB_ICON_ATTRS}><path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z"/><path d="M14 3.5V8h4.5"/></svg>`;
 const TAB_ICON_SETTINGS = `<svg ${TAB_ICON_ATTRS}><path d="M4 8h16M4 16h16"/><circle cx="9" cy="8" r="2.5"/><circle cx="15" cy="16" r="2.5"/></svg>`;
 const TAB_ICON_TABS = `<svg ${TAB_ICON_ATTRS}><rect x="3" y="7.5" width="14" height="12.5" rx="3"/><path d="M7.5 4h10.5a3 3 0 0 1 3 3v9"/></svg>`;
 // Brand marks for chat tabs (copied from the uic app's ClawdIcon.vue / OmpMark.vue), square viewBox so they sit centered in 16px
@@ -95,7 +94,6 @@ export function buildTerminalHtml(args: BuildTerminalHtmlArgs): string {
   const monacoBase = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'node_modules', 'monaco-editor', 'min', 'vs'));
   const aggregateDiffJs = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'aggregateDiff.js'));
   const sessionsMenuJs = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'sessionsMenu.js'));
-  const fileTabJs = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'fileTab.js'));
   const claudeFrameJs = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'claudeFrame.js'));
   const paneLayoutJs = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'paneLayout.js'));
   const monacoColorizeJs = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'monacoColorize.js'));
@@ -606,37 +604,6 @@ ${SESSION_LIST_CSS}
     overflow: hidden;
   }
   .term-pane.active { display: block; }
-  /* File tab (Agent mode kiểu Watch, res/webview/fileTab.js). */
-  .term-pane.file-pane { background: var(--vscode-editor-background) !important; }
-  .ft-root { position: absolute; inset: 0; display: flex; flex-direction: column; font-family: var(--vscode-font-family); font-size: 13px; color: var(--vscode-foreground); }
-  .ft-head { position: relative; flex: 0 0 auto; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--vscode-panel-border, rgba(128,128,128,.3)); background: var(--vscode-sideBar-background); }
-  .ft-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-  .ft-sessions { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; opacity: .65; }
-  .ft-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; }
-  .ft-actions button, .ft-menu-item { height: 22px; padding: 0 8px; border-radius: 5px; border: 1px solid transparent; background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; opacity: .8; }
-  .ft-actions button:hover, .ft-menu-item:hover:not(:disabled) { background: var(--vscode-toolbar-hoverBackground, rgba(128,128,128,.18)); opacity: 1; }
-  .ft-actions button[hidden] { display: none; }
-  .ft-mode.active { border-color: var(--vscode-panel-border, rgba(128,128,128,.45)); opacity: 1; }
-  .ft-actions .ft-hunk-nav { height: 22px; margin-left: 0; }
-  .ft-actions .ft-hunk-nav button { height: auto; width: 22px; padding: 0; border: 0; border-radius: 0; opacity: 1; }
-  .ft-seen { border-color: var(--vscode-panel-border, rgba(128,128,128,.45)) !important; }
-  .ft-menu { position: absolute; right: 8px; top: 30px; z-index: 5; display: flex; flex-direction: column; padding: 4px; border-radius: 8px; background: var(--vscode-menu-background, var(--vscode-editorWidget-background)); border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, rgba(128,128,128,.35))); box-shadow: 0 8px 24px rgba(0,0,0,.28); }
-  .ft-menu[hidden] { display: none; }
-  .ft-menu-item { text-align: left; }
-  .ft-menu-item:disabled { opacity: .4; cursor: default; }
-  .ft-bar { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 12px; font-size: 12px; border-bottom: 1px solid var(--vscode-panel-border, rgba(128,128,128,.3)); }
-  .ft-bar[hidden] { display: none; }
-  .ft-lock { color: var(--vscode-descriptionForeground); background: color-mix(in srgb, var(--vscode-foreground) 5%, transparent); }
-  .ft-conflict { color: var(--vscode-editorWarning-foreground, #cca700); background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 10%, transparent); }
-  .ft-bar-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ft-bar-btn { height: 22px; padding: 0 8px; border-radius: 5px; border: 1px solid transparent; background: transparent; color: var(--vscode-foreground); font: inherit; cursor: pointer; }
-  .ft-bar-btn:hover { background: var(--vscode-toolbar-hoverBackground, rgba(128,128,128,.18)); }
-  .ft-bar-btn.primary { border-color: var(--vscode-panel-border, rgba(128,128,128,.45)); }
-  .ft-body { position: relative; flex: 1 1 auto; min-height: 0; }
-  .ft-render { position: absolute; inset: 0; overflow: auto; padding: 12px 20px 24px; user-select: text; }
-  .ft-editor { position: absolute; inset: 0; }
-  .ft-render[hidden], .ft-editor[hidden], .ft-message[hidden] { display: none; }
-  .ft-message { padding: 16px; color: var(--vscode-descriptionForeground); }
   /* Claude UI tab: an iframe running the uic chat app (res/webview/claudeFrame.js). */
   .term-pane.claude { background: var(--vscode-sideBar-background); }
   .claude-frame-host { position: absolute; inset: 0; }
@@ -1858,7 +1825,6 @@ ${CLAUDE_CODE_FONT_OPTIONS.map((f) => `            <option value="${escapeAttr(f
   <script nonce="${nonce}" src="${aggregateDiffJs}"></script>
   <script nonce="${nonce}">${SESSION_LIST_CLIENT}</script>
   <script nonce="${nonce}" src="${sessionsMenuJs}"></script>
-  <script nonce="${nonce}" src="${fileTabJs}"></script>
 ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>`).join('\n')}
   <script nonce="${nonce}">
     window.__AI_CLI_CLAUDE_UI__ = ${JSON.stringify({ ...claudeUi, nonce })};
@@ -1916,8 +1882,6 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         // Watch has no global accept: changes are marked seen per session (group headers, Sessions).
         const acceptAll = document.getElementById('btn-pending-accept-all');
         if (acceptAll) acceptAll.hidden = watchStyle;
-        // File tabs only exist in Agent mode kiểu Watch.
-        if (!(agentModeActive && agentStyle === 'watch')) closeAllFileTabs();
         document.body.classList.toggle('agent-style-watch', agentModeActive && agentStyle === 'watch');
         document.body.classList.toggle('agent-mode-active', agentModeActive);
         setButtonLabel(btnAgentMode, agentModeActive ? 'Exit Agent mode' : 'Agent mode');
@@ -1990,7 +1954,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         const next = id ? sessions.get(id) : null;
         if (!next) { reportPanelTitle(); return; }
         next.tab.classList.remove('done');
-        if (!isFileTab(id)) vscode.postMessage({ type: 'activeSession', id });
+        vscode.postMessage({ type: 'activeSession', id });
         try { next.tab.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (_) {}
         reportPanelTitle();
         if (o && o.focus) focusActive();
@@ -2170,11 +2134,9 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
       const ICON_CLAWD = ${JSON.stringify(ICON_CLAWD_SVG)};
       const ICON_OMP = ${JSON.stringify(ICON_OMP_SVG)};
 
-      const ICON_FILE = ${JSON.stringify(TAB_ICON_FILE)};
 
-      // Closing a tab: host sessions close through the extension; file tabs are only in this webview.
+      // Closing a tab: sessions close through the extension.
       function requestClose(id) {
-        if (isFileTab(id)) { closeFileTab(id); return; }
         vscode.postMessage({ type: 'closeSession', id });
       }
 
@@ -2230,7 +2192,6 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
       }
       function sessionIconHtml(sess) {
         if (!sess) return ICON_TERMINAL;
-        if (sess.kind === 'file') return ICON_FILE;
         if (sess.kind === 'claude') return ICON_CLAWD;
         if (sess.kind === 'ompv') return ICON_OMP;
         return terminalRunsClaude(sess) ? ICON_CLAWD : ICON_TERMINAL;
@@ -2400,43 +2361,9 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         }
       }
 
-      // ---- File tabs (Agent mode kiểu Watch, res/webview/fileTab.js) ----
-      const FILE_TAB_PREFIX = 'file:';
-      function isFileTab(id) { return typeof id === 'string' && id.startsWith(FILE_TAB_PREFIX); }
-      function fileTabTitle(path) { return String(path).split(/[\\\\/]/).pop() || path; }
-      function openFileTab(path) {
-        const id = FILE_TAB_PREFIX + path;
-        if (sessions.has(id)) { activateTab(id); return; }
-        const host = document.createElement('div');
-        host.className = 'term-pane file-pane';
-        host.dataset.id = id;
-        termHost.appendChild(host);
-        const tab = buildTabDom(id, fileTabTitle(path), ICON_FILE);
-        tab.title = path;
-        const view = window.aiCliFileTabs.mount(host, path, (m) => vscode.postMessage(m));
-        sessions.set(id, { id, kind: 'file', path, host, tab, view, shownTitle: fileTabTitle(path) });
-        layout.addTab(id);
-        activateTab(id);
-        vscode.postMessage({ type: 'fileTabOpen', path });
-      }
-      function closeFileTab(id) {
-        const sess = sessions.get(id);
-        if (!sess || sess.kind !== 'file') return;
-        try { sess.view.dispose(); } catch (_) {}
-        sess.host.remove();
-        sess.tab.remove();
-        sessions.delete(id);
-        layout.removeTab(id);
-        vscode.postMessage({ type: 'fileTabClose', path: sess.path });
-      }
-      function closeAllFileTabs() {
-        Array.from(sessions.keys()).filter(isFileTab).forEach(closeFileTab);
-      }
-
       function onSessionClosed(id) {
         const sess = sessions.get(id);
         if (!sess) return;
-        if (sess.kind === 'file') { closeFileTab(id); return; }
         try { sess.dataDisp && sess.dataDisp.dispose(); } catch (_) {}
         try { sess.titleDisp && sess.titleDisp.dispose(); } catch (_) {}
         clearTimeout(sess.titleTimer);
@@ -2984,11 +2911,6 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
           setInstallStatus(msg.error || 'Install failed', 'err');
         } else if (msg.type === 'agentModeState') {
           setAgentModeState(msg.active, msg.style);
-        } else if (msg.type === 'openFileTab') {
-          openFileTab(msg.path);
-        } else if (msg.type === 'fileTabData') {
-          const s = sessions.get(FILE_TAB_PREFIX + msg.path);
-          if (s && s.view) s.view.setData(msg);
         } else if (msg.type === 'sessions') {
           sessionsMenu.update(msg.rows, msg.html);
         } else if (msg.type === 'toggleDiffPreview') {

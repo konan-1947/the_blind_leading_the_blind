@@ -25,6 +25,13 @@ export const AiCliPendingCount = new RawContextKey<number>('aiCli.pendingCount',
 
 export const AiCliAgentModeActive = new RawContextKey<boolean>('aiCli.agentModeActive', false, localize('aiCli.agentModeActive', "Whether AI CLI Agent mode is on"));
 
+/** Agent mode in Watch style (`aiCli.agentMode.style`): pending files are watched and marked seen, not accepted. */
+export const AiCliWatchStyle = ContextKeyExpr.and(AiCliAgentModeActive, ContextKeyExpr.equals('config.aiCli.agentMode.style', 'watch'));
+export const AiCliNotWatchStyle = ContextKeyExpr.or(AiCliAgentModeActive.negate(), ContextKeyExpr.notEquals('config.aiCli.agentMode.style', 'watch'));
+
+/** The active editor shows a file with pending AI CLI changes. */
+export const AiCliActiveEditorPending = new RawContextKey<boolean>('aiCli.activeEditorPending', false, localize('aiCli.activeEditorPending', "Whether the active editor shows a file with pending AI CLI changes"));
+
 /** `ai-cli-baseline:` URI holding the baseline of `file` (the file URI is kept in the query). */
 export function toBaselineUri(file: URI): URI {
 	return URI.from({ scheme: Schemas.aiCliBaseline, path: file.path, query: file.toString() });

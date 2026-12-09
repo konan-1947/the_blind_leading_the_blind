@@ -88,11 +88,6 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
   private readonly sessionsSoon = coalesce(() => { void this.postSessions(); }, 200, 1000);
   private readonly sessionSubsExtra: vscode.Disposable[] = [];
   private sessionsGeneration = 0;
-  /** File tabs open in the webview (Agent mode kiểu Watch), and the ones to resend. */
-  private readonly openFileTabs = new Set<string>();
-  private readonly dirtyFileTabs = new Set<string>();
-  private readonly fileTabsSoon = coalesce(() => { void this.flushFileTabs(); }, 200, 800);
-  private pendingFileTabs: string[] = [];
   private filePreviewOpen = false;
   private filePreviewPath?: string;
   private pendingAgentFilePath?: string;
@@ -110,19 +105,9 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
     private readonly sessionMonitor?: SessionMonitor,
     private readonly tabLinks?: TabLinks,
   ) {
-    this.sessionSubsExtra.push(
-      diffManager.onDidChangeDiffs(() => { for (const p of this.openFileTabs) { this.scheduleFileTab(p); } }),
-      vscode.workspace.onDidChangeTextDocument((event) => {
-        if (this.openFileTabs.has(event.document.uri.fsPath)) { this.scheduleFileTab(event.document.uri.fsPath); }
-      }),
-    );
     if (sessionMonitor) {
       this.sessionSubsExtra.push(
-        sessionMonitor.onDidChange(() => {
-          this.sessionsSoon.schedule();
-          // A session starting or finishing locks / unlocks the files it wrote.
-          for (const p of this.openFileTabs) { this.scheduleFileTab(p); }
-        }),
+        sessionMonitor.onDidChange(() => this.sessionsSoon.schedule()),
         sessions.onActiveChanged(() => this.sessionsSoon.schedule()),
         diffManager.onDidChangeAttribution(() => this.sessionsSoon.schedule()),
         diffManager.onDidChangeDiffs(() => this.sessionsSoon.schedule()),
@@ -706,10 +691,6 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
           void this.restoreSessions();
           this.setAgentMode(this.agentModeActive);
           void this.postSessions();
-          this.openFileTabs.clear();
-          for (const p of this.pendingFileTabs.splice(0)) {
-            void this.webview?.postMessage({ type: 'openFileTab', path: p });
-          }
           if (this.focusWhenReady) {
             this.focusWhenReady = false;
             void this.webview?.postMessage({ type: 'focusTerminal' });
@@ -793,27 +774,6 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
           return;
         case 'activeSession':
           this.sessions.activeId = msg.id;
-          return;
-        case 'fileTabOpen':
-          this.openFileTabs.add(msg.path);
-          void this.postFileTab(msg.path);
-          return;
-        case 'fileTabClose':
-          this.openFileTabs.delete(msg.path);
-          return;
-        case 'fileTabSeen':
-          void this.diffManager.markSeen([msg.path]);
-          return;
-        case 'fileTabEdit':
-          void this.saveFileTabEdit(msg.path, msg.content).catch((err: unknown) => {
-            void vscode.window.showErrorMessage(`Could not save ${path.basename(msg.path)}: ${err instanceof Error ? err.message : String(err)}`);
-          });
-          return;
-        case 'fileTabCompare':
-          void this.compareFileTab(msg.path, msg.content);
-          return;
-        case 'fileTabRevert':
-          void this.diffManager.revertFromPreview(msg.path);
           return;
         case 'openFile':
           if (this.agentModeActive) { this.openFileInAgent(msg.path); } else { void this.diffManager.openDiff(msg.path); }
@@ -1146,87 +1106,19 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
     return payload;
   }
 
-  // ---- File tabs (Agent mode kiểu Watch, res/webview/fileTab.js) ----
+  // ---- File tabs (Agent mode kiểu Watch): core editors, see openFileTab ----
 
   private isWatch(): boolean {
     return this.agentModeActive && getAgentModeStyle() === 'watch';
   }
 
-  /** Opens (or focuses) the file's tab in the tab strip. */
+  /** Watch: the file opens as a core editor beside the agent (contrib/aiCli/browser/agentMode/watchFileTabs.ts). */
   openFileTab(filePath: string): boolean {
     if (!this.isWatch()) { return false; }
     const displayPath = this.diffManager.hasPendingDiff(filePath) ? this.diffManager.getDisplayPath(filePath) : filePath;
     this._onDidChangePreviewActiveFile.fire(this.diffManager.hasPendingDiff(filePath) ? displayPath : undefined);
-    if (this.webview) {
-      void this.webview.postMessage({ type: 'openFileTab', path: displayPath });
-    } else {
-      this.pendingFileTabs.push(displayPath);
-    }
+    void vscode.commands.executeCommand('_aiCli.openWatchFile', vscode.Uri.file(filePath));
     return true;
-  }
-
-  /**
-   * An edit typed in a file tab. Editing a file counts the AI's changes to it as seen, so the
-   * diff that follows only shows what the AI writes next, never the user's own code.
-   */
-  private async saveFileTabEdit(filePath: string, content: string): Promise<void> {
-    if (this.isWatch() && this.diffManager.hasPendingDiff(filePath)) {
-      await this.diffManager.markSeen([filePath]);
-    }
-    await this.diffManager.applyPreviewEdit(filePath, content);
-    await this.diffManager.savePreviewFile(filePath);
-  }
-
-  /** Conflict bar → Compare: the user's unsaved version beside the file on disk. */
-  private async compareFileTab(filePath: string, content: string): Promise<void> {
-    const mine = await vscode.workspace.openTextDocument({ content, language: (await vscode.workspace.openTextDocument(vscode.Uri.file(filePath))).languageId });
-    await vscode.commands.executeCommand('vscode.diff', vscode.Uri.file(filePath), mine.uri,
-      `${path.basename(filePath)}: on disk ↔ your edits`, { viewColumn: vscode.ViewColumn.Beside });
-  }
-
-  private scheduleFileTab(filePath: string): void {
-    this.dirtyFileTabs.add(filePath);
-    this.fileTabsSoon.schedule();
-  }
-
-  private async flushFileTabs(): Promise<void> {
-    const paths = [...this.dirtyFileTabs];
-    this.dirtyFileTabs.clear();
-    await Promise.all(paths.filter((p) => this.openFileTabs.has(p)).map((p) => this.postFileTab(p)));
-  }
-
-  private async postFileTab(filePath: string): Promise<void> {
-    if (!this.webview) { return; }
-    try {
-      const [preview, diff] = await Promise.all([
-        this.buildFilePreviewPayload(filePath),
-        this.diffManager.getDiffPreviewFile(filePath),
-      ]);
-      const monitorRows = this.sessionMonitor?.rows() ?? [];
-      const labels = new Map(monitorRows.map((row) => [row.key, row.label]));
-      const writers = this.diffManager.sessionsOf(filePath);
-      // A session that wrote this file and is still working (or waiting on you) owns it for now.
-      const busyWriter = monitorRows.find((row) => writers.includes(row.key) && (row.state === 'working' || row.state === 'needs'));
-      const sessions = writers
-        .map((key) => labels.get(key) ?? (key === 'unknown' ? 'Unknown session' : undefined))
-        .filter((label): label is string => !!label);
-      if (!this.openFileTabs.has(filePath)) { return; }
-      this.post({
-        type: 'fileTabData',
-        path: filePath,
-        label: this.displayPath(filePath),
-        theme: currentMonacoTheme(),
-        pending: this.diffManager.hasPendingDiff(filePath),
-        sessions,
-        lockedBy: busyWriter?.label,
-        // Editor text, LF (the host restores the file's EOL on save).
-        content: typeof preview.content === 'string' ? toLf(preview.content) : undefined,
-        preview,
-        diff,
-      });
-    } catch (err) {
-      this.post({ type: 'fileTabData', path: filePath, error: err instanceof Error ? err.message : String(err) });
-    }
   }
 
   private assertInWorkspace(uri: vscode.Uri): void {
@@ -1315,7 +1207,6 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
       d.dispose();
     }
     this.sessionsSoon.dispose();
-    this.fileTabsSoon.dispose();
     for (const d of this.sessionSubs) {
       d.dispose();
     }

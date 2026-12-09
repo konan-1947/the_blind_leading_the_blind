@@ -12,7 +12,7 @@ import { createDecorator } from '../../../../../platform/instantiation/common/in
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
 import { EditorCloseContext, GroupIdentifier, GroupModelChangeKind } from '../../../../common/editor.js';
 import { EditorInput } from '../../../../common/editor/editorInput.js';
-import { GroupsOrder, IEditorGroup, IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
+import { GroupDirection, GroupsOrder, IEditorGroup, IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
 import { ILifecycleService, LifecyclePhase } from '../../../../services/lifecycle/common/lifecycle.js';
 import { AiCliAgentModeActive } from '../../common/aiCli.js';
@@ -212,6 +212,12 @@ export class AiCliAgentModeService extends Disposable implements IAiCliAgentMode
 		}
 		group.lock(true);
 		this.storageService.store(LOCKED_GROUP_KEY, groupId, StorageScope.WORKSPACE, StorageTarget.MACHINE);
+		// Editors already in the group would sit hidden behind the agent (and be reused there): move them beside.
+		const others = group.editors.filter(editor => !isAgentPanel(editor));
+		if (others.length) {
+			const side = this.editorGroupsService.groups.find(other => other.id !== groupId) ?? this.editorGroupsService.addGroup(group, GroupDirection.RIGHT);
+			group.moveEditors(others.map(editor => ({ editor, options: { preserveFocus: true, inactive: true } })), side);
+		}
 		// Empty groups left from the layout would only take room from the agent.
 		for (const other of this.editorGroupsService.groups) {
 			if (other.id !== groupId && other.isEmpty) {

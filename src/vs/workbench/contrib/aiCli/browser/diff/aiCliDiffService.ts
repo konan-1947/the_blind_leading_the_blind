@@ -64,6 +64,8 @@ export interface IAiCliDiffService {
 	readonly onDidChangeDiffs: Event<void>;
 	/** Coalesced: who wrote which file changed. */
 	readonly onDidChangeAttribution: Event<void>;
+	/** The sessions the extension reported changed (a session started or finished a turn, was renamed...). */
+	readonly onDidChangeSessions: Event<void>;
 	/** This service wrote (`content`) or deleted (undefined) a file: not an outside write. */
 	readonly onDidWriteFile: Event<{ readonly file: URI; readonly content: string | undefined }>;
 
@@ -172,6 +174,8 @@ export class AiCliDiffService extends Disposable implements IAiCliDiffService {
 	readonly onDidChangeDiffs = this._onDidChangeDiffs.event;
 	private readonly _onDidChangeAttribution = this._register(new Emitter<void>());
 	readonly onDidChangeAttribution = this._onDidChangeAttribution.event;
+	private readonly _onDidChangeSessions = this._register(new Emitter<void>());
+	readonly onDidChangeSessions = this._onDidChangeSessions.event;
 	private readonly _onDidWriteFile = this._register(new Emitter<{ readonly file: URI; readonly content: string | undefined }>());
 	readonly onDidWriteFile = this._onDidWriteFile.event;
 
@@ -724,10 +728,15 @@ export class AiCliDiffService extends Disposable implements IAiCliDiffService {
 	setSessions(sessions: readonly IAiCliSessionState[]): void {
 		const names = (list: readonly IAiCliSessionState[]) => list.map(s => `${s.key}\0${s.label ?? ''}`).join('\n');
 		const renamed = names(sessions) !== names(this.sessionList);
+		const states = (list: readonly IAiCliSessionState[]) => list.map(s => `${s.key}\0${s.label ?? ''}\0${s.turn}\0${s.busy}`).join('\n');
+		const changed = states(sessions) !== states(this.sessionList);
 		this.sessionList = sessions;
 		if (renamed) {
 			// Pending files are grouped by session in Watch: the groups changed.
 			this.attributionChangedSoon.schedule();
+		}
+		if (changed) {
+			this._onDidChangeSessions.fire();
 		}
 	}
 
