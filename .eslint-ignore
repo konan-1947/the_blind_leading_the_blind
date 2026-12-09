@@ -1,6 +1,7 @@
 **/dist/**/*
 **/extensions/**/*.d.ts
 **/extensions/**/build/**
+**/extensions/ai-cli-diff-view/**
 **/extensions/**/colorize-fixtures/**
 **/extensions/css-language-features/server/test/pathCompletionFixtures/**
 **/extensions/html-language-features/server/lib/jquery.d.ts
