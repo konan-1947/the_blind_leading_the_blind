@@ -138,3 +138,4 @@ So với subagent (tool Agent):
 - 2026-12-09: Commit và push Checkpoint 1 (`e272db8`) và cập nhật roadmap (`f04d432`). Lập kế hoạch chi tiết đưa nhánh `dev` vào core (Checkpoint 2–12), phát hiện khoá API lộ trong lịch sử repo extension và vài đoạn code ghi nguồn từ bản giải nén.
 - 2026-12-09: Ghi lại nhược điểm đã biết của sub session (bản `dev` 6.3.1), gồm cả việc không preview được nội dung đa phương tiện.
 - 2026-12-09: Xong Checkpoint 2 (extension built-in, chặn bản Open VSX, mốc hiệu năng). **Việc của chủ dự án:** thu hồi khoá API `anyrouter` còn trong lịch sử git repo extension (R1).
+- 2026-12-10: Xong Checkpoint 3 của kế hoạch chi tiết (code thuần vào `src/vs/workbench/contrib/aiCli/common/`, 67 unit test). Cách gom hunk của core khác bản cũ ở 7/31 case, chờ duyệt: [docs/ai-cli/hunk-differences.md](docs/ai-cli/hunk-differences.md).
