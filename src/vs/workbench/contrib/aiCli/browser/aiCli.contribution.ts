@@ -27,6 +27,8 @@ import { AiCliDiffEditorService, IAiCliDiffEditorService } from './diff/aiCliDif
 import { AiCliDiffService, IAiCliDiffService } from './diff/aiCliDiffService.js';
 import { registerAiCliHunkActions } from './diff/aiCliHunkActions.js';
 import { AiCliMultiDiffSource, ViewAllAiChangesAction } from './diff/aiCliMultiDiffSource.js';
+import { AiCliSideEditorsStatusBarEntry, registerAgentModeActions } from './agentMode/agentModeActions.js';
+import { AiCliAgentModeService, IAiCliAgentModeService } from './agentMode/agentModeService.js';
 import { registerAiCliViews } from './views/aiCliViews.js';
 import { AiCliWorkspaceWatcher, IAiCliWorkspaceWatcher } from './watcher/aiCliWorkspaceWatcher.js';
 
@@ -84,6 +86,8 @@ registerAiCliConfiguration();
 registerSingleton(IAiCliDiffService, AiCliDiffService, InstantiationType.Delayed);
 registerSingleton(IAiCliDiffEditorService, AiCliDiffEditorService, InstantiationType.Eager);
 registerSingleton(IAiCliWorkspaceWatcher, AiCliWorkspaceWatcher, InstantiationType.Eager);
+// Eager: it brings Agent mode back on startup when the window closed with it on.
+registerSingleton(IAiCliAgentModeService, AiCliAgentModeService, InstantiationType.Eager);
 
 Registry.as<IEditorPaneRegistry>(EditorExtensions.EditorPane).registerEditorPane(
 	EditorPaneDescriptor.create(AiCliDiffEditor, AI_CLI_DIFF_EDITOR_ID, localize('aiCliDiffEditor', "AI Changes Editor")),
@@ -93,13 +97,14 @@ Registry.as<IEditorFactoryRegistry>(EditorExtensions.EditorFactory).registerEdit
 
 /**
  * Creates the diff editor service at startup (it routes pending files opened as
- * text and keeps `aiCli.hasPending` up to date) and starts watching the workspace.
+ * text and keeps `aiCli.hasPending` up to date) starts watching the workspace and restores Agent mode.
  */
 class AiCliDiffEditorServiceStarter implements IWorkbenchContribution {
 	static readonly ID = 'workbench.contrib.aiCli.diffEditorService';
 	constructor(
 		@IAiCliDiffEditorService _service: IAiCliDiffEditorService,
 		@IAiCliWorkspaceWatcher _watcher: IAiCliWorkspaceWatcher,
+		@IAiCliAgentModeService _agentMode: IAiCliAgentModeService,
 	) { }
 }
 
@@ -107,8 +112,10 @@ registerWorkbenchContribution2(AiCliDiffEditorServiceStarter.ID, AiCliDiffEditor
 registerWorkbenchContribution2(AiCliBaselineProvider.ID, AiCliBaselineProvider, WorkbenchPhase.BlockStartup);
 registerWorkbenchContribution2(AiCliMultiDiffSource.ID, AiCliMultiDiffSource, WorkbenchPhase.BlockStartup);
 registerWorkbenchContribution2(AiCliBridgeNotifier.ID, AiCliBridgeNotifier, WorkbenchPhase.AfterRestored);
+registerWorkbenchContribution2(AiCliSideEditorsStatusBarEntry.ID, AiCliSideEditorsStatusBarEntry, WorkbenchPhase.AfterRestored);
 
 registerAiCliBridgeCommands();
 registerAiCliHunkActions();
 registerAction2(ViewAllAiChangesAction);
 registerAiCliViews();
+registerAgentModeActions();

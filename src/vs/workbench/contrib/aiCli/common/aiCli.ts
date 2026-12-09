@@ -23,8 +23,7 @@ export const AiCliMultiDiffItem = new RawContextKey<boolean>('aiCli.multiDiffIte
 export const AiCliHasPending = new RawContextKey<boolean>('aiCli.hasPending', false, localize('aiCli.hasPending', "Whether there are pending AI CLI changes"));
 export const AiCliPendingCount = new RawContextKey<number>('aiCli.pendingCount', 0, localize('aiCli.pendingCount', "Number of files with pending AI CLI changes"));
 
-/** Context key the extension sets while its Agent mode is on (it routes editors itself then). */
-export const EXTENSION_AGENT_MODE_CONTEXT = 'ai-cli-diff-view.agentModeActive';
+export const AiCliAgentModeActive = new RawContextKey<boolean>('aiCli.agentModeActive', false, localize('aiCli.agentModeActive', "Whether AI CLI Agent mode is on"));
 
 /** `ai-cli-baseline:` URI holding the baseline of `file` (the file URI is kept in the query). */
 export function toBaselineUri(file: URI): URI {

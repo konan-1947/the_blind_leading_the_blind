@@ -18,7 +18,7 @@ import { INotificationService } from '../../../../../platform/notification/commo
 import { IUriIdentityService } from '../../../../../platform/uriIdentity/common/uriIdentity.js';
 import { IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
 import { ITextFileService } from '../../../../services/textfile/common/textfiles.js';
-import { EXTENSION_AGENT_MODE_CONTEXT } from '../../common/aiCli.js';
+import { AiCliAgentModeActive } from '../../common/aiCli.js';
 import { AiCliSetting } from '../../common/aiCliConfiguration.js';
 import { BurstMeter } from '../../common/burstMeter.js';
 import { DEFAULT_MAX_FILE_LINES, exceedsLineLimit, exceedsSizeLimitByBytes, toMaxLines } from '../../common/fileSizeLimit.js';
@@ -251,7 +251,7 @@ export class AiCliWorkspaceWatcher extends Disposable implements IAiCliWorkspace
 	}
 
 	private agentModeOn(): boolean {
-		return !!this.contextKeyService.getContextKeyValue<boolean>(EXTENSION_AGENT_MODE_CONTEXT);
+		return !!this.contextKeyService.getContextKeyValue<boolean>(AiCliAgentModeActive.key);
 	}
 
 	// --- Events

@@ -345,15 +345,23 @@ Hiện mỗi file diff là một webview chứa riêng một bản Monaco (`reta
 - Đã làm ở PR CP6a: `browser/views/aiCliChangesView.ts` (view "AI Changes"), `aiCliViews.ts` (container, Accept All / Mark All Seen / View All trên title, status bar đếm như view: chỉ file còn khác), `common/sessionGroups.ts` + test. Nhãn session lấy từ `_aiCli.setSessions` (extension gửi theo thứ tự menu Sessions). View `agentChanges` của extension còn trong Agent mode (có trang Sessions, header Agent mode) tới Task 6.4/CP10.
 
 ### Task 6.4: Agent mode
-**Files:** Create `browser/agentMode/agentModeService.ts`, `browser/agentMode/agentModeLayout.ts`
-- [ ] `IAgentModeService`: `active`, `style` (review/watch), `enter()`, `exit()`, `onDidChange`. Lưu `wasActive` trong `IStorageService` WORKSPACE; tự vào lại khi mở.
-- [ ] Bố cục khi bật (không ghi setting người dùng):
+**Files:** Create `browser/agentMode/agentModeService.ts`, `browser/agentMode/agentModeActions.ts`
+- [x] `IAgentModeService`: `active`, `style` (review/watch), `enter()`, `exit()`, `onDidChange`. Lưu `wasActive` trong `IStorageService` WORKSPACE; tự vào lại khi mở.
+- [x] (cách đã chọn ghi bên dưới; auxiliary bar để nguyên như người dùng xếp) Bố cục khi bật (không ghi setting người dùng):
   - Editor area: một editor group "agent" chiếm toàn bộ, tab ẩn bằng option của group (dùng `IEditorGroupsService` + `editor.showTabs` qua `IEditorGroupView` override, nếu core chưa hỗ trợ override theo group thì thêm một context `aiCli.agentModeActive` và CSS ẩn tab của group đó; ghi lại cách đã chọn).
   - Auxiliary bar hiện view Changes; ẩn khi hẹp hơn 1/4 màn hình (như bản cũ).
   - Khi Agent mode bật: file thường mở từ Explorer/Quick Open → mở "cạnh" (group phụ bên phải, `SIDE_GROUP`), file pending → mở diff (Review) hoặc file tab (Watch, Task 6.5). Bỏ hẳn kiểu đóng rồi mở lại tab (`autoRouteTab`).
   - `revealInExplorer` khi có setting.
-- [ ] Self-heal: khi khởi động, nếu bản extension cũ để lại `workbench.editor.showTabs: "none"` với giá trị đã lưu ở `ai-cli-diff-view.agentMode.editorTabsState` thì khôi phục một lần rồi xoá key (migration cho người dùng cũ).
-- [ ] Bỏ trong extension: `enterAgentMode`/`exitAgentMode`, `autoRouteTab`, status bar, `setContext` liên quan. Extension chỉ còn mở terminal webview vào group "agent" qua command `_aiCli.agentTerminalPanel` (tạm, tới CP9).
+- [x] (giữ trong extension, vì dữ liệu nằm ở workspaceState của nó; nhánh "showTabs none không có bản lưu" chỉ chạy một lần) Self-heal: khi khởi động, nếu bản extension cũ để lại `workbench.editor.showTabs: "none"` với giá trị đã lưu ở `ai-cli-diff-view.agentMode.editorTabsState` thì khôi phục một lần rồi xoá key (migration cho người dùng cũ).
+- [x] Bỏ trong extension: `enterAgentMode`/`exitAgentMode`, `autoRouteTab`, status bar, `setContext` liên quan. Extension chỉ còn mở terminal webview vào group "agent" qua command `_aiCli.agentTerminalPanel` (tạm, tới CP9).
+
+- Đã làm ở PR CP6c:
+  - Tab ẩn bằng `mainPart.enforcePartOptions({ showTabs: 'none' })` (như Zen mode; hết khi thoát, không ghi settings). Không ẩn tab theo từng group: core không có option đó, CSS thì lệch layout webview. Vì vậy editor cạnh cũng không có tab: nút "Close side editor" trên status bar (`aiCli.closeSideEditors`), action của editor lên title bar.
+  - Group chứa panel agent bị **khoá** (`group.lock`): core tự mở editor mới sang group khác, thay `autoRouteTab`. Id group khoá lưu ở `aiCli.agentMode.lockedGroup`; khoá được lưu cùng layout nên lúc khởi động mở khoá group đó (panel agent không được khôi phục cùng layout).
+  - Review: file pending mở từ Explorer/Changes view → diff cạnh panel. Watch: vẫn mở file tab trong panel của extension (Task 6.5).
+  - Đóng panel agent (không phải đóng cửa sổ) → thoát Agent mode. Context key mới `aiCli.agentModeActive` thay `ai-cli-diff-view.agentModeActive`; view của extension dùng nó, bỏ `terminalVisible`.
+  - Lệnh core: `aiCli.toggleAgentMode`, `aiCli.closeSideEditors`, `aiCli.focusAgent`; nội bộ `aiCli.enterAgentMode`/`exitAgentMode`/`_aiCli.agentModeActive`. Extension theo core qua `ai-cli-diff-view._onDidChangeAgentMode` (mở/đóng panel). `wasActive` cũ của extension được chuyển sang core một lần.
+  - Chưa làm: ẩn auxiliary bar khi hẹp; mở view Changes khi bật (view PENDING FILES của extension còn tới CP10).
 
 ### Task 6.5: Watch mode và "seen"
 **Files:** Create `browser/agentMode/watchFileTabs.ts`

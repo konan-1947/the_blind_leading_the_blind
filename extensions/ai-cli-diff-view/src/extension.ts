@@ -19,14 +19,15 @@ import { AgentChangesPanel } from './views/agentChangesPanel';
 import { TerminalPanelProvider } from './terminal/terminalPanel';
 import { TerminalSessionStore } from './terminal/terminalSessions';
 import { createClaudeUiBackend } from './claude/claudeUi';
-import { forgetOpenedBeside, hasOpenedBeside, isOpenedBeside, onDidChangeOpenedBeside } from './preview/openBeside';
 import { coalesce } from './util/coalesce';
 import { affectsAiCli, aiCliConfig, AiCliKey } from './util/aiCliConfig';
 
 const LOG_PREFIX = '[ai-cli-diff-view]';
+// Left by builds that ran Agent mode here: the showTabs setting they overwrote, and whether Agent
+// mode was on. Core owns Agent mode now (contrib/aiCli/browser/agentMode); both are migrated once.
 const AGENT_MODE_TABS_STATE_KEY = 'ai-cli-diff-view.agentMode.editorTabsState';
-// Whether Agent mode was on when the window last closed, so it comes back on the next launch.
 const AGENT_MODE_WAS_ACTIVE_KEY = 'ai-cli-diff-view.agentMode.wasActive';
+const TABS_HEALED_KEY = 'ai-cli-diff-view.agentMode.tabsHealed';
 type ShowTabsSetting = 'multiple' | 'single' | 'none';
 
 interface AgentModeTabsState {
@@ -35,7 +36,6 @@ interface AgentModeTabsState {
 }
 
 let diagnosticChannel: vscode.OutputChannel | undefined;
-let restoreAgentModeTabsOnDeactivate: (() => Promise<void>) | undefined;
 
 function debugLog(message: string): void {
   const line = `${LOG_PREFIX} ${new Date().toISOString()} ${message}`;
@@ -88,7 +88,6 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
   let agentModeTerminal: TerminalPanelProvider | undefined;
   // Links between tabs (Sessions list: send a result, wait for a tab); made once the monitor exists
   let tabLinks: TabLinks | undefined;
-  let agentModeTabsState: AgentModeTabsState | undefined;
   // Explorer only follows the active text editor, and agent mode hides those,
   // so select the file there explicitly and then hand focus back to the agent.
   const revealInExplorerKeepingFocus = async (filePath: string): Promise<void> => {
@@ -117,7 +116,7 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
       toggleDiff: () => agentModeTerminal?.toggleDiffPreview(),
       showIntroduce: () => agentModeTerminal?.showIntroduce(),
       showSettings: () => agentModeTerminal?.showSettings(),
-      toggleAgentMode: () => { void vscode.commands.executeCommand('ai-cli-diff-view.toggleAgentMode'); },
+      toggleAgentMode: () => { void vscode.commands.executeCommand('aiCli.toggleAgentMode'); },
     },
     (metadata) => (watchActive() ? groupPendingBySession(metadata, diffManager, sessionMonitor) : undefined),
     (key) => { void diffManager.markSeen(diffManager.pendingFilesOf(key)); },
@@ -160,9 +159,11 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
     }
 
     // Older Agent Mode builds could leave showTabs set to none without a
-    // recoverable snapshot. Extension startup is always outside Agent Mode,
-    // so self-heal that stranded state rather than leaving every editor tab
-    // and its close button hidden.
+    // recoverable snapshot: put the tabs back, once (none may be the user's own choice later).
+    if (context.globalState.get<boolean>(TABS_HEALED_KEY)) {
+      return;
+    }
+    await context.globalState.update(TABS_HEALED_KEY, true);
     const editorConfig = vscode.workspace.getConfiguration('workbench.editor');
     if (editorConfig.get<ShowTabsSetting>('showTabs') === 'none') {
       const hasWorkspace = Boolean(
@@ -290,70 +291,10 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
     terminalSessions
   );
   debugLog('activate:terminal webview provider registered');
-  void vscode.commands.executeCommand('setContext', 'ai-cli-diff-view.terminalVisible', true);
-  void vscode.commands.executeCommand('setContext', 'ai-cli-diff-view.agentModeActive', false);
-
-  const captureEditorTabsState = (): {
-    target: vscode.ConfigurationTarget;
-    value: ShowTabsSetting | undefined;
-  } => {
-    const config = vscode.workspace.getConfiguration('workbench.editor');
-    const inspection = config.inspect<ShowTabsSetting>('showTabs');
-    const hasWorkspace = Boolean(
-      vscode.workspace.workspaceFile || vscode.workspace.workspaceFolders?.length
-    );
-
-    return {
-      // A workspace override is temporary when a workspace is open. Removing
-      // it on exit restores the user's global or folder-specific setting.
-      target: hasWorkspace ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global,
-      value: hasWorkspace ? inspection?.workspaceValue : inspection?.globalValue,
-    };
-  };
-
-  const setAgentEditorTabs = async (showTabs: ShowTabsSetting): Promise<void> => {
-    if (!agentModeTabsState) {
-      agentModeTabsState = captureEditorTabsState();
-      await context.workspaceState.update(AGENT_MODE_TABS_STATE_KEY, agentModeTabsState);
-    }
-    try {
-      await vscode.workspace.getConfiguration('workbench.editor').update(
-        'showTabs',
-        showTabs,
-        agentModeTabsState.target
-      );
-    } catch (error: unknown) {
-      agentModeTabsState = undefined;
-      await context.workspaceState.update(AGENT_MODE_TABS_STATE_KEY, undefined);
-      throw error;
-    }
-  };
-
-  const hideEditorTabs = async (): Promise<void> => {
-    await setAgentEditorTabs('none');
-    debugLog('agent-mode:editor tabs hidden');
-  };
-
-  const restoreEditorTabs = async (): Promise<void> => {
-    if (!agentModeTabsState) {
-      return;
-    }
-    const previous = agentModeTabsState;
-    await vscode.workspace.getConfiguration('workbench.editor').update(
-      'showTabs',
-      previous.value,
-      previous.target
-    );
-    agentModeTabsState = undefined;
-    await context.workspaceState.update(AGENT_MODE_TABS_STATE_KEY, undefined);
-    debugLog('agent-mode:editor tabs restored');
-  };
-  restoreAgentModeTabsOnDeactivate = restoreEditorTabs;
 
   const openAgentTerminal = (): void => {
     if (agentModePanel) {
       agentModePanel.reveal(vscode.ViewColumn.Active);
-      void hideEditorTabs();
       return;
     }
 
@@ -383,60 +324,24 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
       }
       agentModePanel = undefined;
       agentModeTerminal = undefined;
+      // Core ends Agent mode when the user closes this panel (not when the window closes).
       debugLog('agent-mode:central terminal panel disposed');
-      if (agentModeActive) {
-        void exitAgentMode(false);
-        // A shutdown kills the extension host before this fires, so the flag survives a window close;
-        // a user closing the Agent tab by hand clears it.
-        setTimeout(() => {
-          if (!agentModeActive) { void context.workspaceState.update(AGENT_MODE_WAS_ACTIVE_KEY, false); }
-        }, 1500);
-      }
     }, null, context.subscriptions);
-
-    context.subscriptions.push(
-      panel.onDidChangeViewState((event) => {
-        if (agentModeActive && event.webviewPanel.active) {
-          void hideEditorTabs();
-        }
-      })
-    );
   };
 
-  async function enterAgentMode(): Promise<void> {
-    if (agentModeActive) {
+  // Core owns Agent mode (state, layout, restore on launch); this follows it with the agent panel.
+  function applyAgentMode(active: boolean): void {
+    if (active === agentModeActive) {
+      if (active && !agentModePanel) { openAgentTerminal(); }
       return;
     }
-    try {
-      agentModeActive = true;
-      void context.workspaceState.update(AGENT_MODE_WAS_ACTIVE_KEY, true);
-      await vscode.commands.executeCommand('setContext', 'ai-cli-diff-view.agentModeActive', true);
-      agentChangesPanel.setAgentMode(true);
-      await hideEditorTabs();
-      await vscode.commands.executeCommand('setContext', 'ai-cli-diff-view.terminalVisible', false);
+    agentModeActive = active;
+    agentChangesPanel.setAgentMode(active);
+    if (active) {
       openAgentTerminal();
       debugLog('agent-mode:enabled');
-    } catch (error: unknown) {
-      debugError('agent-mode:enable failed', error);
-      await exitAgentMode();
-      void vscode.window.showErrorMessage(
-        `Could not enable Agent mode: ${error instanceof Error ? error.message : String(error)}`
-      );
-    }
-  }
-
-  // persist=false: the exit comes from the Agent panel being disposed, which also happens while the
-  // window shuts down — the caller decides later whether the user really closed it.
-  async function exitAgentMode(persist = true): Promise<void> {
-    if (persist) {
-      void context.workspaceState.update(AGENT_MODE_WAS_ACTIVE_KEY, false);
-    }
-    if (!agentModeActive && !agentModeTabsState) {
-      void vscode.commands.executeCommand('setContext', 'ai-cli-diff-view.agentModeActive', false);
       return;
     }
-    agentModeActive = false;
-    agentChangesPanel.setAgentMode(false);
     const panel = agentModePanel;
     const centralTerminal = agentModeTerminal;
     agentModePanel = undefined;
@@ -446,21 +351,9 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
     } else {
       centralTerminal?.dispose();
     }
-    try {
-      await vscode.commands.executeCommand('setContext', 'ai-cli-diff-view.agentModeActive', false);
-      // Restore this user setting before any terminal cleanup. A failing
-      // terminal/webview operation must never leave editor tabs hidden.
-      await restoreEditorTabs();
-      await vscode.commands.executeCommand('setContext', 'ai-cli-diff-view.terminalVisible', true);
-      terminalPanel.setAgentMode(false);
-      terminalPanel.focusTerminal();
-      debugLog('agent-mode:disabled');
-    } catch (error: unknown) {
-      debugError('agent-mode:disable failed', error);
-      void vscode.window.showErrorMessage(
-        `Could not restore editor tabs: ${error instanceof Error ? error.message : String(error)}`
-      );
-    }
+    terminalPanel.setAgentMode(false);
+    terminalPanel.focusTerminal();
+    debugLog('agent-mode:disabled');
   }
 
   const MOVED_RIGHT_KEY = 'ai-cli-diff-view.terminal.movedToRight';
@@ -500,11 +393,8 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
         return;
       }
       agentModeTerminal.focusTerminal();
-      void hideEditorTabs();
     }),
-    vscode.commands.registerCommand('ai-cli-diff-view.toggleAgentMode', () => (
-      agentModeActive ? exitAgentMode() : enterAgentMode()
-    ))
+    vscode.commands.registerCommand('ai-cli-diff-view._onDidChangeAgentMode', (active: unknown) => applyAgentMode(active === true)),
   );
   debugLog('activate:agent-mode command registered');
 
@@ -538,89 +428,19 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
     diffManager.onDidChangeDiffs(() => pendingContextSoon.schedule())
   );
 
-  // Agent mode hides the tab bar, so a file opened beside has no close button of its own.
-  const besideStatus = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 1000);
-  besideStatus.text = '$(close) Close side editor';
-  besideStatus.tooltip = 'Close the file opened beside the agent terminal';
-  besideStatus.command = 'ai-cli-diff-view.closeBesideEditors';
-  const updateBesideStatus = (): void => {
-    if (agentModeActive && hasOpenedBeside()) { besideStatus.show(); } else { besideStatus.hide(); }
-  };
-  context.subscriptions.push(
-    besideStatus,
-    onDidChangeOpenedBeside(updateBesideStatus),
-    vscode.commands.registerCommand('ai-cli-diff-view.closeBesideEditors', async () => {
-      const tabs = vscode.window.tabGroups.all.flatMap((group) => group.tabs).filter((tab) => (
-        (tab.input instanceof vscode.TabInputText || tab.input instanceof vscode.TabInputCustom)
-        && isOpenedBeside(tab.input.uri.fsPath)
-      ));
-      if (tabs.length > 0) { await vscode.window.tabGroups.close(tabs); }
-      agentModeTerminal?.focusTerminal();
-    }),
-  );
-
-  const autoRouteTab = (tab: vscode.Tab): void => {
-    const input = tab.input;
-    if (
-      agentModeActive
-      && (input instanceof vscode.TabInputText || input instanceof vscode.TabInputCustom)
-      && isOpenedBeside(input.uri.fsPath)
-    ) {
-      // The user sent this file to a side editor from the preview on purpose.
-      return;
+  if (context.workspaceState.get<boolean>(AGENT_MODE_WAS_ACTIVE_KEY) !== undefined) {
+    const wasActive = context.workspaceState.get<boolean>(AGENT_MODE_WAS_ACTIVE_KEY);
+    await context.workspaceState.update(AGENT_MODE_WAS_ACTIVE_KEY, undefined);
+    if (wasActive) {
+      debugLog('agent-mode:restoring the state of an older build');
+      await vscode.commands.executeCommand('aiCli.enterAgentMode');
     }
-    // Custom editors (markdown/image viewers from other extensions) are not TabInputText;
-    // in agent mode they would cover the terminal, so route them to the in-panel preview too.
-    if (
-      agentModeActive && agentModeTerminal
-      && tab.input instanceof vscode.TabInputCustom
-      && tab.input.uri.scheme === 'file'
-    ) {
-      const fsPath = tab.input.uri.fsPath;
-      void vscode.window.tabGroups.close(tab).then(() => {
-        agentModeTerminal?.openFileInAgent(fsPath);
-      });
-      return;
-    }
-    if (!(tab.input instanceof vscode.TabInputText)) { return; }
-    // A tab becomes `changed` when the user edits it. Never close a dirty
-    // document from the auto-router: doing so makes VS Code show its
-    // save/discard confirmation and can discard edits before auto-save runs.
-    if (tab.isDirty) { return; }
-    const fsPath = tab.input.uri.fsPath;
-    if (agentModeActive && agentModeTerminal) {
-      void vscode.window.tabGroups.close(tab).then(() => {
-        agentModeTerminal?.openFileInAgent(fsPath);
-      });
-    }
-    // Outside Agent mode the core opens the diff of a pending file shown as text.
-  };
-
-  context.subscriptions.push(
-    vscode.window.tabGroups.onDidChangeTabs((e) => {
-      for (const tab of e.opened) { autoRouteTab(tab); }
-      for (const tab of e.changed) { autoRouteTab(tab); }
-      for (const tab of e.closed) {
-        if (tab.input instanceof vscode.TabInputText || tab.input instanceof vscode.TabInputCustom) {
-          forgetOpenedBeside(tab.input.uri.fsPath);
-        }
-      }
-    })
-  );
-
-  for (const group of vscode.window.tabGroups.all) {
-    for (const tab of group.tabs) { autoRouteTab(tab); }
   }
-
-  updatePendingContext();
-  if (context.workspaceState.get<boolean>(AGENT_MODE_WAS_ACTIVE_KEY)) {
-    debugLog('agent-mode:restoring previous session state');
-    await enterAgentMode();
-  }
+  // Core may have restored Agent mode before this extension activated.
+  applyAgentMode((await vscode.commands.executeCommand<boolean>('_aiCli.agentModeActive')) === true);
   debugLog('activate:complete');
 }
 
-export async function deactivate(): Promise<void> {
-  await restoreAgentModeTabsOnDeactivate?.();
-  restoreAgentModeTabsOnDeactivate = undefined;
+export function deactivate(): void {
+  // Nothing to restore: Agent mode no longer writes settings.
 }

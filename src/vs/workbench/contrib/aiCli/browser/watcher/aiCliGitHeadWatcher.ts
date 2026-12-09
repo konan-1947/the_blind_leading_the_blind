@@ -16,7 +16,7 @@ import { IFileService } from '../../../../../platform/files/common/files.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
 import { IWorkspaceContextService, IWorkspaceFolder } from '../../../../../platform/workspace/common/workspace.js';
-import { EXTENSION_AGENT_MODE_CONTEXT } from '../../common/aiCli.js';
+import { AiCliAgentModeActive } from '../../common/aiCli.js';
 import { AiCliSetting } from '../../common/aiCliConfiguration.js';
 import { IAiCliDiffEditorService } from '../diff/aiCliDiffEditorService.js';
 import { IAiCliDiffService } from '../diff/aiCliDiffService.js';
@@ -204,7 +204,7 @@ export class AiCliGitHeadWatcher extends Disposable {
 	}
 
 	private watchStyleOn(): boolean {
-		return !!this.contextKeyService.getContextKeyValue<boolean>(EXTENSION_AGENT_MODE_CONTEXT)
+		return !!this.contextKeyService.getContextKeyValue<boolean>(AiCliAgentModeActive.key)
 			&& this.configurationService.getValue<string>(AiCliSetting.AgentModeStyle) === 'watch';
 	}
 
