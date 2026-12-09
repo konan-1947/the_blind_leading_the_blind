@@ -2,7 +2,7 @@
   'use strict';
 
   // marked, DOMPurify and mermaid are loaded on first use: mermaid alone is ~5 MB
-  // and most terminal sessions never open a preview that needs it.
+  // and most terminal sessions never draw a diagram.
   const cache = {};
 
   function loadScript(key, check) {

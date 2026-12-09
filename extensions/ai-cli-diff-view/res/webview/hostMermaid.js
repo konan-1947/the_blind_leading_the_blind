@@ -1,3 +1,7 @@
+/*
+ * Mermaid for the chat tabs (iframes of the terminal webview, see claudeFrame.js and
+ * webview-ui/claude/src/utils/mermaid.ts): they call window.parent.aiCliPreviewMermaid.renderSvg.
+ */
 (function () {
   'use strict';
 
@@ -39,36 +43,5 @@
     });
   }
 
-  // Draws `source` into `container`. Rejects with the mermaid syntax error.
-  function draw(container, source) {
-    // Skeleton placeholder: reserves height while the ~5 MB lib loads and the SVG renders.
-    container.classList.add('is-loading');
-    return renderSvg(source).then((svg) => {
-      container.innerHTML = svg;
-    }).finally(() => {
-      container.classList.remove('is-loading');
-    });
-  }
-
-  function showError(container, error) {
-    container.textContent = '';
-    const box = document.createElement('div');
-    box.className = 'preview-error';
-    box.textContent = 'Mermaid: ' + (error && error.message ? error.message : String(error));
-    container.appendChild(box);
-  }
-
-  function render(host, data) {
-    const container = document.createElement('div');
-    container.className = 'mermaid-diagram';
-    host.appendChild(container);
-    window.aiCliZoomViewer.attach(container);
-    return draw(container, data.content).catch((error) => showError(container, error));
-  }
-
-  window.aiCliPreviewMermaid = { draw, showError, renderSvg };
-  (window.aiCliPreviewRenderers = window.aiCliPreviewRenderers || {}).mermaid = {
-    render,
-    dispose() {},
-  };
+  window.aiCliPreviewMermaid = { renderSvg };
 }());

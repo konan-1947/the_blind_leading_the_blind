@@ -11,26 +11,11 @@
 
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { calculateHunks, Hunk } from './hunkCalculator';
-import { fromLf, toLf } from './eol';
-import { detectLanguageId } from './language';
 import { SessionKey } from './sessionKey';
 
 function normalizePath(filePath: string): string {
   const fsPath = vscode.Uri.file(path.resolve(filePath)).fsPath;
   return process.platform === 'win32' ? fsPath.toLowerCase() : fsPath;
-}
-
-function isFileNotFound(error: unknown): boolean {
-  return error instanceof vscode.FileSystemError && error.code === 'FileNotFound';
-}
-
-export interface DiffPreviewFile {
-  filePath: string;
-  originalContent: string;
-  currentContent: string;
-  language: string;
-  hunks: Hunk[];
 }
 
 /** Lightweight data for navigators that must not receive file contents. */
@@ -320,41 +305,6 @@ export class DiffManager implements vscode.Disposable {
     return count ?? 0;
   }
 
-  // ---- Agent mode preview (terminal panel) ----
-
-  /** Both sides in LF for the aggregate Agent preview: the baseline and the current content. */
-  async getDiffPreviewFile(filePath: string): Promise<DiffPreviewFile | undefined> {
-    if (!this.hasPendingDiff(filePath)) { return undefined; }
-    const uri = this.uriOf(filePath);
-    const baseline = await core.getBaseline(uri);
-    if (!baseline) { return undefined; }
-
-    let currentContent = '';
-    const key = normalizePath(filePath);
-    const document = vscode.workspace.textDocuments.find((d) => d.uri.scheme === 'file' && normalizePath(d.uri.fsPath) === key);
-    if (document) {
-      currentContent = document.getText();
-    } else {
-      try {
-        currentContent = Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8');
-      } catch (err) {
-        if (!isFileNotFound(err)) { return undefined; }
-      }
-    }
-
-    const originalLf = toLf(baseline.content);
-    const currentLf = toLf(currentContent);
-    const hunks = calculateHunks(originalLf, currentLf);
-    if (hunks.length === 0 && baseline.existedBefore) { return undefined; }
-    return {
-      filePath: uri.fsPath,
-      originalContent: originalLf,
-      currentContent: currentLf,
-      language: detectLanguageId(uri.fsPath),
-      hunks,
-    };
-  }
-
   /** Counters of every pending file, in Pending Files order (computed and cached in core). */
   async getDiffPreviewMetadata(): Promise<DiffPreviewMetadata[]> {
     const stats = (await core.getStats()) ?? [];
@@ -366,48 +316,5 @@ export class DiffManager implements vscode.Disposable {
       }
     }
     return result;
-  }
-
-  /** Apply a manual edit made in the aggregate preview to the workspace document. */
-  async applyPreviewEdit(filePath: string, newCurrent: string): Promise<void> {
-    const document = await vscode.workspace.openTextDocument(this.uriOf(filePath));
-    const expanded = fromLf(newCurrent, document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n');
-    if (document.getText() === expanded) { return; }
-    const edit = new vscode.WorkspaceEdit();
-    const fullRange = new vscode.Range(new vscode.Position(0, 0), document.lineAt(document.lineCount - 1).range.end);
-    edit.replace(document.uri, fullRange, expanded);
-    await vscode.workspace.applyEdit(edit);
-  }
-
-  async savePreviewFile(filePath: string): Promise<void> {
-    const document = await vscode.workspace.openTextDocument(this.uriOf(filePath));
-    await document.save();
-  }
-
-  /** Accept a complete file without opening a native editor tab. */
-  async acceptFromPreview(filePath: string): Promise<void> {
-    if (!this.hasPendingDiff(filePath)) { return; }
-    await core.acceptFile(this.uriOf(filePath), true);
-    await this.refresh();
-  }
-
-  /** Revert a complete file without opening a native editor tab. */
-  async revertFromPreview(filePath: string): Promise<void> {
-    if (!this.hasPendingDiff(filePath)) { return; }
-    await core.revertFile(this.uriOf(filePath), true);
-    await this.refresh();
-  }
-
-  /** Both sides in LF, as the preview computed them after accepting one hunk. */
-  async acceptHunkFromPreview(filePath: string, newOriginal: string, newCurrent: string): Promise<void> {
-    if (!this.hasPendingDiff(filePath)) { return; }
-    await core.acceptHunk(this.uriOf(filePath), newOriginal, newCurrent);
-    await this.refresh();
-  }
-
-  async rejectHunkFromPreview(filePath: string, newOriginal: string, newCurrent: string): Promise<void> {
-    if (!this.hasPendingDiff(filePath)) { return; }
-    await core.rejectHunk(this.uriOf(filePath), newOriginal, newCurrent);
-    await this.refresh();
   }
 }

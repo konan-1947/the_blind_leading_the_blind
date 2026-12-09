@@ -193,21 +193,7 @@ export type IncomingMessage =
   | { type: 'updateSettings'; settings: TerminalSettingsPayload }
   | { type: 'installFont'; primary: string }
   | { type: 'reloadWindow' }
-  | { type: 'requestDiffPreview' }
-  | { type: 'closeDiffPreview' }
-  | { type: 'previewActiveFile'; path?: string }
-  | { type: 'requestDiffPreviewFile'; path: string }
-  | { type: 'previewEditModified'; path: string; newCurrent: string }
-  | { type: 'previewSaveFile'; path: string }
-  | { type: 'previewAcceptHunk'; path: string; newOriginal: string; newCurrent: string }
-  | { type: 'previewRejectHunk'; path: string; newOriginal: string; newCurrent: string }
-  | { type: 'previewAcceptFile'; path: string }
-  | { type: 'previewRejectFile'; path: string }
-  | { type: 'requestFilePreview'; path: string }
-  | { type: 'closeFilePreview' }
-  | { type: 'filePreviewEdit'; path: string; content: string }
-  | { type: 'filePreviewSave'; path: string }
-  | { type: 'filePreviewOpenBeside'; path: string }
+  | { type: 'viewAllChanges' }
   | { type: 'openWalkthrough' }
   | { type: 'terminalFocusState'; focused: boolean }
   | { type: 'sessionTitle'; title: string }
