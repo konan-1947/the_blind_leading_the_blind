@@ -18,7 +18,7 @@ import { URI } from '../../../../base/common/uri.js';
 import { Disposable, DisposableStore } from '../../../../base/common/lifecycle.js';
 import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
 import { CancellationToken } from '../../../../base/common/cancellation.js';
-import { areSameExtensions, computeTargetPlatform } from '../../../../platform/extensionManagement/common/extensionManagementUtil.js';
+import { areSameExtensions, computeTargetPlatform, getGalleryExtensionId, isBuiltInFeatureExtension } from '../../../../platform/extensionManagement/common/extensionManagementUtil.js';
 import { localize } from '../../../../nls.js';
 import { IProductService } from '../../../../platform/product/common/productService.js';
 import { Schemas } from '../../../../base/common/network.js';
@@ -312,6 +312,9 @@ export class ExtensionManagementService extends CommontExtensionManagementServic
 	}
 
 	async installVSIX(vsix: URI, manifest: IExtensionManifest, options?: InstallOptions): Promise<ILocalExtension> {
+		if (isBuiltInFeatureExtension(this.productService, getGalleryExtensionId(manifest.publisher, manifest.name))) {
+			throw new Error(localize('built in feature extension', "This extension is not needed: its features are already built into {0}.", this.productService.nameLong));
+		}
 		const serversToInstall = this.getServersToInstall(manifest);
 		if (serversToInstall?.length) {
 			await this.checkForWorkspaceTrust(manifest, false);

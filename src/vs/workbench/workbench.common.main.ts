@@ -214,6 +214,9 @@ import './contrib/sash/browser/sash.contribution.js';
 // Git
 import './contrib/git/browser/git.contributions.js';
 
+// AI CLI
+import './contrib/aiCli/browser/aiCli.contribution.js';
+
 // SCM
 import './contrib/scm/browser/scm.contribution.js';
 import './contrib/scm/browser/quickDiff.contribution.js';

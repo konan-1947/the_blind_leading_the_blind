@@ -16,6 +16,7 @@ import { ILogService } from '../../log/common/log.js';
 import { arch } from '../../../base/common/process.js';
 import { TelemetryTrustedValue } from '../../telemetry/common/telemetryUtils.js';
 import { isString } from '../../../base/common/types.js';
+import { IProductService } from '../../product/common/productService.js';
 
 export function areSameExtensions(a: IExtensionIdentifier, b: IExtensionIdentifier): boolean {
 	if (a.uuid && b.uuid) {
@@ -222,4 +223,12 @@ export function getExtensionBlockedMessage(blockingInfo: IExtensionBlockingInfo)
 	return new MarkdownString(blockingInfo.origin === ExtensionBlockingOrigin.Policy
 		? nls.localize('blocked by organization policy', "This extension is not permitted by your organization's policy.")
 		: nls.localize('blocked by marketplace', "This extension has been blocked by the Extension Marketplace and must not be used."));
+}
+
+/**
+ * Whether the extension's features are already built into the product
+ * (`product.json#builtInFeatureExtensions`), so it must not be installed or enabled.
+ */
+export function isBuiltInFeatureExtension(productService: IProductService, extensionId: string): boolean {
+	return (productService.builtInFeatureExtensions ?? []).some(id => id.toLowerCase() === extensionId.toLowerCase());
 }
