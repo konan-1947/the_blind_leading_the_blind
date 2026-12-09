@@ -17,7 +17,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { locateClaudeCli } from '../claude/cliLocator';
-import type { SessionKey } from '../diff/attributionLedger';
+import type { SessionKey } from '../diff/sessionKey';
 import type { TerminalSessionStore } from '../terminal/terminalSessions';
 import type { SessionMonitor } from './sessionMonitor';
 

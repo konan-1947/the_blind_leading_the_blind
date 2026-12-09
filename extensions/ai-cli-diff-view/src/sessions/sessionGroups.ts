@@ -1,5 +1,5 @@
 import { DiffManager, DiffPreviewMetadata } from '../diff/diffManager';
-import { UNKNOWN_SESSION } from '../diff/attributionLedger';
+import { UNKNOWN_SESSION } from '../diff/sessionKey';
 import type { PendingSessionGroup } from '../views/pendingTree';
 import { SessionMonitor } from './sessionMonitor';
 

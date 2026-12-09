@@ -10,7 +10,6 @@ import { renderPendingTree, renderPendingTreeGrouped } from '../views/pendingTre
 import { groupPendingBySession } from '../sessions/sessionGroups';
 import { findInstallableForPrimary, installFont } from './fontInstaller';
 import { DiffManager } from '../diff/diffManager';
-import { sortLikePendingTree } from '../diff/treeOrder';
 import { buildTerminalHtml } from './terminalHtml';
 import { detectAgents, findAgent } from './agentLauncher';
 import { coalesce } from '../util/coalesce';
@@ -797,7 +796,7 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
           this.openFileTabs.delete(msg.path);
           return;
         case 'fileTabSeen':
-          this.diffManager.markSeen([msg.path]);
+          void this.diffManager.markSeen([msg.path]);
           return;
         case 'fileTabEdit':
           void this.saveFileTabEdit(msg.path, msg.content).catch((err: unknown) => {
@@ -821,7 +820,7 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
           void this.openSessionFiles(msg.key);
           return;
         case 'markSessionSeen':
-          this.diffManager.markSeen(this.diffManager.pendingFilesOf(msg.key));
+          void this.diffManager.markSeen(this.diffManager.pendingFilesOf(msg.key));
           return;
         case 'renameTab':
           void renameTabInteractive(this.sessions, msg.id);
@@ -1064,7 +1063,7 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
     if (!this.webview || !this.diffPreviewOpen) {
       return;
     }
-    const files = sortLikePendingTree(this.diffManager.getPendingFiles()).map((filePath) => ({
+    const files = this.diffManager.getPendingFiles().map((filePath) => ({
       path: filePath,
       label: this.displayPath(filePath),
     }));
@@ -1166,7 +1165,7 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
    */
   private async saveFileTabEdit(filePath: string, content: string): Promise<void> {
     if (this.isWatch() && this.diffManager.hasPendingDiff(filePath)) {
-      this.diffManager.markSeen([filePath]);
+      await this.diffManager.markSeen([filePath]);
     }
     await this.diffManager.applyPreviewEdit(filePath, content);
     await this.diffManager.savePreviewFile(filePath);

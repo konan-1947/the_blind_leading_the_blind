@@ -20,13 +20,14 @@ import { EnablementState, IWorkbenchExtensionEnablementService, IWorkbenchExtens
 import { AI_CLI_DIFF_EDITOR_ID, AI_CLI_DIFF_EDITOR_INPUT_ID } from '../common/aiCli.js';
 import { registerAiCliConfiguration } from '../common/aiCliConfiguration.js';
 import { AiCliBaselineProvider } from './diff/aiCliBaselineProvider.js';
-import { registerAiCliBridgeCommands } from './diff/aiCliBridge.js';
+import { AiCliBridgeNotifier, registerAiCliBridgeCommands } from './diff/aiCliBridge.js';
 import { AiCliDiffEditor } from './diff/aiCliDiffEditor.js';
 import { AiCliDiffEditorInput, AiCliDiffEditorInputSerializer } from './diff/aiCliDiffEditorInput.js';
 import { AiCliDiffEditorService, IAiCliDiffEditorService } from './diff/aiCliDiffEditorService.js';
-import { AiCliDiffModel, IAiCliDiffModel } from './diff/aiCliDiffModel.js';
+import { AiCliDiffService, IAiCliDiffService } from './diff/aiCliDiffService.js';
 import { registerAiCliHunkActions } from './diff/aiCliHunkActions.js';
 import { AiCliMultiDiffSource, ViewAllAiChangesAction } from './diff/aiCliMultiDiffSource.js';
+import { AiCliWorkspaceWatcher, IAiCliWorkspaceWatcher } from './watcher/aiCliWorkspaceWatcher.js';
 
 /**
  * Disables user-installed copies of extensions whose features are built into the app
@@ -77,10 +78,11 @@ registerWorkbenchContribution2(BuiltInFeatureExtensionsContribution.ID, BuiltInF
 
 registerAiCliConfiguration();
 
-// --- Native diff (Checkpoint 4)
+// --- Pending state, watchers and native diff
 
-registerSingleton(IAiCliDiffModel, AiCliDiffModel, InstantiationType.Delayed);
+registerSingleton(IAiCliDiffService, AiCliDiffService, InstantiationType.Delayed);
 registerSingleton(IAiCliDiffEditorService, AiCliDiffEditorService, InstantiationType.Eager);
+registerSingleton(IAiCliWorkspaceWatcher, AiCliWorkspaceWatcher, InstantiationType.Eager);
 
 Registry.as<IEditorPaneRegistry>(EditorExtensions.EditorPane).registerEditorPane(
 	EditorPaneDescriptor.create(AiCliDiffEditor, AI_CLI_DIFF_EDITOR_ID, localize('aiCliDiffEditor', "AI Changes Editor")),
@@ -88,15 +90,22 @@ Registry.as<IEditorPaneRegistry>(EditorExtensions.EditorPane).registerEditorPane
 );
 Registry.as<IEditorFactoryRegistry>(EditorExtensions.EditorFactory).registerEditorSerializer(AI_CLI_DIFF_EDITOR_INPUT_ID, AiCliDiffEditorInputSerializer);
 
-/** Creates the diff editor service at startup so it routes pending files opened as text and keeps `aiCli.hasPending` up to date. */
+/**
+ * Creates the diff editor service at startup (it routes pending files opened as
+ * text and keeps `aiCli.hasPending` up to date) and starts watching the workspace.
+ */
 class AiCliDiffEditorServiceStarter implements IWorkbenchContribution {
 	static readonly ID = 'workbench.contrib.aiCli.diffEditorService';
-	constructor(@IAiCliDiffEditorService _service: IAiCliDiffEditorService) { }
+	constructor(
+		@IAiCliDiffEditorService _service: IAiCliDiffEditorService,
+		@IAiCliWorkspaceWatcher _watcher: IAiCliWorkspaceWatcher,
+	) { }
 }
 
 registerWorkbenchContribution2(AiCliDiffEditorServiceStarter.ID, AiCliDiffEditorServiceStarter, WorkbenchPhase.AfterRestored);
 registerWorkbenchContribution2(AiCliBaselineProvider.ID, AiCliBaselineProvider, WorkbenchPhase.BlockStartup);
 registerWorkbenchContribution2(AiCliMultiDiffSource.ID, AiCliMultiDiffSource, WorkbenchPhase.BlockStartup);
+registerWorkbenchContribution2(AiCliBridgeNotifier.ID, AiCliBridgeNotifier, WorkbenchPhase.AfterRestored);
 
 registerAiCliBridgeCommands();
 registerAiCliHunkActions();

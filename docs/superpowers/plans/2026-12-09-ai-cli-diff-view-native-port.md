@@ -266,48 +266,55 @@ Hiện mỗi file diff là một webview chứa riêng một bản Monaco (`reta
 
 ### Task 5.1: `IAiCliDiffService`
 **Files:** Create `browser/diff/aiCliDiffService.ts` (thay `aiCliDiffModel.ts` của Task 4.2), Modify các file `browser/diff/*`
-- [ ] Chuyển logic từ `src/diff/diffManager.ts` (1150 dòng): snapshots, `snapshotBefore(uri, knownContent?)` (bỏ qua binary/quá giới hạn, không đè snapshot đã có), `loadSnapshot`, accept/revert file, accept all, revert all, `forgetDeleted` (bỏ qua file dirty), `clearAll`, `markSeen`, `rebaseSnapshots`, attribution (`recordWrite` với luật 10 s, `reattributeWrite` 5 s, `renameSessionKey`, `pendingFilesOf`, `pendingFilesWrittenBefore`, `sessionsOf`), `onDidChangeDiffs`, `onDidChangeAttribution` (gộp sự kiện như `coalesce.ts`).
-- [ ] Ghi file: `ITextFileService.write` khi model không mở; nếu mở thì sửa model rồi `save`. Giữ EOL gốc (`eol.ts`).
-- [ ] Bỏ phần extension-only: `panels` map, `metadataCache` theo document version (dùng `ITextFileEditorModel`), `markActiveTabBeforeAutoOpen` giữ lại (dùng `IEditorService.activeEditor`).
+- [x] Chuyển logic từ `src/diff/diffManager.ts` (1150 dòng): snapshots, `snapshotBefore(uri, knownContent?)` (bỏ qua binary/quá giới hạn, không đè snapshot đã có), `loadSnapshot`, accept/revert file, accept all, revert all, `forgetDeleted` (bỏ qua file dirty), `clearAll`, `markSeen`, `rebaseSnapshots`, attribution (`recordWrite` với luật 10 s, `reattributeWrite` 5 s, `renameSessionKey`, `pendingFilesOf`, `pendingFilesWrittenBefore`, `sessionsOf`), `onDidChangeDiffs`, `onDidChangeAttribution` (gộp sự kiện như `coalesce.ts`).
+- [x] Ghi file: `ITextFileService.write` khi model không mở; nếu mở thì sửa model rồi `save`. Giữ EOL gốc (`eol.ts`).
+- [x] Bỏ phần extension-only: `panels` map, `metadataCache` theo document version (dùng `ITextFileEditorModel`), `markActiveTabBeforeAutoOpen` giữ lại (dùng `IEditorService.activeEditor`).
 
 ### Task 5.2: Watcher
 **Files:** Create `browser/watcher/{aiCliWorkspaceWatcher.ts, baselineStore.ts, baselineScanner.ts, autoOpenQueue.ts, fileSizeLimit.ts}`
-- [ ] Theo dõi: `IFileService.watch(folder, {recursive: true, excludes: [...files.watcherExclude, built-in excludes]})` mỗi workspace folder, nghe `IFileService.onDidFilesChange`. Không dùng `createWatcher` (chỉ non-recursive).
-- [ ] VS Code tự lưu: `ITextFileService.files.onDidSave` → làm mới baseline + đánh dấu 2 s (thay `onDidSaveTextDocument`).
-- [ ] Chuyển nguyên thứ tự xử lý của `handleExternalWrite`/`processExternalWrite` (Phụ lục B, mục "Ghi từ ngoài"): đếm burst trước lọc, loại path, bỏ qua file VS Code vừa lưu, debounce 500 ms/file + một lượt chạy lại, chờ 200 ms, đọc, binary, giới hạn dòng (`sizeSkipped`), cửa sổ suppress, file mới, nội dung bằng nhau sau chuẩn hoá, rồi `recordWrite(undefined)` + `resolveOrHold`.
-- [ ] Baseline scanner: `IFileService.resolve` đệ quy thay `findFiles` (hoặc `ISearchService.fileSearch` với excludes), pool đồng thời `baselineScanConcurrency`. Baseline nằm trong RAM của renderer; đo RAM trên repo VS Code (~5k file text) và ghi vào ROADMAP. Nếu > 150 MB: chuyển BaselineStore sang aiCliHost ở CP7 (ghi chú rủi ro R-perf-1).
-- [ ] Xoá file: gom 300 ms, `stat` lại, `deleteUnder`, `forgetDeleted`.
-- [ ] Auto open: `AutoOpenQueue` (`maxAutoOpenDiffs`, lô 10, `preserveFocus`), tắt khi Agent mode bật (như `() => !agentModeActive`).
+- [x] Theo dõi: `IFileService.watch(folder, {recursive: true, excludes: [...files.watcherExclude, built-in excludes]})` mỗi workspace folder, nghe `IFileService.onDidFilesChange`. Không dùng `createWatcher` (chỉ non-recursive).
+- [x] VS Code tự lưu: `ITextFileService.files.onDidSave` → làm mới baseline + đánh dấu 2 s (thay `onDidSaveTextDocument`).
+- [x] Chuyển nguyên thứ tự xử lý của `handleExternalWrite`/`processExternalWrite` (Phụ lục B, mục "Ghi từ ngoài"): đếm burst trước lọc, loại path, bỏ qua file VS Code vừa lưu, debounce 500 ms/file + một lượt chạy lại, chờ 200 ms, đọc, binary, giới hạn dòng (`sizeSkipped`), cửa sổ suppress, file mới, nội dung bằng nhau sau chuẩn hoá, rồi `recordWrite(undefined)` + `resolveOrHold`.
+- [x] Baseline scanner: `IFileService.resolve` đệ quy thay `findFiles` (hoặc `ISearchService.fileSearch` với excludes), pool đồng thời `baselineScanConcurrency`. Baseline nằm trong RAM của renderer; đo RAM trên repo VS Code (~5k file text) và ghi vào ROADMAP. Nếu > 150 MB: chuyển BaselineStore sang aiCliHost ở CP7 (ghi chú rủi ro R-perf-1).
+- [x] Xoá file: gom 300 ms, `stat` lại, `deleteUnder`, `forgetDeleted`.
+- [x] Auto open: `AutoOpenQueue` (`maxAutoOpenDiffs`, lô 10, `preserveFocus`), tắt khi Agent mode bật (như `() => !agentModeActive`).
 
 ### Task 5.3: Git watcher
 **Files:** Create `browser/watcher/gitHeadWatcher.ts`
-- [ ] Theo dõi `.git/HEAD` và `.git/logs/HEAD` bằng `IFileService.watch` không đệ quy (tìm `gitdir:` cho worktree/submodule như `gitBranchWatcher.ts`). Lưu ý `files.watcherExclude` mặc định loại `**/.git/objects/**`, `**/.git/subtree-cache/**`; HEAD và logs không bị loại.
-- [ ] HEAD đổi (debounce 1 s) → `notifyExternalBatch(5000)` + `clearAll()` + thông báo. Lưu HEAD theo folder trong `IStorageService` (WORKSPACE), so lúc khởi động.
-- [ ] Reflog `pull|merge|rebase|reset` → chỉ `notifyExternalBatch`. Reflog `commit` khi Watch bật → cần `git diff-tree`/`git show`: tạm gọi command nội bộ của extension `ai-cli-diff-view._gitCommitted(folder, sha)` (chuyển sang aiCliHost ở CP7).
+- [x] Theo dõi `.git/HEAD` và `.git/logs/HEAD` bằng `IFileService.watch` không đệ quy (tìm `gitdir:` cho worktree/submodule như `gitBranchWatcher.ts`). Lưu ý `files.watcherExclude` mặc định loại `**/.git/objects/**`, `**/.git/subtree-cache/**`; HEAD và logs không bị loại.
+- [x] HEAD đổi (debounce 1 s) → `notifyExternalBatch(5000)` + `clearAll()` + thông báo. Lưu HEAD theo folder trong `IStorageService` (WORKSPACE), so lúc khởi động.
+- [x] Reflog `pull|merge|rebase|reset` → chỉ `notifyExternalBatch`. Reflog `commit` khi Watch bật → cần `git diff-tree`/`git show`: tạm gọi command nội bộ của extension `ai-cli-diff-view._gitCommitted(folder, sha)` (chuyển sang aiCliHost ở CP7).
 
 ### Task 5.4: Nối các nguồn ghi còn ở extension
 **Files:** Modify `extensions/ai-cli-diff-view/src/extension.ts`, `src/runner/claudeRunner.ts`, `src/terminal/terminalSessions.ts`, `src/sessions/claudeProcessSource.ts`
-- [ ] Hook Claude UI (PreToolUse/PostToolUse), OMP `ompBeforeWrite`, runner, `ClaudeProcessSource` → gọi `_aiCli.snapshotBefore(uri, sessionKey, knownContent?)`, `_aiCli.notifyContentChanged(uri)`, `_aiCli.reattributeWrite(uri, key, turn, at)`, `_aiCli.renameSessionKey(old, new)`. PreToolUse phải `await` để snapshot có trước khi ghi.
-- [ ] `baselineOf(path)` cho OMP: `_aiCli.baselineOf(uri)` (trả về chuỗi; chấp nhận một vòng IPC, omp không chờ nên không chậm thêm).
-- [ ] Extension lấy dữ liệu cho UI (pending tree, sessions) qua `_aiCli.getPendingMetadata()`, `_aiCli.sessionsOf()`, và nghe thay đổi qua command `ai-cli-diff-view._onDiffsChanged` mà core gọi (gộp 100 ms).
-- [ ] Xoá trong extension: `src/diff/{diffManager,snapshotStore,attributionLedger,treeOrder,eol,navigationManager}.ts`, `src/watcher/*`, `src/commands/commandsRegistry.ts` (phần accept/revert/navigation), dependency `ignore`.
+- [x] Hook Claude UI (PreToolUse/PostToolUse), OMP `ompBeforeWrite`, runner, `ClaudeProcessSource` → gọi `_aiCli.snapshotBefore(uri, sessionKey, knownContent?)`, `_aiCli.notifyContentChanged(uri)`, `_aiCli.reattributeWrite(uri, key, turn, at)`, `_aiCli.renameSessionKey(old, new)`. PreToolUse phải `await` để snapshot có trước khi ghi.
+- [x] `baselineOf(path)` cho OMP: không cần command riêng — `_aiCli.snapshotBefore(uri, key, alreadyWritten)` lấy baseline của watcher ngay trong core.
+- [x] Extension lấy dữ liệu cho UI (pending tree, sessions) qua `_aiCli.getPendingMetadata()`, `_aiCli.sessionsOf()`, và nghe thay đổi qua command `ai-cli-diff-view._onDiffsChanged` mà core gọi (gộp 100 ms).
+- [x] Xoá trong extension: `src/diff/{diffManager,snapshotStore,attributionLedger,treeOrder,eol,navigationManager}.ts`, `src/watcher/*`, `src/commands/commandsRegistry.ts` (phần accept/revert/navigation), dependency `ignore`.
 
 ### Task 5.5: Lưu trạng thái
 **Files:** `browser/diff/aiCliDiffService.ts`
-- [ ] `IStorageService` scope WORKSPACE, target MACHINE: `aiCli.snapshots`, `aiCli.attribution`, `aiCli.lastHeadByFolder`. Lưu như cũ: lần đầu lưu ngay, sau đó gộp 100/500 ms; hành động của người dùng lưu ngay; `ILifecycleService.onWillShutdown` flush.
-- [ ] **Chuyển dữ liệu cũ:** đọc một lần từ workspaceState của extension. Cách: extension (khi còn) gửi `_aiCli.importLegacyState(snapshots, attribution, lastHead)` lúc kích hoạt rồi xoá key của nó; core bỏ qua nếu đã có dữ liệu. Định dạng cũ chấp nhận cả giá trị chuỗi trơn (bản rất cũ).
-- [ ] Snapshot lớn: nếu tổng > 20 MB, lưu nội dung baseline thành file trong `IEnvironmentService.workspaceStorageHome/aiCli/` thay vì trong storage (SQLite chậm với giá trị lớn).
+- [x] `IStorageService` scope WORKSPACE, target MACHINE: `aiCli.snapshots`, `aiCli.attribution`, `aiCli.lastHeadByFolder`. Lưu như cũ: lần đầu lưu ngay, sau đó gộp 100/500 ms; hành động của người dùng lưu ngay; `ILifecycleService.onWillShutdown` flush.
+- [x] **Chuyển dữ liệu cũ:** đọc một lần từ workspaceState của extension. Cách: extension (khi còn) gửi `_aiCli.importLegacyState(snapshots, attribution, lastHead)` lúc kích hoạt rồi xoá key của nó; core bỏ qua nếu đã có dữ liệu. Định dạng cũ chấp nhận cả giá trị chuỗi trơn (bản rất cũ).
+- [ ] (hoãn) Snapshot lớn: nếu tổng > 20 MB, lưu nội dung baseline thành file trong `IEnvironmentService.workspaceStorageHome/aiCli/` thay vì trong storage (SQLite chậm với giá trị lớn).
 
 ### Task 5.6: Setting vào core + migration
 **Files:** Create `common/aiCliConfiguration.ts`, Modify `browser/aiCli.contribution.ts`
 - [x] Đăng ký qua `Registry.as<IConfigurationRegistry>(Extensions.Configuration)`: `aiCli.includedPaths`, `aiCli.excludedPaths`, `aiCli.respectGitignore`, `aiCli.supportedFileDetectionMode`, `aiCli.maxFileLines`, `aiCli.maxAutoOpenDiffs`, `aiCli.baselineScanConcurrency`, `aiCli.burstDetection.{enabled,windowMs,threshold,holdMs}`, `aiCli.agentMode.style`, `aiCli.revealInExplorer` (đủ kiểu/mặc định/khoảng trong Phụ lục B, mục Setting). Mô tả `includedPaths` giữ nguyên markdown cũ.
 - [x] Migration bằng `Registry.as<IConfigurationMigrationRegistry>(WorkbenchExtensions.ConfigurationMigration).registerConfigurationMigrations` (`src/vs/workbench/common/configuration.ts:58-65`): mỗi `ai-cli-diff-view.X` → `aiCli.X`; ba setting deprecated (`supportedFileExtensions`, `supportedFilenames`, `supportedFilenamePatterns`) → gộp vào `aiCli.includedPaths` như `migrateLegacyTextFileSettings`.
-- [ ] (cùng Task 5.2, watcher vẫn ở extension và nghe `aiCli.*`) Đổi setting → `rebuildBaselineAfterRuleChange()`; `.gitignore` đổi → xoá cache + rebuild.
+- [x] (cùng Task 5.2) Đổi setting → quét lại baseline; `.gitignore` đổi → xoá cache + quét lại (core watcher).
 - [x] Bỏ phần `configuration` tương ứng trong `package.json` của extension; extension đọc `aiCli.*` nếu còn cần.
+- Đã làm ở PR CP5b. Khác kế hoạch:
+  - Watcher dùng `IFileService.onDidFilesChange` của watcher đệ quy sẵn có của workbench (đã theo dõi mọi workspace folder, tôn trọng `files.watcherExclude`), không gọi thêm `IFileService.watch`. Git HEAD/reflog dùng `createWatcher` không đệ quy trên thư mục `.git` và `.git/logs` (git thay HEAD bằng rename từ `HEAD.lock`).
+  - `IAiCliWorkspaceWatcher` là service (Delayed, khởi tạo ở AfterRestored) để command `_aiCli.snapshotBefore` lấy được baseline; git watcher do nó tạo và sở hữu. `AutoOpenQueue`/`baselineScanner` gộp vào `aiCliWorkspaceWatcher.ts`; lọc path ở `aiCliPathFilter.ts`.
+  - Extension giữ `DiffManager` mỏng: gương danh sách pending + ai ghi (làm mới khi core gọi `ai-cli-diff-view._onDidChangeState`), mọi thao tác là command `_aiCli.*` (`aiCliBridge.ts`). Còn `hunkCalculator.ts`, `language.ts`, `eol.ts` cho preview của Agent mode (CP10). `diff/sessionKey.ts` giữ kiểu `SessionKey`; `git/gitCommitted.ts` đọc commit cho Watch.
+  - Snapshot lớn (> 20 MB ra file) hoãn: chưa thấy cần; đo lại khi có pending lớn.
+  - RAM baseline: ước lượng trên repo này (8 317 file text tracked, bỏ file > 5000 dòng) ≈ 92 MB chuỗi trong renderer, dưới ngưỡng 150 MB của R-perf-1.
+  - Unit test: `test/browser/aiCliDiffService.test.ts` (16), `test/browser/aiCliWorkspaceWatcher.test.ts` (8), chạy bằng `./scripts/test.sh --run <file>` (test-node không nạp được lớp browser). Kiểm tay trên app dev: ghi ngoài → diff mở đúng baseline; Ctrl+Y hết hunk → về text editor; đổi branch → xoá pending + thông báo, baseline là nội dung branch mới; lệnh extension "Accept All Changes" (file / mọi file) đi qua core; khởi động lại → diff pending khôi phục, không xoá nhầm.
 - Đã làm ở PR CP5a: `common/aiCliConfiguration.ts`; extension đọc `aiCli.*` qua `src/util/aiCliConfig.ts`. Migration chạy với mọi target (user, workspace), nên bỏ `migrateLegacyTextFileSettings()` của extension. Kiểm tay: settings.json cũ có `maxFileLines`, `burstDetectionHoldMs`, `agentModeStyle`, `includedPaths`, `supportedFileExtensions` → sau khi mở app thành `aiCli.*`, đuôi cũ gộp vào `aiCli.includedPaths`, `claudeCliPath` giữ nguyên.
 
 - **Kiểm tra:** B01–B06, E01–E05, S01–S03, V01, G01, D01 trong `docs/TEST_BASELINE_AND_DIFF.md`; unit test mới cho thứ tự xử lý watcher với `FileService` + `InMemoryFileSystemProvider` (`test/browser/aiCliWorkspaceWatcher.test.ts`); đổi branch trên repo VS Code (không mở hàng loạt diff); khởi động lại với pending → khôi phục.
-- **Xong khi:** extension không còn `src/diff/`, `src/watcher/`.
+- **Xong khi:** extension không còn `src/watcher/`, `src/diff/` chỉ còn phần preview của Agent mode (`diffManager.ts` mỏng, `hunkCalculator.ts`, `language.ts`, `eol.ts`, bỏ ở CP6/CP10).
 
 **Gợi ý commit:** `aiCli: move diff state, watcher and settings into core`.
 
@@ -568,12 +575,12 @@ Mọi thứ cần Node (SDK, `child_process`, `~/.claude`, `/proc`, git, omp) ch
 Mỗi mục: tính năng — file nguồn chính — checkpoint đưa vào core.
 
 **A. Phát hiện chỉnh sửa và baseline**
-- [ ] A1. Bắt ghi file của mọi AI CLI qua watcher, không cần hook — `src/watcher/workspaceWatcher.ts`, `baselineScanner.ts`, `baselineStore.ts` — CP5
-- [ ] A2. Phân biệt git với AI: HEAD đổi xoá diff; reflog pull/merge/rebase/reset chặn; giữ ghi khi burst — `gitBranchWatcher.ts`, `writeBurstMeter.ts` — CP5
-- [ ] A3. Pending diff còn sau khi khởi động lại — `diffManager.ts`, `snapshotStore.ts` — CP5
-- [ ] A4. Luật file: `includedPaths`/`excludedPaths`, `respectGitignore`, `supportedFileDetectionMode`, `maxFileLines`, bỏ binary, migration setting cũ — `fileTypeRules.ts`, `pathExclusions.ts`, `fileSizeLimit.ts` — CP3, CP5
-- [ ] A5. Giới hạn tự mở (`maxAutoOpenDiffs`, lô 10) — `autoOpenQueue.ts` — CP5
-- [ ] A6. Xoá file đang theo dõi thì bỏ theo dõi sau một nhịp — CP5
+- [x] A1. Bắt ghi file của mọi AI CLI qua watcher, không cần hook — `src/watcher/workspaceWatcher.ts`, `baselineScanner.ts`, `baselineStore.ts` — CP5
+- [x] A2. Phân biệt git với AI: HEAD đổi xoá diff; reflog pull/merge/rebase/reset chặn; giữ ghi khi burst — `gitBranchWatcher.ts`, `writeBurstMeter.ts` — CP5
+- [x] A3. Pending diff còn sau khi khởi động lại — `diffManager.ts`, `snapshotStore.ts` — CP5
+- [x] A4. Luật file: `includedPaths`/`excludedPaths`, `respectGitignore`, `supportedFileDetectionMode`, `maxFileLines`, bỏ binary, migration setting cũ — `fileTypeRules.ts`, `pathExclusions.ts`, `fileSizeLimit.ts` — CP3, CP5
+- [x] A5. Giới hạn tự mở (`maxAutoOpenDiffs`, lô 10) — `autoOpenQueue.ts` — CP5
+- [x] A6. Xoá file đang theo dõi thì bỏ theo dõi sau một nhịp — CP5
 - [ ] A7. Runner `startSession` (Ctrl+Shift+A, `claude` stream-json) — `src/runner/*` — CP9 (đề xuất bỏ)
 
 **B. Xem diff**

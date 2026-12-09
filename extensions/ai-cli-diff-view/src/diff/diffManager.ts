@@ -1,41 +1,24 @@
 /**
  * diffManager.ts
  *
- * Snapshot + accept/revert state cho các file đang được AI sửa.
- * Diff hiển thị bằng diff editor native của core (xem coreDiff.ts): mọi
- * snapshot được đồng bộ sang core qua setSnapshot/deleteSnapshot/clearSnapshots.
+ * The pending state (baselines, attribution, accept / revert) lives in core
+ * (src/vs/workbench/contrib/aiCli): this is the extension's view of it. It keeps
+ * a mirror of the pending files and who wrote them, refreshed when core calls
+ * `ai-cli-diff-view._onDidChangeState`, so the extension's views (Pending Files,
+ * Agent mode, session rows) can read it synchronously; everything else is a
+ * `_aiCli.*` command. Goes away as those views move into core (Checkpoint 6).
  */
 
-import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { calculateHunks, Hunk } from './hunkCalculator';
-import { detectEol, fromLf, toLf } from './eol';
+import { fromLf, toLf } from './eol';
 import { detectLanguageId } from './language';
-import { exceedsLineLimit } from '../watcher/fileSizeLimit';
-import { looksBinary } from '../watcher/fileTypeRules';
-import { coreDiff, diffTabFile, openDiffTabFiles } from './coreDiff';
-import { SnapshotStore, SnapshotState } from './snapshotStore';
-import { sortLikePendingTree } from './treeOrder';
-import { coalesce } from '../util/coalesce';
-import { AttributionLedger, SessionKey, UNKNOWN_SESSION } from './attributionLedger';
+import { SessionKey } from './sessionKey';
 
 function normalizePath(filePath: string): string {
   const fsPath = vscode.Uri.file(path.resolve(filePath)).fsPath;
   return process.platform === 'win32' ? fsPath.toLowerCase() : fsPath;
-}
-
-/**
- * Trả về path với case canonical từ OS (Windows preserve case từ disk).
- * Dùng khi gọi VS Code APIs để tab/tên file hiển thị đúng case như user.
- * Fallback về input nếu file không tồn tại.
- */
-function canonicalCasePath(filePath: string): string {
-  try {
-    return fs.realpathSync.native(filePath);
-  } catch {
-    return filePath;
-  }
 }
 
 function isFileNotFound(error: unknown): boolean {
@@ -58,1016 +41,372 @@ export interface DiffPreviewMetadata {
   hunks: number;
 }
 
-/** What the right-hand side of a diff was read from, cheap to compare. */
-type ContentStamp =
-  | { document: vscode.TextDocument; version: number }
-  | { mtime: number; size: number }
-  | { missing: true };
-
-function sameStamp(a: ContentStamp, b: ContentStamp): boolean {
-  if ('document' in a) { return 'document' in b && a.document === b.document && a.version === b.version; }
-  if ('mtime' in a) { return 'mtime' in b && a.mtime === b.mtime && a.size === b.size; }
-  return 'missing' in b;
+/** One pending file as core reports it (`_aiCli.getState`). */
+interface CorePendingFile {
+  readonly uri: string;
+  readonly existedBefore: boolean;
+  readonly writes: readonly { sessionKey: SessionKey; turn: number; at: number }[];
 }
 
-export class DiffManager {
-  private _onDidChangeDiffs = new vscode.EventEmitter<void>();
+interface MirroredFile {
+  /** fsPath with the case core knows the file by. */
+  readonly display: string;
+  readonly writes: CorePendingFile['writes'];
+}
+
+/** A session the extension runs, for core's attribution (`_aiCli.setSessions`). */
+export interface SessionState {
+  readonly key: SessionKey;
+  readonly turn: number;
+  readonly busy: boolean;
+}
+
+/** Core commands (src/vs/workbench/contrib/aiCli/browser/diff/aiCliBridge.ts). */
+const core = {
+  snapshotBefore: (uri: vscode.Uri, key: SessionKey | undefined, alreadyWritten: boolean) =>
+    vscode.commands.executeCommand<void>('_aiCli.snapshotBefore', uri, key, alreadyWritten),
+  recordWrite: (uri: vscode.Uri, key: SessionKey | undefined, at?: number) =>
+    vscode.commands.executeCommand<void>('_aiCli.recordWrite', uri, key, at),
+  reattributeWrite: (uri: vscode.Uri, key: SessionKey, near: number) =>
+    vscode.commands.executeCommand<void>('_aiCli.reattributeWrite', uri, key, near),
+  renameSessionKey: (from: SessionKey, to: SessionKey) =>
+    vscode.commands.executeCommand<void>('_aiCli.renameSessionKey', from, to),
+  setSessions: (sessions: readonly SessionState[]) =>
+    vscode.commands.executeCommand<void>('_aiCli.setSessions', sessions),
+  notifyContentChanged: (uri: vscode.Uri) =>
+    vscode.commands.executeCommand<void>('_aiCli.notifyContentChanged', uri),
+  getState: () => vscode.commands.executeCommand<CorePendingFile[]>('_aiCli.getState'),
+  getBaseline: (uri: vscode.Uri) =>
+    vscode.commands.executeCommand<{ content: string; existedBefore: boolean } | undefined>('_aiCli.getBaseline', uri),
+  getStats: () =>
+    vscode.commands.executeCommand<{ uri: string; additions: number; deletions: number; hunks: number }[]>('_aiCli.getStats'),
+  importLegacyState: (snapshots: Record<string, unknown>, attribution: string | undefined) =>
+    vscode.commands.executeCommand<void>('_aiCli.importLegacyState', snapshots, attribution),
+  openDiff: (uri: vscode.Uri, options?: { preserveFocus?: boolean }) =>
+    vscode.commands.executeCommand<boolean>('_aiCli.openDiff', uri, options),
+  acceptFile: (uri: vscode.Uri, inPlace: boolean) => vscode.commands.executeCommand<void>('_aiCli.acceptFile', uri, inPlace),
+  revertFile: (uri: vscode.Uri, inPlace: boolean) => vscode.commands.executeCommand<void>('_aiCli.revertFile', uri, inPlace),
+  acceptHunk: (uri: vscode.Uri, newOriginal: string, newCurrent: string) =>
+    vscode.commands.executeCommand<void>('_aiCli.acceptHunk', uri, newOriginal, newCurrent, true),
+  rejectHunk: (uri: vscode.Uri, newOriginal: string, newCurrent: string) =>
+    vscode.commands.executeCommand<void>('_aiCli.rejectHunk', uri, newOriginal, newCurrent, true),
+  acceptAll: () => vscode.commands.executeCommand<number>('_aiCli.acceptAll'),
+  markSeen: (uris: readonly vscode.Uri[]) => vscode.commands.executeCommand<number>('_aiCli.markSeen', uris),
+  rebaseSnapshots: (entries: readonly { uri: vscode.Uri; content: string | null }[]) =>
+    vscode.commands.executeCommand<number>('_aiCli.rebaseSnapshots', entries),
+  getActiveDiff: () => vscode.commands.executeCommand<string | undefined>('_aiCli.getActiveDiff'),
+  getOpenDiffs: () => vscode.commands.executeCommand<string[]>('_aiCli.getOpenDiffs'),
+};
+
+/** Where the extension kept its state before core owned it (handed to core once). */
+const LEGACY_SNAPSHOTS_KEY = 'ai-cli-diff.snapshots';
+const LEGACY_ATTRIBUTION_KEY = 'ai-cli-diff.attribution';
+/** Also kept by the extension's git watcher, now core's `aiCli.lastHeadByFolder`. */
+const LEGACY_HEAD_KEY = 'ai-cli-diff.lastHeadByFolder';
+
+export class DiffManager implements vscode.Disposable {
+  private readonly _onDidChangeDiffs = new vscode.EventEmitter<void>();
+  /** Pending files or their content changed (coalesced in core). */
   public readonly onDidChangeDiffs = this._onDidChangeDiffs.event;
+  private readonly _onDidChangeAttribution = new vscode.EventEmitter<void>();
+  /** Who wrote which pending file changed (coalesced in core). */
+  public readonly onDidChangeAttribution = this._onDidChangeAttribution.event;
 
-  private snapshots: Map<string, SnapshotState> = new Map();
-  /**
-   * Pending files in Pending Files tree order + key -> position. Every tab diff asks
-   * for its "n / N" on each onDidChangeDiffs, so this is rebuilt lazily once per
-   * add/remove instead of scanning all pending files per tab (issue #37, HOT-3b).
-   */
-  private pendingOrder: { display: string[]; index: Map<string, number> } | undefined;
-  /**
-   * Diff stats per pending file for the PENDING FILES view, reused while neither
-   * the snapshot nor the current content changed, so a refresh no longer reads
-   * and diffs every pending file (issue #37, HOT-3e). Holds no file contents of
-   * its own: `snapshot` is the same string the snapshot map already keeps.
-   */
-  private metadataCache = new Map<string, {
-    snapshot: string;
-    stamp: ContentStamp;
-    metadata: DiffPreviewMetadata | undefined;
-  }>();
-  /** normalized key -> path with the real on-disk case, for display only. */
-  private displayPaths: Map<string, string> = new Map();
-  private readonly store: SnapshotStore;
-  /**
-   * Every save rewrites the whole snapshot map into workspaceState, so saving once
-   * per file of an agent burst costs O(N²·S) (issue #37, HOT-2). Burst paths go
-   * through scheduleSave(): the first save after a quiet spell still runs at once,
-   * later ones in the same burst are merged. User actions keep saveNow().
-   */
-  private readonly saveSoon = coalesce(() => this.saveNow());
-  private savePending = false;
-  private lastSaveAt = 0;
-
-  /**
-   * filePath (normalized) của tab đang active NGAY TRƯỚC khi WorkspaceWatcher
-   * bắt đầu tự động mở diff cho 1 cụm external write (checkout đổi vài file
-   * hay hàng loạt file đều tính, xem markActiveTabBeforeAutoOpen()). undefined
-   * nghĩa là không có tab file nào active lúc đó (vd: đang ở terminal/sidebar)
-   * — vẫn khác với "chưa ghi hint nào", phân biệt bằng pendingActiveTabCaptured.
-   */
-  private pendingActiveTabPath: string | undefined;
-  private pendingActiveTabCaptured = false;
-  private pendingActiveTabCapturedAt = 0;
-  /**
-   * Hint quá cũ (vd: cụm write đó rốt cuộc không phải git checkout nên
-   * clearAll() không bao giờ chạy theo sau nó) thì bỏ qua, để lần clearAll()
-   * không liên quan sau đó không lỡ dùng lại path cũ. Rộng hơn nhiều so với
-   * holdMs tối đa (10s) + debounce xác nhận HEAD (1s).
-   */
-  private static readonly PENDING_ACTIVE_TAB_TTL_MS = 15000;
-
-  /**
-   * Gõ phím / save trong editor hay preview đổi nội dung bên phải của file pending
-   * mà không đi qua watcher: báo onDidChangeDiffs để số +/− ở PENDING FILES cập
-   * nhật. Gộp lại, không fire theo từng phím.
-   */
-  private readonly contentChangedSoon = coalesce(() => this._onDidChangeDiffs.fire(), 300, 1000);
+  /** normalized path -> pending file, in Pending Files tree order (core's order). */
+  private mirror = new Map<string, MirroredFile>();
+  private index = new Map<string, number>();
+  private refreshing: Promise<void> | undefined;
+  private refreshAgain = false;
   private readonly disposables: vscode.Disposable[] = [];
 
-  /** File nào do session nào sửa (luôn ghi; dùng bởi Agent mode kiểu Watch). */
-  readonly attribution: AttributionLedger;
-  private readonly _onDidChangeAttribution = new vscode.EventEmitter<void>();
-  /** Coalesced: bảng ghi nhận đổi (ghi mới, đổi khoá, prune). */
-  public readonly onDidChangeAttribution = this._onDidChangeAttribution.event;
-  private readonly attributionChangedSoon = coalesce(() => this._onDidChangeAttribution.fire(), 200, 1000);
-  /**
-   * Ai đã ghi khi nguồn không nói (watcher, Bash, formatter): trả session đang chạy duy nhất,
-   * nếu không thì UNKNOWN_SESSION. Và số turn hiện tại của một session. Do SessionMonitor đặt.
-   */
-  private implicitWriter: (at: number) => SessionKey = () => UNKNOWN_SESSION;
-  private turnOf: (key: SessionKey) => number = () => 0;
-
   constructor(private readonly context: vscode.ExtensionContext) {
-    this.store = new SnapshotStore(context.workspaceState);
-    this.snapshots = this.store.load();
-    this.attribution = new AttributionLedger(context.workspaceState);
-    this.attribution.load((p) => this.snapshots.has(p));
-    coreDiff.setBaselines([...this.snapshots].map(([key, snapshot]) => ({
-      uri: this.uriOf(key), content: snapshot.content, existedBefore: snapshot.fileExistedBefore,
-    })));
-    this.disposables.push(vscode.workspace.onDidChangeTextDocument((event) => {
-      if (event.contentChanges.length === 0 || event.document.uri.scheme !== 'file') { return; }
-      if (this.snapshots.has(normalizePath(event.document.uri.fsPath))) {
-        this.contentChangedSoon.schedule();
-      }
-    }));
+    this.disposables.push(
+      this._onDidChangeDiffs,
+      this._onDidChangeAttribution,
+      vscode.commands.registerCommand('ai-cli-diff-view._onDidChangeState', (kind: 'diffs' | 'attribution') => this.onCoreChanged(kind)),
+    );
   }
 
-  /**
-   * `knownContent`: nội dung trước khi ghi mà caller đã biết (baseline của
-   * WorkspaceWatcher). Khi có, snapshot được đặt NGAY, trước await đầu tiên — dùng
-   * cho các CLI không chờ hook (OMP UI): đọc đĩa có thể chạy sau lần ghi và lấy
-   * nhầm nội dung mới.
-   */
-  async snapshotBefore(filePath: string, knownContent?: string): Promise<void> {
-    const absPath = normalizePath(filePath);
-    if (this.snapshots.has(absPath)) {
-      return;
-    }
-    if (knownContent !== undefined) {
-      if (looksBinary(knownContent) || exceedsLineLimit(knownContent)) { return; }
-      this.setSnapshot(absPath, { content: knownContent, fileExistedBefore: true });
-      this.rememberDisplayPath(filePath);
-      this.scheduleSave();
-      return;
-    }
-    const uri = vscode.Uri.file(absPath);
-    try {
-      await vscode.workspace.fs.stat(uri);
-    } catch (err) {
-      if (isFileNotFound(err)) {
-        this.setSnapshot(absPath,{ content: '', fileExistedBefore: false });
-        this.rememberDisplayPath(filePath);
-        this.scheduleSave();
+  /** Hands the state an older version kept in this extension to core, then loads the mirror. */
+  async start(): Promise<void> {
+    const state = this.context.workspaceState;
+    const snapshots = state.get<Record<string, unknown>>(LEGACY_SNAPSHOTS_KEY);
+    const attribution = state.get<Record<string, unknown>>(LEGACY_ATTRIBUTION_KEY);
+    if (snapshots !== undefined || attribution !== undefined) {
+      try {
+        await core.importLegacyState(snapshots ?? {}, attribution && JSON.stringify(attribution));
+        await state.update(LEGACY_SNAPSHOTS_KEY, undefined);
+        await state.update(LEGACY_ATTRIBUTION_KEY, undefined);
+      } catch (err) {
+        console.error('[ai-cli-diff] handing the pending state to core failed:', err);
       }
-      return;
     }
-
-    try {
-      const content = Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8');
-      // Đường built-in runner cũng phải tôn trọng maxFileLines, nếu không setting
-      // chỉ đúng với đường workspace watcher. Không snapshot -> openDiff() thoát
-      // sớm vì không có snapshot -> file lớn không mở diff, đúng như mong đợi.
-      if (looksBinary(content) || exceedsLineLimit(content)) { return; }
-      this.setSnapshot(absPath,{ content, fileExistedBefore: true });
-      this.rememberDisplayPath(filePath);
-    } catch {
-      // File có thể bị xóa hoặc không đọc được sau khi stat — không tạo snapshot rỗng.
-      return;
+    if (state.get(LEGACY_HEAD_KEY) !== undefined) {
+      await state.update(LEGACY_HEAD_KEY, undefined);
     }
-    this.scheduleSave();
-  }
-
-  async openDiff(filePath: string, options?: { preserveFocus?: boolean }): Promise<void> {
-    const absPath = normalizePath(filePath);
-    const snapshot = this.snapshots.get(absPath);
-    if (snapshot === undefined) { return; }
-
-    let modifiedContent: string;
-    try {
-      modifiedContent = Buffer.from(
-        await vscode.workspace.fs.readFile(vscode.Uri.file(absPath))
-      ).toString('utf8');
-    } catch {
-      return;
-    }
-
-    // So trên LF thuần: thay đổi thuần EOL (git checkout, đổi setting files.eol,
-    // formatter...) cho ra 0 hunk và rơi vào nhánh dọn dẹp bên dưới, thay vì mở
-    // một diff phủ cả file.
-    const hunks = calculateHunks(toLf(snapshot.content), toLf(modifiedContent));
-    if (hunks.length === 0) {
-      // A newly-created empty file is still pending: Revert must delete it and
-      // Accept must keep it. There is simply no text hunk to render.
-      if (!snapshot.fileExistedBefore) { return; }
-      this.deleteSnapshot(absPath);
-      this.scheduleSave();
-      this._onDidChangeDiffs.fire();
-      return;
-    }
-
-    const preserveFocus = options?.preserveFocus === true;
-
-    // Core reveals an open diff, or closes the file's (non-dirty) text tabs and opens one.
-    await coreDiff.openDiff(this.uriOf(absPath), { preserveFocus });
+    await this.refresh();
     this._onDidChangeDiffs.fire();
   }
 
-  private async closeTextTabsForAll(absPaths: ReadonlySet<string>): Promise<void> {
-    const targets: vscode.Tab[] = [];
-    for (const group of vscode.window.tabGroups.all) {
-      for (const tab of group.tabs) {
-        if (!(tab.input instanceof vscode.TabInputText)) { continue; }
-        if (absPaths.has(normalizePath(tab.input.uri.fsPath))) {
-          // Preserve unsaved user edits. Closing a dirty text tab here would
-          // trigger VS Code's save/discard dialog while an external change is
-          // being routed to the custom diff editor.
-          if (tab.isDirty) { continue; }
-          targets.push(tab);
+  dispose(): void {
+    for (const d of this.disposables) { d.dispose(); }
+    this.disposables.length = 0;
+  }
+
+  private async onCoreChanged(kind: 'diffs' | 'attribution'): Promise<void> {
+    await this.refresh();
+    if (kind === 'diffs') {
+      this._onDidChangeDiffs.fire();
+    } else {
+      this._onDidChangeAttribution.fire();
+    }
+  }
+
+  /** Reloads the mirror; calls made while one runs are merged into one more. */
+  private refresh(): Promise<void> {
+    if (this.refreshing) {
+      this.refreshAgain = true;
+      return this.refreshing;
+    }
+    this.refreshing = (async () => {
+      do {
+        this.refreshAgain = false;
+        let state: CorePendingFile[] = [];
+        try {
+          state = (await core.getState()) ?? [];
+        } catch (err) {
+          console.error('[ai-cli-diff] reading the pending state failed:', err);
         }
-      }
-    }
-    if (targets.length === 0) { return; }
-    try {
-      await vscode.window.tabGroups.close(targets);
-    } catch (err) {
-      console.error('[ai-cli-diff] closeTextTabsFor failed:', err);
-    }
+        const mirror = new Map<string, MirroredFile>();
+        for (const file of state) {
+          const uri = vscode.Uri.parse(file.uri);
+          if (uri.scheme !== 'file') { continue; }
+          mirror.set(normalizePath(uri.fsPath), { display: uri.fsPath, writes: file.writes ?? [] });
+        }
+        this.mirror = mirror;
+        this.index = new Map([...mirror.keys()].map((key, i): [string, number] => [key, i]));
+      } while (this.refreshAgain);
+    })().finally(() => { this.refreshing = undefined; });
+    return this.refreshing;
   }
 
-  loadSnapshot(filePath: string, content: string, fileExistedBefore = true): void {
-    const absPath = normalizePath(filePath);
-    if (!this.snapshots.has(absPath)) {
-      this.setSnapshot(absPath,{ content, fileExistedBefore });
-      this.rememberDisplayPath(filePath);
-      this.scheduleSave();
-    }
-    // Fire cả khi snapshot đã có sẵn (snapshotBefore() của hook PreToolUse / built-in
-    // runner tạo nó trước khi file được ghi, và không fire): đây là lúc nội dung
-    // bên phải thực sự đổi, PENDING FILES / nav bar phải refresh.
-    this._onDidChangeDiffs.fire();
+  private uriOf(filePath: string): vscode.Uri {
+    return vscode.Uri.file(this.getDisplayPath(path.resolve(filePath)));
   }
+
+  // ---- Writes reported by the CLIs this extension runs ----
 
   /**
-   * Watcher thấy một lần ghi mới vào file đã pending: snapshot giữ nguyên, chỉ
-   * nội dung hiện tại đổi. Ở Agent mode không có openDiff() nào fire thay, nên
-   * nếu không báo ở đây thì PENDING FILES đứng yên ở trạng thái cũ.
+   * A known writer is about to write `filePath` (PreToolUse hook, runner), or
+   * just did (`alreadyWritten`: OMP does not wait). Core records `key` as the
+   * writer and takes the baseline: the watcher's copy, else the disk.
    */
-  notifyPendingContentChanged(filePath: string): void {
-    if (this.snapshots.has(normalizePath(filePath))) {
-      this._onDidChangeDiffs.fire();
-    }
+  async snapshotBefore(filePath: string, key?: SessionKey, alreadyWritten = false): Promise<void> {
+    await core.snapshotBefore(this.uriOf(filePath), key, alreadyWritten);
   }
 
-  /**
-   * Accept toàn bộ thay đổi của 1 file: file đã sẵn trên đĩa với currentContent,
-   * chỉ cần xoá snapshot.
-   */
-  async accept(filePath: string): Promise<void> {
-    const absPath = normalizePath(filePath);
-    if (!this.snapshots.has(absPath)) { return; }
-
-    const nextTarget = this.nextPendingAfter(absPath);
-
-    this.deleteSnapshot(absPath);
-    this.saveNow();
-    await this.closeDiffAsText(absPath);
-
-    if (nextTarget) {
-      await this.openDiff(nextTarget);
-    }
-    this._onDidChangeDiffs.fire();
-  }
-
-  /**
-   * Revert toàn bộ: ghi originalContent ra đĩa.
-   * Nếu file vốn không tồn tại trước đó -> xoá file.
-   */
-  async revert(filePath: string): Promise<void> {
-    const absPath = normalizePath(filePath);
-    const snapshot = this.snapshots.get(absPath);
-    if (!snapshot) { return; }
-
-    const nextTarget = this.nextPendingAfter(absPath);
-
-    if (snapshot.fileExistedBefore) {
-      await this.writeFile(absPath, snapshot.content);
-    } else {
-      await this.deleteFile(absPath);
-    }
-
-    this.deleteSnapshot(absPath);
-    this.saveNow();
-    if (snapshot.fileExistedBefore) {
-      await this.closeDiffAsText(absPath);
-    } else {
-      this.closePanel(absPath);
-    }
-
-    if (nextTarget) {
-      await this.openDiff(nextTarget);
-    }
-    this._onDidChangeDiffs.fire();
-  }
-
-  /**
-   * File (hoặc thư mục) đã bị xoá khỏi đĩa: bỏ track mọi file pending nằm ở đó,
-   * kể cả file có từ trước — đóng tab diff + tab text, không mở lại gì.
-   * Bỏ qua file vẫn còn trên đĩa (unlink rồi ghi lại) và file có edit chưa lưu.
-   */
-  async forgetDeleted(paths: string[]): Promise<number> {
-    const roots = paths.map(normalizePath);
-    const isUnder = (key: string): boolean => roots.some((root) =>
-      key === root || key.startsWith(root.endsWith(path.sep) ? root : root + path.sep));
-    const dirty = new Set(vscode.workspace.textDocuments
-      .filter((doc) => doc.isDirty)
-      .map((doc) => normalizePath(doc.uri.fsPath)));
-
-    const forgotten = new Set<string>();
-    for (const key of this.snapshots.keys()) {
-      if (!isUnder(key) || dirty.has(key) || fs.existsSync(key)) { continue; }
-      forgotten.add(key);
-    }
-    if (forgotten.size === 0) { return 0; }
-
-    for (const key of forgotten) {
-      this.deleteSnapshot(key);
-      this.closePanel(key);
-      this.displayPaths.delete(key);
-    }
-    this.saveNow();
-    await this.closeTextTabsForAll(forgotten);
-    this._onDidChangeDiffs.fire();
-    return forgotten.size;
-  }
-
-  async acceptAllPending(): Promise<number> {
-    const pendingFiles = this.getPendingFiles();
-    const count = pendingFiles.length;
-    this.clearSnapshots();
-    this.displayPaths.clear();
-    this.saveNow();
-    for (const p of pendingFiles) {
-      this.closePanel(normalizePath(p));
-    }
-    this._onDidChangeDiffs.fire();
-    return count;
-  }
-
-  hasPendingDiff(filePath: string): boolean {
-    return this.snapshots.has(normalizePath(filePath));
-  }
-
-  /**
-   * Pending files with their real on-disk case, in Pending Files tree order;
-   * compare with normalizePath, never with ===.
-   */
-  getPendingFiles(): string[] {
-    return this.getPendingOrder().display.slice();
-  }
-
-  /** Position of a file in getPendingFiles(), or -1 if it is not pending. */
-  getPendingIndex(filePath: string): number {
-    return this.getPendingOrder().index.get(normalizePath(filePath)) ?? -1;
-  }
-
-  /** Diff tabs currently open, for the auto-open cap (AutoOpenQueue). */
-  getOpenPanelCount(): number {
-    return openDiffTabFiles().length;
-  }
-
-  getPendingCount(): number {
-    return this.snapshots.size;
-  }
-
-  getPendingFileAt(index: number): string | undefined {
-    return this.getPendingOrder().display[index];
-  }
-
-  /** The pending file after this one (wrapping), used to move on after accept/revert. */
-  private nextPendingAfter(absPath: string): string | undefined {
-    const count = this.getPendingCount();
-    const idx = this.getPendingIndex(absPath);
-    if (count <= 1 || idx === -1) { return undefined; }
-    return this.getPendingFileAt((idx + 1) % count);
-  }
-
-  private getPendingOrder(): { display: string[]; index: Map<string, number> } {
-    if (!this.pendingOrder) {
-      const keyByDisplay = new Map<string, string>();
-      for (const key of this.snapshots.keys()) {
-        keyByDisplay.set(this.getDisplayPath(key), key);
-      }
-      const display = sortLikePendingTree(Array.from(keyByDisplay.keys()));
-      const index = new Map(display.map((p, i): [string, number] => [keyByDisplay.get(p)!, i]));
-      this.pendingOrder = { display, index };
-    }
-    return this.pendingOrder;
-  }
-
-  // ---- Snapshot mutations: always go through these so pendingOrder stays valid ----
-
-  /** Save now if a burst save is still waiting, e.g. on deactivate. */
-  flushPendingSave(): void {
-    if (this.savePending) { this.saveNow(); }
-  }
-
-  private scheduleSave(): void {
-    if (!this.savePending && Date.now() - this.lastSaveAt >= 500) {
-      this.saveNow();
-      return;
-    }
-    this.savePending = true;
-    this.saveSoon.schedule();
-  }
-
-  private saveNow(): void {
-    this.saveSoon.dispose();
-    this.savePending = false;
-    this.lastSaveAt = Date.now();
-    void this.store.save(this.snapshots);
-    void this.attribution.save((p) => this.snapshots.has(p));
-  }
-
-  private setSnapshot(absPath: string, snapshot: SnapshotState): void {
-    // Overwriting an existing key keeps its position, so the order only changes on add.
-    if (!this.snapshots.has(absPath)) { this.pendingOrder = undefined; }
-    this.snapshots.set(absPath, snapshot);
-    coreDiff.setBaseline(this.uriOf(absPath), snapshot.content, snapshot.fileExistedBefore);
-  }
-
-  private deleteSnapshot(absPath: string): void {
-    if (this.snapshots.delete(absPath)) { coreDiff.clearBaseline(this.uriOf(absPath)); }
-    this.metadataCache.delete(absPath);
-    this.pendingOrder = undefined;
-    if (this.attribution.entries(absPath).length > 0) {
-      this.attribution.prune(absPath);
-      this.attributionChangedSoon.schedule();
-    }
-  }
-
-  private clearSnapshots(): void {
-    if (this.snapshots.size > 0) { coreDiff.clearAll(); }
-    this.snapshots.clear();
-    this.metadataCache.clear();
-    this.pendingOrder = undefined;
-    this.attribution.clear();
-    this.attributionChangedSoon.schedule();
-  }
-
-  // ---- Attribution (Agent mode kiểu Watch) ----
-
-  setAttributionResolvers(implicitWriter: (at: number) => SessionKey, turnOf: (key: SessionKey) => number): void {
-    this.implicitWriter = implicitWriter;
-    this.turnOf = turnOf;
-  }
-
-  /**
-   * Ghi nhận một lần ghi file. `key` undefined = nguồn không biết ai ghi (watcher): bỏ qua nếu
-   * một nguồn biết rõ (hook PreToolUse, OMP) đã ghi nhận file này trong 10 s gần đây, nếu
-   * không thì hỏi implicitWriter (session đang chạy duy nhất, hoặc unknown).
-   */
+  /** `key` undefined: core asks which session is the only busy one (see setSessions). */
   recordWrite(filePath: string, key: SessionKey | undefined, at = Date.now()): void {
-    const absPath = normalizePath(filePath);
-    if (key === undefined) {
-      if (at - this.attribution.lastKnownWriteAt(absPath) < 10_000) { return; }
-      key = this.implicitWriter(at);
-    }
-    this.attribution.record(absPath, key, this.turnOf(key), at);
-    this.scheduleSave();
-    this.attributionChangedSoon.schedule();
+    void core.recordWrite(this.uriOf(filePath), key, at);
   }
 
-  /** Nguồn biết muộn (transcript) báo `key` đã ghi file quanh `near`. */
+  /** A late source (transcript) says `key` wrote the file around `near`. */
   reattributeWrite(filePath: string, key: SessionKey, near: number): void {
-    this.attribution.reattribute(normalizePath(filePath), key, this.turnOf(key), near, 5_000);
-    this.scheduleSave();
-    this.attributionChangedSoon.schedule();
+    void core.reattributeWrite(this.uriOf(filePath), key, near);
   }
 
   renameSessionKey(from: SessionKey, to: SessionKey): void {
-    this.attribution.renameKey(from, to);
-    this.scheduleSave();
-    this.attributionChangedSoon.schedule();
+    void core.renameSessionKey(from, to);
   }
 
-  /** Các file pending mà `key` đã ghi, mọi lần đều trước `before`. */
-  pendingFilesWrittenBefore(key: SessionKey, before: number): string[] {
-    return this.attribution.pathsWrittenBefore(key, before)
-      .filter((p) => this.snapshots.has(p))
-      .map((p) => this.getDisplayPath(p));
+  /** The sessions and their turns, for writes whose writer the source does not know. */
+  setSessions(sessions: readonly SessionState[]): void {
+    void core.setSessions(sessions);
   }
 
-  /** Các file pending mà `key` đã ghi (đường dẫn hiển thị, theo thứ tự Pending Files). */
-  pendingFilesOf(key: SessionKey): string[] {
-    return this.getPendingFiles().filter((p) => this.attribution.entries(normalizePath(p)).some((e) => e.sessionKey === key));
+  notifyPendingContentChanged(filePath: string): void {
+    if (this.hasPendingDiff(filePath)) {
+      void core.notifyContentChanged(this.uriOf(filePath));
+    }
   }
 
-  /** Session đã ghi một file pending (theo thứ tự ghi gần nhất trước). */
+  // ---- Reading the mirror ----
+
+  hasPendingDiff(filePath: string): boolean {
+    return this.mirror.has(normalizePath(filePath));
+  }
+
+  /** Pending files with core's case, in Pending Files tree order; compare with normalizePath. */
+  getPendingFiles(): string[] {
+    return [...this.mirror.values()].map((file) => file.display);
+  }
+
+  getPendingIndex(filePath: string): number {
+    return this.index.get(normalizePath(filePath)) ?? -1;
+  }
+
+  /** The path to show for a file: core's spelling of a pending file, else the input. */
+  getDisplayPath(filePath: string): string {
+    return this.mirror.get(normalizePath(filePath))?.display ?? filePath;
+  }
+
+  /** Sessions that wrote a pending file, latest write first. */
   sessionsOf(filePath: string): SessionKey[] {
-    return [...this.attribution.entries(normalizePath(filePath))]
+    return [...(this.mirror.get(normalizePath(filePath))?.writes ?? [])]
       .sort((a, b) => b.at - a.at)
       .map((e) => e.sessionKey);
   }
 
-  /**
-   * Agent mode kiểu Watch: coi các file là đã xem. Như acceptFromPreview cho cả lô: snapshot
-   * dời tới nội dung hiện tại, file rời pending, không mở/đóng editor nào. Một lần lưu, một lần fire.
-   */
-  markSeen(filePaths: readonly string[]): number {
-    let count = 0;
-    for (const filePath of filePaths) {
-      const absPath = normalizePath(filePath);
-      if (!this.snapshots.has(absPath)) { continue; }
-      this.deleteSnapshot(absPath);
-      this.closePanel(absPath);
-      count++;
-    }
-    if (count > 0) {
-      this.saveNow();
-      this._onDidChangeDiffs.fire();
-    }
-    return count;
+  /** Pending files `key` wrote, in Pending Files order. */
+  pendingFilesOf(key: SessionKey): string[] {
+    return [...this.mirror.values()]
+      .filter((file) => file.writes.some((e) => e.sessionKey === key))
+      .map((file) => file.display);
   }
 
-  /**
-   * Commit (Watch): bên trái của diff thành nội dung file ở HEAD. `content` null = file không có
-   * trong HEAD (bị xoá trong commit). Hết khác biệt thì file rời pending; commit một phần thì
-   * file còn pending và giữ nguyên các session đã ghi nhận.
-   */
+  /** Pending files whose latest write by `key` was before `before`. */
+  pendingFilesWrittenBefore(key: SessionKey, before: number): string[] {
+    return [...this.mirror.values()]
+      .filter((file) => file.writes.some((e) => e.sessionKey === key && e.at < before))
+      .map((file) => file.display);
+  }
+
+  /** The file of the active diff editor, else of the first open one. */
+  async getActiveFilePath(): Promise<string | undefined> {
+    const active = (await core.getActiveDiff()) ?? (await core.getOpenDiffs())?.[0];
+    return active ? vscode.Uri.parse(active).fsPath : undefined;
+  }
+
+  // ---- Resolving ----
+
+  async openDiff(filePath: string, options?: { preserveFocus?: boolean }): Promise<void> {
+    await core.openDiff(this.uriOf(filePath), options);
+  }
+
+  /** Keeps the file as it is; the next pending file opens. */
+  async accept(filePath: string): Promise<void> {
+    await core.acceptFile(this.uriOf(filePath), false);
+    await this.refresh();
+  }
+
+  /** Writes the baseline back (deletes a created file); the next pending file opens. */
+  async revert(filePath: string): Promise<void> {
+    await core.revertFile(this.uriOf(filePath), false);
+    await this.refresh();
+  }
+
+  async acceptAllPending(): Promise<number> {
+    const count = await core.acceptAll();
+    await this.refresh();
+    return count ?? 0;
+  }
+
+  /** Agent mode Watch: the files count as seen and leave pending. */
+  async markSeen(filePaths: readonly string[]): Promise<number> {
+    const uris = filePaths.filter((p) => this.hasPendingDiff(p)).map((p) => this.uriOf(p));
+    if (uris.length === 0) { return 0; }
+    const count = await core.markSeen(uris);
+    await this.refresh();
+    return count ?? 0;
+  }
+
+  /** Watch: a commit's content becomes the baseline (`content` null = not in the commit). */
   async rebaseSnapshots(entries: readonly { filePath: string; content: string | null }[]): Promise<number> {
-    let changed = 0;
-    for (const { filePath, content } of entries) {
-      const absPath = normalizePath(filePath);
-      if (!this.snapshots.has(absPath)) { continue; }
-      let current: string | undefined;
-      try {
-        current = Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.file(absPath))).toString('utf8');
-      } catch {
-        current = undefined;
-      }
-      if (!this.snapshots.has(absPath)) { continue; }
-      const existed = content !== null;
-      const same = current === undefined
-        ? !existed
-        : existed && calculateHunks(toLf(content), toLf(current)).length === 0;
-      if (same) {
-        this.deleteSnapshot(absPath);
-        this.closePanel(absPath);
-      } else {
-        this.setSnapshot(absPath, { content: content ?? '', fileExistedBefore: existed });
-        this.metadataCache.delete(absPath);
-      }
-      changed++;
-    }
-    if (changed > 0) {
-      this.saveNow();
-      this._onDidChangeDiffs.fire();
-    }
-    return changed;
+    const pending = entries.filter((e) => this.hasPendingDiff(e.filePath));
+    if (pending.length === 0) { return 0; }
+    const count = await core.rebaseSnapshots(pending.map((e) => ({ uri: this.uriOf(e.filePath), content: e.content })));
+    await this.refresh();
+    return count ?? 0;
   }
 
-  /**
-   * Snapshot keys are lower-cased on Windows so lookups ignore case; anything shown
-   * to the user (or sent to a webview) should use this path instead.
-   */
-  getDisplayPath(filePath: string): string {
-    const key = normalizePath(filePath);
-    const known = this.displayPaths.get(key);
-    if (known) { return known; }
-    const onDisk = canonicalCasePath(key);
-    // Accept only a case difference: realpath also resolves symlinks/junctions,
-    // which would show a path that differs from the one in the workspace.
-    const display = normalizePath(onDisk) === key ? onDisk : key;
-    // Not cached when it equals the key: that file may be missing now and reappear with another case.
-    if (display !== key) { this.displayPaths.set(key, display); }
-    return display;
-  }
+  // ---- Agent mode preview (terminal panel) ----
 
-  private rememberDisplayPath(filePath: string): void {
-    const key = normalizePath(filePath);
-    const resolved = path.resolve(filePath);
-    // The caller's spelling is the fallback for files that no longer exist on disk.
-    if (resolved !== key && normalizePath(resolved) === key) { this.displayPaths.set(key, resolved); }
-  }
-
-  getSnapshot(filePath: string): string | undefined {
-    return this.snapshots.get(normalizePath(filePath))?.content;
-  }
-
-  /**
-   * Build the real diff payload used by the aggregate Agent preview.
-   * The snapshot is the left/original side; the current file on disk is the
-   * right/modified side. Both are normalized to LF before calculating hunks.
-   */
+  /** Both sides in LF for the aggregate Agent preview: the baseline and the current content. */
   async getDiffPreviewFile(filePath: string): Promise<DiffPreviewFile | undefined> {
-    const absPath = normalizePath(filePath);
-    return this.buildDiffPreviewFile(absPath, vscode.workspace.textDocuments.find(
-      (document) => normalizePath(document.uri.fsPath) === absPath
-    ));
-  }
-
-  private async buildDiffPreviewFile(
-    absPath: string,
-    openDocument: vscode.TextDocument | undefined
-  ): Promise<DiffPreviewFile | undefined> {
-    const snapshot = this.snapshots.get(absPath);
-    if (!snapshot) { return undefined; }
+    if (!this.hasPendingDiff(filePath)) { return undefined; }
+    const uri = this.uriOf(filePath);
+    const baseline = await core.getBaseline(uri);
+    if (!baseline) { return undefined; }
 
     let currentContent = '';
-    if (openDocument) {
-      currentContent = openDocument.getText();
+    const key = normalizePath(filePath);
+    const document = vscode.workspace.textDocuments.find((d) => d.uri.scheme === 'file' && normalizePath(d.uri.fsPath) === key);
+    if (document) {
+      currentContent = document.getText();
     } else {
       try {
-        currentContent = Buffer.from(
-          await vscode.workspace.fs.readFile(vscode.Uri.file(absPath))
-        ).toString('utf8');
+        currentContent = Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8');
       } catch (err) {
-        if (!isFileNotFound(err)) {
-          return undefined;
-        }
+        if (!isFileNotFound(err)) { return undefined; }
       }
     }
 
-    const originalLf = toLf(snapshot.content);
+    const originalLf = toLf(baseline.content);
     const currentLf = toLf(currentContent);
     const hunks = calculateHunks(originalLf, currentLf);
-    if (hunks.length === 0 && snapshot.fileExistedBefore) {
-      return undefined;
-    }
-
+    if (hunks.length === 0 && baseline.existedBefore) { return undefined; }
     return {
-      filePath: this.getDisplayPath(absPath),
+      filePath: uri.fsPath,
       originalContent: originalLf,
       currentContent: currentLf,
-      language: detectLanguageId(absPath),
+      language: detectLanguageId(uri.fsPath),
       hunks,
     };
   }
 
-  /**
-   * Return pending-diff counters without exposing either side of a file to a
-   * webview. This is intentionally computed in the extension host so the
-   * Agent secondary bar remains a navigator, not a second diff renderer.
-   */
+  /** Counters of every pending file, in Pending Files order (computed and cached in core). */
   async getDiffPreviewMetadata(): Promise<DiffPreviewMetadata[]> {
-    const openDocuments = new Map<string, vscode.TextDocument>();
-    for (const document of vscode.workspace.textDocuments) {
-      openDocuments.set(normalizePath(document.uri.fsPath), document);
-    }
-    const files = await Promise.all(this.getPendingFiles().map(async (filePath) => {
-      const absPath = normalizePath(filePath);
-      const snapshot = this.snapshots.get(absPath)?.content;
-      if (snapshot === undefined) { return undefined; }
-      // Stamps are taken before reading: a change racing with the read only
-      // makes the next refresh recompute, never keeps stale numbers.
-      const openDocument = openDocuments.get(absPath);
-      const stamp = await this.currentContentStamp(absPath, openDocument);
-      const cached = this.metadataCache.get(absPath);
-      if (cached && cached.snapshot === snapshot && sameStamp(cached.stamp, stamp)) {
-        return cached.metadata;
+    const stats = (await core.getStats()) ?? [];
+    const result: DiffPreviewMetadata[] = [];
+    for (const s of stats) {
+      const uri = vscode.Uri.parse(s.uri);
+      if (uri.scheme === 'file') {
+        result.push({ filePath: uri.fsPath, additions: s.additions, deletions: s.deletions, hunks: s.hunks });
       }
-      const preview = await this.buildDiffPreviewFile(absPath, openDocument);
-      const metadata = preview && {
-        filePath: preview.filePath,
-        additions: preview.hunks.reduce((total, hunk) => total + hunk.addedLines.length, 0),
-        deletions: preview.hunks.reduce((total, hunk) => total + hunk.removedLines.length, 0),
-        hunks: preview.hunks.length,
-      };
-      if (this.snapshots.has(absPath)) {
-        this.metadataCache.set(absPath, { snapshot, stamp, metadata });
-      }
-      return metadata;
-    }));
-    return files.filter((file): file is DiffPreviewMetadata => file !== undefined);
-  }
-
-  /** Identifies the right-hand content without reading it: the open document, else the file on disk. */
-  private async currentContentStamp(
-    absPath: string,
-    document: vscode.TextDocument | undefined
-  ): Promise<ContentStamp> {
-    if (document) { return { document, version: document.version }; }
-    try {
-      const stat = await vscode.workspace.fs.stat(vscode.Uri.file(absPath));
-      return { mtime: stat.mtime, size: stat.size };
-    } catch {
-      return { missing: true };
     }
+    return result;
   }
 
   /** Apply a manual edit made in the aggregate preview to the workspace document. */
   async applyPreviewEdit(filePath: string, newCurrent: string): Promise<void> {
-    const absPath = normalizePath(filePath);
-    const document = await vscode.workspace.openTextDocument(vscode.Uri.file(absPath));
-    const expanded = fromLf(
-      newCurrent,
-      document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n'
-    );
+    const document = await vscode.workspace.openTextDocument(this.uriOf(filePath));
+    const expanded = fromLf(newCurrent, document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n');
     if (document.getText() === expanded) { return; }
     const edit = new vscode.WorkspaceEdit();
-    const fullRange = new vscode.Range(
-      new vscode.Position(0, 0),
-      document.lineAt(document.lineCount - 1).range.end
-    );
+    const fullRange = new vscode.Range(new vscode.Position(0, 0), document.lineAt(document.lineCount - 1).range.end);
     edit.replace(document.uri, fullRange, expanded);
     await vscode.workspace.applyEdit(edit);
   }
 
   async savePreviewFile(filePath: string): Promise<void> {
-    const document = await vscode.workspace.openTextDocument(vscode.Uri.file(normalizePath(filePath)));
+    const document = await vscode.workspace.openTextDocument(this.uriOf(filePath));
     await document.save();
   }
 
   /** Accept a complete file without opening a native editor tab. */
   async acceptFromPreview(filePath: string): Promise<void> {
-    const absPath = normalizePath(filePath);
-    if (!this.snapshots.has(absPath)) { return; }
-    this.deleteSnapshot(absPath);
-    this.saveNow();
-    this.closePanel(absPath);
-    this._onDidChangeDiffs.fire();
+    if (!this.hasPendingDiff(filePath)) { return; }
+    await core.acceptFile(this.uriOf(filePath), true);
+    await this.refresh();
   }
 
   /** Revert a complete file without opening a native editor tab. */
   async revertFromPreview(filePath: string): Promise<void> {
-    const absPath = normalizePath(filePath);
-    const snapshot = this.snapshots.get(absPath);
-    if (!snapshot) { return; }
-    if (!snapshot.fileExistedBefore && snapshot.content.length === 0) {
-      try {
-        await vscode.workspace.fs.delete(vscode.Uri.file(absPath), { useTrash: false });
-      } catch (err) {
-        if (!isFileNotFound(err)) { throw err; }
-      }
-    } else {
-      await this.writeFile(absPath, snapshot.content);
-    }
-    this.deleteSnapshot(absPath);
-    this.saveNow();
-    this.closePanel(absPath);
-    this._onDidChangeDiffs.fire();
+    if (!this.hasPendingDiff(filePath)) { return; }
+    await core.revertFile(this.uriOf(filePath), true);
+    await this.refresh();
   }
 
-  async acceptHunkFromPreview(
-    filePath: string,
-    newOriginal: string,
-    newCurrent: string
-  ): Promise<void> {
-    const absPath = normalizePath(filePath);
-    const snapshot = this.snapshots.get(absPath);
-    if (!snapshot) { return; }
-    this.setSnapshot(absPath,{
-      ...snapshot,
-      content: fromLf(newOriginal, detectEol(snapshot.content)),
-    });
-    if (newOriginal === newCurrent) {
-      this.deleteSnapshot(absPath);
-      this.closePanel(absPath);
-    }
-    this.saveNow();
-    this._onDidChangeDiffs.fire();
+  /** Both sides in LF, as the preview computed them after accepting one hunk. */
+  async acceptHunkFromPreview(filePath: string, newOriginal: string, newCurrent: string): Promise<void> {
+    if (!this.hasPendingDiff(filePath)) { return; }
+    await core.acceptHunk(this.uriOf(filePath), newOriginal, newCurrent);
+    await this.refresh();
   }
 
-  async rejectHunkFromPreview(
-    filePath: string,
-    newOriginal: string,
-    newCurrent: string
-  ): Promise<void> {
-    const absPath = normalizePath(filePath);
-    const snapshot = this.snapshots.get(absPath);
-    if (!snapshot) { return; }
-    await this.writeFile(absPath, newCurrent, { fromLf: true });
-    if (newOriginal === newCurrent) {
-      if (!snapshot.fileExistedBefore && newCurrent.length === 0) {
-        try {
-          await vscode.workspace.fs.delete(vscode.Uri.file(absPath), { useTrash: false });
-        } catch (err) {
-          if (!isFileNotFound(err)) { throw err; }
-        }
-      }
-      this.deleteSnapshot(absPath);
-      this.closePanel(absPath);
-    }
-    this.saveNow();
-    this._onDidChangeDiffs.fire();
-  }
-
-  getActiveFilePath(): string | undefined {
-    const active = diffTabFile(vscode.window.tabGroups.activeTabGroup.activeTab);
-    if (active) { return normalizePath(active.fsPath); }
-    // Fallback: first open diff tab.
-    const first = openDiffTabFiles()[0];
-    return first ? normalizePath(first.fsPath) : undefined;
-  }
-
-  disposeAll(): void {
-    this.contentChangedSoon.dispose();
-    for (const d of this.disposables) { d.dispose(); }
-    this.disposables.length = 0;
-    this.clearSnapshots();
-    this.displayPaths.clear();
-  }
-
-  /**
-   * Xoá toàn bộ pending (vd: git branch switch). Cần persist clean state để
-   * sau reload window không bị `SnapshotStore.load()` kéo lại.
-   *
-   * Nếu tab đang active đúng là 1 diff tab bị xoá, mở lại nó dưới dạng text
-   * editor thường (giữ cursor/scroll) thay vì để nó biến mất đột ngột — chỉ
-   * áp dụng cho tab đang active, KHÔNG áp dụng cho mọi panel bị đóng (nếu
-   * không sẽ mở lại hàng loạt tab cho các file nền user không đang xem).
-   */
-  async clearAll(): Promise<void> {
-    const hint = this.consumePendingActiveTabHint();
-    const activeDiffPath = hint.captured
-      ? (hint.path !== undefined && this.snapshots.has(hint.path) ? hint.path : undefined)
-      : this.getLiveActiveDiffPath();
-    // Before disposeAll() forgets the display paths.
-    const activeUri = activeDiffPath ? this.uriOf(activeDiffPath) : undefined;
-
-    this.disposeAll();
-    this.saveSoon.dispose();
-    this.savePending = false;
-    await this.store.clear();
-    // Báo thẳng để Pending Files / nav bar / Changes / context key refresh (issue #43).
-    this._onDidChangeDiffs.fire();
-
-    if (activeUri) {
-      await this.showAsText(activeUri);
-    }
-    // Every other diff tab goes away (dirty ones become text editors in core).
-    await coreDiff.closeAllDiffs();
-  }
-
-  private getLiveActiveDiffPath(): string | undefined {
-    const active = diffTabFile(vscode.window.tabGroups.activeTabGroup.activeTab);
-    const key = active && normalizePath(active.fsPath);
-    return key && this.snapshots.has(key) ? key : undefined;
-  }
-
-  /**
-   * Gọi bởi WorkspaceWatcher ở write ĐẦU TIÊN của 1 cụm external write sắp tự
-   * động mở diff (xem WorkspaceWatcher.resolveOrHold — áp dụng cho cả mở ngay
-   * lẫn hold-rồi-dump, không riêng burst). Ghi lại tab đang active THẬT SỰ tại
-   * thời điểm đó — trước khi các openDiff() không đồng bộ trong cụm chạy đua
-   * khiến activeTab trở nên ngẫu nhiên. clearAll() (khi git xác nhận branch
-   * đổi đến sau đó) sẽ ưu tiên dùng giá trị này thay vì tab thắng cuộc đua.
-   */
-  markActiveTabBeforeAutoOpen(): void {
-    this.pendingActiveTabPath = this.getCurrentTabFsPath();
-    this.pendingActiveTabCaptured = true;
-    this.pendingActiveTabCapturedAt = Date.now();
-  }
-
-  private getCurrentTabFsPath(): string | undefined {
-    const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
-    const uri =
-      tab?.input instanceof vscode.TabInputText ? tab.input.uri :
-      tab?.input instanceof vscode.TabInputTextDiff ? tab.input.modified :
-      tab?.input instanceof vscode.TabInputCustom ? tab.input.uri :
-      tab?.input instanceof vscode.TabInputNotebook ? tab.input.uri :
-      undefined;
-    return uri ? normalizePath(uri.fsPath) : undefined;
-  }
-
-  /** Dùng 1 lần: đọc xong luôn reset state, để lần clearAll() sau (không có
-   *  cụm auto-open nào xảy ra trước đó) không vô tình dùng lại hint cũ. */
-  private consumePendingActiveTabHint(): { captured: boolean; path: string | undefined } {
-    const captured = this.pendingActiveTabCaptured;
-    const path = this.pendingActiveTabPath;
-    const capturedAt = this.pendingActiveTabCapturedAt;
-    this.pendingActiveTabCaptured = false;
-    this.pendingActiveTabPath = undefined;
-    this.pendingActiveTabCapturedAt = 0;
-    if (!captured || Date.now() - capturedAt > DiffManager.PENDING_ACTIVE_TAB_TTL_MS) {
-      return { captured: false, path: undefined };
-    }
-    return { captured, path };
-  }
-
-  // ---- Diff tabs (native diff editor in core) ----
-
-  /** The URI the core and the editors know a pending file by (its on-disk case). */
-  private uriOf(absPath: string): vscode.Uri {
-    return vscode.Uri.file(this.getDisplayPath(absPath));
-  }
-
-  private closePanel(absPath: string): void {
-    void coreDiff.closeDiff(this.uriOf(absPath), false);
-  }
-
-  /**
-   * The file left pending: its diff tabs become text editors in place (cursor and
-   * scroll kept); with no diff tab open the file is opened as text instead.
-   */
-  private async closeDiffAsText(absPath: string): Promise<void> {
-    await this.showAsText(this.uriOf(absPath));
-  }
-
-  private async showAsText(uri: vscode.Uri): Promise<void> {
-    const key = normalizePath(uri.fsPath);
-    if (openDiffTabFiles().some((file) => normalizePath(file.fsPath) === key)) {
-      await coreDiff.closeDiff(uri, true);
-      return;
-    }
-    try {
-      await vscode.workspace.fs.stat(uri);
-    } catch (err) {
-      if (!isFileNotFound(err)) {
-        console.error('[ai-cli-diff] cannot stat file before reopening:', err);
-      }
-      return;
-    }
-    try {
-      await vscode.window.showTextDocument(uri, { preview: false });
-    } catch (err) {
-      console.error('[ai-cli-diff] showAsText failed:', err);
-    }
-  }
-
-  // ---- Hunk-level operations (gọi bởi webview qua provider) ----
-
-  /**
-   * Accept 1 hunk: core đã tính newOriginal (snapshot trồi lên include hunk),
-   * newCurrent giữ nguyên. Chỉ update snapshot + có thể đóng nếu hết hunk.
-   */
-  async applyHunkAcceptFromWebview(
-    filePath: string,
-    newOriginal: string,
-    newCurrent: string
-  ): Promise<void> {
-    const absPath = normalizePath(filePath);
-    const snapshot = this.snapshots.get(absPath);
-    if (!snapshot) { return; }
-
-    // newOriginal từ webview ở LF -> trả về đúng EOL của snapshot cũ, để snapshot
-    // luôn giữ nguyên dạng byte gốc của file và revert() khôi phục chuẩn xác.
-    this.setSnapshot(absPath,{
-      ...snapshot,
-      content: fromLf(newOriginal, detectEol(snapshot.content)),
-    });
-    this.saveNow();
-
-    if (newOriginal === newCurrent) {
-      await this.accept(absPath);
-    } else {
-      this._onDidChangeDiffs.fire();
-    }
-  }
-
-  /**
-   * Reject 1 hunk: webview đã tính newCurrent (rollback hunk về original),
-   * newOriginal giữ nguyên. Ghi newCurrent ra đĩa.
-   */
-  async applyHunkRejectFromWebview(
-    filePath: string,
-    newOriginal: string,
-    newCurrent: string
-  ): Promise<void> {
-    const absPath = normalizePath(filePath);
-    const snapshot = this.snapshots.get(absPath);
-    if (!snapshot) { return; }
-
-    // newCurrent từ webview ở LF -> writeFile khôi phục EOL thật của file.
-    await this.writeFile(absPath, newCurrent, { fromLf: true });
-
-    if (newOriginal === newCurrent) {
-      if (!snapshot.fileExistedBefore && newCurrent.length === 0) {
-        await this.deleteFile(absPath);
-      }
-      const nextTarget = this.nextPendingAfter(absPath);
-
-      this.deleteSnapshot(absPath);
-      this.saveNow();
-      this.closePanel(absPath);
-
-      if (nextTarget) {
-        await this.openDiff(nextTarget);
-      }
-    }
-    this._onDidChangeDiffs.fire();
-  }
-
-  /**
-   * @param opts.fromLf `content` đang ở LF thuần (đến từ webview) và cần khôi phục
-   *   EOL thật của file trước khi ghi. Bỏ trống khi content đã đúng dạng byte gốc
-   *   (vd: revert() ghi thẳng snapshot).
-   */
-  private async writeFile(
-    absPath: string,
-    content: string,
-    opts?: { fromLf?: boolean }
-  ): Promise<void> {
-    const uri = vscode.Uri.file(absPath);
-    const doc = vscode.workspace.textDocuments.find(d => normalizePath(d.uri.fsPath) === absPath);
-
-    let payload = content;
-    if (opts?.fromLf) {
-      // Document đang mở là nguồn đáng tin nhất — đó chính là EOL VS Code sẽ ghi.
-      // Không mở thì suy từ nội dung hiện có trên đĩa.
-      let eol: '\r\n' | '\n';
-      if (doc) {
-        eol = doc.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
-      } else {
-        try {
-          const bytes = await vscode.workspace.fs.readFile(uri);
-          eol = detectEol(Buffer.from(bytes).toString('utf8'));
-        } catch {
-          eol = '\n';
-        }
-      }
-      payload = fromLf(content, eol);
-    }
-
-    if (doc) {
-      const edit = new vscode.WorkspaceEdit();
-      const fullRange = new vscode.Range(
-        new vscode.Position(0, 0),
-        doc.lineAt(doc.lineCount - 1).range.end
-      );
-      edit.replace(uri, fullRange, payload);
-      await vscode.workspace.applyEdit(edit);
-      await doc.save();
-    } else {
-      await vscode.workspace.fs.writeFile(uri, Buffer.from(payload, 'utf8'));
-    }
-  }
-
-  private async deleteFile(absPath: string): Promise<void> {
-    try {
-      await vscode.workspace.fs.delete(vscode.Uri.file(absPath));
-    } catch (err) {
-      if (!isFileNotFound(err)) {
-        throw err;
-      }
-    }
+  async rejectHunkFromPreview(filePath: string, newOriginal: string, newCurrent: string): Promise<void> {
+    if (!this.hasPendingDiff(filePath)) { return; }
+    await core.rejectHunk(this.uriOf(filePath), newOriginal, newCurrent);
+    await this.refresh();
   }
 }

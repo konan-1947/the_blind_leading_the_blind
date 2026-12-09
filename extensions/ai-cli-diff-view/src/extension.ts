@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { DiffManager } from './diff/diffManager';
-import { UNKNOWN_SESSION, claudeSessionKey } from './diff/attributionLedger';
+import { UNKNOWN_SESSION, claudeSessionKey } from './diff/sessionKey';
 import { getAgentModeStyle } from './util/agentModeStyle';
 import { SessionMonitor } from './sessions/sessionMonitor';
 import { SubSessionBroker } from './sessions/subSessions';
@@ -12,14 +12,9 @@ import { ClaudeProcessSource } from './sessions/claudeProcessSource';
 import { groupPendingBySession } from './sessions/sessionGroups';
 import { buildSessionRows } from './sessions/sessionRows';
 import { IAiRunner } from './runner/aiRunner';
-import { WorkspaceWatcher } from './watcher/workspaceWatcher';
-import { refreshTextFileRules } from './watcher/fileTypeRules';
-import { refreshFileSizeLimit } from './watcher/fileSizeLimit';
-import { clearGitignoreCache, isExcludedPathSegment, refreshPathExclusions } from './watcher/pathExclusions';
-import { GitBranchWatcher } from './watcher/gitBranchWatcher';
+import { registerGitCommitted } from './git/gitCommitted';
 import { registerAllCommands } from './commands/commandsRegistry';
 import { applyAltMenuFocus } from './commands/altMenuFocus';
-import { NavigationManager } from './diff/navigationManager';
 import { AgentChangesPanel } from './views/agentChangesPanel';
 import { TerminalPanelProvider } from './terminal/terminalPanel';
 import { TerminalSessionStore } from './terminal/terminalSessions';
@@ -73,22 +68,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 async function activateExtension(context: vscode.ExtensionContext): Promise<void> {
   debugLog(`activate:start mode=${context.extensionMode} workspace=${vscode.workspace.workspaceFile?.fsPath ?? 'none'}`);
 
-  // Before the first read, so the rules and the Included files table see the result.
-  refreshTextFileRules();
-  refreshFileSizeLimit();
-  refreshPathExclusions();
   void applyAltMenuFocus(context).catch((err: unknown) => debugError('activate:altMenuFocus failed', err));
   debugLog('activate:configuration initialized');
 
+  // The pending state, the workspace and git watchers live in core (contrib/aiCli);
+  // DiffManager mirrors the state for this extension's views.
   const diffManager       = new DiffManager(context);
+  context.subscriptions.push(diffManager, registerGitCommitted(diffManager));
+  await diffManager.start();
   let agentModeActive = false;
   /** Agent mode kiểu Watch (docs/superpowers/specs/2026-12-03-agent-mode-watch-design.md). */
   const watchActive = (): boolean => agentModeActive && getAgentModeStyle() === 'watch';
-  const workspaceWatcher  = new WorkspaceWatcher(diffManager, () => !agentModeActive);
-  const gitBranchWatcher  = new GitBranchWatcher(diffManager, context.workspaceState, workspaceWatcher, undefined, watchActive);
-  const navigationManager = new NavigationManager(diffManager);
-  // Write out a burst save still waiting in DiffManager when the window closes or reloads.
-  context.subscriptions.push({ dispose: () => diffManager.flushPendingSave() });
   debugLog('activate:core services constructed');
 
 
@@ -130,7 +120,7 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
       toggleAgentMode: () => { void vscode.commands.executeCommand('ai-cli-diff-view.toggleAgentMode'); },
     },
     (metadata) => (watchActive() ? groupPendingBySession(metadata, diffManager, sessionMonitor) : undefined),
-    (key) => { diffManager.markSeen(diffManager.pendingFilesOf(key)); },
+    (key) => { void diffManager.markSeen(diffManager.pendingFilesOf(key)); },
     {
       rows: (metadata) => buildSessionRows(sessionMonitor, diffManager, metadata, terminalSessions.layout, tabLinks && ((id) => tabLinks!.waitsFor(id))),
       isWatch: () => watchActive(),
@@ -153,9 +143,6 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
   );
 
   context.subscriptions.push(
-    { dispose: () => diffManager.disposeAll() },
-    { dispose: () => workspaceWatcher.dispose() },
-    { dispose: () => gitBranchWatcher.dispose() },
     { dispose: () => activeRunner?.cancel?.() }
   );
 
@@ -191,22 +178,6 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
 
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((e) => {
-      if (affectsAiCli(e, 'supportedFileDetectionMode', 'includedPaths')) {
-        refreshTextFileRules();
-        // A newly included file has no baseline yet: its next write would look
-        // brand new and Revert all would delete it (same as excludedPaths below).
-        workspaceWatcher.rebuildBaselineAfterRuleChange();
-      }
-      if (affectsAiCli(e, 'maxFileLines')) {
-        refreshFileSizeLimit();
-      }
-      if (affectsAiCli(e, 'excludedPaths', 'respectGitignore')) {
-        refreshPathExclusions();
-        // Files that were excluded during the initial scan have no baseline, so
-        // dropping an exclusion would make them look brand new — and Revert all
-        // would delete them. Rebuild the baseline against the new rules.
-        workspaceWatcher.rebuildBaselineAfterRuleChange();
-      }
       if (affectsAiCli(e, 'agentModeStyle')) {
         agentModeTerminal?.refreshAgentStyle();
         agentChangesPanel.resetPageForStyle();
@@ -218,25 +189,6 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
     })
   );
 
-  // A .gitignore edited while running changes what is tracked: re-read the rules
-  // and give newly un-ignored files a baseline (same reason as excludedPaths above).
-  // Ones inside built-in excluded folders (node_modules during npm install) are skipped.
-  const gitignoreChangedSoon = coalesce(() => {
-    clearGitignoreCache();
-    workspaceWatcher.rebuildBaselineAfterRuleChange();
-  });
-  const gitignoreWatcher = vscode.workspace.createFileSystemWatcher('**/.gitignore');
-  const onGitignoreChange = (uri: vscode.Uri): void => {
-    if (!isExcludedPathSegment(uri.fsPath)) { gitignoreChangedSoon.schedule(); }
-  };
-  context.subscriptions.push(
-    gitignoreWatcher,
-    gitignoreWatcher.onDidCreate(onGitignoreChange),
-    gitignoreWatcher.onDidChange(onGitignoreChange),
-    gitignoreWatcher.onDidDelete(onGitignoreChange),
-    { dispose: () => gitignoreChangedSoon.dispose() },
-  );
-
   // Shells outlive the webviews showing them: the side bar view is disposed when
   // hidden by its `when` clause, and Agent mode swaps in a panel of its own.
   const terminalSessions = new TerminalSessionStore();
@@ -245,10 +197,7 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
   // the new content. Once the file is written, only a known baseline is a
   // before-image; otherwise the watcher's own detection handles the write.
   terminalSessions.ompBeforeWrite = (filePath, alreadyWritten, tabId) => {
-    diffManager.recordWrite(filePath, tabId);
-    const baseline = workspaceWatcher.baselineOf(filePath);
-    if (alreadyWritten && baseline === undefined) return;
-    void diffManager.snapshotBefore(filePath, baseline);
+    void diffManager.snapshotBefore(filePath, tabId, alreadyWritten);
   };
   // Chat tabs (Claude UI, OMP) of the previous window come back with their conversations
   terminalSessions.restoreChats(context.workspaceState);
@@ -261,8 +210,7 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
       // Attribution: the tab owning this conversation; a tab whose session id is not
       // known yet gets a temporary key, renamed by onTabSession below.
       const tabId = sessionId ? terminalSessions.claudeTabForSession(sessionId)?.tabId : undefined;
-      diffManager.recordWrite(filePath, tabId ?? (sessionId ? claudeSessionKey(sessionId) : UNKNOWN_SESSION));
-      return diffManager.snapshotBefore(filePath);
+      return diffManager.snapshotBefore(filePath, tabId ?? (sessionId ? claudeSessionKey(sessionId) : UNKNOWN_SESSION));
     },
     (filePath) => diffManager.notifyPendingContentChanged(filePath),
     // The tabs tools: session_spawn (a sub session in its own Claude UI tab) and the sub sessions'
@@ -311,7 +259,6 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
   const sessionMonitor = new SessionMonitor(terminalSessions);
   tabLinks = new TabLinks(terminalSessions, claudeUi.webViews, sessionMonitor, diffManager);
   context.subscriptions.push(tabLinks, tabLinks.onDidChange(() => agentChangesPanel.scheduleRefresh()));
-  diffManager.setAttributionResolvers(() => sessionMonitor.implicitWriter(), (key) => sessionMonitor.turnOf(key));
   context.subscriptions.push(
     sessionMonitor,
     claudeUi.webViews.onTabActivity(({ tabId, dir, message }) => sessionMonitor.onClaudeUi(tabId, dir, message)),
@@ -321,11 +268,15 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
     // Claude UI tab name: Haiku's title for the first prompt, as the TUI names its sessions
     new SessionTitles(sessionMonitor, terminalSessions, context.extensionPath, debugLog),
     diffManager.onDidChangeAttribution(() => agentChangesPanel.scheduleRefresh()),
-    sessionMonitor.onDidChange(() => agentChangesPanel.scheduleRefresh()),
+    sessionMonitor.onDidChange(() => {
+      // Core attributes writes of an unknown writer to the only busy session.
+      diffManager.setSessions(sessionMonitor.sessionStates());
+      agentChangesPanel.scheduleRefresh();
+    }),
     terminalSessions.onActiveChanged(() => agentChangesPanel.scheduleRefresh()),
     sessionMonitor.onSeen(({ key, at }) => {
       if (!watchActive()) { return; }
-      diffManager.markSeen(diffManager.pendingFilesWrittenBefore(key, at));
+      void diffManager.markSeen(diffManager.pendingFilesWrittenBefore(key, at));
     }),
   );
   const terminalPanel = new TerminalPanelProvider(context, diffManager, terminalSessions, claudeUi, sessionMonitor, tabLinks);
@@ -530,11 +481,6 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
     }, 1500);
   }
 
-  workspaceWatcher.start();
-  debugLog('activate:workspace watcher started');
-  gitBranchWatcher.start();
-  debugLog('activate:git branch watcher started');
-
   registerAllCommands({
     diffManager,
     context,
@@ -547,8 +493,8 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
   debugLog('activate:standard commands registered');
 
   context.subscriptions.push(
-    vscode.commands.registerCommand('ai-cli-diff-view.nextFile', () => navigationManager.nextFile()),
-    vscode.commands.registerCommand('ai-cli-diff-view.prevFile', () => navigationManager.prevFile()),
+    vscode.commands.registerCommand('ai-cli-diff-view.nextFile', () => vscode.commands.executeCommand('aiCli.nextFile')),
+    vscode.commands.registerCommand('ai-cli-diff-view.prevFile', () => vscode.commands.executeCommand('aiCli.previousFile')),
     vscode.commands.registerCommand('ai-cli-diff-view.focusAgentTerminal', () => {
       if (!agentModeActive || !agentModeTerminal) {
         return;

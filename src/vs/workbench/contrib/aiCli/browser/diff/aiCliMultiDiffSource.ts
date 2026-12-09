@@ -6,18 +6,15 @@
 import { ValueWithChangeEvent } from '../../../../../base/common/event.js';
 import { Disposable } from '../../../../../base/common/lifecycle.js';
 import { Schemas } from '../../../../../base/common/network.js';
-import { relativePath } from '../../../../../base/common/resources.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { localize, localize2 } from '../../../../../nls.js';
 import { Action2 } from '../../../../../platform/actions/common/actions.js';
 import { ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
-import { IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
 import { IWorkbenchContribution } from '../../../../common/contributions.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
 import { IMultiDiffSourceResolver, IMultiDiffSourceResolverService, IResolvedMultiDiffSource, MultiDiffEditorItem } from '../../../multiDiffEditor/browser/multiDiffSourceResolverService.js';
 import { AiCliHasPending, AiCliMultiDiffItem, toBaselineUri } from '../../common/aiCli.js';
-import { sortLikeFileTree } from '../../common/treeOrder.js';
-import { IAiCliDiffModel } from './aiCliDiffModel.js';
+import { IAiCliDiffService } from './aiCliDiffService.js';
 
 /** The multi diff of every pending file. */
 export const AI_CLI_PENDING_URI = URI.from({ scheme: Schemas.aiCliPending, path: '/' });
@@ -29,8 +26,7 @@ export class AiCliMultiDiffSource extends Disposable implements IWorkbenchContri
 
 	constructor(
 		@IMultiDiffSourceResolverService resolverService: IMultiDiffSourceResolverService,
-		@IAiCliDiffModel private readonly diffModel: IAiCliDiffModel,
-		@IWorkspaceContextService private readonly workspaceService: IWorkspaceContextService,
+		@IAiCliDiffService private readonly diffModel: IAiCliDiffService,
 	) {
 		super();
 		this._register(resolverService.registerResolver(this));
@@ -51,14 +47,7 @@ export class AiCliMultiDiffSource extends Disposable implements IWorkbenchContri
 	}
 
 	private items(): MultiDiffEditorItem[] {
-		const files = sortLikeFileTree(this.diffModel.files(), file => this.segmentsOf(file));
-		return files.map(file => new MultiDiffEditorItem(toBaselineUri(file), file, file, undefined, { [AiCliMultiDiffItem.key]: true }));
-	}
-
-	private segmentsOf(file: URI): string[] {
-		const folder = this.workspaceService.getWorkspaceFolder(file);
-		const relative = folder ? relativePath(folder.uri, file) : undefined;
-		return folder && relative ? [folder.name, ...relative.split('/')] : file.path.split('/').filter(Boolean);
+		return this.diffModel.files().map(file => new MultiDiffEditorItem(toBaselineUri(file), file, file, undefined, { [AiCliMultiDiffItem.key]: true }));
 	}
 }
 

@@ -80,10 +80,10 @@ Vì sao: hiện mỗi file diff là một iframe chứa riêng một bản Monac
 - [ ] Đo lại, so với mốc ở Checkpoint 2
 
 ### Checkpoint 4 — Trạng thái và watcher vào core
-- [ ] Service `IAiCliDiffService` (thay `diffManager.ts`): baseline, pending, accept/revert qua `ITextFileService`
-- [ ] Watcher dùng `IFileService`: baseline scan, burst detection, git branch, gitignore/includedPaths/excludedPaths, giới hạn số dòng
-- [ ] Chuyển setting `ai-cli-diff-view.*` sang core (giữ nguyên tên để không mất cấu hình cũ, hoặc đổi tên kèm migration)
-- [ ] Xoá `watcher/*`, `diff/*` trong extension; bỏ các command bắc cầu `_aiCliDiff.*`
+- [x] Service `IAiCliDiffService` (thay `diffManager.ts`): baseline, pending, accept/revert qua `ITextFileService`
+- [x] Watcher dùng `IFileService`: baseline scan, burst detection, git branch, gitignore/includedPaths/excludedPaths, giới hạn số dòng
+- [x] Chuyển setting `ai-cli-diff-view.*` sang core (giữ nguyên tên để không mất cấu hình cũ, hoặc đổi tên kèm migration)
+- [x] Xoá `watcher/*`, `diff/*` trong extension (còn `diffManager.ts` mỏng và phần preview của Agent mode); command bắc cầu `_aiCli.*` còn cho tới khi các view của extension vào core
 
 ### Checkpoint 5 — Views, lệnh, phím tắt native
 - [ ] Pending Files và NavBar thành ViewPane native (list/tree); nút trên thanh tiêu đề editor, status bar
@@ -147,3 +147,11 @@ So với subagent (tool Agent):
   | 50 | 5.1 s (5.8) | 12.7 s (18.8) | 2122 MB (2297) | 2911 MB (3143) | 2699 MB (2737) |
 
   Ổn định nhanh hơn rõ (N=50: −32%) và RSS đỉnh thấp hơn; mức tăng so với lúc đầu ở N=50 thì cao hơn (+577 MB, CP2: +440 MB) và "pending sau" ở N=20 chậm hơn. Watcher vẫn chạy trong extension, chuyển ở CP5, nên đo lại sau CP5. Overlay aggregate của Agent mode còn dùng webview, dời sang CP10.
+- 2026-12-10: Xong Checkpoint 5 (trạng thái và watcher vào core): `IAiCliDiffService` giữ baseline/pending/ai ghi file, lưu ở storage của workspace (`aiCli.snapshots`, `aiCli.attribution`, nhận dữ liệu cũ của extension một lần); watcher file, burst, giới hạn tự mở, `.gitignore` và git HEAD/reflog chạy trong core trên `IFileService`. Extension chỉ còn gương trạng thái cho các view của nó và gọi `_aiCli.*`; `src/watcher/` và phần trạng thái trong `src/diff/` đã xoá, bỏ dependency `ignore`. Đo lại (`node scripts/ai-cli/bench-diff.mts 20 50`):
+
+  | N | pending sau | ổn định sau | RSS trước | RSS đỉnh | RSS sau |
+  |---|---|---|---|---|---|
+  | 20 | 3.0 s (CP4: 5.2) | 2.5 s (11.3) | 2010 MB (2086) | 2703 MB (2771) | 2703 MB (2574) |
+  | 50 | 5.1 s (5.1) | 5.1 s (12.7) | 2018 MB (2122) | 2818 MB (2911) | 2818 MB (2699) |
+
+  Ổn định nhanh hơn nhiều (N=50: 12.7 s → 5.1 s; "ổn định" đo theo RSS nên có thể đến trước "pending" khi diff mở ngay), RSS đỉnh thấp hơn, mức tăng so với lúc đầu gần như cũ (+800 MB ở N=50). RAM của baseline trong renderer, ước lượng trên repo này (8 317 file text tracked): ≈ 92 MB, dưới ngưỡng 150 MB nên chưa cần dời sang aiCliHost.
