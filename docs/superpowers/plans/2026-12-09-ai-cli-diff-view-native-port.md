@@ -365,12 +365,12 @@ Hiện mỗi file diff là một webview chứa riêng một bản Monaco (`reta
 
 ### Task 6.5: Watch mode và "seen"
 **Files:** Create `browser/agentMode/watchFileTabs.ts`
-- [ ] File tab của Watch = editor thường của core: chế độ Preview (markdown dùng `markdown.showPreview` của extension built-in `markdown-language-features`; ảnh dùng `media-preview`; mermaid xem Task 6.6; CSV: mở text), Diff (= `AiCliDiffEditorInput` ẩn nút accept từng hunk), Source.
-- [ ] Khoá khi session đang ghi bận: đặt `readonly` cho model bằng `IFilesConfigurationService.updateReadonly(uri, true)` (có sẵn cho "Set Active Editor Readonly in Session"); mở lại khi session xong.
+- [x] (mở bằng `_aiCli.openWatchFile` từ view Changes và từ link file trong terminal; nút `aiCli.showFileChanges` mở diff AI cạnh panel, nút accept/reject từng hunk ẩn ở Watch) File tab của Watch = editor thường của core: chế độ Preview (markdown dùng `markdown.showPreview` của extension built-in `markdown-language-features`; ảnh dùng `media-preview`; mermaid xem Task 6.6; CSV: mở text), Diff (= `AiCliDiffEditorInput` ẩn nút accept từng hunk), Source.
+- [x] (chỉ ở Watch, file mà session bận đã ghi; mở lại khi session hết bận hoặc rời Watch) Khoá khi session đang ghi bận: đặt `readonly` cho model bằng `IFilesConfigurationService.updateReadonly(uri, true)` (có sẵn cho "Set Active Editor Readonly in Session"); mở lại khi session xong.
 - [ ] Xung đột: file đổi dưới sửa chưa lưu → dùng conflict của core (save conflict "Compare / Overwrite / Revert"), thêm lựa chọn "Lấy bản của AI" bằng action riêng.
-- [ ] "Seen": nút Seen trên title của editor; lần sửa đầu tiên của người dùng; user gửi tin nhắn mới cho session idle (SessionMonitor, CP10); commit (Task 5.3 + aiCliHost).
-- [ ] Đóng mọi file tab của Watch khi rời Watch/Agent mode; không khôi phục sau reload (giữ như cũ).
-- [ ] Xoá `res/webview/fileTab.js`, Monaco trong terminal webview (nếu preview code đã chuyển hết).
+- [~] (đã làm: nút `aiCli.markFileSeen` trên title, lần sửa đầu tiên; còn: tin nhắn mới cho session idle ở CP10, commit ở Task 5.3) "Seen": nút Seen trên title của editor; lần sửa đầu tiên của người dùng; user gửi tin nhắn mới cho session idle (SessionMonitor, CP10); commit (Task 5.3 + aiCliHost).
+- [x] (editor được theo dõi ở `aiCli.watch.openedFiles`; editor còn sửa dở không đóng; editor sót lại được đóng khi khởi động) Đóng mọi file tab của Watch khi rời Watch/Agent mode; không khôi phục sau reload (giữ như cũ).
+- [~] (đã xoá `fileTab.js` cùng CSS, handler và message `fileTab*`; Monaco còn dùng cho overlay preview, xoá ở Task 6.6) Xoá `res/webview/fileTab.js`, Monaco trong terminal webview (nếu preview code đã chuyển hết).
 
 ### Task 6.6: Preview trong Agent mode
 - [x] (Agent mode khoá group agent nên mọi editor mở cạnh: markdown preview, media-preview cho ảnh, CSV mở text) Bản cũ có preview code/markdown/mermaid/csv/ảnh trong popup. Bản core: mở editor tương ứng ở group "agent" hoặc cạnh.
