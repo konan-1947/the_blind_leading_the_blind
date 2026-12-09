@@ -17,7 +17,7 @@ import { IEditorGroup, IEditorGroupsService } from '../../../../services/editor/
 import { ACTIVE_GROUP, IEditorService } from '../../../../services/editor/common/editorService.js';
 import { ITextEditorService } from '../../../../services/textfile/common/textEditorService.js';
 import { FILE_EDITOR_INPUT_ID } from '../../../files/common/files.js';
-import { AiCliHasPending, EXTENSION_AGENT_MODE_CONTEXT } from '../../common/aiCli.js';
+import { AiCliHasPending, AiCliPendingCount, EXTENSION_AGENT_MODE_CONTEXT } from '../../common/aiCli.js';
 import { AiCliDiffEditorInput } from './aiCliDiffEditorInput.js';
 import { IAiCliDiffService } from './aiCliDiffService.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
@@ -97,9 +97,15 @@ export class AiCliDiffEditorService extends Disposable implements IAiCliDiffEdit
 		super();
 
 		const hasPending = AiCliHasPending.bindTo(contextKeyService);
-		hasPending.set(diffModel.files().length > 0);
+		const pendingCount = AiCliPendingCount.bindTo(contextKeyService);
+		const updatePending = () => {
+			const count = diffModel.files().length;
+			hasPending.set(count > 0);
+			pendingCount.set(count);
+		};
+		updatePending();
 		this._register(diffModel.onDidChange(files => {
-			hasPending.set(diffModel.files().length > 0);
+			updatePending();
 			this.closeResolved(files);
 			const active = this.editorService.activeEditor;
 			if (active?.resource && files.some(file => isEqual(file, active.resource))) {

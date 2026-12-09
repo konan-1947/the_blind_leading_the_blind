@@ -21,6 +21,7 @@ export const AiCliInBaselineDiff = ContextKeyExpr.regex('diffEditorOriginalUri',
 export const AiCliMultiDiffItem = new RawContextKey<boolean>('aiCli.multiDiffItem', false);
 
 export const AiCliHasPending = new RawContextKey<boolean>('aiCli.hasPending', false, localize('aiCli.hasPending', "Whether there are pending AI CLI changes"));
+export const AiCliPendingCount = new RawContextKey<number>('aiCli.pendingCount', 0, localize('aiCli.pendingCount', "Number of files with pending AI CLI changes"));
 
 /** Context key the extension sets while its Agent mode is on (it routes editors itself then). */
 export const EXTENSION_AGENT_MODE_CONTEXT = 'ai-cli-diff-view.agentModeActive';

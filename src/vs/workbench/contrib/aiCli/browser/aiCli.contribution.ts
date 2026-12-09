@@ -27,6 +27,7 @@ import { AiCliDiffEditorService, IAiCliDiffEditorService } from './diff/aiCliDif
 import { AiCliDiffService, IAiCliDiffService } from './diff/aiCliDiffService.js';
 import { registerAiCliHunkActions } from './diff/aiCliHunkActions.js';
 import { AiCliMultiDiffSource, ViewAllAiChangesAction } from './diff/aiCliMultiDiffSource.js';
+import { registerAiCliViews } from './views/aiCliViews.js';
 import { AiCliWorkspaceWatcher, IAiCliWorkspaceWatcher } from './watcher/aiCliWorkspaceWatcher.js';
 
 /**
@@ -110,3 +111,4 @@ registerWorkbenchContribution2(AiCliBridgeNotifier.ID, AiCliBridgeNotifier, Work
 registerAiCliBridgeCommands();
 registerAiCliHunkActions();
 registerAction2(ViewAllAiChangesAction);
+registerAiCliViews();

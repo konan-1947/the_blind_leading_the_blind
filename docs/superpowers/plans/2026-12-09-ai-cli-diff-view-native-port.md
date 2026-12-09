@@ -331,16 +331,18 @@ Hiện mỗi file diff là một webview chứa riêng một bản Monaco (`reta
 - [ ] Bỏ `commands`/`keybindings` tương ứng khỏi extension.
 
 ### Task 6.2: Context key, status bar
-- [ ] `aiCli.hasPending`, `aiCli.pendingCount`, `aiCli.agentModeActive`, `aiCli.agentModeStyle`, `aiCli.ompFocused` (đặt từ editor Claude UI/OMP ở CP8/CP10).
-- [ ] Status bar: "$(diff) N" khi có pending (bấm → `aiCli.viewAllChanges`); "Close side editor" khi Agent mode có editor mở cạnh.
+- [x] (một phần: `aiCli.hasPending`, `aiCli.pendingCount`; các key Agent mode ở Task 6.4) `aiCli.hasPending`, `aiCli.pendingCount`, `aiCli.agentModeActive`, `aiCli.agentModeStyle`, `aiCli.ompFocused` (đặt từ editor Claude UI/OMP ở CP8/CP10).
+- [x] ("Close side editor" ở Task 6.4) Status bar: "$(diff) N" khi có pending (bấm → `aiCli.viewAllChanges`); "Close side editor" khi Agent mode có editor mở cạnh.
 
 ### Task 6.3: View Changes (Pending Files)
 **Files:** Create `browser/views/aiCliChangesView.ts`, `browser/views/media/aiCliChanges.css`
-- [ ] `ViewContainer` "AI CLI" ở `ViewContainerLocation.AuxiliaryBar` (hiện auxiliary bar trống vì chat đã bị xoá; mẫu đăng ký: `src/vs/workbench/contrib/scm/browser/scm.contribution.ts:52`).
-- [ ] `ViewPane` dùng `WorkbenchCompressibleObjectTree` (như SCM/Explorer): cây thư mục, icon theo file icon theme của core (bỏ `media/file-icons/`), "+a −d" và số hunk, nút inline Accept/Revert/Open, toolbar Accept All, View diff.
-- [ ] Nhóm theo session khi Watch (`groupPendingBySession` → hàm thuần trong `common/sessionGroups.ts`), "Unknown session" cuối.
-- [ ] Trạng thái trống: ảnh mèo (`media/empty-diff-background.png`) hoặc thông điệp chữ — hỏi người dùng.
+- [x] `ViewContainer` "AI CLI" ở `ViewContainerLocation.AuxiliaryBar` (hiện auxiliary bar trống vì chat đã bị xoá; mẫu đăng ký: `src/vs/workbench/contrib/scm/browser/scm.contribution.ts:52`).
+- [x] `ViewPane` dùng `WorkbenchCompressibleObjectTree` (như SCM/Explorer): cây thư mục, icon theo file icon theme của core (bỏ `media/file-icons/`), "+a −d" và số hunk, nút inline Accept/Revert/Open, toolbar Accept All, View diff.
+- [x] Nhóm theo session khi Watch (`groupPendingBySession` → hàm thuần trong `common/sessionGroups.ts`), "Unknown session" cuối.
+- [x] (giữ ảnh mèo như bản cũ; đổi nếu người dùng muốn) Trạng thái trống: ảnh mèo (`media/empty-diff-background.png`) hoặc thông điệp chữ — hỏi người dùng.
 - [ ] Bỏ view `ai-cli-diff-view.agentChanges` và `src/views/{agentChangesPanel,pendingTree}.ts` trong extension; overlay "☰ Pending Files" trong terminal webview → focus view này.
+
+- Đã làm ở PR CP6a: `browser/views/aiCliChangesView.ts` (view "AI Changes"), `aiCliViews.ts` (container, Accept All / Mark All Seen / View All trên title, status bar đếm như view: chỉ file còn khác), `common/sessionGroups.ts` + test. Nhãn session lấy từ `_aiCli.setSessions` (extension gửi theo thứ tự menu Sessions). View `agentChanges` của extension còn trong Agent mode (có trang Sessions, header Agent mode) tới Task 6.4/CP10.
 
 ### Task 6.4: Agent mode
 **Files:** Create `browser/agentMode/agentModeService.ts`, `browser/agentMode/agentModeLayout.ts`
