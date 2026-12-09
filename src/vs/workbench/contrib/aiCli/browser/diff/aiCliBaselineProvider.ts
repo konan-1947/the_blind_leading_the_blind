@@ -12,7 +12,7 @@ import { IModelService } from '../../../../../editor/common/services/model.js';
 import { ITextModelContentProvider, ITextModelService } from '../../../../../editor/common/services/resolverService.js';
 import { IWorkbenchContribution } from '../../../../common/contributions.js';
 import { fromBaselineUri, toBaselineUri } from '../../common/aiCli.js';
-import { IAiCliDiffModel } from './aiCliDiffModel.js';
+import { IAiCliDiffService } from './aiCliDiffService.js';
 
 /** How long a restored diff tab waits for the extension to report its baseline. */
 const RESTORE_WAIT_MS = 30_000;
@@ -30,7 +30,7 @@ export class AiCliBaselineProvider extends Disposable implements IWorkbenchContr
 		@ITextModelService textModelService: ITextModelService,
 		@IModelService private readonly modelService: IModelService,
 		@ILanguageService private readonly languageService: ILanguageService,
-		@IAiCliDiffModel private readonly diffModel: IAiCliDiffModel,
+		@IAiCliDiffService private readonly diffModel: IAiCliDiffService,
 	) {
 		super();
 		this._register(textModelService.registerTextModelContentProvider(Schemas.aiCliBaseline, this));

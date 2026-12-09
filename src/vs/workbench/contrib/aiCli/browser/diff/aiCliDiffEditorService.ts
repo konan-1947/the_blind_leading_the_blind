@@ -19,7 +19,9 @@ import { ITextEditorService } from '../../../../services/textfile/common/textEdi
 import { FILE_EDITOR_INPUT_ID } from '../../../files/common/files.js';
 import { AiCliHasPending, EXTENSION_AGENT_MODE_CONTEXT } from '../../common/aiCli.js';
 import { AiCliDiffEditorInput } from './aiCliDiffEditorInput.js';
-import { IAiCliDiffModel } from './aiCliDiffModel.js';
+import { IAiCliDiffService } from './aiCliDiffService.js';
+import { INotificationService } from '../../../../../platform/notification/common/notification.js';
+import { localize } from '../../../../../nls.js';
 
 export const IAiCliDiffEditorService = createDecorator<IAiCliDiffEditorService>('aiCliDiffEditorService');
 
@@ -49,6 +51,33 @@ export interface IAiCliDiffEditorService {
 
 	/** The file of the active editor when it is an AI CLI diff. */
 	activeDiffFile(): URI | undefined;
+
+	// --- Review flows (state in IAiCliDiffService, tabs here)
+
+	/**
+	 * Accepts every change of a file. `inPlace` (from the multi diff): only drop
+	 * it; otherwise its diff becomes the text editor and the next pending file's
+	 * diff opens.
+	 */
+	acceptFile(file: URI, inPlace?: boolean): Promise<void>;
+	/** Reverts a file; same `inPlace` meaning as `acceptFile`. */
+	revertFile(file: URI, inPlace?: boolean): Promise<void>;
+	/** `newOriginal` / `newCurrent`: both sides (LF) after accepting one hunk. */
+	acceptHunk(file: URI, newOriginal: string, newCurrent: string): Promise<void>;
+	/** `newOriginal` / `newCurrent`: both sides (LF) after rejecting one hunk. */
+	rejectHunk(file: URI, newOriginal: string, newCurrent: string): Promise<void>;
+	/** Previous / next pending file in tree order (from the active editor). */
+	navigate(direction: 1 | -1): Promise<void>;
+	/** Accepts all pending files; returns how many. */
+	acceptAll(): Promise<number>;
+	/**
+	 * Forgets every pending file (git branch switch). The diff that was active
+	 * (or the one active when the write burst began, see
+	 * `markActiveEditorBeforeAutoOpen`) becomes a text editor.
+	 */
+	clearAll(): Promise<void>;
+	/** Remembers the active editor before diffs open automatically for a burst of writes. */
+	markActiveEditorBeforeAutoOpen(): void;
 }
 
 export class AiCliDiffEditorService extends Disposable implements IAiCliDiffEditorService {
@@ -62,14 +91,16 @@ export class AiCliDiffEditorService extends Disposable implements IAiCliDiffEdit
 		@IInstantiationService private readonly instantiationService: IInstantiationService,
 		@IFileService private readonly fileService: IFileService,
 		@IContextKeyService private readonly contextKeyService: IContextKeyService,
-		@IAiCliDiffModel private readonly diffModel: IAiCliDiffModel,
+		@IAiCliDiffService private readonly diffModel: IAiCliDiffService,
+		@INotificationService private readonly notificationService: INotificationService,
 	) {
 		super();
 
 		const hasPending = AiCliHasPending.bindTo(contextKeyService);
-		hasPending.set(diffModel.files().length > 0); // the extension may have reported baselines already
+		hasPending.set(diffModel.files().length > 0);
 		this._register(diffModel.onDidChange(files => {
 			hasPending.set(diffModel.files().length > 0);
+			this.closeResolved(files);
 			const active = this.editorService.activeEditor;
 			if (active?.resource && files.some(file => isEqual(file, active.resource))) {
 				this.routeActiveTextEditor();
@@ -81,7 +112,16 @@ export class AiCliDiffEditorService extends Disposable implements IAiCliDiffEdit
 	}
 
 	async openDiff(file: URI, options?: IOpenAiCliDiffOptions): Promise<boolean> {
-		if (!this.diffModel.has(file)) {
+		const baseline = this.diffModel.get(file);
+		if (!baseline) {
+			return false;
+		}
+		// A pure line ending change (checkout, files.eol, formatter) has nothing to show.
+		if (!await this.diffModel.hasChanges(file)) {
+			if (baseline.existedBefore) {
+				this.diffModel.accept(file);
+			}
+			// A new empty file stays pending (accept keeps it, revert deletes it) but has no hunk.
 			return false;
 		}
 		const existing = this.findDiffs(file)[0];
@@ -153,6 +193,142 @@ export class AiCliDiffEditorService extends Disposable implements IAiCliDiffEdit
 		}
 		const replacement = this.textEditorService.createTextEditor({ resource: editor.file });
 		await group.replaceEditors([{ editor, replacement, options, forceReplaceDirty: true }]);
+	}
+
+	// --- Flows
+
+	/** Files whose diff becomes a text editor (instead of closing) when they leave pending. */
+	private readonly reopenAsText = new Set<string>();
+	private closing: Promise<unknown> = Promise.resolve();
+
+	/** Files that left pending: their diff tabs go (or become text editors, see `reopenAsText`). */
+	private closeResolved(files: readonly URI[]): void {
+		const work: Promise<void>[] = [];
+		for (const file of files) {
+			const reopen = this.reopenAsText.delete(file.toString());
+			if (this.diffModel.has(file)) {
+				continue;
+			}
+			if (this.findDiffs(file).length) {
+				work.push(this.closeDiff(file, reopen));
+			} else if (reopen) {
+				work.push(this.openAsText(file));
+			}
+		}
+		if (work.length) {
+			this.closing = Promise.all([this.closing, ...work]);
+		}
+	}
+
+	private async openAsText(file: URI): Promise<void> {
+		if (await this.fileService.exists(file)) {
+			await this.editorService.openEditor({ resource: file, options: { pinned: true } });
+		}
+	}
+
+	private async thenOpen(next: URI | undefined): Promise<void> {
+		await this.closing;
+		if (next && this.diffModel.has(next)) {
+			await this.openDiff(next);
+		}
+	}
+
+	async acceptFile(file: URI, inPlace = false): Promise<void> {
+		if (!this.diffModel.has(file)) {
+			return;
+		}
+		const next = inPlace ? undefined : this.diffModel.nextAfter(file);
+		if (!inPlace) {
+			this.reopenAsText.add(file.toString());
+		}
+		this.diffModel.accept(file);
+		await this.thenOpen(next);
+	}
+
+	async revertFile(file: URI, inPlace = false): Promise<void> {
+		const baseline = this.diffModel.get(file);
+		if (!baseline) {
+			return;
+		}
+		const next = inPlace ? undefined : this.diffModel.nextAfter(file);
+		if (!inPlace && baseline.existedBefore) {
+			this.reopenAsText.add(file.toString());
+		}
+		await this.diffModel.revert(file);
+		await this.thenOpen(next);
+	}
+
+	async acceptHunk(file: URI, newOriginal: string, newCurrent: string): Promise<void> {
+		const next = this.diffModel.nextAfter(file);
+		this.reopenAsText.add(file.toString());
+		if (this.diffModel.acceptHunk(file, newOriginal, newCurrent)) {
+			await this.thenOpen(next);
+		} else {
+			this.reopenAsText.delete(file.toString());
+		}
+	}
+
+	async rejectHunk(file: URI, newOriginal: string, newCurrent: string): Promise<void> {
+		const next = this.diffModel.nextAfter(file);
+		if (await this.diffModel.rejectHunk(file, newOriginal, newCurrent)) {
+			await this.thenOpen(next);
+		}
+	}
+
+	async navigate(direction: 1 | -1): Promise<void> {
+		const files = this.diffModel.files();
+		if (!files.length) {
+			this.notificationService.info(localize('aiCli.noPending', "No files with pending diffs."));
+			return;
+		}
+		const current = this.activeDiffFile() ?? this.editorService.activeEditor?.resource;
+		if (files.length === 1) {
+			if (!current || !isEqual(current, files[0])) {
+				await this.openDiff(files[0]);
+			}
+			return;
+		}
+		let index = current ? this.diffModel.indexOf(current) : -1;
+		if (index === -1) {
+			// Not on a pending file: start from the end the direction points away from.
+			index = direction > 0 ? 0 : files.length - 1;
+		} else {
+			index += direction;
+			if (index < 0 || index >= files.length) {
+				return;
+			}
+		}
+		await this.openDiff(files[index]);
+	}
+
+	async acceptAll(): Promise<number> {
+		const count = this.diffModel.acceptAll();
+		await this.closing;
+		return count;
+	}
+
+	private activeBeforeAutoOpen: { file: URI | undefined; at: number } | undefined;
+	/** A hint older than this belongs to some earlier burst that was no branch switch. */
+	private static readonly ACTIVE_HINT_TTL_MS = 15_000;
+
+	markActiveEditorBeforeAutoOpen(): void {
+		const active = this.editorService.activeEditor;
+		const file = active instanceof AiCliDiffEditorInput ? active.file : active?.resource;
+		this.activeBeforeAutoOpen = { file, at: Date.now() };
+	}
+
+	async clearAll(): Promise<void> {
+		const hint = this.activeBeforeAutoOpen;
+		this.activeBeforeAutoOpen = undefined;
+		// The active tab right now may be a diff the burst opened in a race; the hint is what the user was on.
+		const active = hint && Date.now() - hint.at <= AiCliDiffEditorService.ACTIVE_HINT_TTL_MS
+			? (hint.file && this.diffModel.has(hint.file) ? hint.file : undefined)
+			: this.activeDiffFile();
+		if (active) {
+			this.reopenAsText.add(active.toString());
+		}
+		this.diffModel.clearAll();
+		await this.closing;
 	}
 
 	private routeActiveTextEditor(): void {

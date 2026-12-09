@@ -22,19 +22,6 @@ export const AiCliMultiDiffItem = new RawContextKey<boolean>('aiCli.multiDiffIte
 
 export const AiCliHasPending = new RawContextKey<boolean>('aiCli.hasPending', false, localize('aiCli.hasPending', "Whether there are pending AI CLI changes"));
 
-/**
- * Commands of the AI CLI Diff View extension the core calls while the
- * extension still owns the pending state (removed in Checkpoint 5).
- */
-export const enum AiCliExtensionCommand {
-	AcceptHunk = 'ai-cli-diff-view._acceptHunk',
-	RejectHunk = 'ai-cli-diff-view._rejectHunk',
-	AcceptFile = 'ai-cli-diff-view._acceptFile',
-	RevertFile = 'ai-cli-diff-view._revertFile',
-	NextFile = 'ai-cli-diff-view.nextFile',
-	PrevFile = 'ai-cli-diff-view.prevFile',
-}
-
 /** Context key the extension sets while its Agent mode is on (it routes editors itself then). */
 export const EXTENSION_AGENT_MODE_CONTEXT = 'ai-cli-diff-view.agentModeActive';
 

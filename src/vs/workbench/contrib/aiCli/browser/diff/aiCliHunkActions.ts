@@ -12,12 +12,11 @@ import { EditorContextKeys } from '../../../../../editor/common/editorContextKey
 import { IModelService } from '../../../../../editor/common/services/model.js';
 import { localize2 } from '../../../../../nls.js';
 import { Action2, MenuId, registerAction2 } from '../../../../../platform/actions/common/actions.js';
-import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { ContextKeyExpr } from '../../../../../platform/contextkey/common/contextkey.js';
 import { ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
 import { KeybindingWeight } from '../../../../../platform/keybinding/common/keybindingsRegistry.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
-import { AiCliDiffEditorActive, AiCliExtensionCommand, AiCliInBaselineDiff, AiCliMultiDiffItem, fromBaselineUri, toBaselineUri } from '../../common/aiCli.js';
+import { AiCliDiffEditorActive, AiCliHasPending, AiCliInBaselineDiff, AiCliMultiDiffItem, fromBaselineUri, toBaselineUri } from '../../common/aiCli.js';
 import { acceptHunk, hunkAtLine, IHunkMapping, rejectHunk } from '../../common/hunks.js';
 import { AiCliDiffEditorInput } from './aiCliDiffEditorInput.js';
 import { IAiCliDiffEditorService } from './aiCliDiffEditorService.js';
@@ -77,7 +76,7 @@ function linesOf(accessor: ServicesAccessor, file: URI): { original: string[]; m
 abstract class HunkAction extends Action2 {
 
 	protected abstract apply(original: string[], modified: string[], hunk: IHunkMapping): { original: string[]; modified: string[] };
-	protected abstract readonly extensionCommand: string;
+	protected abstract resolve(service: IAiCliDiffEditorService, file: URI, newOriginal: string, newCurrent: string): Promise<void>;
 
 	async run(accessor: ServicesAccessor, arg?: unknown): Promise<void> {
 		const target = targetFromToolbar(arg) ?? targetFromCursor(accessor);
@@ -89,14 +88,15 @@ abstract class HunkAction extends Action2 {
 			return;
 		}
 		const result = this.apply(lines.original, lines.modified, target.hunk);
-		// The extension owns the pending state: it stores the new baseline (accept)
-		// or writes the file (reject), and closes the diff once nothing is left.
-		await accessor.get(ICommandService).executeCommand(this.extensionCommand, target.file.toString(), result.original.join('\n'), result.modified.join('\n'));
+		// Accept stores the new baseline, reject writes the file; the diff closes once nothing is left.
+		await this.resolve(accessor.get(IAiCliDiffEditorService), target.file, result.original.join('\n'), result.modified.join('\n'));
 	}
 }
 
 class AcceptHunkAction extends HunkAction {
-	protected readonly extensionCommand = AiCliExtensionCommand.AcceptHunk;
+	protected resolve(service: IAiCliDiffEditorService, file: URI, newOriginal: string, newCurrent: string) {
+		return service.acceptHunk(file, newOriginal, newCurrent);
+	}
 
 	constructor() {
 		super({
@@ -120,7 +120,9 @@ class AcceptHunkAction extends HunkAction {
 }
 
 class RejectHunkAction extends HunkAction {
-	protected readonly extensionCommand = AiCliExtensionCommand.RejectHunk;
+	protected resolve(service: IAiCliDiffEditorService, file: URI, newOriginal: string, newCurrent: string) {
+		return service.rejectHunk(file, newOriginal, newCurrent);
+	}
 
 	constructor() {
 		super({
@@ -146,20 +148,23 @@ class RejectHunkAction extends HunkAction {
 /** Runs on the file of the active AI CLI diff, or the file passed by a multi diff toolbar. */
 abstract class FileAction extends Action2 {
 
-	protected abstract readonly extensionCommand: string;
+	protected abstract resolve(service: IAiCliDiffEditorService, file: URI, inPlace: boolean): Promise<void>;
 
 	async run(accessor: ServicesAccessor, arg?: unknown): Promise<void> {
 		// From a multi diff file header: stay in the multi diff (no text editor, no next file).
 		const fromMultiDiff = URI.isUri(arg);
-		const file = fromMultiDiff ? arg : accessor.get(IAiCliDiffEditorService).activeDiffFile();
+		const service = accessor.get(IAiCliDiffEditorService);
+		const file = fromMultiDiff ? arg : service.activeDiffFile();
 		if (file) {
-			await accessor.get(ICommandService).executeCommand(this.extensionCommand, file.toString(), fromMultiDiff);
+			await this.resolve(service, file, fromMultiDiff);
 		}
 	}
 }
 
 class AcceptFileAction extends FileAction {
-	protected readonly extensionCommand = AiCliExtensionCommand.AcceptFile;
+	protected resolve(service: IAiCliDiffEditorService, file: URI, inPlace: boolean) {
+		return service.acceptFile(file, inPlace);
+	}
 
 	constructor() {
 		super({
@@ -182,7 +187,9 @@ class AcceptFileAction extends FileAction {
 }
 
 class RevertFileAction extends FileAction {
-	protected readonly extensionCommand = AiCliExtensionCommand.RevertFile;
+	protected resolve(service: IAiCliDiffEditorService, file: URI, inPlace: boolean) {
+		return service.revertFile(file, inPlace);
+	}
 
 	constructor() {
 		super({
@@ -234,14 +241,14 @@ class GoToFileAction extends Action2 {
 			title: next ? localize2('aiCli.nextFile', "Next Changed File") : localize2('aiCli.previousFile', "Previous Changed File"),
 			category,
 			icon: next ? Codicon.arrowRight : Codicon.arrowLeft,
-			precondition: AiCliDiffEditorActive,
+			precondition: AiCliHasPending,
+			f1: true,
 			menu: { id: MenuId.EditorTitle, when: AiCliDiffEditorActive, group: 'navigation', order: next ? 6 : 5 },
 		});
 	}
 
 	async run(accessor: ServicesAccessor): Promise<void> {
-		// Alt+H / Alt+L stay on the extension's commands, which work outside diffs too.
-		await accessor.get(ICommandService).executeCommand(this.next ? AiCliExtensionCommand.NextFile : AiCliExtensionCommand.PrevFile);
+		await accessor.get(IAiCliDiffEditorService).navigate(this.next ? 1 : -1);
 	}
 }
 
