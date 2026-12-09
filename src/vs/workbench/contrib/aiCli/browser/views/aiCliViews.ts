@@ -7,10 +7,17 @@ import { Codicon } from '../../../../../base/common/codicons.js';
 import { Disposable, MutableDisposable } from '../../../../../base/common/lifecycle.js';
 import { localize, localize2 } from '../../../../../nls.js';
 import { Action2, MenuId, registerAction2 } from '../../../../../platform/actions/common/actions.js';
-import { ContextKeyExpr } from '../../../../../platform/contextkey/common/contextkey.js';
+import { ContextKeyExpr, IContextKeyService } from '../../../../../platform/contextkey/common/contextkey.js';
+import { URI } from '../../../../../base/common/uri.js';
+import { basename, dirname } from '../../../../../base/common/resources.js';
 import { SyncDescriptor } from '../../../../../platform/instantiation/common/descriptors.js';
 import { ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
+import { ICommandService } from '../../../../../platform/commands/common/commands.js';
+import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
+import { IDialogService } from '../../../../../platform/dialogs/common/dialogs.js';
+import { ILabelService } from '../../../../../platform/label/common/label.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
+import { IQuickInputService, IQuickPickItem } from '../../../../../platform/quickinput/common/quickInput.js';
 import { Registry } from '../../../../../platform/registry/common/platform.js';
 import { registerIcon } from '../../../../../platform/theme/common/iconRegistry.js';
 import { ViewPaneContainer } from '../../../../browser/parts/views/viewPaneContainer.js';
@@ -22,7 +29,7 @@ import { AiCliSetting } from '../../common/aiCliConfiguration.js';
 import { IAiCliDiffEditorService } from '../diff/aiCliDiffEditorService.js';
 import { IAiCliDiffService } from '../diff/aiCliDiffService.js';
 import { ViewAllAiChangesAction } from '../diff/aiCliMultiDiffSource.js';
-import { AI_CLI_CHANGES_VIEW_ID, AI_CLI_VIEW_CONTAINER_ID, AiCliChangesView } from './aiCliChangesView.js';
+import { AI_CLI_CHANGES_VIEW_ID, AI_CLI_VIEW_CONTAINER_ID, AiCliChangesView, openPendingFile } from './aiCliChangesView.js';
 
 const aiCliViewIcon = registerIcon('ai-cli-view-icon', Codicon.diffMultiple, localize('aiCliViewIcon', "View icon of the AI CLI view."));
 const category = localize2('aiCli', "AI CLI");
@@ -52,6 +59,78 @@ class AcceptAllAction extends Action2 {
 			notificationService.info(count === 1
 				? localize('aiCli.acceptedOne', "Accepted the changes in 1 file.")
 				: localize('aiCli.acceptedMany', "Accepted the changes in {0} files.", count));
+		}
+	}
+}
+
+/** Writes every pending file back to its baseline (created files are deleted), after a confirmation. */
+class RevertAllAction extends Action2 {
+	constructor() {
+		super({
+			id: 'aiCli.revertAll',
+			title: localize2('aiCli.revertAll', "Revert All AI Changes"),
+			category,
+			icon: Codicon.discard,
+			f1: true,
+			precondition: AiCliHasPending,
+			menu: { id: MenuId.ViewTitle, when: ContextKeyExpr.and(inChangesView, notWatchStyle), group: 'navigation', order: 1 },
+		});
+	}
+
+	async run(accessor: ServicesAccessor): Promise<void> {
+		const diffService = accessor.get(IAiCliDiffService);
+		const diffEditorService = accessor.get(IAiCliDiffEditorService);
+		const dialogService = accessor.get(IDialogService);
+		const files = diffService.files();
+		if (!files.length) {
+			return;
+		}
+		const { confirmed } = await dialogService.confirm({
+			message: files.length === 1
+				? localize('aiCli.revertAllOne', "Revert the AI changes in 1 file?")
+				: localize('aiCli.revertAllMany', "Revert the AI changes in {0} files?", files.length),
+			detail: localize('aiCli.revertAllDetail', "Each file goes back to its content before the AI CLI wrote it; files it created are deleted."),
+			primaryButton: localize({ key: 'aiCli.revertAllButton', comment: ['&& denotes a mnemonic'] }, "&&Revert"),
+		});
+		if (!confirmed) {
+			return;
+		}
+		for (const file of files) {
+			await diffEditorService.revertFile(file, true);
+		}
+	}
+}
+
+/** Quick pick over the pending files; the picked one opens for review. */
+class OpenPendingFileAction extends Action2 {
+	constructor() {
+		super({
+			id: 'aiCli.openPendingFile',
+			title: localize2('aiCli.openPendingFile', "Open Pending File..."),
+			category,
+			f1: true,
+			precondition: AiCliHasPending,
+		});
+	}
+
+	async run(accessor: ServicesAccessor): Promise<void> {
+		const diffService = accessor.get(IAiCliDiffService);
+		const quickInputService = accessor.get(IQuickInputService);
+		const labelService = accessor.get(ILabelService);
+		const contextKeyService = accessor.get(IContextKeyService);
+		const configurationService = accessor.get(IConfigurationService);
+		const commandService = accessor.get(ICommandService);
+		const diffEditorService = accessor.get(IAiCliDiffEditorService);
+		const items: (IQuickPickItem & { file: URI })[] = diffService.files().map(file => ({
+			file,
+			label: basename(file),
+			description: labelService.getUriLabel(dirname(file), { relative: true }),
+		}));
+		const picked = await quickInputService.pick(items, { placeHolder: localize('aiCli.openPendingFilePlaceholder', "Select a file with pending AI changes"), matchOnDescription: true });
+		if (picked) {
+			const watch = !!contextKeyService.getContextKeyValue<boolean>(AiCliAgentModeActive.key)
+				&& configurationService.getValue<string>(AiCliSetting.AgentModeStyle) === 'watch';
+			openPendingFile(picked.file, false, watch, commandService, diffEditorService);
 		}
 	}
 }
@@ -145,6 +224,8 @@ export function registerAiCliViews(): void {
 	}], container);
 
 	registerAction2(AcceptAllAction);
+	registerAction2(RevertAllAction);
+	registerAction2(OpenPendingFileAction);
 	registerAction2(MarkAllSeenAction);
 	// The multi diff of everything, from the view's title bar too.
 	registerAction2(class extends Action2 {

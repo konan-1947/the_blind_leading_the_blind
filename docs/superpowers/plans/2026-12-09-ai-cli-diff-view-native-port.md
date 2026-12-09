@@ -324,11 +324,13 @@ Hiện mỗi file diff là một webview chứa riêng một bản Monaco (`reta
 
 ### Task 6.1: Lệnh và phím tắt
 **Files:** Create `browser/aiCliActions.ts`
-- [ ] `registerAction2` cho: `aiCli.acceptFile`, `aiCli.revertFile`, `aiCli.acceptAll` (mọi file), `aiCli.revertAll`, `aiCli.nextFile` (Alt+L), `aiCli.prevFile` (Alt+H), `aiCli.openPendingFile` (quick pick), `aiCli.viewAllChanges`, `aiCli.toggleAgentMode`, `aiCli.focusAgent` ("Back to Agent"), `aiCli.closeSideEditors`.
-- [ ] `when`: Alt+H/L chỉ khi `aiCli.hasPending && !aiCli.ompFocused`; Ctrl+Shift+Y/Z chỉ khi `aiCliDiffEditorFocus` hoặc `aiCli.agentModeActive` (bản cũ không có `when`, đè phím mặc định của core — sửa luôn).
-- [ ] Kiểm trùng phím với keybinding mặc định của core: Ctrl+Shift+Y (Debug Console), Ctrl+Shift+Z (redo trên Linux/Windows!), Ctrl+Shift+A (bản cũ: `startSession`), Ctrl+Y/N trong editor. Lập bảng trong `docs/ai-cli/keybindings.md`, chốt với người dùng trước khi gộp. Đề xuất: Ctrl+Shift+Z chỉ trong diff editor; bỏ phím của `startSession`.
-- [ ] Command palette category "AI CLI".
-- [ ] Bỏ `commands`/`keybindings` tương ứng khỏi extension.
+- [x] (`toggleAgentMode`, `focusAgent`, `closeSideEditors` ở Task 6.4) `registerAction2` cho: `aiCli.acceptFile`, `aiCli.revertFile`, `aiCli.acceptAll` (mọi file), `aiCli.revertAll`, `aiCli.nextFile` (Alt+L), `aiCli.prevFile` (Alt+H), `aiCli.openPendingFile` (quick pick), `aiCli.viewAllChanges`, `aiCli.toggleAgentMode`, `aiCli.focusAgent` ("Back to Agent"), `aiCli.closeSideEditors`.
+- [x] `when`: Alt+H/L chỉ khi `aiCli.hasPending && !aiCli.ompFocused`; Ctrl+Shift+Y/Z chỉ khi `aiCliDiffEditorFocus` hoặc `aiCli.agentModeActive` (bản cũ không có `when`, đè phím mặc định của core — sửa luôn).
+- [ ] (bảng xong, chờ người dùng chốt) Kiểm trùng phím với keybinding mặc định của core: Ctrl+Shift+Y (Debug Console), Ctrl+Shift+Z (redo trên Linux/Windows!), Ctrl+Shift+A (bản cũ: `startSession`), Ctrl+Y/N trong editor. Lập bảng trong `docs/ai-cli/keybindings.md`, chốt với người dùng trước khi gộp. Đề xuất: Ctrl+Shift+Z chỉ trong diff editor; bỏ phím của `startSession`.
+- [x] Command palette category "AI CLI".
+- [x] (`openPendingFile` của extension còn, không lên palette: view core gọi nó trong Agent mode) Bỏ `commands`/`keybindings` tương ứng khỏi extension.
+
+- PR CP6b: Ctrl+Shift+Y/Z trong Agent mode chỉ khi không focus editor chữ/ô nhập/OMP (`AiCliAgentModeReview`), nhắm diff đang mở rồi file pending đầu (`reviewTarget()`). Context key `ai-cli-diff-view.ompFocused` vẫn do extension đặt tới CP8. Bỏ context `ai-cli-diff-view.hasPendingDiff` của extension.
 
 ### Task 6.2: Context key, status bar
 - [x] (một phần: `aiCli.hasPending`, `aiCli.pendingCount`; các key Agent mode ở Task 6.4) `aiCli.hasPending`, `aiCli.pendingCount`, `aiCli.agentModeActive`, `aiCli.agentModeStyle`, `aiCli.ompFocused` (đặt từ editor Claude UI/OMP ở CP8/CP10).

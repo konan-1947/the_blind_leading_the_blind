@@ -95,7 +95,6 @@ const core = {
   markSeen: (uris: readonly vscode.Uri[]) => vscode.commands.executeCommand<number>('_aiCli.markSeen', uris),
   rebaseSnapshots: (entries: readonly { uri: vscode.Uri; content: string | null }[]) =>
     vscode.commands.executeCommand<number>('_aiCli.rebaseSnapshots', entries),
-  getActiveDiff: () => vscode.commands.executeCommand<string | undefined>('_aiCli.getActiveDiff'),
   getOpenDiffs: () => vscode.commands.executeCommand<string[]>('_aiCli.getOpenDiffs'),
 };
 
@@ -270,12 +269,6 @@ export class DiffManager implements vscode.Disposable {
     return [...this.mirror.values()]
       .filter((file) => file.writes.some((e) => e.sessionKey === key && e.at < before))
       .map((file) => file.display);
-  }
-
-  /** The file of the active diff editor, else of the first open one. */
-  async getActiveFilePath(): Promise<string | undefined> {
-    const active = (await core.getActiveDiff()) ?? (await core.getOpenDiffs())?.[0];
-    return active ? vscode.Uri.parse(active).fsPath : undefined;
   }
 
   // ---- Resolving ----

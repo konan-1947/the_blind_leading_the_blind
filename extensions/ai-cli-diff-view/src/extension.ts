@@ -19,7 +19,6 @@ import { AgentChangesPanel } from './views/agentChangesPanel';
 import { TerminalPanelProvider } from './terminal/terminalPanel';
 import { TerminalSessionStore } from './terminal/terminalSessions';
 import { createClaudeUiBackend } from './claude/claudeUi';
-import { coalesce } from './util/coalesce';
 import { affectsAiCli, aiCliConfig, AiCliKey } from './util/aiCliConfig';
 
 const LOG_PREFIX = '[ai-cli-diff-view]';
@@ -386,8 +385,6 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
   debugLog('activate:standard commands registered');
 
   context.subscriptions.push(
-    vscode.commands.registerCommand('ai-cli-diff-view.nextFile', () => vscode.commands.executeCommand('aiCli.nextFile')),
-    vscode.commands.registerCommand('ai-cli-diff-view.prevFile', () => vscode.commands.executeCommand('aiCli.previousFile')),
     vscode.commands.registerCommand('ai-cli-diff-view.focusAgentTerminal', () => {
       if (!agentModeActive || !agentModeTerminal) {
         return;
@@ -413,19 +410,6 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
         terminalPanel.focusTerminal();
       }
     })
-  );
-
-  function updatePendingContext(): void {
-    const hasPending = diffManager.getPendingFiles().length > 0;
-    void vscode.commands.executeCommand('setContext', 'ai-cli-diff-view.hasPendingDiff', hasPending);
-  }
-
-  // Diff changes come in bursts (an agent writing many files):
-  // update the context key once per burst instead of once per event.
-  const pendingContextSoon = coalesce(updatePendingContext);
-  context.subscriptions.push(
-    { dispose: () => pendingContextSoon.dispose() },
-    diffManager.onDidChangeDiffs(() => pendingContextSoon.schedule())
   );
 
   if (context.workspaceState.get<boolean>(AGENT_MODE_WAS_ACTIVE_KEY) !== undefined) {

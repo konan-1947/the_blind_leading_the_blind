@@ -25,6 +25,21 @@ export const AiCliPendingCount = new RawContextKey<number>('aiCli.pendingCount',
 
 export const AiCliAgentModeActive = new RawContextKey<boolean>('aiCli.agentModeActive', false, localize('aiCli.agentModeActive', "Whether AI CLI Agent mode is on"));
 
+/** Set by the extension while the keyboard focus is in an OMP tab of its terminal panel (OMP owns the keys then). */
+export const AiCliOmpFocused = new RawContextKey<boolean>('ai-cli-diff-view.ompFocused', false);
+
+/**
+ * Agent mode with pending files and no text editor focused: Ctrl+Shift+Y / Z accept / revert the reviewed file
+ * (outside it they stay debug console / redo).
+ */
+export const AiCliAgentModeReview = ContextKeyExpr.and(
+	AiCliAgentModeActive,
+	AiCliHasPending,
+	AiCliOmpFocused.negate(),
+	ContextKeyExpr.not('editorTextFocus'),
+	ContextKeyExpr.not('inputFocus'),
+);
+
 /** `ai-cli-baseline:` URI holding the baseline of `file` (the file URI is kept in the query). */
 export function toBaselineUri(file: URI): URI {
 	return URI.from({ scheme: Schemas.aiCliBaseline, path: file.path, query: file.toString() });

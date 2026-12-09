@@ -16,7 +16,7 @@ import { ContextKeyExpr } from '../../../../../platform/contextkey/common/contex
 import { ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
 import { KeybindingWeight } from '../../../../../platform/keybinding/common/keybindingsRegistry.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
-import { AiCliDiffEditorActive, AiCliHasPending, AiCliInBaselineDiff, AiCliMultiDiffItem, fromBaselineUri, toBaselineUri } from '../../common/aiCli.js';
+import { AiCliAgentModeReview, AiCliDiffEditorActive, AiCliHasPending, AiCliInBaselineDiff, AiCliMultiDiffItem, AiCliOmpFocused, fromBaselineUri, toBaselineUri } from '../../common/aiCli.js';
 import { acceptHunk, hunkAtLine, IHunkMapping, rejectHunk } from '../../common/hunks.js';
 import { AiCliDiffEditorInput } from './aiCliDiffEditorInput.js';
 import { IAiCliDiffEditorService } from './aiCliDiffEditorService.js';
@@ -154,7 +154,8 @@ abstract class FileAction extends Action2 {
 		// From a multi diff file header: stay in the multi diff (no text editor, no next file).
 		const fromMultiDiff = URI.isUri(arg);
 		const service = accessor.get(IAiCliDiffEditorService);
-		const file = fromMultiDiff ? arg : service.activeDiffFile();
+		// Elsewhere (Agent mode): the active diff, else the file its preview most likely shows.
+		const file = fromMultiDiff ? arg : service.reviewTarget();
 		if (file) {
 			await this.resolve(service, file, fromMultiDiff);
 		}
@@ -172,9 +173,9 @@ class AcceptFileAction extends FileAction {
 			title: localize2('aiCli.acceptFile', "Accept All Changes in File"),
 			category,
 			icon: Codicon.checkAll,
-			precondition: ContextKeyExpr.or(AiCliDiffEditorActive, AiCliMultiDiffItem),
+			precondition: ContextKeyExpr.or(AiCliDiffEditorActive, AiCliMultiDiffItem, AiCliAgentModeReview),
 			keybinding: {
-				when: AiCliDiffEditorActive,
+				when: ContextKeyExpr.or(AiCliDiffEditorActive, AiCliAgentModeReview),
 				primary: KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyY,
 				weight,
 			},
@@ -197,9 +198,9 @@ class RevertFileAction extends FileAction {
 			title: localize2('aiCli.revertFile', "Reject All Changes in File"),
 			category,
 			icon: Codicon.discard,
-			precondition: ContextKeyExpr.or(AiCliDiffEditorActive, AiCliMultiDiffItem),
+			precondition: ContextKeyExpr.or(AiCliDiffEditorActive, AiCliMultiDiffItem, AiCliAgentModeReview),
 			keybinding: {
-				when: AiCliDiffEditorActive,
+				when: ContextKeyExpr.or(AiCliDiffEditorActive, AiCliAgentModeReview),
 				primary: KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyZ,
 				weight,
 			},
@@ -243,6 +244,12 @@ class GoToFileAction extends Action2 {
 			icon: next ? Codicon.arrowRight : Codicon.arrowLeft,
 			precondition: AiCliHasPending,
 			f1: true,
+			keybinding: {
+				// Alt+H / Alt+L: shadows the accessible view (Alt+H) and the find toggles (Alt+L) while files are pending.
+				when: ContextKeyExpr.and(AiCliHasPending, AiCliOmpFocused.negate()),
+				primary: KeyMod.Alt | (next ? KeyCode.KeyL : KeyCode.KeyH),
+				weight,
+			},
 			menu: { id: MenuId.EditorTitle, when: AiCliDiffEditorActive, group: 'navigation', order: next ? 6 : 5 },
 		});
 	}

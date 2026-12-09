@@ -50,6 +50,15 @@ export const AI_CLI_CHANGES_VIEW_ID = 'workbench.aiCli.changes';
 /** Watch style: the extension opens a pending file as a file tab of its panel (until Task 6.5). */
 const EXTENSION_OPEN_PENDING_FILE = 'ai-cli-diff-view.openPendingFile';
 
+/** Opens a pending file for review: a file tab of the extension's panel in Watch style, else the AI CLI diff editor (beside the agent in Agent mode). */
+export function openPendingFile(file: URI, preserveFocus: boolean, watchStyle: boolean, commandService: ICommandService, diffEditorService: IAiCliDiffEditorService): void {
+	if (watchStyle && CommandsRegistry.getCommand(EXTENSION_OPEN_PENDING_FILE)) {
+		commandService.executeCommand(EXTENSION_OPEN_PENDING_FILE, file.fsPath);
+		return;
+	}
+	diffEditorService.openDiff(file, { preserveFocus });
+}
+
 interface ISessionElement {
 	readonly kind: 'session';
 	readonly key: SessionKey;
@@ -186,12 +195,7 @@ export class AiCliChangesView extends ViewPane {
 	}
 
 	private open(file: URI, preserveFocus: boolean): void {
-		// Review style (and outside Agent mode): the diff editor, beside the agent panel in Agent mode.
-		if (this.watchStyle() && CommandsRegistry.getCommand(EXTENSION_OPEN_PENDING_FILE)) {
-			this.commandService.executeCommand(EXTENSION_OPEN_PENDING_FILE, file.fsPath);
-			return;
-		}
-		this.diffEditorService.openDiff(file, { preserveFocus });
+		openPendingFile(file, preserveFocus, this.watchStyle(), this.commandService, this.diffEditorService);
 	}
 
 	private async refresh(): Promise<void> {

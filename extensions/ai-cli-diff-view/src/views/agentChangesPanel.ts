@@ -123,7 +123,7 @@ export class AgentChangesPanel implements vscode.WebviewViewProvider, vscode.Dis
       } else if (msg.type === 'markSessionSeen' && typeof (message as { key?: unknown }).key === 'string') {
         this.markSessionSeen?.((message as { key: string }).key);
       } else if (msg.type === 'acceptAllChanges') {
-        void vscode.commands.executeCommand('ai-cli-diff-view.acceptAllChanges');
+        void vscode.commands.executeCommand('aiCli.acceptAll');
       } else if (msg.type === 'action') {
         const action = (message as { action?: string }).action;
         if (action === 'toggleDiff') { this.actions.toggleDiff(); }
