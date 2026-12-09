@@ -48,6 +48,11 @@ import { aiCliConfig, AiCliKey } from '../util/aiCliConfig';
 const SETTINGS_KEY = 'ai-cli-diff-view.terminal.settings';
 const CLAUDE_UI_APPEARANCE_KEY = 'ai-cli-diff-view.claudeUi.appearance';
 const INTRODUCE_SEEN_KEY = 'ai-cli-diff-view.introduce.seen';
+
+/** The AI CLI walkthrough of the Welcome page (core, gettingStartedContent.ts). */
+function openWalkthrough(): void {
+  void vscode.commands.executeCommand('workbench.action.openWalkthrough', 'aiCli', false);
+}
 const MAX_IMAGE_PREVIEW_BYTES = 10 * 1024 * 1024;
 
 export class TerminalPanelProvider implements vscode.WebviewViewProvider {
@@ -170,7 +175,7 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
   }
 
   showIntroduce(): void {
-    void this.webview?.postMessage({ type: 'openIntroduce' });
+    openWalkthrough();
   }
 
   showSettings(): void {
@@ -653,7 +658,6 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
     const xtermDir = vscode.Uri.joinPath(this.context.extensionUri, 'media', 'xterm');
     const iconsDir = vscode.Uri.joinPath(this.context.extensionUri, 'media', 'file-icons');
     const appIconsDir = vscode.Uri.joinPath(this.context.extensionUri, 'media', 'icons');
-    const introDir = vscode.Uri.joinPath(this.context.extensionUri, 'media', 'introduce');
     // Pending Files footer cat images; roots must be folders (VS Code only serves files strictly inside one).
     const mediaDir = vscode.Uri.joinPath(this.context.extensionUri, 'media');
     const monacoDir = vscode.Uri.joinPath(this.context.extensionUri, 'node_modules', 'monaco-editor', 'min');
@@ -668,7 +672,7 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
 
     webview.options = {
       enableScripts: true,
-      localResourceRoots: [xtermDir, iconsDir, appIconsDir, introDir, mediaDir, monacoDir, webviewDir, claudeUiDir, codiconsDir, ...previewLibDirs, ...workspaceDirs],
+      localResourceRoots: [xtermDir, iconsDir, appIconsDir, mediaDir, monacoDir, webviewDir, claudeUiDir, codiconsDir, ...previewLibDirs, ...workspaceDirs],
     };
     this.attachClaudeUi(webview);
 
@@ -720,8 +724,10 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
             this.pendingAgentFilePreviewPath = undefined;
             void this.webview?.postMessage({ type: 'showFilePreview', path: filePath });
           }
+          // First use: the AI CLI walkthrough, once (also skipped for users who saw the old slideshow)
           if (!this.context.globalState.get<boolean>(INTRODUCE_SEEN_KEY)) {
-            void this.webview?.postMessage({ type: 'showIntroduce' });
+            void this.context.globalState.update(INTRODUCE_SEEN_KEY, true);
+            openWalkthrough();
           }
           return;
         case 'createSession': {
@@ -989,8 +995,8 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
           void this.diffManager.revertFromPreview(msg.path)
             .catch((err: unknown) => this.postDiffPreviewError(msg.path, err));
           return;
-        case 'introduceSeen':
-          void this.context.globalState.update(INTRODUCE_SEEN_KEY, true);
+        case 'openWalkthrough':
+          openWalkthrough();
           return;
         case 'terminalFocusState':
           this.onTerminalFocusState(!!msg.focused);

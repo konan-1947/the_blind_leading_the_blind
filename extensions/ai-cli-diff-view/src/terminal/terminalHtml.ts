@@ -61,11 +61,6 @@ const CLAUDE_CODE_FONT_OPTIONS: ReadonlyArray<{ label: string; value: string }> 
   ...FONT_OPTIONS.map((f) => ({ label: f.label, value: f.value })),
 ];
 
-export interface IntroSlide {
-  src: string;
-  caption: string;
-}
-
 export interface BuildTerminalHtmlArgs {
   webview: vscode.Webview;
   extensionUri: vscode.Uri;
@@ -118,20 +113,8 @@ export function buildTerminalHtml(args: BuildTerminalHtmlArgs): string {
     mermaid: webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'node_modules', 'mermaid', 'dist', 'mermaid.min.js')).toString(),
   };
 
-  const introBase = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'media', 'introduce'));
   const catDiffImg = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'media', 'meo_diff_wide.png')).toString();
   const catIdleImg = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'media', 'meo_ngu_wide.png')).toString();
-  const introSlides: IntroSlide[] = [
-    { src: `${introBase}/sidebar-inline-diff.png`,   caption: 'Welcome to AI CLI Diff — every AI edit becomes a diff you accept or reject block by block.' },
-    { src: `${introBase}/sidebar-pending-files.png`, caption: 'See every changed file in its real folder structure, with +/- line counts.' },
-    { src: `${introBase}/agent-mode.png`,            caption: 'Agent mode: the terminal takes the editor area, with changed files beside it.' },
-    { src: `${introBase}/agent-aggregate-diff.png`,  caption: 'Review all changes on one page, and accept or reject whole files.' },
-    { src: `${introBase}/agent-file-diff.png`,       caption: 'Click a file in the tree to jump straight to its changes.' },
-    { src: `${introBase}/agent-preview-csv.png`,     caption: 'Preview CSV, Markdown, images and code without leaving the terminal.' },
-    { src: `${introBase}/agent-preview-mermaid.png`, caption: 'Mermaid diagrams render right in the panel.' },
-    { src: `${introBase}/sidebar-settings.png`,      caption: 'Choose which files are tracked and customize the terminal from Settings.' },
-  ];
-
   const nonce = randomNonce();
   const csp = [
     `default-src 'none'`,
@@ -1394,99 +1377,6 @@ ${SESSION_LIST_CSS}
     .aggregate-file-actions { width: 100%; margin-left: 26px; padding-bottom: 3px; }
   }
 
-  /* Introduce overlay */
-  #introduce-overlay {
-    position: absolute;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.55);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
-    z-index: 20;
-    font-family: var(--vscode-font-family);
-    font-size: 12px;
-  }
-  #introduce-overlay[hidden] { display: none; }
-  .intro-card {
-    background: var(--vscode-sideBar-background, #1e1e1e);
-    color: var(--vscode-foreground);
-    border: 1px solid var(--vscode-panel-border, rgba(128,128,128,0.3));
-    border-radius: 6px;
-    width: 100%;
-    max-width: 520px;
-    max-height: 100%;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    box-shadow: 0 6px 24px rgba(0,0,0,0.35);
-  }
-  .intro-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 10px 12px;
-    border-bottom: 1px solid var(--vscode-panel-border, rgba(128,128,128,0.25));
-  }
-  .intro-head h2 {
-    margin: 0;
-    font-size: 12px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    opacity: 0.85;
-  }
-  #btn-intro-close {
-    background: transparent;
-    color: var(--vscode-icon-foreground, var(--vscode-foreground));
-    border: none;
-    cursor: pointer;
-    line-height: 0;
-    padding: 3px;
-    border-radius: 4px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    transition: background 0.12s, color 0.12s;
-  }
-  #btn-intro-close:hover { background: var(--vscode-toolbar-hoverBackground, rgba(128,128,128,0.18)); }
-  .intro-body {
-    padding: 12px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
-    overflow: auto;
-    flex: 1 1 auto;
-    min-height: 0;
-  }
-  #intro-img {
-    width: 100%;
-    aspect-ratio: 1919 / 1023;
-    height: auto;
-    object-fit: contain;
-    border-radius: 4px;
-    background: var(--vscode-editor-background, #1e1e1e);
-    border: 1px solid var(--vscode-panel-border, rgba(128,128,128,0.2));
-  }
-  #intro-caption {
-    margin: 0;
-    text-align: center;
-    line-height: 1.4;
-    opacity: 0.92;
-  }
-  .intro-footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 10px 12px;
-    border-top: 1px solid var(--vscode-panel-border, rgba(128,128,128,0.25));
-  }
-  #intro-counter { opacity: 0.7; font-size: 11px; }
-  .intro-nav { display: flex; gap: 8px; }
-  #btn-intro-prev[disabled] { opacity: 0.5; cursor: default; }
-
   .actions {
     display: flex;
     justify-content: space-between;
@@ -1957,30 +1847,6 @@ ${CLAUDE_CODE_FONT_OPTIONS.map((f) => `            <option value="${escapeAttr(f
         <div id="file-preview-render" hidden></div>
         <div id="file-preview-editor"></div>
       </section>
-    </div>
-    <div id="introduce-overlay" hidden>
-      <div class="intro-card">
-        <div class="intro-head">
-          <h2>Introduction</h2>
-          <button id="btn-intro-close" type="button" aria-label="Close">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <line x1="18" y1="6" x2="6" y2="18"/>
-              <line x1="6" y1="6" x2="18" y2="18"/>
-            </svg>
-          </button>
-        </div>
-        <div class="intro-body">
-          <img id="intro-img" src="" alt="">
-          <p id="intro-caption"></p>
-        </div>
-        <div class="intro-footer">
-          <span id="intro-counter">1 / 4</span>
-          <div class="intro-nav">
-            <button id="btn-intro-prev" class="btn btn-secondary" type="button">Prev</button>
-            <button id="btn-intro-next" class="btn btn-primary" type="button">Next</button>
-          </div>
-        </div>
-      </div>
     </div>
   </div>
   <script nonce="${nonce}" src="${xtermJs}"></script>
@@ -3116,8 +2982,6 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
           btnInstallFont.disabled = false;
           btnInstallFont.textContent = 'Retry install';
           setInstallStatus(msg.error || 'Install failed', 'err');
-        } else if (msg.type === 'showIntroduce') {
-          openIntro();
         } else if (msg.type === 'agentModeState') {
           setAgentModeState(msg.active, msg.style);
         } else if (msg.type === 'openFileTab') {
@@ -3129,8 +2993,6 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
           sessionsMenu.update(msg.rows, msg.html);
         } else if (msg.type === 'toggleDiffPreview') {
           btnViewDiff.click();
-        } else if (msg.type === 'openIntroduce') {
-          openIntro();
         } else if (msg.type === 'openSettings') {
           btnOpen.click();
         } else if (msg.type === 'showDiffPreview') {
@@ -3142,7 +3004,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
             const active = document.activeElement;
             const typing = active && active !== document.body
               && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) && !active.closest('.xterm');
-            const overlayOpen = ['diff-preview-overlay', 'file-preview-overlay', 'settings-overlay', 'introduce-overlay']
+            const overlayOpen = ['diff-preview-overlay', 'file-preview-overlay', 'settings-overlay']
               .some((id) => { const el = document.getElementById(id); return el && !el.hidden; });
             if (typing || overlayOpen) return;
           }
@@ -3757,55 +3619,9 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
       fClaudeFg.addEventListener('input', () => { fClaudeFgHex.textContent = fClaudeFg.value; });
       fClaudeAccent.addEventListener('input', () => { fClaudeAccentHex.textContent = fClaudeAccent.value; });
 
-      // ---- Introduce overlay ----
-      const INTRO_SLIDES = ${JSON.stringify(introSlides)};
-      const introOverlay = document.getElementById('introduce-overlay');
-      const introImg = document.getElementById('intro-img');
-      const introCaption = document.getElementById('intro-caption');
-      const introCounter = document.getElementById('intro-counter');
-      const btnIntroOpen = document.getElementById('btn-introduce');
-      const btnIntroClose = document.getElementById('btn-intro-close');
-      const btnIntroPrev = document.getElementById('btn-intro-prev');
-      const btnIntroNext = document.getElementById('btn-intro-next');
-      let introIdx = 0;
-      let introSeenSent = false;
-
-      function renderIntro() {
-        const slide = INTRO_SLIDES[introIdx];
-        introImg.src = slide.src;
-        introImg.alt = slide.caption;
-        introCaption.textContent = slide.caption;
-        introCounter.textContent = (introIdx + 1) + ' / ' + INTRO_SLIDES.length;
-        btnIntroPrev.disabled = introIdx === 0;
-        btnIntroNext.textContent = introIdx === INTRO_SLIDES.length - 1 ? 'Done' : 'Next';
-      }
-
-      function openIntro() {
-        introIdx = 0;
-        renderIntro();
-        introOverlay.hidden = false;
-      }
-
-      function closeIntro() {
-        introOverlay.hidden = true;
-        if (!introSeenSent) {
-          introSeenSent = true;
-          vscode.postMessage({ type: 'introduceSeen' });
-        }
-      }
-
-      btnIntroOpen.addEventListener('click', openIntro);
-      btnIntroClose.addEventListener('click', closeIntro);
-      btnIntroPrev.addEventListener('click', () => {
-        if (introIdx > 0) { introIdx--; renderIntro(); }
-      });
-      btnIntroNext.addEventListener('click', () => {
-        if (introIdx < INTRO_SLIDES.length - 1) {
-          introIdx++;
-          renderIntro();
-        } else {
-          closeIntro();
-        }
+      // Introduce: the AI CLI walkthrough of the Welcome page
+      document.getElementById('btn-introduce').addEventListener('click', () => {
+        vscode.postMessage({ type: 'openWalkthrough' });
       });
     })();
   </script>

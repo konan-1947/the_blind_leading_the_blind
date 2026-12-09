@@ -215,7 +215,7 @@ export type IncomingMessage =
   | { type: 'filePreviewEdit'; path: string; content: string }
   | { type: 'filePreviewSave'; path: string }
   | { type: 'filePreviewOpenBeside'; path: string }
-  | { type: 'introduceSeen' }
+  | { type: 'openWalkthrough' }
   | { type: 'terminalFocusState'; focused: boolean }
   | { type: 'sessionTitle'; title: string }
   | { type: 'activeSession'; id: string }

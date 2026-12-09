@@ -114,7 +114,7 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
     },
     {
       toggleDiff: () => agentModeTerminal?.toggleDiffPreview(),
-      showIntroduce: () => agentModeTerminal?.showIntroduce(),
+      showIntroduce: () => { void vscode.commands.executeCommand('workbench.action.openWalkthrough', 'aiCli', false); },
       showSettings: () => agentModeTerminal?.showSettings(),
       toggleAgentMode: () => { void vscode.commands.executeCommand('aiCli.toggleAgentMode'); },
     },
