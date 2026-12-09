@@ -28,6 +28,7 @@ import { AiCliDiffService, IAiCliDiffService } from './diff/aiCliDiffService.js'
 import { registerAiCliHunkActions } from './diff/aiCliHunkActions.js';
 import { AiCliMultiDiffSource, ViewAllAiChangesAction } from './diff/aiCliMultiDiffSource.js';
 import { AiCliSideEditorsStatusBarEntry, registerAgentModeActions } from './agentMode/agentModeActions.js';
+import { AiCliAuxiliaryBarAutoHide } from './agentMode/auxiliaryBarAutoHide.js';
 import { AiCliAgentModeService, IAiCliAgentModeService } from './agentMode/agentModeService.js';
 import { AiCliWatchFileTabs, IAiCliWatchFileTabs, registerWatchFileTabActions } from './agentMode/watchFileTabs.js';
 import { AiCliMermaidPreviewProvider, registerMermaidPreview } from './preview/aiCliMermaidPreview.js';
@@ -118,6 +119,7 @@ registerWorkbenchContribution2(AiCliMermaidPreviewProvider.ID, AiCliMermaidPrevi
 registerWorkbenchContribution2(AiCliMultiDiffSource.ID, AiCliMultiDiffSource, WorkbenchPhase.BlockStartup);
 registerWorkbenchContribution2(AiCliBridgeNotifier.ID, AiCliBridgeNotifier, WorkbenchPhase.AfterRestored);
 registerWorkbenchContribution2(AiCliSideEditorsStatusBarEntry.ID, AiCliSideEditorsStatusBarEntry, WorkbenchPhase.AfterRestored);
+registerWorkbenchContribution2(AiCliAuxiliaryBarAutoHide.ID, AiCliAuxiliaryBarAutoHide, WorkbenchPhase.AfterRestored);
 
 registerAiCliBridgeCommands();
 registerAiCliHunkActions();

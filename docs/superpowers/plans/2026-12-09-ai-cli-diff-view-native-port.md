@@ -361,12 +361,13 @@ Hiện mỗi file diff là một webview chứa riêng một bản Monaco (`reta
   - Review: file pending mở từ Explorer/Changes view → diff cạnh panel. Watch: vẫn mở file tab trong panel của extension (Task 6.5).
   - Đóng panel agent (không phải đóng cửa sổ) → thoát Agent mode. Context key mới `aiCli.agentModeActive` thay `ai-cli-diff-view.agentModeActive`; view của extension dùng nó, bỏ `terminalVisible`.
   - Lệnh core: `aiCli.toggleAgentMode`, `aiCli.closeSideEditors`, `aiCli.focusAgent`; nội bộ `aiCli.enterAgentMode`/`exitAgentMode`/`_aiCli.agentModeActive`. Extension theo core qua `ai-cli-diff-view._onDidChangeAgentMode` (mở/đóng panel). `wasActive` cũ của extension được chuyển sang core một lần.
-  - Chưa làm: ẩn auxiliary bar khi hẹp; mở view Changes khi bật (view PENDING FILES của extension còn tới CP10).
+  - PR CP6h: `AiCliAuxiliaryBarAutoHide` ẩn auxiliary bar khi người dùng kéo nó từ ≥ 1/4 xuống < 1/4 màn hình trong Agent mode (một lần mỗi lần kéo, không ẩn bar vốn đã hẹp; `common/narrowCrossing.ts` + test).
+  - Chưa làm: mở view Changes khi bật (view PENDING FILES của extension còn tới CP10).
 
 ### Task 6.5: Watch mode và "seen"
 **Files:** Create `browser/agentMode/watchFileTabs.ts`
 - [x] (mở bằng `_aiCli.openWatchFile` từ view Changes và từ link file trong terminal; nút `aiCli.showFileChanges` mở diff AI cạnh panel, nút accept/reject từng hunk ẩn ở Watch) File tab của Watch = editor thường của core: chế độ Preview (markdown dùng `markdown.showPreview` của extension built-in `markdown-language-features`; ảnh dùng `media-preview`; mermaid xem Task 6.6; CSV: mở text), Diff (= `AiCliDiffEditorInput` ẩn nút accept từng hunk), Source.
-- [x] (chỉ ở Watch, file mà session bận đã ghi; mở lại khi session hết bận hoặc rời Watch) Khoá khi session đang ghi bận: đặt `readonly` cho model bằng `IFilesConfigurationService.updateReadonly(uri, true)` (có sẵn cho "Set Active Editor Readonly in Session"); mở lại khi session xong.
+- [x] (chỉ ở Watch, file mà session bận đã ghi; mở lại khi session hết bận hoặc rời Watch; test `test/browser/watchFileTabs.test.ts`) Khoá khi session đang ghi bận: đặt `readonly` cho model bằng `IFilesConfigurationService.updateReadonly(uri, true)` (có sẵn cho "Set Active Editor Readonly in Session"); mở lại khi session xong.
 - [ ] Xung đột: file đổi dưới sửa chưa lưu → dùng conflict của core (save conflict "Compare / Overwrite / Revert"), thêm lựa chọn "Lấy bản của AI" bằng action riêng.
 - [~] (đã làm: nút `aiCli.markFileSeen` trên title, lần sửa đầu tiên; còn: tin nhắn mới cho session idle ở CP10, commit ở Task 5.3) "Seen": nút Seen trên title của editor; lần sửa đầu tiên của người dùng; user gửi tin nhắn mới cho session idle (SessionMonitor, CP10); commit (Task 5.3 + aiCliHost).
 - [x] (editor được theo dõi ở `aiCli.watch.openedFiles`; editor còn sửa dở không đóng; editor sót lại được đóng khi khởi động) Đóng mọi file tab của Watch khi rời Watch/Agent mode; không khôi phục sau reload (giữ như cũ).
