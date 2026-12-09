@@ -169,28 +169,32 @@ Mục đích: app có đủ tính năng 6.3.1 ngay, trước khi chuyển gì v�
 
 ---
 
-## Checkpoint 3: Lưới an toàn: test cho phần lõi
+## Checkpoint 3: Lưới an toàn: test cho phần lõi ✅ 2026-12-10
 
 Extension không có test tự động nào (chỉ `typecheck`). Trước khi viết lại, chốt hành vi bằng test.
 
 ### Task 3.1: Tách code thuần
 **Files:** Create `src/vs/workbench/contrib/aiCli/common/{eol.ts, attributionLedger.ts, pathRules.ts, burstMeter.ts, treeOrder.ts}`
-- [ ] Chuyển sang core, viết lại theo style core (tab, `Disposable`, `Emitter`), không import `vscode`:
+- [x] Chuyển sang core, viết lại theo style core (tab, `Disposable`, `Emitter`), không import `vscode`:
   - `eol.ts` ← `src/diff/eol.ts` (40 dòng).
   - `attributionLedger.ts` ← `src/diff/attributionLedger.ts` (154): thay `Memento` bằng interface `{ get(): string | undefined; set(v: string): void }` để test được.
   - `pathRules.ts` ← phần thuần của `src/watcher/fileTypeRules.ts` (226) + `pathExclusions.ts` (269): danh sách mặc định, khớp `includedPaths`/`excludedPaths` kiểu gitignore, `looksBinary`. Dùng `IgnoreFile` của core (`src/vs/workbench/services/search/common/ignoreFile.ts`) thay gói `ignore` nếu khớp đủ cú pháp (`!`, `**`, `/` đầu); nếu không đủ, đưa gói `ignore` vào `package.json` gốc (MIT).
   - `burstMeter.ts` ← `src/watcher/writeBurstMeter.ts` (74).
   - `treeOrder.ts` ← `src/diff/treeOrder.ts` (34), bỏ phụ thuộc `vscode.workspace`.
-- [ ] Extension import các module này? Không (extension không import được core). Trong CP3 chỉ có bản core + test; extension vẫn dùng bản của nó tới khi CP5 xoá.
+- [x] Extension import các module này? Không (extension không import được core). Trong CP3 chỉ có bản core + test; extension vẫn dùng bản của nó tới khi CP5 xoá.
 
 ### Task 3.2: Unit test
 **Files:** Create `src/vs/workbench/contrib/aiCli/test/common/{eol,attributionLedger,pathRules,burstMeter,treeOrder}.test.ts`, `test/common/hunkParity.test.ts`
-- [ ] `eol`: CRLF↔LF, file trộn EOL, file không có dòng cuối (case L01–L03 trong `docs/TEST_BASELINE_AND_DIFF.md` của extension).
-- [ ] `attributionLedger`: record/reattribute trong cửa sổ 5 s, renameKey `claude-sid:` → tab id, prune theo snapshot, TTL orphan 60 s, save/load.
-- [ ] `pathRules`: mọi ví dụ trong mô tả setting `includedPaths` của `package.json` (`*.prisma`, `Jenkinsfile`, `config.*.local`, `templates/**/*.tpl`, `/scripts/*`, `!*.lock`), `packages` chỉ bị loại khi có `.sln` cạnh, gitignore lồng nhau, `ignorecase` chỉ tắt trên Linux.
-- [ ] `hunkParity`: 30 cặp (trước, sau) lấy từ `code_to_test/` và từ các case E01–E05 của extension; với mỗi cặp ghi lại hunk của `hunkCalculator.ts` (cũ) và của `linesDiffComputers.getDefault()` (core). Test khẳng định: áp dụng "accept tất cả" và "reject tất cả" theo từng hunk của core cho ra đúng nội dung sau/trước. Ghi các cặp mà cách gom khác nhau vào `docs/ai-cli/hunk-differences.md` để người dùng duyệt (D5).
+- [x] `eol`: CRLF↔LF, file trộn EOL, file không có dòng cuối (case L01–L03 trong `docs/TEST_BASELINE_AND_DIFF.md` của extension).
+- [x] `attributionLedger`: record/reattribute trong cửa sổ 5 s, renameKey `claude-sid:` → tab id, prune theo snapshot, TTL orphan 60 s, save/load.
+- [x] `pathRules`: mọi ví dụ trong mô tả setting `includedPaths` của `package.json` (`*.prisma`, `Jenkinsfile`, `config.*.local`, `templates/**/*.tpl`, `/scripts/*`, `!*.lock`), `packages` chỉ bị loại khi có `.sln` cạnh, gitignore lồng nhau, `ignorecase` chỉ tắt trên Linux.
+- [x] `hunkParity`: 30 cặp (trước, sau) lấy từ `code_to_test/` và từ các case E01–E05 của extension; với mỗi cặp ghi lại hunk của `hunkCalculator.ts` (cũ) và của `linesDiffComputers.getDefault()` (core). Test khẳng định: áp dụng "accept tất cả" và "reject tất cả" theo từng hunk của core cho ra đúng nội dung sau/trước. Ghi các cặp mà cách gom khác nhau vào `docs/ai-cli/hunk-differences.md` để người dùng duyệt (D5).
 - **Kiểm tra:** `./scripts/test.sh --runGlob "**/aiCli/test/**/*.test.js"` (hoặc `npm run test-node -- --run …`).
 - **Xong khi:** mọi test xanh; file khác biệt đã được người dùng xem.
+
+**Kết quả:** `common/{eol,attributionLedger,gitignore,pathRules,burstMeter,treeOrder}.ts`; 67 test xanh (`npm run test-node -- --runGlob "**/aiCli/test/**/*.test.js"`).
+- Không dùng `IgnoreFile` của core (chỉ gần đúng, không phân biệt ignored/unignored mà `!*.lock` cần) và không thêm gói `ignore`: viết `gitignore.ts`, so với gói `ignore` trên 15.322 cặp (mẫu, path): 0 khác biệt.
+- `hunkParity.test.ts`: 31 case (`hunkFixtures.ts`), accept/reject từng hunk của core luôn hội tụ về nội dung mới/cũ và không sinh hunk mới. So cách gom với bản cũ: `scripts/ai-cli/hunk-differences.mts` → [docs/ai-cli/hunk-differences.md](../../ai-cli/hunk-differences.md) (24/31 giống; **chờ người dùng duyệt**).
 
 **Gợi ý commit:** `aiCli: pure helpers with unit tests`.
 
