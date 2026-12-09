@@ -139,3 +139,11 @@ So với subagent (tool Agent):
 - 2026-12-09: Ghi lại nhược điểm đã biết của sub session (bản `dev` 6.3.1), gồm cả việc không preview được nội dung đa phương tiện.
 - 2026-12-09: Xong Checkpoint 2 (extension built-in, chặn bản Open VSX, mốc hiệu năng). **Việc của chủ dự án:** thu hồi khoá API `anyrouter` còn trong lịch sử git repo extension (R1).
 - 2026-12-10: Xong Checkpoint 3 của kế hoạch chi tiết (code thuần vào `src/vs/workbench/contrib/aiCli/common/`, 67 unit test). Cách gom hunk của core khác bản cũ ở 7/31 case, chờ duyệt: [docs/ai-cli/hunk-differences.md](docs/ai-cli/hunk-differences.md).
+- 2026-12-10: Xong Checkpoint 4 (diff native): diff inline của core thay webview Monaco từng file, Accept/Reject từng hunk (Ctrl+Y/Ctrl+N), "View All AI Changes" bằng multi-diff; extension vẫn giữ trạng thái và đồng bộ baseline sang core. Đo lại (`node scripts/ai-cli/bench-diff.mts 20 50`):
+
+  | N | pending sau | ổn định sau | RSS trước | RSS đỉnh | RSS sau |
+  |---|---|---|---|---|---|
+  | 20 | 5.2 s (CP2: 3.1) | 11.3 s (14.0) | 2086 MB (2247) | 2771 MB (3082) | 2574 MB (2770) |
+  | 50 | 5.1 s (5.8) | 12.7 s (18.8) | 2122 MB (2297) | 2911 MB (3143) | 2699 MB (2737) |
+
+  Ổn định nhanh hơn rõ (N=50: −32%) và RSS đỉnh thấp hơn; mức tăng so với lúc đầu ở N=50 thì cao hơn (+577 MB, CP2: +440 MB) và "pending sau" ở N=20 chậm hơn. Watcher vẫn chạy trong extension, chuyển ở CP5, nên đo lại sau CP5. Overlay aggregate của Agent mode còn dùng webview, dời sang CP10.

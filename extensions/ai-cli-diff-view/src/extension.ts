@@ -11,7 +11,6 @@ import { SessionTitles } from './sessions/sessionTitle';
 import { ClaudeProcessSource } from './sessions/claudeProcessSource';
 import { groupPendingBySession } from './sessions/sessionGroups';
 import { buildSessionRows } from './sessions/sessionRows';
-import { DiffEditorProvider, DIFF_EDITOR_VIEW_TYPE } from './diff/diffWebviewPanel';
 import { IAiRunner } from './runner/aiRunner';
 import { WorkspaceWatcher } from './watcher/workspaceWatcher';
 import { migrateLegacyTextFileSettings, refreshTextFileRules } from './watcher/fileTypeRules';
@@ -92,18 +91,6 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
   context.subscriptions.push({ dispose: () => diffManager.flushPendingSave() });
   debugLog('activate:core services constructed');
 
-  const diffEditorProvider = new DiffEditorProvider(context.extensionUri, diffManager);
-  context.subscriptions.push(
-    vscode.window.registerCustomEditorProvider(
-      DIFF_EDITOR_VIEW_TYPE,
-      diffEditorProvider,
-      {
-        webviewOptions: { retainContextWhenHidden: true },
-        supportsMultipleEditorsPerDocument: false,
-      }
-    )
-  );
-  debugLog('activate:custom editor provider registered');
 
 
   let activeRunner: IAiRunner | undefined;
@@ -646,7 +633,6 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
     if (
       agentModeActive && agentModeTerminal
       && tab.input instanceof vscode.TabInputCustom
-      && tab.input.viewType !== 'ai-cli-diff-view.diffEditor'
       && tab.input.uri.scheme === 'file'
     ) {
       const fsPath = tab.input.uri.fsPath;
@@ -665,17 +651,8 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
       void vscode.window.tabGroups.close(tab).then(() => {
         agentModeTerminal?.openFileInAgent(fsPath);
       });
-      return;
     }
-    if (!diffManager.hasPendingDiff(fsPath)) { return; }
-    void (async () => {
-      try {
-        await vscode.window.tabGroups.close(tab);
-        await diffManager.openDiff(fsPath);
-      } catch (err) {
-        console.error('[ai-cli-diff] auto-route failed:', err);
-      }
-    })();
+    // Outside Agent mode the core opens the diff of a pending file shown as text.
   };
 
   context.subscriptions.push(

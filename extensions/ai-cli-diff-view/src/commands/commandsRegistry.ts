@@ -127,4 +127,18 @@ export function registerAllCommands(deps: CommandDeps): void {
     })
   );
 
+  // Called by the native diff editor in core (Accept / Reject Change, title bar,
+  // multi diff toolbar) with the file URI and, for hunks, both sides in LF.
+  const fsPathOf = (uri: string): string => vscode.Uri.parse(uri).fsPath;
+  context.subscriptions.push(
+    vscode.commands.registerCommand('ai-cli-diff-view._acceptHunk', (uri: string, newOriginal: string, newCurrent: string) =>
+      diffManager.applyHunkAcceptFromWebview(fsPathOf(uri), newOriginal, newCurrent)),
+    vscode.commands.registerCommand('ai-cli-diff-view._rejectHunk', (uri: string, newOriginal: string, newCurrent: string) =>
+      diffManager.applyHunkRejectFromWebview(fsPathOf(uri), newOriginal, newCurrent)),
+    // `inPlace`: from the "All AI Changes" multi diff, which just drops the file.
+    vscode.commands.registerCommand('ai-cli-diff-view._acceptFile', (uri: string, inPlace?: boolean) =>
+      inPlace ? diffManager.acceptFromPreview(fsPathOf(uri)) : diffManager.accept(fsPathOf(uri))),
+    vscode.commands.registerCommand('ai-cli-diff-view._revertFile', (uri: string, inPlace?: boolean) =>
+      inPlace ? diffManager.revertFromPreview(fsPathOf(uri)) : diffManager.revert(fsPathOf(uri))),
+  );
 }

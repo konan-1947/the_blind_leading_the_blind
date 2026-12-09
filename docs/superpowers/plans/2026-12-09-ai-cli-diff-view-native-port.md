@@ -200,55 +200,63 @@ Extension không có test tự động nào (chỉ `typecheck`). Trước khi vi
 
 ---
 
-## Checkpoint 4: Diff native (lợi nhiều nhất)
+## Checkpoint 4: Diff native (lợi nhiều nhất) ✅ (2026-12-10)
 
 Hiện mỗi file diff là một webview chứa riêng một bản Monaco (`retainContextWhenHidden`), và tính diff chạy trong extension host. Checkpoint này thay bằng diff editor của core. Trạng thái (snapshot) vẫn ở extension; core chỉ hiển thị.
 
 ### Task 4.1: Nguồn nội dung baseline
 **Files:** Create `src/vs/workbench/contrib/aiCli/browser/diff/aiCliBaselineProvider.ts`
-- [ ] Scheme `ai-cli-baseline:` (thêm vào `Schemas` trong `src/vs/base/common/network.ts`; tiện thể xoá `chatEditingSnapshotScheme`, `chatEditingModel` còn sót ở dòng 169–170).
-- [ ] `ITextModelContentProvider` (`ITextModelService.registerTextModelContentProvider`) trả model chỉ đọc cho `ai-cli-baseline:/<path>?v=<n>`; nội dung lấy từ `IAiCliDiffModel` (Task 4.2). Đổi baseline → cập nhật model tại chỗ (`model.setValue`) để diff editor tự tính lại.
-- [ ] Ngôn ngữ của model baseline lấy theo file thật (`ILanguageService.guessLanguageIdByFilepathOrFirstLine`).
+- [x] Scheme `ai-cli-baseline:` (thêm vào `Schemas` trong `src/vs/base/common/network.ts`; tiện thể xoá `chatEditingSnapshotScheme`, `chatEditingModel` còn sót ở dòng 169–170).
+- [x] `ITextModelContentProvider` (`ITextModelService.registerTextModelContentProvider`) trả model chỉ đọc cho `ai-cli-baseline:/<path>?v=<n>`; nội dung lấy từ `IAiCliDiffModel` (Task 4.2). Đổi baseline → cập nhật model tại chỗ (`model.setValue`) để diff editor tự tính lại.
+- [x] Ngôn ngữ của model baseline lấy theo file thật (`ILanguageService.guessLanguageIdByFilepathOrFirstLine`).
 
 ### Task 4.2: Model tạm (cầu với extension)
 **Files:** Create `browser/diff/aiCliDiffModel.ts`, `common/aiCli.ts`
-- [ ] `IAiCliDiffModel`: `Map<URI, {baseline: string; existedBefore: boolean}>`, sự kiện `onDidChange`.
-- [ ] Command nội bộ (extension gọi):
+- [x] `IAiCliDiffModel`: `Map<URI, {baseline: string; existedBefore: boolean}>`, sự kiện `onDidChange`.
+- [x] Command nội bộ (extension gọi):
   - `_aiCli.setBaseline(uriString, content, existedBefore)`, `_aiCli.clearBaseline(uriString)`, `_aiCli.clearAll()`.
   - `_aiCli.openDiff(uriString, {preserveFocus, pinned})`.
-- [ ] Command ngược (core gọi extension, extension đăng ký): `ai-cli-diff-view._acceptHunkResult(uri, newBaseline)`, `ai-cli-diff-view._fileResolved(uri, 'accepted'|'reverted')`. Extension cập nhật `DiffManager.snapshots` và lưu.
+- [x] Command ngược (core gọi extension, extension đăng ký): `ai-cli-diff-view._acceptHunkResult(uri, newBaseline)`, `ai-cli-diff-view._fileResolved(uri, 'accepted'|'reverted')`. Extension cập nhật `DiffManager.snapshots` và lưu.
 - **Ghi chú:** đây là lớp tạm, xoá ở CP5 khi trạng thái chuyển hẳn vào core.
 
 ### Task 4.3: Editor diff AI CLI
 **Files:** Create `browser/diff/aiCliDiffEditorInput.ts`, `browser/diff/aiCliDiffEditor.ts`
-- [ ] Dùng `DiffEditorInput` của core (original = `ai-cli-baseline:`, modified = file thật) bọc trong `AiCliDiffEditorInput` (typeId riêng để gắn context key và tiêu đề "name (AI)").
-- [ ] Option mặc định: `renderSideBySide: false` (inline như Cursor), `useInlineViewWhenSpaceIsLimited: true`, `renderMarginRevertIcon: false` (dùng nút của mình), `renderGutterMenu: true`, `hideUnchangedRegions.enabled: false`, `originalEditable: false`, modified sửa được (Ctrl+S lưu file thật).
-- [ ] Context key `aiCliDiffEditorFocus` (true khi editor active là `AiCliDiffEditorInput`).
-- [ ] Serializer (`IEditorSerializer`) để tab khôi phục sau reload nếu file còn pending.
-- [ ] `_aiCli.openDiff` mở bằng `IEditorService.openEditor`; nếu file đang mở dạng text không dirty thì thay tab đó (như `openDiff` cũ đóng tab text trùng).
+- [x] Dùng `DiffEditorInput` của core (original = `ai-cli-baseline:`, modified = file thật) bọc trong `AiCliDiffEditorInput` (typeId riêng để gắn context key và tiêu đề "name (AI)").
+- [x] Option mặc định: `renderSideBySide: false` (inline như Cursor), `useInlineViewWhenSpaceIsLimited: true`, `renderMarginRevertIcon: false` (dùng nút của mình), `renderGutterMenu: true`, `hideUnchangedRegions.enabled: false`, `originalEditable: false`, modified sửa được (Ctrl+S lưu file thật).
+- [x] Context key `aiCliDiffEditorFocus` (true khi editor active là `AiCliDiffEditorInput`).
+- [x] Serializer (`IEditorSerializer`) để tab khôi phục sau reload nếu file còn pending.
+- [x] `_aiCli.openDiff` mở bằng `IEditorService.openEditor`; nếu file đang mở dạng text không dirty thì thay tab đó (như `openDiff` cũ đóng tab text trùng).
 
 ### Task 4.4: Nút Accept/Reject từng hunk
 **Files:** Create `browser/diff/aiCliHunkActions.ts`
-- [ ] `MenuRegistry.appendMenuItem(MenuId.DiffEditorHunkToolbar, …)` hai action, `when: aiCliDiffEditorFocus` (mẫu: `src/vs/editor/browser/widget/diffEditor/diffEditor.contribution.ts:32-60`):
+- [x] `MenuRegistry.appendMenuItem(MenuId.DiffEditorHunkToolbar, …)` hai action, `when: aiCliDiffEditorFocus` (mẫu: `src/vs/editor/browser/widget/diffEditor/diffEditor.contribution.ts:32-60`):
   - **Accept hunk** (`aiCli.acceptHunk`, Ctrl+Y): baseline := baseline với vùng hunk thay bằng nội dung mới (`applyEdits` lên bản sao baseline theo `LineRangeMapping` lấy từ `DiffEditorWidget.getDiffComputationResult().changes2`).
   - **Reject hunk** (`aiCli.rejectHunk`, Ctrl+N): `DiffEditorWidget.revert(mapping)` trên modified rồi lưu (`ITextFileService.save`).
-- [ ] Toolbar trên cùng editor (`MenuId.EditorTitle`, `when: activeEditor == aiCliDiffEditor`): Accept file (Ctrl+Shift+Y), Revert file (Ctrl+Shift+Z), Previous/Next hunk (Shift+F7/F7 — dùng `editor.action.diffReview.next`/`accessibleDiffViewer` sẵn có hoặc `goToNextChange`), Previous/Next file (Alt+H/Alt+L).
-- [ ] Khi hết hunk: file mới mà nội dung rỗng sau reject → xoá file; còn lại → đóng diff, mở file dạng text ở vị trí con trỏ cuối, mở file pending kế tiếp (thứ tự cây, vòng lại).
-- [ ] Hiển thị dòng xoá phía trên dòng thêm như bản cũ: kiểm chế độ inline của core đã làm vậy; nếu cần màu riêng, chỉ thêm CSS trong `browser/diff/media/aiCliDiff.css`.
+- [x] Toolbar trên cùng editor (`MenuId.EditorTitle`, `when: activeEditor == aiCliDiffEditor`): Accept file (Ctrl+Shift+Y), Revert file (Ctrl+Shift+Z), Previous/Next hunk (Shift+F7/F7 — dùng `editor.action.diffReview.next`/`accessibleDiffViewer` sẵn có hoặc `goToNextChange`), Previous/Next file (Alt+H/Alt+L).
+- [x] Khi hết hunk: file mới mà nội dung rỗng sau reject → xoá file; còn lại → đóng diff, mở file dạng text ở vị trí con trỏ cuối, mở file pending kế tiếp (thứ tự cây, vòng lại).
+- [x] Hiển thị dòng xoá phía trên dòng thêm như bản cũ: kiểm chế độ inline của core đã làm vậy; nếu cần màu riêng, chỉ thêm CSS trong `browser/diff/media/aiCliDiff.css`.
 
 ### Task 4.5: Xem tổng hợp bằng multi-diff
 **Files:** Create `browser/diff/aiCliMultiDiffSource.ts`
-- [ ] `IMultiDiffSourceResolver` (mẫu `src/vs/workbench/contrib/scm/browser/scmMultiDiffSourceResolver.ts:207`) cho `ai-cli-pending:/`: trả danh sách `{original: ai-cli-baseline:…, modified: file}` theo thứ tự cây, cập nhật khi model đổi.
-- [ ] Command `aiCli.viewAllChanges` mở `_workbench.openMultiDiffEditor` với nguồn trên. Nút Accept/Reject file trên header từng mục (`MenuId.MultiDiffEditorFileToolbar`), hunk toolbar dùng lại Task 4.4 (context key phải true cả trong multi-diff: kiểm `diffEditor` nhúng có nhận `MenuId.DiffEditorHunkToolbar`).
+- [x] `IMultiDiffSourceResolver` (mẫu `src/vs/workbench/contrib/scm/browser/scmMultiDiffSourceResolver.ts:207`) cho `ai-cli-pending:/`: trả danh sách `{original: ai-cli-baseline:…, modified: file}` theo thứ tự cây, cập nhật khi model đổi.
+- [x] Command `aiCli.viewAllChanges` mở `_workbench.openMultiDiffEditor` với nguồn trên. Nút Accept/Reject file trên header từng mục (`MenuId.MultiDiffEditorFileToolbar`), hunk toolbar dùng lại Task 4.4 (context key phải true cả trong multi-diff: kiểm `diffEditor` nhúng có nhận `MenuId.DiffEditorHunkToolbar`).
 
 ### Task 4.6: Xoá phần diff webview trong extension
 **Files:** Delete `extensions/ai-cli-diff-view/src/diff/diffWebviewPanel.ts`, `src/diff/hunkCalculator.ts`, `src/diff/language.ts`, `res/webview/diff.monaco.{js,css}`, `res/webview/aggregateDiff.js`; Modify `src/diff/diffManager.ts`, `src/extension.ts`, `src/terminal/terminalPanel.ts`, `src/terminal/terminalHtml.ts`, `package.json`
-- [ ] `DiffManager.openDiff` → `_aiCli.setBaseline` + `_aiCli.openDiff`. Mọi `loadSnapshot`/`accept`/`revert`/`clearAll`/`markSeen`/`rebaseSnapshots` đồng bộ sang core qua `_aiCli.setBaseline`/`clearBaseline`.
-- [ ] Nút "View diff" và overlay aggregate trong terminal webview → gọi `aiCli.viewAllChanges`.
-- [ ] Bỏ `customEditors` khỏi `package.json`; bỏ `diff` khỏi dependencies; Monaco chỉ còn cho `fileTab.js`/preview (xoá ở CP6).
-- [ ] Bỏ `autoRouteTab` phần "file pending mở dạng text → mở diff": core làm việc này (Task 4.3).
+- [x] `DiffManager.openDiff` → `_aiCli.setBaseline` + `_aiCli.openDiff`. Mọi `loadSnapshot`/`accept`/`revert`/`clearAll`/`markSeen`/`rebaseSnapshots` đồng bộ sang core qua `_aiCli.setBaseline`/`clearBaseline`.
+- [ ] Nút "View diff" và overlay aggregate trong terminal webview → gọi `aiCli.viewAllChanges`. **Dời sang CP10:** overlay này là preview trong panel của Agent mode (editor bị che), thay bằng multi-diff đổi cách Agent mode chạy.
+- [x] Bỏ `customEditors` khỏi `package.json`. Chưa bỏ `diff` khỏi dependencies (xem lệch kế hoạch); Monaco chỉ còn cho `fileTab.js`/preview (xoá ở CP6).
+- [x] Bỏ `autoRouteTab` phần "file pending mở dạng text → mở diff": core làm việc này (Task 4.3).
 - **Kiểm tra (thủ công):** A01–A03 trong `docs/TEST_BASELINE_AND_DIFF.md`; sửa phía modified rồi Ctrl+S; undo/redo; đổi theme, đổi `editor.fontSize`; mở 50 diff (script Task 2.8) và so số đo.
 - **Xong khi:** RAM và độ trễ mở tab ở N=50 tốt hơn mốc CP2 (ghi số vào ROADMAP).
+
+**Lệch so với kế hoạch (đã làm):**
+- Lệnh ngược là `ai-cli-diff-view._acceptHunk/_rejectHunk(uri, newOriginal, newCurrent)` (LF) và `_acceptFile/_revertFile(uri, inPlace)`, gọi thẳng `applyHunk*FromWebview`/`accept`/`revert` (hoặc `*FromPreview` khi bấm từ multi-diff, để ở lại multi-diff). Reject hunk do extension ghi file, không dùng `DiffEditorWidget.revert`.
+- Context key: `activeEditor == workbench.editor.aiCliDiffEditor` (key `activeEditor` giữ id của editor pane, không phải typeId của input), `diffEditorOriginalUri =~ /^ai-cli-baseline:/` cho hunk toolbar (cả trong multi-diff), `aiCli.multiDiffItem` cho header từng file của multi-diff, `aiCli.hasPending`.
+- Nút "Revert Block" của core bị ẩn trong diff AI CLI (`diffEditor.contribution.ts`); phím của diff AI CLI đặt weight `WorkbenchContrib + 1` để thắng Ctrl+N (file mới).
+- `hunkCalculator.ts`, `language.ts`, `diff` và `aggregateDiff.js` còn ở extension: Pending Files vẫn đếm +/− và kiểm "hết hunk" bằng chúng (bỏ ở CP5), overlay aggregate của Agent mode dùng chúng (bỏ ở CP10).
+- Tab diff chờ extension báo baseline tối đa 30 s khi khôi phục sau reload (`AiCliBaselineProvider`).
+- Kiểm tra: lái app dev qua Chrome DevTools Protocol (chụp màn hình, gửi phím): mở diff khi file đổi từ ngoài, Ctrl+Y/Ctrl+N, hết hunk thì đóng, khôi phục sau restart, multi-diff (thứ tự cây, accept/revert file), Quick Open file pending → diff, Ctrl+Shift+Y → tab text tại chỗ.
 
 **Gợi ý commit:** `aiCli: native inline diff editor with hunk accept/reject`.
 

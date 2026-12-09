@@ -164,10 +164,14 @@ export namespace Schemas {
 	export const accessibleView = 'accessible-view';
 
 	/**
-	 * Used for snapshots of chat edits
+	 * Baseline (content before an AI CLI edit) of a file with a pending AI change
 	 */
-	export const chatEditingSnapshotScheme = 'chat-editing-snapshot-text-model';
-	export const chatEditingModel = 'chat-editing-text-model';
+	export const aiCliBaseline = 'ai-cli-baseline';
+
+	/**
+	 * Multi diff editor source listing every pending AI CLI change
+	 */
+	export const aiCliPending = 'ai-cli-pending';
 }
 
 export function matchesScheme(target: URI | string, scheme: string): boolean {
