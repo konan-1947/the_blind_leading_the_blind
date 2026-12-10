@@ -57,6 +57,10 @@ export interface IAiCliClaudeUiTabRequest {
 	readonly initialPrompt?: string;
 	/** `new`: the new chat opens a copy of this conversation */
 	readonly forkOf?: string;
+	/** `new`: the id to give the new chat (a sub session, which the backend already tracks) */
+	readonly newTabId?: string;
+	/** `new`: the chat this one is a sub session of (opened in the background) */
+	readonly parentId?: string;
 }
 
 /** Window state the Claude chat backend reads, sent by the renderer when it changes. */
@@ -117,4 +121,6 @@ export interface IAiCliHost {
 	sendClaudeUiMessage(tabId: string, message: unknown): Promise<void>;
 	/** The chat `tabId` closed: its running sessions stop. */
 	releaseClaudeUiTab(tabId: string): Promise<void>;
+	/** What the window knows of a chat (a restored one's title and parent). */
+	updateClaudeUiTab(tabId: string, info: { readonly title?: string; readonly parentId?: string }): Promise<void>;
 }
