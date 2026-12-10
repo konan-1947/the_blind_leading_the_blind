@@ -22,6 +22,7 @@ import { AiCliSetting } from '../../common/aiCliConfiguration.js';
 export const AGENT_PANEL_VIEW_TYPE = 'mainThreadWebview-ai-cli-diff-view.terminalPanel';
 /** Claude chats (`browser/claudeUi/claudeChats.ts`, not imported: it lives in electron-browser's reach) */
 const CLAUDE_CHAT_VIEW_TYPE = 'aiCli.claudeChat';
+const OMP_VIEW_TYPE = 'aiCli.omp';
 const WEBVIEW_INPUT_TYPE_ID = 'workbench.editors.webviewInput';
 /** `TerminalEditorInput.ID` */
 const TERMINAL_EDITOR_TYPE_ID = 'workbench.editors.terminal';
@@ -66,9 +67,9 @@ export function isAgentPanel(editor: EditorInput): boolean {
 	return viewTypeOf(editor) === AGENT_PANEL_VIEW_TYPE;
 }
 
-/** What Agent mode keeps in its group: the extension's panel, terminal editors and Claude chats. */
+/** What Agent mode keeps in its group: the extension's panel, terminal editors, Claude chats and OMP tabs. */
 export function isAgentEditor(editor: EditorInput): boolean {
-	return editor.typeId === TERMINAL_EDITOR_TYPE_ID || isAgentPanel(editor) || viewTypeOf(editor) === CLAUDE_CHAT_VIEW_TYPE;
+	return editor.typeId === TERMINAL_EDITOR_TYPE_ID || isAgentPanel(editor) || viewTypeOf(editor) === CLAUDE_CHAT_VIEW_TYPE || viewTypeOf(editor) === OMP_VIEW_TYPE;
 }
 
 /**

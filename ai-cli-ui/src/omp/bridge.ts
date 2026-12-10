@@ -20,10 +20,23 @@ export type OmpUp =
   | { type: 'file'; name: string; data: string }
   /** Ctrl+V with no text the page can read: the host reads the OS clipboard's file list */
   | { type: 'pasteClipboard' }
-  | { type: 'restart' };
+  | { type: 'restart' }
+  /** the page's size in omp's cells (8x17 px, as the hello reply says) */
+  | { type: 'resize'; cols: number; rows: number };
 
 export function sendUp(message: OmpUp): void {
   vscodeApi().postMessage({ omp: message });
+}
+
+let lastSize = '';
+
+/** Tells the editor the page's size in cells, when it changed */
+export function reportSize(): void {
+  const cols = Math.max(20, Math.floor(window.innerWidth / 8));
+  const rows = Math.max(5, Math.floor(window.innerHeight / 17));
+  if (!window.innerWidth || `${cols}x${rows}` === lastSize) return;
+  lastSize = `${cols}x${rows}`;
+  sendUp({ type: 'resize', cols, rows });
 }
 
 /** Listens for the parent's TSP messages; returns the disposer. */

@@ -526,6 +526,7 @@ Backend dùng `vscode.*` chỉ ở các service adapter (`services/*Service.ts`)
 - [ ] Xoá `src/sessions/**` trong extension.
 
 ### Task 10.3: OMP (nếu Q3 = giữ)
+(xong 2026-12-10: host `node/omp/{tspEngine,ompCli,ompSessionFile,ompTabs}.ts` (node-pty của core, env shell của người dùng), `IAiCliHost.startOmp/sendOmpMessage/closeOmp/setOmpDark/onOmpEvent`; renderer `browser/omp/ompTabs.ts`: editor webview `aiCli.omp` chạy trang `omp` của app (trang tự báo kích thước), khôi phục sau reload bằng `omp --resume`, link mở trong editor, `aiCli.ompFocused`; lệnh `AI CLI: New OMP Tab (Experimental)` sau `aiCli.omp.enabled` (mặc định tắt), `aiCli.omp.cliPath` (nhận `ai-cli-diff-view.ompCliPath` cũ); ghi file vào diff theo id tab, dòng trong Sessions; editor agent. Sửa lỗi race của core `WebviewEditorService.resolveWebview` (webview khôi phục không bao giờ được resolve nếu resolver đăng ký trong lúc chờ). Còn: checklist `OMP2_TEST_CHECKLIST.md` mới chạy phần cơ bản trên Linux: mở, một lượt ghi file, reload)
 - [ ] `tspEngine.ts` (595), `ompSessionFile.ts`, `ompCli.ts` → `node/omp/` trong host (node-pty của core).
 - [ ] Trang `omp` của app Vue hiển thị trong `ClaudeUiEditorInput {page: 'omp'}`; message `{type:'omp'}` đi qua bridge.
 - [ ] `ompBeforeWrite` → `snapshotBefore` (Task 7.4). `aiCli.ompFocused` đặt khi editor OMP focus.

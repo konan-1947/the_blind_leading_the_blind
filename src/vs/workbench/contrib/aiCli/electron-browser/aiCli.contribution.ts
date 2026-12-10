@@ -29,6 +29,7 @@ import { Extensions as ViewExtensions, IViewContainersRegistry, IViewsRegistry }
 import { AI_CLI_SESSIONS_VIEW_ID, AiCliSessionsView } from '../browser/views/aiCliSessionsView.js';
 import { AI_CLI_VIEW_CONTAINER_ID } from '../browser/views/aiCliChangesView.js';
 import { IClaudeSubSessionMail } from '../../../../platform/aiCli/common/aiCliHost.js';
+import { AiCliOmpTabs, IAiCliOmpTabs } from '../browser/omp/ompTabs.js';
 
 registerSingleton(IAiCliHostService, AiCliHostService, InstantiationType.Delayed);
 
@@ -70,11 +71,12 @@ registerAction2(class PingAiCliHostAction extends Action2 {
 });
 
 registerSingleton(IAiCliClaudeChats, AiCliClaudeChats, InstantiationType.Eager);
+registerSingleton(IAiCliOmpTabs, AiCliOmpTabs, InstantiationType.Eager);
 
-/** Creates the chats service at startup: it revives the chat editors restored with the layout. */
+/** Creates the chats and OMP services at startup: they revive the editors restored with the layout. */
 class AiCliClaudeChatsRevival implements IWorkbenchContribution {
 	static readonly ID = 'workbench.contrib.aiCli.claudeChatsRevival';
-	constructor(@IAiCliClaudeChats _chats: IAiCliClaudeChats) { }
+	constructor(@IAiCliClaudeChats _chats: IAiCliClaudeChats, @IAiCliOmpTabs _omp: IAiCliOmpTabs) { }
 }
 registerWorkbenchContribution2(AiCliClaudeChatsRevival.ID, AiCliClaudeChatsRevival, WorkbenchPhase.AfterRestored);
 registerSingleton(IAiCliSessionsService, AiCliCoreSessions, InstantiationType.Delayed);
@@ -118,6 +120,21 @@ registerAction2(class ClaudeSettingsAction extends Action2 {
 });
 
 registerAction2(NewAgentTerminalAction);
+
+registerAction2(class NewOmpTabAction extends Action2 {
+	constructor() {
+		super({
+			id: 'aiCli.newOmpTab',
+			title: localize2('aiCli.newOmpTab', "New OMP Tab (Experimental)"),
+			category: localize2('aiCli.category', "AI CLI"),
+			f1: true,
+			precondition: ContextKeyExpr.equals(`config.${AiCliSetting.OmpEnabled}`, true),
+		});
+	}
+	run(accessor: ServicesAccessor): void {
+		accessor.get(IAiCliOmpTabs).open();
+	}
+});
 
 // The Sessions view (its sessions come from the AI CLI host)
 Registry.as<IViewsRegistry>(ViewExtensions.ViewsRegistry).registerViews([{

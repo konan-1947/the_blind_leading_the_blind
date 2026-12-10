@@ -94,7 +94,7 @@ import Button from '../components/Common/Button.vue';
 import OmpMcpPanel from './OmpMcpPanel.vue';
 import { composerEditor, isMcpReport, nodeText, parseMcpReport, replaceInput, type OmpMcpServer } from './mcp';
 import { TspDoc, type TspNode as Node } from './doc';
-import { onDown, sendUp } from './bridge';
+import { onDown, reportSize, sendUp } from './bridge';
 import { OmpKey, mods, type HoldItem, type OmpContext } from './context';
 import { attachKeySink, bracketed, readImage } from './keys';
 import { useFollow } from './useFollow';
@@ -453,6 +453,8 @@ onMounted(() => {
   document.addEventListener('keydown', holdKey, true);
   // the parent counts the frame as started once it hears from it (claudeFrame.js)
   sendUp({ type: 'hello' });
+  reportSize();
+  window.addEventListener('resize', reportSize);
   focusKeys();
 });
 
@@ -464,6 +466,7 @@ onBeforeUnmount(() => {
   offLinks?.();
   dockObserver?.disconnect();
   window.removeEventListener('focus', onWindowFocus);
+  window.removeEventListener('resize', reportSize);
   document.removeEventListener('focusin', onFocusIn);
   document.removeEventListener('mousedown', closeHold);
   document.removeEventListener('keydown', holdKey, true);
