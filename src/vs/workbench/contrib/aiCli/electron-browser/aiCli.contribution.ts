@@ -38,7 +38,7 @@ registerWorkbenchContribution2(AiCliAgentPageViews.ID, AiCliAgentPageViews, Work
 // Agent mode's PENDING FILES view, and the Agent panel every window starts with
 registerAgentChangesView();
 registerWorkbenchContribution2(AiCliAgentChangesView.ID, AiCliAgentChangesView, WorkbenchPhase.AfterRestored);
-registerWorkbenchContribution2(AiCliAgentModeStartup.ID, AiCliAgentModeStartup, WorkbenchPhase.AfterRestored);
+registerWorkbenchContribution2(AiCliAgentModeStartup.ID, AiCliAgentModeStartup, WorkbenchPhase.BlockRestore);
 // The "AI CLI" view goes to the secondary side bar on the first run
 registerWorkbenchContribution2(AiCliTerminalViewPlacement.ID, AiCliTerminalViewPlacement, WorkbenchPhase.Eventually);
 
