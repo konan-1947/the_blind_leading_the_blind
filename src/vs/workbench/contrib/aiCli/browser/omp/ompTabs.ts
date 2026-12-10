@@ -12,7 +12,7 @@ import { generateUuid } from '../../../../../base/common/uuid.js';
 import { localize } from '../../../../../nls.js';
 import { IAiCliOmpEvent, IAiCliOmpUp } from '../../../../../platform/aiCli/common/omp.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
-import { IContextKey, IContextKeyService, RawContextKey } from '../../../../../platform/contextkey/common/contextkey.js';
+import { IContextKey, IContextKeyService } from '../../../../../platform/contextkey/common/contextkey.js';
 import { createDecorator } from '../../../../../platform/instantiation/common/instantiation.js';
 import { ILogService } from '../../../../../platform/log/common/log.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
@@ -24,6 +24,7 @@ import { IPathService } from '../../../../services/path/common/pathService.js';
 import { ACTIVE_GROUP, IEditorService } from '../../../../services/editor/common/editorService.js';
 import { WebviewInput } from '../../../webviewPanel/browser/webviewEditorInput.js';
 import { IWebviewWorkbenchService } from '../../../webviewPanel/browser/webviewWorkbenchService.js';
+import { AiCliOmpFocused } from '../../common/aiCli.js';
 import { AiCliSetting, CLAUDE_CHAT_APPEARANCE_SECTION } from '../../common/aiCliConfiguration.js';
 import { IAiCliHostService } from '../../common/aiCliHostService.js';
 import { claudeChatAppearanceCss, readClaudeChatAppearance } from '../../common/claudeChatAppearance.js';
@@ -34,7 +35,7 @@ export const OMP_VIEW_TYPE = 'aiCli.omp';
 const OMP_TITLE = 'OMP';
 
 /** An OMP tab's page has the keyboard focus (keys meant for omp, not the window's shortcuts) */
-export const AiCliOmpFocused = new RawContextKey<boolean>('aiCli.ompFocused', false, localize('aiCli.ompFocused', "Whether an OMP tab has the keyboard focus"));
+export { AiCliOmpFocused };
 
 /** What an OMP editor keeps across reloads (the webview's state) */
 interface IOmpState {

@@ -32,6 +32,21 @@ export const AiCliNotWatchStyle = ContextKeyExpr.or(AiCliAgentModeActive.negate(
 /** The active editor shows a file with pending AI CLI changes. */
 export const AiCliActiveEditorPending = new RawContextKey<boolean>('aiCli.activeEditorPending', false, localize('aiCli.activeEditorPending', "Whether the active editor shows a file with pending AI CLI changes"));
 
+/** An OMP tab has the keyboard focus (OMP owns the keys then). */
+export const AiCliOmpFocused = new RawContextKey<boolean>('aiCli.ompFocused', false, localize('aiCli.ompFocused', "Whether an OMP tab has the keyboard focus"));
+
+/**
+ * Agent mode with pending files and no text editor focused: Ctrl+Shift+Y / Z accept / revert the reviewed file
+ * (outside it they stay debug console / redo).
+ */
+export const AiCliAgentModeReview = ContextKeyExpr.and(
+	AiCliAgentModeActive,
+	AiCliHasPending,
+	AiCliOmpFocused.negate(),
+	ContextKeyExpr.not('editorTextFocus'),
+	ContextKeyExpr.not('inputFocus'),
+);
+
 /** `ai-cli-baseline:` URI holding the baseline of `file` (the file URI is kept in the query). */
 export function toBaselineUri(file: URI): URI {
 	return URI.from({ scheme: Schemas.aiCliBaseline, path: file.path, query: file.toString() });

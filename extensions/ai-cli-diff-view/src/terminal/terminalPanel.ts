@@ -633,7 +633,7 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
           }
           return;
         case 'acceptAllChanges':
-          void vscode.commands.executeCommand('ai-cli-diff-view.acceptAllChanges');
+          void vscode.commands.executeCommand('aiCli.acceptAll');
           return;
         case 'ready':
           void this.restoreSessions();

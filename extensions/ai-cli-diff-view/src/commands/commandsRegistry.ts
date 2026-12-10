@@ -1,4 +1,3 @@
-import * as path from 'path';
 import * as vscode from 'vscode';
 import { DiffManager } from '../diff/diffManager';
 import { IAiRunner } from '../runner/aiRunner';
@@ -15,10 +14,6 @@ export interface CommandDeps {
 
 export function registerAllCommands(deps: CommandDeps): void {
   const { diffManager, context } = deps;
-
-  async function getActiveDiffFilePath(): Promise<string | undefined> {
-    return (await diffManager.getActiveFilePath()) ?? diffManager.getPendingFiles()[0];
-  }
 
   async function ensureRunner(): Promise<IAiRunner | undefined> {
     if (deps.getRunner()) {
@@ -89,41 +84,6 @@ export function registerAllCommands(deps: CommandDeps): void {
         const message = err instanceof Error ? err.message : String(err);
         vscode.window.showErrorMessage(`AI CLI Diff: could not open file - ${message}`);
       }
-    })
-  );
-
-  context.subscriptions.push(
-    vscode.commands.registerCommand('ai-cli-diff-view.acceptAllHunks', async () => {
-      const filePath = await getActiveDiffFilePath();
-      if (!filePath) {
-        notify('No active inline diff.');
-        return;
-      }
-      await diffManager.accept(filePath);
-      notify(`Accepted all changes: ${path.basename(filePath)}`);
-    })
-  );
-
-  context.subscriptions.push(
-    vscode.commands.registerCommand('ai-cli-diff-view.acceptAllChanges', async () => {
-      const total = await diffManager.acceptAllPending();
-      if (total === 0) {
-        notify('No pending changes to accept.');
-        return;
-      }
-      notify(`Accepted all changes in ${total} file(s).`);
-    })
-  );
-
-  context.subscriptions.push(
-    vscode.commands.registerCommand('ai-cli-diff-view.revertAllHunks', async () => {
-      const filePath = await getActiveDiffFilePath();
-      if (!filePath) {
-        notify('No active inline diff.');
-        return;
-      }
-      await diffManager.revert(filePath);
-      notify(`Reverted all changes: ${path.basename(filePath)}`);
     })
   );
 }

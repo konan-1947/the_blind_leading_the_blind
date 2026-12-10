@@ -54,6 +54,9 @@ export interface IAiCliDiffEditorService {
 	/** The file of the active editor when it is an AI CLI diff. */
 	activeDiffFile(): URI | undefined;
 
+	/** The file a whole-file command applies to outside a diff: the active diff, an open one, else the first pending file. */
+	reviewTarget(): URI | undefined;
+
 	// --- Review flows (state in IAiCliDiffService, tabs here)
 
 	/**
@@ -183,6 +186,10 @@ export class AiCliDiffEditorService extends Disposable implements IAiCliDiffEdit
 	activeDiffFile(): URI | undefined {
 		const active = this.editorService.activeEditor;
 		return active instanceof AiCliDiffEditorInput ? active.file : undefined;
+	}
+
+	reviewTarget(): URI | undefined {
+		return this.activeDiffFile() ?? this.openDiffFiles().find(file => this.diffModel.has(file)) ?? this.diffModel.files()[0];
 	}
 
 	private async closeOne(group: IEditorGroup, editor: AiCliDiffEditorInput, reopenAsText: boolean): Promise<void> {

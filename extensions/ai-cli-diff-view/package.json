@@ -66,57 +66,6 @@
       {
         "command": "ai-cli-diff-view.startSession",
         "title": "AI CLI Diff: Start Claude Session"
-      },
-      {
-        "command": "ai-cli-diff-view.acceptAllHunks",
-        "title": "AI CLI Diff: Accept All Changes"
-      },
-      {
-        "command": "ai-cli-diff-view.acceptAllChanges",
-        "title": "AI CLI Diff: Accept All Changes (All Files)"
-      },
-      {
-        "command": "ai-cli-diff-view.revertAllHunks",
-        "title": "AI CLI Diff: Revert All Changes"
-      },
-      {
-        "command": "ai-cli-diff-view.openPendingFile",
-        "title": "AI CLI Diff: Open Pending File"
-      },
-      {
-        "command": "ai-cli-diff-view.nextFile",
-        "title": "AI CLI Diff: Next Edited File"
-      },
-      {
-        "command": "ai-cli-diff-view.prevFile",
-        "title": "AI CLI Diff: Previous Edited File"
-      }
-    ],
-    "keybindings": [
-      {
-        "command": "ai-cli-diff-view.startSession",
-        "key": "ctrl+shift+a",
-        "mac": "cmd+shift+a"
-      },
-      {
-        "command": "ai-cli-diff-view.acceptAllHunks",
-        "key": "ctrl+shift+y",
-        "mac": "cmd+shift+y"
-      },
-      {
-        "command": "ai-cli-diff-view.revertAllHunks",
-        "key": "ctrl+shift+z",
-        "mac": "cmd+shift+z"
-      },
-      {
-        "command": "ai-cli-diff-view.prevFile",
-        "key": "alt+h",
-        "when": "ai-cli-diff-view.hasPendingDiff && !ai-cli-diff-view.ompFocused"
-      },
-      {
-        "command": "ai-cli-diff-view.nextFile",
-        "key": "alt+l",
-        "when": "ai-cli-diff-view.hasPendingDiff && !ai-cli-diff-view.ompFocused"
       }
     ]
   },
