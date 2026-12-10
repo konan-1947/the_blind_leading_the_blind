@@ -53,7 +53,7 @@ export interface ISessionTabs {
 	readonly home: string | undefined;
 }
 
-interface ITracked {
+export interface ITracked {
 	readonly key: SessionKey;
 	readonly kind: SessionRowKind;
 	readonly tabId?: string;
@@ -81,7 +81,8 @@ interface ITracked {
 /**
  * What every agent session of the window is doing, and when the user has moved on from a
  * session's changes (Watch: a message sent while the session was idle). Sources: the protocol
- * messages of Claude chats (`onClaudeUi`).
+ * messages of Claude chats (`onClaudeUi`), the transcripts of `claude` in terminals (see
+ * `claudeTerminals.ts`).
  */
 export class AiCliSessionMonitor extends Disposable {
 	private readonly tracked = new Map<SessionKey, ITracked>();
@@ -149,6 +150,11 @@ export class AiCliSessionMonitor extends Disposable {
 		});
 	}
 
+	/** The tab in front, as the tabs report it */
+	tabsActiveId(): string | undefined {
+		return this.tabs.activeId;
+	}
+
 	/** The tab came to front: its finished turn is no longer unseen. */
 	tabActivated(id: string | undefined): void {
 		const t = id ? this.tracked.get(id) : undefined;
@@ -182,7 +188,7 @@ export class AiCliSessionMonitor extends Disposable {
 
 	// ---- transitions
 
-	private track(key: SessionKey, kind: SessionRowKind, label: string, tabId?: string): ITracked {
+	track(key: SessionKey, kind: SessionRowKind, label: string, tabId?: string): ITracked {
 		let t = this.tracked.get(key);
 		if (!t) {
 			t = {
@@ -199,7 +205,7 @@ export class AiCliSessionMonitor extends Disposable {
 	}
 
 	/** The user sent a message at `at`: a new turn when the session was idle, else steering. */
-	private userMessage(t: ITracked, at = Date.now()): void {
+	userMessage(t: ITracked, at = Date.now()): void {
 		const wasIdle = !t.busy;
 		t.busy = true;
 		t.error = undefined;
@@ -217,7 +223,7 @@ export class AiCliSessionMonitor extends Disposable {
 	}
 
 	/** Work seen without a user message first (a queued prompt, a resumed turn). */
-	private working(t: ITracked): void {
+	working(t: ITracked): void {
 		if (!t.busy) {
 			t.busy = true;
 			t.turn++;
@@ -238,7 +244,7 @@ export class AiCliSessionMonitor extends Disposable {
 		this.changedSoon.schedule();
 	}
 
-	private needs(t: ITracked, text: string | undefined): void {
+	needs(t: ITracked, text: string | undefined): void {
 		if (t.needs === text) {
 			return;
 		}
@@ -249,7 +255,7 @@ export class AiCliSessionMonitor extends Disposable {
 		this.changedSoon.schedule();
 	}
 
-	private turnEnd(t: ITracked, lastText: string | undefined, error?: string): void {
+	turnEnd(t: ITracked, lastText: string | undefined, error?: string): void {
 		const wasBusy = t.busy;
 		t.busy = false;
 		t.needs = undefined;
@@ -280,7 +286,8 @@ export class AiCliSessionMonitor extends Disposable {
 	}
 
 	/** Content blocks of a main-chain assistant message. */
-	private assistantContent(t: ITracked, content: unknown): void {
+	/** `live`: written now (not a transcript line from before the window opened) */
+	assistantContent(t: ITracked, content: unknown, live = true): void {
 		if (!Array.isArray(content)) {
 			return;
 		}
@@ -288,8 +295,10 @@ export class AiCliSessionMonitor extends Disposable {
 			if (block?.type === 'text' && typeof block.text === 'string' && block.text.trim()) {
 				t.lastText = plainBlock(block.text);
 				t.lastRaw = block.text;
-				t.narration = firstSentence(block.text);
-			} else if (block?.type === 'tool_use') {
+				if (live) {
+					t.narration = firstSentence(block.text);
+				}
+			} else if (block?.type === 'tool_use' && live) {
 				const name = String(block.name ?? '');
 				const input: Record<string, unknown> = block.input && typeof block.input === 'object' ? block.input : {};
 				if (name === 'TodoWrite' && Array.isArray(input.todos)) {
@@ -300,7 +309,9 @@ export class AiCliSessionMonitor extends Disposable {
 				this.activity(t, toolLabel(name, input, this.tabs));
 			}
 		}
-		this.working(t);
+		if (live) {
+			this.working(t);
+		}
 		this.changedSoon.schedule();
 	}
 

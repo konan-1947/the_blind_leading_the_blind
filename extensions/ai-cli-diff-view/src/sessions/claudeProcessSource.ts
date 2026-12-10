@@ -108,8 +108,16 @@ export class ClaudeProcessSource implements vscode.Disposable {
     const registry = (await readRegistry())
       .filter((reg) => !ownedSessions.has(reg.sessionId) && fs.existsSync(`/proc/${reg.pid}`));
     const parents = registry.length > 0 ? await readParents() : new Map<number, number>();
-    // Core's Claude chats run their CLI under the AI CLI host process: core tracks those
-    const corePid = registry.length > 0 ? await aiCliHostPid() : undefined;
+    // Core's Claude chats run their CLI under the AI CLI host process, and core follows `claude`
+    // in its own terminals: core tracks those
+    const corePids = new Set<number>();
+    if (registry.length > 0) {
+      const hostPid = await aiCliHostPid();
+      if (hostPid !== undefined) { corePids.add(hostPid); }
+      for (const pid of await Promise.all(vscode.window.terminals.map((terminal) => terminal.processId))) {
+        if (typeof pid === 'number') { corePids.add(pid); }
+      }
+    }
 
     const seen = new Set<string>();
     for (const reg of registry) {
@@ -120,7 +128,7 @@ export class ClaudeProcessSource implements vscode.Disposable {
       for (let pid: number | undefined = reg.pid, hops = 0; pid && pid > 1 && hops < 32; pid = parents.get(pid), hops++) {
         tabId = terminalByPid.get(pid);
         if (tabId) { break; }
-        if (pid === process.pid || pid === corePid) { ours = true; break; }
+        if (pid === process.pid || corePids.has(pid)) { ours = true; break; }
       }
       if (ours) { continue; }
       if (!tabId && !folders.some((f) => isInside(reg.cwd, f))) { continue; }
