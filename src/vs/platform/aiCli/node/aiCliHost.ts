@@ -13,11 +13,12 @@ import { LogLevel } from '../../log/common/log.js';
 import { homedir } from 'os';
 import { FileAccess } from '../../../base/common/network.js';
 import { dirname, join } from '../../../base/common/path.js';
-import { IAiCliClaudeUiMessage, IAiCliClaudeUiState, IAiCliClaudeUiTabActivity, IAiCliClaudeUiTabRequest, IAiCliCommittedFile, IAiCliHost, IAiCliHostLogMessage, IAiCliHostPong, IClaudeCliLocation } from '../common/aiCliHost.js';
+import { IAiCliClaudeUiMessage, IAiCliClaudeUiState, IAiCliClaudeUiTabActivity, IAiCliClaudeUiTabRequest, IAiCliCommittedFile, IAiCliHost, IAiCliHostLogMessage, IAiCliHostPong, IClaudeCliLocation, IClaudeProcessUpdate } from '../common/aiCliHost.js';
 import { ClaudeUiBackend } from './claude/claudeUiBackend.js';
 import { locateClaudeCli } from './claudeCliLocator.js';
 import { IAiCliRendererResponse, RendererRequests } from '../common/rendererRequests.js';
 import { readCommit } from './gitCommitReader.js';
+import { ClaudeProcessWatcher } from './claudeProcesses.js';
 
 export class AiCliHost extends Disposable implements IAiCliHost {
 
@@ -53,6 +54,20 @@ export class AiCliHost extends Disposable implements IAiCliHost {
 		// The app's node_modules: out/ sits next to it, in a checkout and in a package.
 		const nodeModules = join(dirname(FileAccess.asFileUri('').fsPath), 'node_modules');
 		return locateClaudeCli({ configured, env: this.env, home: homedir(), nodeModules });
+	}
+
+	private readonly _onClaudeProcessUpdate = this._register(new Emitter<IClaudeProcessUpdate>());
+	readonly onClaudeProcessUpdate: Event<IClaudeProcessUpdate> = this._onClaudeProcessUpdate.event;
+	private claudeProcesses: ClaudeProcessWatcher | undefined;
+
+	async setClaudeProcessRoots(pids: readonly number[]): Promise<void> {
+		if (!this.claudeProcesses) {
+			this.claudeProcesses = this._register(new ClaudeProcessWatcher(
+				() => this.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'),
+				update => this._onClaudeProcessUpdate.fire(update),
+			));
+		}
+		this.claudeProcesses.setRoots(pids);
 	}
 
 	async findAgentClis(): Promise<IAgentCliLocation[]> {

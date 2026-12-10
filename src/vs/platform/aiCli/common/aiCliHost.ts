@@ -82,6 +82,24 @@ export const CLAUDE_UI_SETTINGS: readonly string[] = [
 	'search.useParentIgnoreFiles',
 ];
 
+/** A `claude` CLI running in one of the window's terminals (see `setClaudeProcessRoots`). */
+export interface IClaudeProcessSession {
+	readonly pid: number;
+	readonly sessionId: string;
+	readonly cwd: string;
+	/** As Claude Code registers it: 'busy', 'idle', 'waiting', 'blocked' */
+	readonly status?: string;
+	readonly name?: string;
+	/** The terminal shell it runs under */
+	readonly rootPid: number;
+}
+
+/** A scan of the `claude` CLIs: those running now, and the transcript lines they wrote since the last scan. */
+export interface IClaudeProcessUpdate {
+	readonly sessions: readonly IClaudeProcessSession[];
+	readonly entries: readonly { readonly sessionId: string; readonly entries: readonly unknown[] }[];
+}
+
 /** A protocol message of a chat: `in` from the chat, `out` to it. */
 export interface IAiCliClaudeUiTabActivity {
 	readonly tabId: string;
@@ -127,6 +145,10 @@ export interface IAiCliHost {
 	/** Messages from the Claude chat backend to the chats. */
 	readonly onClaudeUiMessage: Event<IAiCliClaudeUiMessage>;
 	readonly onClaudeUiTabRequest: Event<IAiCliClaudeUiTabRequest>;
+	/** The shell pids of the window's terminals: the `claude` CLIs under them are reported. */
+	setClaudeProcessRoots(pids: readonly number[]): Promise<void>;
+	readonly onClaudeProcessUpdate: Event<IClaudeProcessUpdate>;
+
 	/** What the chats do: their protocol messages, stream events left out. */
 	readonly onClaudeUiTabActivity: Event<IAiCliClaudeUiTabActivity>;
 	setClaudeUiState(state: IAiCliClaudeUiState): Promise<void>;
