@@ -553,21 +553,21 @@ Backend dùng `vscode.*` chỉ ở các service adapter (`services/*Service.ts`)
 
 ### Task 12.1: Kiểm tra tự động
 - [ ] Unit: `./scripts/test.sh --runGlob "**/aiCli/**/*.test.js"`; `npm run test-browser -- --grep aiCli`.
-- [ ] Kiểm tĩnh: `npm run typecheck-client`, `npm run valid-layers-check`, `npm run eslint`, `npm run stylelint`, `npm run hygiene`, `npm run check-cyclic-dependencies`, typecheck của `ai-cli-ui`.
+- [ ] (2026-12-10, trước CP11: `typecheck-client`, `valid-layers-check`, `stylelint`, `check-cyclic-dependencies` và `npm run typecheck` của `ai-cli-ui` sạch; `check-cyclic-dependencies` bỏ qua bundle Vite `media/claude-ui`, nơi các chunk import lẫn nhau là chuyện bình thường. `npm run eslint` vỡ vì `vscodium/font-size/eslint.config.mjs` cần `@zokugun/eslint-config` không cài; `npm run hygiene` chặn `.js` mới: `extensions/ai-cli-diff-view/res/webview/{hostLibs,hostMermaid}.js` (mất ở CP11) và file đó của `vscodium`. Chạy lại sau CP11) Kiểm tĩnh: `npm run typecheck-client`, `npm run valid-layers-check`, `npm run eslint`, `npm run stylelint`, `npm run hygiene`, `npm run check-cyclic-dependencies`, typecheck của `ai-cli-ui`.
 
 ### Task 12.2: Smoke test thủ công (repo không còn thư mục smoke test)
-- [ ] Viết `docs/ai-cli/SMOKE.md` từ Phụ lục A (mỗi tính năng một dòng, cột Linux/macOS/Windows) và chạy trên Linux:
+- [x] (2026-12-10: [`docs/ai-cli/SMOKE.md`](../../ai-cli/SMOKE.md), Linux chạy hết các luồng dưới đây; macOS/Windows chưa) Viết `docs/ai-cli/SMOKE.md` từ Phụ lục A (mỗi tính năng một dòng, cột Linux/macOS/Windows) và chạy trên Linux:
   - agent (claude CLI trong terminal, Claude UI, OMP) sửa file → diff tự mở (Review) / ghi vào session (Watch);
   - accept/revert từng hunk, cả file, tất cả; Changes; Alt+H/L;
   - đổi branch, pull, commit (Watch);
   - reload: pending, tab chat, Agent mode;
   - preview markdown/mermaid/ảnh;
   - aiCliHost chết và tự khởi động lại.
-- [ ] Hiệu năng: chạy lại script Task 2.8 (N=20, 50), so mốc CP2 và CP4.
+- [x] (2026-12-10, số trong ROADMAP: pending như CP5, RSS lúc đầu +130–145 MB, mức tăng khi sửa gần như cũ; đo lại sau CP11) Hiệu năng: chạy lại script Task 2.8 (N=20, 50), so mốc CP2 và CP4.
 
 ### Task 12.3: Đóng gói
-- [ ] `npm run gulp vscode-linux-x64` → chạy bản đóng gói: aiCliHost khởi động, `claude-ui` có trong resources, SDK nạp được (theo Q1).
-- [ ] Kiểm thêm `vscode-reh-linux-x64` nếu Q4 = có.
+- [x] (2026-12-10: bản đóng gói chạy; host báo pid, `claude-ui` có trong `resources/app/out`, SDK trong `node_modules.asar`, tab Claude chat khởi động. Còn chạy lại sau CP11, khi extension không còn trong gói) `npm run gulp vscode-linux-x64` → chạy bản đóng gói: aiCliHost khởi động, `claude-ui` có trong resources, SDK nạp được (theo Q1).
+- [x] (không cần: Q4 = chỉ local) Kiểm thêm `vscode-reh-linux-x64` nếu Q4 = có.
 
 ---
 

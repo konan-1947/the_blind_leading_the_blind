@@ -155,3 +155,11 @@ So với subagent (tool Agent):
   | 50 | 5.1 s (5.1) | 5.1 s (12.7) | 2018 MB (2122) | 2818 MB (2911) | 2818 MB (2699) |
 
   Ổn định nhanh hơn nhiều (N=50: 12.7 s → 5.1 s; "ổn định" đo theo RSS nên có thể đến trước "pending" khi diff mở ngay), RSS đỉnh thấp hơn, mức tăng so với lúc đầu gần như cũ (+800 MB ở N=50). RAM của baseline trong renderer, ước lượng trên repo này (8 317 file text tracked): ≈ 92 MB, dưới ngưỡng 150 MB nên chưa cần dời sang aiCliHost.
+- 2026-12-10: Kiểm CP12 trước khi xoá extension: smoke trên Linux ([docs/ai-cli/SMOKE.md](docs/ai-cli/SMOKE.md)), bản đóng gói `vscode-linux-x64` chạy (host, `claude-ui`, SDK). Đo lại (`node scripts/ai-cli/bench-diff.mts 20 50`):
+
+  | N | pending sau | ổn định sau | RSS trước | RSS đỉnh | RSS sau |
+  |---|---|---|---|---|---|
+  | 20 | 3.0 s (CP5: 3.0) | 7.6 s (2.5) | 2141 MB (2010) | 2861 MB (2703) | 2861 MB (2703) |
+  | 50 | 5.1 s (5.1) | 6.1 s (5.1) | 2162 MB (2018) | 2977 MB (2818) | 2950 MB (2818) |
+
+  Pending như cũ. App lúc đầu nặng hơn khoảng 130–145 MB (Sessions, OMP, Claude UI nay trong core, extension vẫn chạy song song); mức tăng khi sửa N file gần như cũ (+720 MB ở N=20, +815 MB ở N=50). "Ổn định" ở N=20 chậm hơn, đo theo RSS nên dao động; đo lại sau CP11.
