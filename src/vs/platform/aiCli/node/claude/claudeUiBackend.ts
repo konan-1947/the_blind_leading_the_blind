@@ -140,6 +140,11 @@ export class ClaudeUiBackend extends Disposable {
 		this.tabs.close(tabId);
 	}
 
+	/** What the backend knows of a chat: its conversation, parent */
+	tabInfo(tabId: string): { readonly sessionId?: string; readonly parentId?: string } | undefined {
+		return this.tabs.get(tabId);
+	}
+
 	/** What the window knows of a chat (title, parent). */
 	updateTab(tabId: string, info: { readonly title?: string; readonly parentId?: string }): void {
 		this.tabs.update(tabId, info);

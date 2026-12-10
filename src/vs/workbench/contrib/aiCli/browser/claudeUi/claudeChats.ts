@@ -37,6 +37,8 @@ interface IClaudeChatState {
 	/** The conversation shown: reopened when the editor is restored. */
 	readonly resume?: string;
 	readonly title?: string;
+	/** The user named it: automatic titles leave it */
+	readonly userTitle?: boolean;
 	/** The chat this one is a sub session of */
 	readonly parentId?: string;
 }
@@ -63,6 +65,8 @@ export interface IClaudeChatInfo {
 	readonly id: string;
 	readonly title: string;
 	readonly parentId?: string;
+	/** The user named it */
+	readonly userTitle?: boolean;
 }
 
 export interface IAiCliClaudeChats {
@@ -77,7 +81,8 @@ export interface IAiCliClaudeChats {
 	/** Brings an open chat to front */
 	reveal(id: string): void;
 	close(id: string): void;
-	rename(id: string, title: string): void;
+	/** `auto`: a title the chat or Haiku gave, which does not replace one the user gave */
+	rename(id: string, title: string, auto?: boolean): void;
 }
 
 interface IChat {
@@ -132,7 +137,7 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 	}
 
 	chats(): readonly IClaudeChatInfo[] {
-		return this.allChats().map(({ input, state }) => ({ id: state.id, title: state.title ?? input.getName(), parentId: state.parentId }));
+		return this.allChats().map(({ input, state }) => ({ id: state.id, title: state.title ?? input.getName(), parentId: state.parentId, userTitle: state.userTitle }));
 	}
 
 	get activeChatId(): string | undefined {
@@ -265,7 +270,7 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 				break;
 			case 'rename':
 				if (chat && request.title) {
-					this.rename(chat.state.id, request.title);
+					this.rename(chat.state.id, request.title, true);
 				}
 				break;
 			case 'focus':
@@ -290,10 +295,10 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 		}
 	}
 
-	rename(id: string, title: string): void {
+	rename(id: string, title: string, auto = false): void {
 		const chat = this.openChats.get(id);
-		if (chat && title) {
-			chat.state = { ...chat.state, title };
+		if (chat && title && !(auto && chat.state.userTitle)) {
+			chat.state = { ...chat.state, title, userTitle: chat.state.userTitle || !auto };
 			chat.input.setWebviewTitle(title);
 			this.saveState(chat);
 			this._onDidChangeChats.fire();

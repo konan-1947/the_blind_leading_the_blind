@@ -19,6 +19,7 @@ import { locateClaudeCli } from './claudeCliLocator.js';
 import { IAiCliRendererResponse, RendererRequests } from '../common/rendererRequests.js';
 import { readCommit } from './gitCommitReader.js';
 import { ClaudeProcessWatcher } from './claudeProcesses.js';
+import { nameClaudeSession } from './claude/claudeSessionTitle.js';
 
 export class AiCliHost extends Disposable implements IAiCliHost {
 
@@ -54,6 +55,19 @@ export class AiCliHost extends Disposable implements IAiCliHost {
 		// The app's node_modules: out/ sits next to it, in a checkout and in a package.
 		const nodeModules = join(dirname(FileAccess.asFileUri('').fsPath), 'node_modules');
 		return locateClaudeCli({ configured, env: this.env, home: homedir(), nodeModules });
+	}
+
+	async nameClaudeChat(tabId: string, configuredCli: string): Promise<string | undefined> {
+		const tab = this.claudeUiBackend?.tabInfo(tabId);
+		if (!tab?.sessionId || tab.parentId) {
+			return undefined;
+		}
+		const cli = await this.locateClaudeCli(configuredCli);
+		if (!cli) {
+			return undefined;
+		}
+		const configDir = this.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
+		return nameClaudeSession(cli.path, configDir, tab.sessionId, this.env, line => this.log(LogLevel.Info, line));
 	}
 
 	private readonly _onClaudeProcessUpdate = this._register(new Emitter<IClaudeProcessUpdate>());

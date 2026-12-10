@@ -4,12 +4,14 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { Event } from '../../../../../base/common/event.js';
-import { combinedDisposable, Disposable, MutableDisposable } from '../../../../../base/common/lifecycle.js';
+import { combinedDisposable, Disposable, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { createDecorator, IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
 import { ITerminalEditorService, ITerminalService } from '../../../terminal/browser/terminal.js';
 import { AiCliClaudeTerminals, terminalSessionKey } from './claudeTerminals.js';
 import { ILogService } from '../../../../../platform/log/common/log.js';
+import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
+import { AiCliSetting } from '../../common/aiCliConfiguration.js';
 import { IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
 import { IWorkbenchContribution } from '../../../../common/contributions.js';
 import { IPathService } from '../../../../services/path/common/pathService.js';
@@ -36,6 +38,9 @@ export interface IAiCliSessionsService {
 	rename(key: string, title: string): void;
 }
 
+/** Wait after a turn ends, so the CLI has written the transcript's lines */
+const TITLE_SETTLE_MS = 1500;
+
 /** `TerminalEditorInput.ID` */
 const TERMINAL_EDITOR_TYPE_ID = 'workbench.editors.terminal';
 
@@ -52,6 +57,9 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 	private readonly hostListener = this._register(new MutableDisposable());
 	private readonly terminals: AiCliClaudeTerminals;
 	private knownChats = new Set<string>();
+	/** Chats named (or tried) */
+	private readonly titled = new Set<string>();
+	private readonly titleTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 	constructor(
 		@IAiCliHostService private readonly hostService: IAiCliHostService,
@@ -65,6 +73,7 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 		@ITerminalEditorService terminalEditorService: ITerminalEditorService,
 		@IEditorService editorService: IEditorService,
 		@IInstantiationService instantiationService: IInstantiationService,
+		@IConfigurationService private readonly configurationService: IConfigurationService,
 	) {
 		super();
 		this.monitor = this._register(new AiCliSessionMonitor({
@@ -96,6 +105,8 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 			}
 		}));
 		this.terminals = this._register(instantiationService.createInstance(AiCliClaudeTerminals, this.monitor));
+		this._register(this.monitor.onTurnEnd(key => this.scheduleTitle(key)));
+		this._register(toDisposable(() => this.titleTimers.forEach(timer => clearTimeout(timer))));
 		this._register(this.claudeChats.onDidChangeChats(() => this.chatsChanged()));
 		this._register(editorService.onDidActiveEditorChange(() => this.monitor.tabActivated(this.monitor.tabsActiveId())));
 		this._register(this.hostService.onDidRestart(() => void this.listenToHost()));
@@ -138,6 +149,31 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 		} else {
 			this.claudeChats.rename(key, title);
 		}
+	}
+
+	/**
+	 * After a chat's turn (the CLI has written its transcript by then), Haiku names it from its
+	 * first prompt, once: not a chat the user named, nor a sub session (named when it was started).
+	 */
+	private scheduleTitle(key: string): void {
+		const chat = this.claudeChats.chats().find(chat => chat.id === key);
+		if (!chat || chat.userTitle || chat.parentId || this.titled.has(key)) {
+			return;
+		}
+		clearTimeout(this.titleTimers.get(key));
+		this.titleTimers.set(key, setTimeout(async () => {
+			this.titleTimers.delete(key);
+			this.titled.add(key);
+			try {
+				const host = await this.hostService.host();
+				const title = await host.nameClaudeChat(key, this.configurationService.getValue<string>(AiCliSetting.ClaudeCliPath) ?? '');
+				if (title) {
+					this.claudeChats.rename(key, title, true);
+				}
+			} catch (error) {
+				this.logService.warn('[aiCli] naming a chat failed', error);
+			}
+		}, TITLE_SETTLE_MS));
 	}
 
 	private terminalOf(key: string) {
