@@ -96,6 +96,15 @@ Port ở CP3–CP11 đã thay giao diện của extension bằng giao diện nat
 
 ## Nhược điểm đã biết
 
+### Checkpoint 14 — Vùng editor native là panel Agent
+Chủ dự án muốn editor của mình có đủ tính năng native (Go to Definition…) và làm mặc định: một hàng tab gồm terminal native, Claude UI, OMP và file; Watch mặc định, Review tuỳ chọn; bỏ trang webview Agent. Kế hoạch: [docs/superpowers/plans/2026-12-10-native-agent-area.md](docs/superpowers/plans/2026-12-10-native-agent-area.md).
+- [x] Kế hoạch
+- [ ] A: thanh tab kiểu extension, menu "+", chấm trạng thái, luôn bật
+- [ ] B: Claude UI và OMP thành webview editor
+- [ ] C: thay đổi của AI trong editor native (Watch, Review từng hunk)
+- [ ] D: popup native (Sessions, Pending, Settings, Introduce)
+- [ ] E: dọn trang webview cũ, tài liệu, smoke, đóng gói, đo RAM
+
 ### Sub session (`session_spawn`, bản `dev` 6.3.1, `src/sessions/subSessions.ts`)
 So với subagent (tool Agent):
 
