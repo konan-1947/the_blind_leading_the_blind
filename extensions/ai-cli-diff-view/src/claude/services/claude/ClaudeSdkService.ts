@@ -21,7 +21,7 @@ import { IConfigurationService } from '../configurationService';
 import { IFileSystemService } from '../fileSystemService';
 import { AsyncStream } from './transport';
 import { loadClaudeSdk } from '../../sdkLoader';
-import { describeMissingCli, locateClaudeCli } from '../../cliLocator';
+import { configuredClaudeCli, describeMissingCli, locateClaudeCli } from '../../cliLocator';
 import { fileCheckpointingEnabled } from './configValues';
 import { z } from 'zod';
 
@@ -853,18 +853,13 @@ export class ClaudeSdkService implements IClaudeSdkService {
     }
 
     /**
-     * Claude CLI used by the SDK: the `claudeCliPath` setting, then `claude` on
-     * PATH, then well-known install locations (see cliLocator.ts). No CLI
-     * bundle is shipped with the extension.
+     * Claude CLI used by the SDK: the `aiCli.claude.cliPath` setting, then `claude` on
+     * PATH, then well-known install locations (found by core's AI CLI host, see cliLocator.ts).
      */
     private async getClaudeExecutablePath(): Promise<string> {
-        const location = await locateClaudeCli(this.context.extensionPath);
+        const location = await locateClaudeCli();
         if (!location) {
-            const configured = vscode.workspace
-                .getConfiguration('ai-cli-diff-view')
-                .get<string>('claudeCliPath', '')
-                .trim();
-            throw new Error(describeMissingCli(configured || undefined));
+            throw new Error(describeMissingCli(configuredClaudeCli() || undefined));
         }
         return location.path;
     }

@@ -24,6 +24,12 @@ export interface IAiCliHostPong {
 	readonly path: string | undefined;
 }
 
+/** Where the Claude Code CLI was found: the setting, PATH, a well-known install location, or the SDK's own binary. */
+export interface IClaudeCliLocation {
+	readonly path: string;
+	readonly source: 'setting' | 'path' | 'known-location' | 'bundled';
+}
+
 /** A pending file a commit changed: its content at that commit, null when the commit deleted it. */
 export interface IAiCliCommittedFile {
 	readonly path: string;
@@ -51,4 +57,7 @@ export interface IAiCliHost {
 	 * `folder`, with their content at that commit. Rejects when git fails.
 	 */
 	readCommit(folder: string, sha: string, only: readonly string[]): Promise<IAiCliCommittedFile[]>;
+
+	/** The Claude Code CLI to run; `configured` is the `aiCli.claude.cliPath` setting. */
+	locateClaudeCli(configured: string): Promise<IClaudeCliLocation | undefined>;
 }
