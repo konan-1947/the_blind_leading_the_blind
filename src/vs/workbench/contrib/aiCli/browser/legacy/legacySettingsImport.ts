@@ -18,9 +18,8 @@ import { ILegacySetting, readLegacySettings } from '../../common/legacySettings.
 const OFFERED_KEY = 'aiCli.legacySettingsOffered';
 
 /**
- * Once the AI CLI Diff View extension is gone, offers once to keep the fonts and sizes the user
- * chose in it: its terminal panel's font as the terminal's, its Claude UI's look as the Claude
- * chats'. Settings the user already set are left alone.
+ * Once the AI CLI Diff View extension is gone, offers once to keep the font and size the user
+ * chose for its terminal panel as the terminal's. Settings the user already set are left alone.
  */
 export class AiCliLegacySettingsImport extends Disposable implements IWorkbenchContribution {
 	static readonly ID = 'workbench.contrib.aiCli.legacySettingsImport';
