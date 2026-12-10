@@ -27,6 +27,7 @@ export const enum AiCliSetting {
 	ClaudeCliPath = 'aiCli.claude.cliPath',
 	ClaudeAllowBypassPermissions = 'aiCli.claude.allowBypassPermissions',
 	SessionsRecap = 'aiCli.sessions.recap',
+	AgentTerminalsRunInShell = 'aiCli.agentTerminals.runInShell',
 	OmpEnabled = 'aiCli.omp.enabled',
 	OmpCliPath = 'aiCli.omp.cliPath',
 }
@@ -143,6 +144,12 @@ export function registerAiCliConfiguration(): void {
 				default: true,
 				scope: ConfigurationScope.MACHINE,
 				markdownDescription: localize('aiCli.sessions.recap', "After each finished turn of a Claude session, show the CLI's own `/recap` of the conversation (the goal, where it stands, the next step) in the Sessions view instead of its last message. Each recap is one short request on the conversation's warm prompt cache, billed like any other."),
+			},
+			[AiCliSetting.AgentTerminalsRunInShell]: {
+				type: 'boolean',
+				default: false,
+				scope: ConfigurationScope.MACHINE,
+				description: localize('aiCli.agentTerminals.runInShell', "Run agent CLIs started from the agent group's \"+\" menu or the terminal profiles inside your shell, which stays open when the agent exits. Off: the agent runs on its own and its terminal ends with it."),
 			},
 			[AiCliSetting.OmpEnabled]: {
 				type: 'boolean',
