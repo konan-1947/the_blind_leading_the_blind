@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { Disposable } from '../../../../../base/common/lifecycle.js';
+import { generateUuid } from '../../../../../base/common/uuid.js';
 import { ExtensionIdentifier } from '../../../../../platform/extensions/common/extensions.js';
 import { ILogService } from '../../../../../platform/log/common/log.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
@@ -12,7 +13,8 @@ import { IExtensionService } from '../../../../services/extensions/common/extens
 import { IClaudeSubSessionMail } from '../../../../../platform/aiCli/common/aiCliHost.js';
 import { LEGACY_EXTENSION_ID, readLegacyState } from '../../common/legacyTabs.js';
 import { IAiCliDiffService } from '../diff/aiCliDiffService.js';
-import { IAiCliAgentTabs } from '../agentPage/agentTabs.js';
+import { IAiCliClaudeChats } from '../claudeUi/claudeChats.js';
+import { IAiCliOmpTabs } from '../omp/ompTabs.js';
 import { IAiCliSessionsService } from '../sessions/aiCliCoreSessions.js';
 
 /** Set once the extension's tabs were opened in this workspace */
@@ -20,7 +22,7 @@ const IMPORTED_KEY = 'aiCli.legacyTabsImported';
 
 /**
  * Once the AI CLI Diff View extension is gone, its Claude UI and OMP tabs (its workspace state)
- * open again as tabs of the Agent page, once per workspace, its sub session mailboxes join core's, and
+ * open again as editors (in the background), once per workspace, its sub session mailboxes join core's, and
  * pending files an older version kept itself become core's.
  * Nothing happens while the extension runs: its tabs are still its own.
  */
@@ -30,7 +32,8 @@ export class AiCliLegacyTabsImport extends Disposable implements IWorkbenchContr
 	constructor(
 		@IExtensionService private readonly extensionService: IExtensionService,
 		@IStorageService private readonly storageService: IStorageService,
-		@IAiCliAgentTabs private readonly agentTabs: IAiCliAgentTabs,
+		@IAiCliClaudeChats private readonly claudeChats: IAiCliClaudeChats,
+		@IAiCliOmpTabs private readonly ompTabs: IAiCliOmpTabs,
 		@IAiCliSessionsService private readonly sessions: IAiCliSessionsService,
 		@ILogService private readonly logService: ILogService,
 		@IAiCliDiffService private readonly diffService: IAiCliDiffService,
@@ -59,15 +62,17 @@ export class AiCliLegacyTabsImport extends Disposable implements IWorkbenchContr
 		if (state.mail) {
 			await this.sessions.importLegacyMail(state.mail as IClaudeSubSessionMail);
 		}
-		for (const tab of state.tabs) {
+		// The extension's ids (`s1`…) are also the Agent page's terminals': the chats get new ones,
+		// their sub session links follow (the mail is kept by conversation)
+		const ids = new Map(state.tabs.flatMap(tab => tab.kind === 'claude' ? [[tab.id, generateUuid()] as const] : []));
+		// Parents before their sub sessions, so the link holds
+		const subSession = (tab: typeof state.tabs[number]) => Number(tab.kind === 'claude' && !!tab.parentId);
+		for (const tab of [...state.tabs].sort((a, b) => subSession(a) - subSession(b))) {
 			if (tab.kind === 'claude') {
-				// The same id: sub sessions name their parent by it, and so does the mail
-				this.agentTabs.createClaude({ id: tab.id, resume: tab.resume, fork: tab.fork, title: tab.title, parentId: tab.parentId });
-				if (tab.userTitle && tab.title) {
-					this.agentTabs.rename(tab.id, tab.title);
-				}
+				const parentId = tab.parentId ? ids.get(tab.parentId) : undefined;
+				this.claudeChats.open({ id: ids.get(tab.id), resume: tab.resume, fork: tab.fork, title: tab.title, userTitle: tab.userTitle, parentId, inactive: true });
 			} else {
-				this.agentTabs.createOmp({ resume: tab.resume, title: tab.title, userTitle: tab.userTitle });
+				this.ompTabs.open({ resume: tab.resume, title: tab.title, userTitle: tab.userTitle, inactive: true });
 			}
 		}
 	}

@@ -26,6 +26,8 @@ import { IWebview } from '../../../webview/browser/webview.js';
 import { AiCliOmpFocused } from '../../common/aiCli.js';
 import { IAiCliHostService } from '../../common/aiCliHostService.js';
 import { IAiCliAgentModeService } from '../agentMode/agentModeService.js';
+import { IAiCliClaudeChats } from '../claudeUi/claudeChats.js';
+import { IAiCliOmpTabs } from '../omp/ompTabs.js';
 import { AgentPageFeatures } from './agentPageFeatures.js';
 import { AgentPageSettings } from './agentPageSettings.js';
 import { AgentLayoutNode, IAiCliAgentTabs } from './agentTabs.js';
@@ -89,6 +91,8 @@ export class AgentPageController extends Disposable {
 		@IEditorService private readonly editorService: IEditorService,
 		@IContextKeyService contextKeyService: IContextKeyService,
 		@IInstantiationService instantiationService: IInstantiationService,
+		@IAiCliClaudeChats private readonly claudeChats: IAiCliClaudeChats,
+		@IAiCliOmpTabs private readonly ompTabs: IAiCliOmpTabs,
 	) {
 		super();
 		this.settings = new AgentPageSettings(ui, storageService, configurationService);
@@ -284,12 +288,13 @@ export class AgentPageController extends Disposable {
 				void this.agentModeService.toggle();
 				return;
 			case 'createSession': {
+				// Claude UI and OMP tabs are editors (CP14)
 				if (msg.kind === 'claude') {
-					this.tabs.createClaude();
+					this.claudeChats.open();
 					return;
 				}
 				if (msg.kind === 'ompv') {
-					this.tabs.createOmp();
+					this.ompTabs.open();
 					return;
 				}
 				const agent = AGENT_CLIS.find(cli => cli.id === msg.agent);

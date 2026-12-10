@@ -31,6 +31,8 @@ import { IAiCliAgentModeService } from '../../browser/agentMode/agentModeService
 import { AgentPageController } from '../../browser/agentPage/agentPageController.js';
 import { IAiCliAgentTabs } from '../../browser/agentPage/agentTabs.js';
 import { IAgentUiModule } from '../../browser/agentPage/agentUi.js';
+import { IAiCliClaudeChats } from '../../browser/claudeUi/claudeChats.js';
+import { IAiCliOmpTabs } from '../../browser/omp/ompTabs.js';
 import { fakeFeaturesUi, stubPageFeatures } from './agentPageFeatures.test.js';
 import { createTabs, FakePtyHost } from './agentTabs.test.js';
 
@@ -57,7 +59,7 @@ suite('AiCli agent page controller', () => {
 		const configuration = new TestConfigurationService({ aiCli: { agentMode: { style: 'watch' }, maxFileLines: 20000 } });
 		configuration.updateValue = (key: string, value: unknown) => configuration.setUserConfiguration(key, value);
 		const storage = store.add(new TestStorageService());
-		const tabs = store.add(createTabs(fake, storage));
+		const tabs = store.add(createTabs(fake));
 		const instantiation = store.add(new TestInstantiationService());
 		// The features' services first: the stubs below replace the ones they share
 		stubPageFeatures(instantiation, store as DisposableStore);
@@ -75,6 +77,9 @@ suite('AiCli agent page controller', () => {
 		const opened: string[] = [];
 		instantiation.stub(IOpenerService, { open: async (uri: URI) => { opened.push(uri.toString()); return true; } } as unknown as IOpenerService);
 		instantiation.stub(IEditorService, { openEditor: async (input: { resource: URI; options?: { selection?: { startLineNumber: number } } }) => { opened.push(`${input.resource.fsPath}:${input.options?.selection?.startLineNumber}`); return undefined; } } as unknown as IEditorService);
+		const editorsOpened: string[] = [];
+		instantiation.stub(IAiCliClaudeChats, { open: () => editorsOpened.push('claude') } as unknown as IAiCliClaudeChats);
+		instantiation.stub(IAiCliOmpTabs, { open: () => editorsOpened.push('omp') } as unknown as IAiCliOmpTabs);
 		const contextKeys = store.add(new MockContextKeyService());
 		instantiation.stub(IContextKeyService, contextKeys);
 
@@ -89,7 +94,7 @@ suite('AiCli agent page controller', () => {
 		} as unknown as IWebview;
 		const controller = store.add(instantiation.createInstance(AgentPageController, { kind: 'view', webview }, fakeUi));
 		const send = (message: unknown) => onMessage.fire({ message, transfer: undefined });
-		return { fake, tabs, configuration, controller, posted, send, html: () => html, webview, opened, contextKeys };
+		return { fake, tabs, configuration, controller, posted, send, html: () => html, webview, opened, contextKeys, editorsOpened };
 	}
 
 	test('a first page gets a terminal, the Agent mode state and the Introduce slides', async () => {
@@ -144,15 +149,17 @@ suite('AiCli agent page controller', () => {
 	});
 
 	test('Claude UI and OMP tabs: the page\'s messages reach the host, and back', async () => {
-		const { fake, tabs, posted, send, opened, contextKeys } = setup();
+		const { fake, tabs, posted, send, opened, contextKeys, editorsOpened } = setup();
+		// New ones are editors (CP14)
 		send({ type: 'createSession', kind: 'claude', cols: 80, rows: 24 });
-		const chat = tabs.activeId!;
+		send({ type: 'createSession', kind: 'ompv', cols: 80, rows: 24 });
+		assert.deepStrictEqual(editorsOpened, ['claude', 'omp']);
+		const chat = tabs.createClaude();
 		assert.strictEqual(tabs.kindOf(chat), 'claude');
 		send({ type: 'claudeUi', id: chat, message: { type: 'init' } });
 		await flush();
 		fake.onClaudeUiMessage.fire({ tabId: chat, payload: { type: 'from-extension' } });
-		send({ type: 'createSession', kind: 'ompv', cols: 80, rows: 24 });
-		const omp = tabs.activeId!;
+		const omp = tabs.createOmp();
 		send({ type: 'resize', id: omp, cols: 100, rows: 30 });
 		send({ type: 'tspEvent', id: omp, event: { t: 'click' } });
 		send({ type: 'ompDropFiles', id: omp, paths: ['/work/proj/a.ts'] });
