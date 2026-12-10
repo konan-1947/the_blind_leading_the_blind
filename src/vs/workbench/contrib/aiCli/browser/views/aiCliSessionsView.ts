@@ -309,7 +309,7 @@ class SessionRenderer implements ITreeRenderer<SessionsElement, void, ISessionTe
 		const activity = activityOf(row);
 		template.activity.textContent = activity;
 		const history = [...row.history, ...row.subagents.map(s => `\u21B3 ${s}`)];
-		template.disposables.add(this.hoverService.setupDelayedHover(template.activity, { content: history.length ? history.join('\n') : activity }));
+		template.disposables.add(this.hoverService.setupDelayedHover(template.activity, { content: [activity, ...history.filter(line => line !== activity)].join('\n') }));
 
 		clearNode(template.stats);
 		if (session.files.length) {
