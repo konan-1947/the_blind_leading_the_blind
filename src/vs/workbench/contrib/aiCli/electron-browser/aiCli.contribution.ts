@@ -15,6 +15,8 @@ import { AiCliSetting } from '../common/aiCliConfiguration.js';
 import { AI_CLI_HOST_READ_COMMIT, IAiCliHostService } from '../common/aiCliHostService.js';
 import { AiCliHostService } from './aiCliHostService.js';
 import '../browser/claudeUi/claudeUiCommands.js';
+import { AiCliClaudeChats, IAiCliClaudeChats } from '../browser/claudeUi/claudeChats.js';
+import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
 
 registerSingleton(IAiCliHostService, AiCliHostService, InstantiationType.Delayed);
 
@@ -52,5 +54,43 @@ registerAction2(class PingAiCliHostAction extends Action2 {
 		} catch (error) {
 			notificationService.error(localize('aiCli.pingHost.failed', "AI CLI host is not running: {0}", error instanceof Error ? error.message : String(error)));
 		}
+	}
+});
+
+registerSingleton(IAiCliClaudeChats, AiCliClaudeChats, InstantiationType.Eager);
+
+/** Creates the chats service at startup: it revives the chat editors restored with the layout. */
+class AiCliClaudeChatsRevival implements IWorkbenchContribution {
+	static readonly ID = 'workbench.contrib.aiCli.claudeChatsRevival';
+	constructor(@IAiCliClaudeChats _chats: IAiCliClaudeChats) { }
+}
+registerWorkbenchContribution2(AiCliClaudeChatsRevival.ID, AiCliClaudeChatsRevival, WorkbenchPhase.AfterRestored);
+
+const claudeChatCategory = localize2('aiCli.claudeCategory', "Claude");
+
+registerAction2(class NewClaudeChatAction extends Action2 {
+	constructor() {
+		super({ id: 'aiCli.newClaudeChat', title: localize2('aiCli.newClaudeChat', "New Chat"), category: claudeChatCategory, f1: true });
+	}
+	run(accessor: ServicesAccessor): void {
+		accessor.get(IAiCliClaudeChats).open();
+	}
+});
+
+registerAction2(class ClaudeSessionsAction extends Action2 {
+	constructor() {
+		super({ id: 'aiCli.claudeSessions', title: localize2('aiCli.claudeSessions', "Show Sessions"), category: claudeChatCategory, f1: true });
+	}
+	run(accessor: ServicesAccessor): void {
+		accessor.get(IAiCliClaudeChats).open({ page: 'sessions' });
+	}
+});
+
+registerAction2(class ClaudeSettingsAction extends Action2 {
+	constructor() {
+		super({ id: 'aiCli.claudeSettings', title: localize2('aiCli.claudeSettings', "Open Claude Settings"), category: claudeChatCategory, f1: true });
+	}
+	run(accessor: ServicesAccessor): void {
+		accessor.get(IAiCliClaudeChats).open({ page: 'settings' });
 	}
 });

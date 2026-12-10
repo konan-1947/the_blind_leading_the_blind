@@ -6,7 +6,7 @@
  * Down: `{ type: 'omp', msg }`, msg being a TSP message or `{ t: 'exit' }`.
  */
 import type { TspMessage } from './doc';
-import { isFromEditor, vscodeApi } from '../vscodeApi';
+import { vscodeApi } from '../vscodeApi';
 
 export type OmpUp =
   | { type: 'hello' }
@@ -29,7 +29,6 @@ export function sendUp(message: OmpUp): void {
 /** Listens for the parent's TSP messages; returns the disposer. */
 export function onDown(handler: (msg: TspMessage) => void): () => void {
   const listen = (event: MessageEvent) => {
-    if (!isFromEditor(event)) return;
     const data = event.data;
     if (!data || data.type !== 'omp' || !data.msg) return;
     handler(data.msg as TspMessage);

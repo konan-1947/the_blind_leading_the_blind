@@ -15,8 +15,3 @@ export function vscodeApi(): VsCodeApi {
   }
   return api;
 }
-
-/** Messages posted to the page by its editor (the webview's own window). */
-export function isFromEditor(event: MessageEvent): boolean {
-  return event.source === null || event.source === window || event.source === window.parent;
-}
