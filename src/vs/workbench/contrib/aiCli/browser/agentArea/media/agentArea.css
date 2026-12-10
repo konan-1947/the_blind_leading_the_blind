@@ -1,0 +1,276 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * The agent area (CP14): the editor tab bar looks like the AI CLI Diff View extension's tab
+ * strip (ai-cli-ui/agent/src/terminal/terminalHtml.ts, `.tab-strip`): a 38px strip with rounded
+ * 26px pills, a raised active tab, a "+" right after the last tab, and session status dots.
+ * The title height comes from `EditorTabsControl.multiTabTitleHeight` (agentArea.ts).
+ * `!important` where the Modern UI tab rules (modernUI/browser/media/tabs.css) use it.
+ */
+
+/* Strip */
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title.tabs {
+	--editor-group-tab-height: 26px !important;
+	background-color: var(--vscode-sideBar-background) !important;
+	background-image: none !important;
+}
+
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title.tabs > .tabs-and-actions-container {
+	--tabs-border-bottom-color: var(--vscode-panel-border) !important;
+	height: 38px;
+	box-sizing: border-box;
+	align-items: center;
+	padding: 0 8px !important;
+	font-size: 12px;
+	background-color: var(--vscode-sideBar-background);
+}
+
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title.tabs > .tabs-and-actions-container > .monaco-scrollable-element {
+	padding-bottom: 0 !important;
+}
+
+/* No Modern UI connected-tab overflow edges */
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title.tabs > .tabs-and-actions-container > .monaco-scrollable-element > .tab-connected-overflow-edge {
+	display: none !important;
+}
+
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title.tabs .tabs-container {
+	height: 38px !important;
+	min-height: 38px !important;
+	align-items: center;
+	gap: 4px;
+}
+
+/* Tabs */
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tab {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	box-sizing: border-box;
+	height: 26px !important;
+	min-height: 26px !important;
+	min-width: 72px !important;
+	max-width: 180px !important;
+	padding: 0 4px 0 10px !important;
+	border: 1px solid transparent !important;
+	border-radius: 7px !important;
+	background-color: transparent !important;
+	box-shadow: none !important;
+	font-size: 12px !important;
+	color: var(--vscode-foreground) !important;
+	opacity: 0.7;
+	transition: background-color 0.12s, border-color 0.12s, opacity 0.12s;
+}
+
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tab.sizing-fit {
+	width: auto !important;
+	flex: 0 0 auto;
+}
+
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tab:hover {
+	background-color: var(--vscode-list-hoverBackground) !important;
+	opacity: 1;
+}
+
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tab.active {
+	background-color: var(--vscode-editor-background) !important;
+	border-color: var(--vscode-panel-border) !important;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12) !important;
+	opacity: 1;
+}
+
+/* No VS Code borders, dividers or Modern UI fills */
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tab > .tab-fill,
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tab > .tab-connected-edge,
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tab > .tab-divider,
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tab > .tab-border-top-container,
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tab > .tab-border-bottom-container,
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tab > .tab-fade-hider {
+	display: none !important;
+}
+
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tab::after,
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tab::before {
+	display: none;
+}
+
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tab > .tab-label {
+	flex: 1 1 auto;
+	min-width: 0;
+	line-height: 24px;
+}
+
+/* Close button: 18px, shown on hover and on the active tab */
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tab > .tab-actions {
+	position: static !important;
+	flex: 0 0 18px;
+	width: 18px !important;
+	height: 18px;
+	margin: 0 !important;
+	opacity: 1 !important;
+}
+
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tab > .tab-actions .action-label {
+	width: 18px !important;
+	height: 18px !important;
+	padding: 0 !important;
+	display: flex !important;
+	align-items: center;
+	justify-content: center;
+	border-radius: 5px;
+	opacity: 0;
+}
+
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tab:hover > .tab-actions .action-label,
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tab.active > .tab-actions .action-label,
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tab.dirty > .tab-actions .action-label {
+	opacity: 0.6;
+}
+
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tab > .tab-actions .action-label:hover {
+	background-color: var(--vscode-toolbar-hoverBackground);
+	opacity: 1;
+}
+
+/* "+" right after the last tab */
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tabs-bar-add-tab {
+	position: static !important;
+	align-self: center !important;
+	height: 26px !important;
+	min-height: 26px !important;
+	margin: 0 !important;
+	background: transparent !important;
+}
+
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tabs-bar-add-tab::before,
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tabs-bar-add-tab::after {
+	display: none !important;
+}
+
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tabs-bar-add-tab .action-item,
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tabs-bar-add-tab .monaco-dropdown {
+	height: 26px;
+}
+
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tabs-bar-add-tab .action-label {
+	width: 26px;
+	height: 26px;
+	margin: 0 !important;
+	padding: 0 !important;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 7px;
+	font-size: 16px;
+	opacity: 0.75;
+	transition: background-color 0.12s, opacity 0.12s;
+}
+
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tabs-bar-add-tab .action-label:hover,
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tabs-bar-add-tab .action-label[aria-expanded="true"] {
+	background-color: var(--vscode-toolbar-hoverBackground);
+	opacity: 1;
+}
+
+/* Buttons right of the tabs */
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title.tabs > .tabs-and-actions-container > .editor-toolbars {
+	align-self: center;
+}
+
+/* The extension's sessions icon */
+.monaco-workbench .codicon.codicon-aicli-tab-sessions::before {
+	content: '';
+	display: block;
+	width: 16px;
+	height: 16px;
+	background-color: currentColor;
+	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='16' height='16' fill='none' stroke='black' stroke-width='2.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='5.5' cy='6.5' r='1.6'/%3E%3Ccircle cx='5.5' cy='12' r='1.6'/%3E%3Ccircle cx='5.5' cy='17.5' r='1.6'/%3E%3Cpath d='M10 6.5h10M10 12h10M10 17.5h6'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='16' height='16' fill='none' stroke='black' stroke-width='2.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='5.5' cy='6.5' r='1.6'/%3E%3Ccircle cx='5.5' cy='12' r='1.6'/%3E%3Ccircle cx='5.5' cy='17.5' r='1.6'/%3E%3Cpath d='M10 6.5h10M10 12h10M10 17.5h6'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
+}
+
+/* The extension's pending icon */
+.monaco-workbench .codicon.codicon-aicli-tab-pending::before {
+	content: '';
+	display: block;
+	width: 16px;
+	height: 16px;
+	background-color: currentColor;
+	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='16' height='16' fill='none' stroke='black' stroke-width='2.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5h16M4 12h16M4 17.5h9'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='16' height='16' fill='none' stroke='black' stroke-width='2.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5h16M4 12h16M4 17.5h9'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
+}
+
+/* The extension's introduce icon */
+.monaco-workbench .codicon.codicon-aicli-tab-introduce::before {
+	content: '';
+	display: block;
+	width: 16px;
+	height: 16px;
+	background-color: currentColor;
+	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='16' height='16' fill='none' stroke='black' stroke-width='2.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.75'/%3E%3Cpath d='M12 11v5.5'/%3E%3Cpath d='M12 7.5h.01'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='16' height='16' fill='none' stroke='black' stroke-width='2.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.75'/%3E%3Cpath d='M12 11v5.5'/%3E%3Cpath d='M12 7.5h.01'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
+}
+
+/* The extension's settings icon */
+.monaco-workbench .codicon.codicon-aicli-tab-settings::before {
+	content: '';
+	display: block;
+	width: 16px;
+	height: 16px;
+	background-color: currentColor;
+	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='16' height='16' fill='none' stroke='black' stroke-width='2.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h16M4 16h16'/%3E%3Ccircle cx='9' cy='8' r='2.5'/%3E%3Ccircle cx='15' cy='16' r='2.5'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='16' height='16' fill='none' stroke='black' stroke-width='2.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h16M4 16h16'/%3E%3Ccircle cx='9' cy='8' r='2.5'/%3E%3Ccircle cx='15' cy='16' r='2.5'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
+}
+
+/* Session status dot before the title (tabStatus.ts) */
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tab > .tab-label.aicli-tab-status > .monaco-icon-label-container::before {
+	content: '';
+	display: inline-block;
+	flex: 0 0 6px;
+	width: 6px;
+	height: 6px;
+	margin-right: 6px;
+	border-radius: 50%;
+	align-self: center;
+	box-sizing: border-box;
+}
+
+.monaco-workbench .tab-label.aicli-tab-status-working > .monaco-icon-label-container::before {
+	background-color: #d97757;
+	animation: aicli-tab-status-pulse 1.2s ease-in-out infinite;
+}
+
+.monaco-workbench .tab-label.aicli-tab-status-needs > .monaco-icon-label-container::before {
+	background-color: var(--vscode-editorWarning-foreground);
+	animation: aicli-tab-status-pulse 1.2s ease-in-out infinite;
+}
+
+.monaco-workbench .tab-label.aicli-tab-status-doneUnseen > .monaco-icon-label-container::before {
+	background-color: var(--vscode-notificationsInfoIcon-foreground);
+}
+
+.monaco-workbench .tab-label.aicli-tab-status-idle > .monaco-icon-label-container::before {
+	background-color: var(--vscode-testing-iconPassed);
+}
+
+.monaco-workbench .tab-label.aicli-tab-status-error > .monaco-icon-label-container::before {
+	background-color: var(--vscode-errorForeground);
+}
+
+.monaco-workbench .tab-label.aicli-tab-status-ended > .monaco-icon-label-container::before {
+	background-color: transparent;
+	border: 1px solid var(--vscode-descriptionForeground);
+}
+
+@keyframes aicli-tab-status-pulse {
+	0%, 100% { opacity: 1; }
+	50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.monaco-workbench .tab-label.aicli-tab-status > .monaco-icon-label-container::before {
+		animation: none;
+	}
+}

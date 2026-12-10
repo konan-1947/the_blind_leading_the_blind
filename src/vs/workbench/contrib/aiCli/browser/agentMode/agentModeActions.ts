@@ -25,24 +25,6 @@ const category = localize2('aiCli', "AI CLI");
 
 export const ACCEPT_ALL_CHANGES_COMMAND_ID = 'aiCli.acceptAll';
 
-class ToggleAgentModeAction extends Action2 {
-	static readonly ID = 'aiCli.toggleAgentMode';
-
-	constructor() {
-		super({
-			id: ToggleAgentModeAction.ID,
-			title: localize2('aiCli.toggleAgentMode', "Toggle Agent Mode"),
-			category,
-			f1: true,
-			toggled: AiCliAgentModeActive,
-		});
-	}
-
-	run(accessor: ServicesAccessor): Promise<void> {
-		return accessor.get(IAiCliAgentModeService).toggle();
-	}
-}
-
 class CloseBesideEditorsAction extends Action2 {
 	static readonly ID = 'aiCli.closeBesideEditors';
 
@@ -167,12 +149,9 @@ export class AiCliBesideEditorsStatusBarEntry extends Disposable implements IWor
 }
 
 export function registerAgentModeActions(): void {
-	registerAction2(ToggleAgentModeAction);
 	registerAction2(CloseBesideEditorsAction);
 	registerAction2(FocusAgentTerminalAction);
 	registerAction2(AcceptAllChangesAction);
 	registerAction2(OpenPendingFileAction);
-	CommandsRegistry.registerCommand('aiCli.enterAgentMode', accessor => accessor.get(IAiCliAgentModeService).enter());
-	CommandsRegistry.registerCommand('aiCli.exitAgentMode', accessor => accessor.get(IAiCliAgentModeService).exit());
 	CommandsRegistry.registerCommand('_aiCli.agentModeActive', accessor => accessor.get(IAiCliAgentModeService).active);
 }

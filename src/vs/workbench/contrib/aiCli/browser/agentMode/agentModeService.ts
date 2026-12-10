@@ -12,10 +12,10 @@ export type AgentModeStyle = 'review' | 'watch';
 export const IAiCliAgentModeService = createDecorator<IAiCliAgentModeService>('aiCliAgentModeService');
 
 /**
- * Agent mode, as the AI CLI Diff View extension had it: the Agent page fills an editor (the
- * Agent panel), the editor tabs are hidden, and files opened meanwhile show inside the panel
- * (its file preview, diff preview or file tabs) unless they were sent beside it on purpose.
- * The implementation is `AiCliAgentModeService` (agentMode.ts).
+ * Agent mode. Since CP14 the editor area is the Agent panel and Agent mode is always on (`active`
+ * is always true, `toggle` does nothing); `enter` / `exit` open and close the CP13 Agent page
+ * (a webview editor kept until it is removed), which still hosts Introduce, Settings and the diff
+ * preview. The implementation is `AiCliAgentModeService` (agentMode.ts).
  */
 export interface IAiCliAgentModeService {
 	readonly _serviceBrand: undefined;

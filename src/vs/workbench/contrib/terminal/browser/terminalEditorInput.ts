@@ -22,11 +22,23 @@ import { IContextKey, IContextKeyService } from '../../../../platform/contextkey
 import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
 import { TerminalContextKeys } from '../common/terminalContextKey.js';
 import { ConfirmResult, IDialogService } from '../../../../platform/dialogs/common/dialogs.js';
-import { Emitter } from '../../../../base/common/event.js';
+import { Emitter, Event } from '../../../../base/common/event.js';
+
+/**
+ * Fork hook: extra label classes of terminal editors (e.g. a product's session status on the tab).
+ * The editors update their label when `onDidChange` fires.
+ */
+export interface ITerminalEditorLabelClassProvider {
+	readonly onDidChange: Event<void>;
+	getClasses(instance: ITerminalInstance): readonly string[];
+}
 
 export class TerminalEditorInput extends EditorInput implements IEditorCloseHandler {
 
 	static readonly ID = 'workbench.editors.terminal';
+
+	/** Fork hook, see {@link ITerminalEditorLabelClassProvider}. Set before terminal editors are created. */
+	static extraLabelClassProvider: ITerminalEditorLabelClassProvider | undefined;
 
 	override readonly closeHandler = this;
 
@@ -164,6 +176,9 @@ export class TerminalEditorInput extends EditorInput implements IEditorCloseHand
 			instanceOnDidBlurListener,
 			instance.statusList.onDidChangePrimaryStatus(() => this._onDidChangeLabel.fire())
 		];
+		if (TerminalEditorInput.extraLabelClassProvider) {
+			disposeListeners.push(TerminalEditorInput.extraLabelClassProvider.onDidChange(() => this._onDidChangeLabel.fire()));
+		}
 
 		this._register(toDisposable(() => {
 			if (!this._isDetached && !this._isShuttingDown) {
@@ -214,6 +229,10 @@ export class TerminalEditorInput extends EditorInput implements IEditorCloseHand
 		const uriClasses = getUriClasses(this._terminalInstance, this._themeService.getColorTheme().type);
 		if (uriClasses) {
 			extraClasses.push(...uriClasses);
+		}
+		const productClasses = TerminalEditorInput.extraLabelClassProvider?.getClasses(this._terminalInstance);
+		if (productClasses) {
+			extraClasses.push(...productClasses);
 		}
 		return extraClasses;
 	}

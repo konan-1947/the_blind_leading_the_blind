@@ -31,6 +31,11 @@ export interface IEditorAddTabControlOptions {
 	 * Resolves keybindings shown in the dropdown. Defaults to a lookup in the given context key service.
 	 */
 	readonly keybindingProvider?: (action: IAction) => ResolvedKeybinding | undefined;
+
+	/**
+	 * Passed to the commands of the dropdown's items (e.g. the editor group's `IEditorCommandsContext`).
+	 */
+	readonly context?: unknown;
 }
 
 /**
@@ -80,6 +85,9 @@ export class EditorAddTabControl extends Disposable {
 			actionViewItemProvider: action => action === addTabAction ? dropdown : undefined
 		}));
 		toolbar.setActions([addTabAction]);
+		if (options?.context !== undefined) {
+			toolbar.context = options.context;
+		}
 
 		const updateVisibility = () => this.element.classList.toggle('hidden', getActions().length === 0);
 		updateVisibility();

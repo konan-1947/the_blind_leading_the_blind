@@ -4,8 +4,6 @@
  *--------------------------------------------------------------------------------------------*/
 
 import assert from 'assert';
-import { IViewDescriptorService } from '../../../../common/views.js';
-import { IWorkbenchLayoutService } from '../../../../services/layout/browser/layoutService.js';
 import { Event } from '../../../../../base/common/event.js';
 import { DisposableStore } from '../../../../../base/common/lifecycle.js';
 import { URI } from '../../../../../base/common/uri.js';
@@ -19,8 +17,6 @@ import { InMemoryStorageService, StorageScope, StorageTarget } from '../../../..
 import { IWorkspaceContextService, WorkbenchState } from '../../../../../platform/workspace/common/workspace.js';
 import { IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
-import { ILifecycleService } from '../../../../services/lifecycle/common/lifecycle.js';
-import { IViewsService } from '../../../../services/views/common/viewsService.js';
 import { AiCliAgentModeService } from '../../browser/agentMode/agentMode.js';
 import { AgentRoute, agentRoute } from '../../browser/agentMode/agentModeRouting.js';
 
@@ -46,25 +42,21 @@ suite('AiCli Agent mode', () => {
 		};
 		const opened: URI[] = [];
 		const editorService = {
-			onDidActiveEditorChange: Event.None,
 			openEditor: async (input: { resource: URI }) => { opened.push(input.resource); return options.openEditor?.(); },
 		};
+		const contextKeyService = disposables.add(new MockContextKeyService());
 		const service = disposables.add(new AiCliAgentModeService(
-			disposables.add(new MockContextKeyService()),
+			contextKeyService,
 			config as unknown as IConfigurationService,
 			storage,
 			groups as unknown as IEditorGroupsService,
 			editorService as unknown as IEditorService,
 			{} as IInstantiationService,
 			{ getWorkbenchState: () => WorkbenchState.FOLDER } as unknown as IWorkspaceContextService,
-			{} as IViewsService,
-			{ willShutdown: false } as ILifecycleService,
 			{} as INotificationService,
 			new NullLogService(),
-			{} as IWorkbenchLayoutService,
-			{} as IViewDescriptorService,
 		));
-		return { service, storage, updates, unlocked, opened };
+		return { service, storage, updates, unlocked, opened, contextKeyService };
 	}
 
 	const tick = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -94,13 +86,23 @@ suite('AiCli Agent mode', () => {
 	});
 
 	test('nothing to clean up: no setting is written', async () => {
-		const { updates, unlocked, service } = setup();
+		const { updates, unlocked } = setup();
 		await tick();
 		assert.deepStrictEqual(updates, []);
 		assert.deepStrictEqual(unlocked, []);
-		assert.strictEqual(service.active, false);
-		// Exiting while off does nothing
+	});
+
+	test('the agent area is always on: exit and toggle leave it on and write no setting', async () => {
+		const { service, updates, contextKeyService } = setup();
+		let changes = 0;
+		store.add(service.onDidChange(() => changes++));
+		assert.strictEqual(service.active, true);
+		assert.strictEqual(contextKeyService.getContextKeyValue('aiCli.agentModeActive'), true);
 		await service.exit();
+		await service.toggle();
+		assert.strictEqual(service.active, true);
+		assert.strictEqual(changes, 0);
+		await tick();
 		assert.deepStrictEqual(updates, []);
 	});
 
@@ -123,7 +125,7 @@ suite('AiCli Agent mode', () => {
 		assert.ok(!service.hasOpenedBeside());
 	});
 
-	test('outside Agent mode nothing opens in the panel', () => {
+	test('without the legacy Agent page nothing opens in it', () => {
 		const { service } = setup();
 		assert.strictEqual(service.openFileInAgent(URI.file('/ws/a.ts')), false);
 		assert.strictEqual(service.openPendingFileInAgent(URI.file('/ws/a.ts')), false);

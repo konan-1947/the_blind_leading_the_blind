@@ -8,7 +8,7 @@ import { Disposable, DisposableStore, MutableDisposable } from '../../../../../b
 import { joinPath } from '../../../../../base/common/resources.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { localize, localize2 } from '../../../../../nls.js';
-import { ICommandService } from '../../../../../platform/commands/common/commands.js';
+import { CommandsRegistry, ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { SyncDescriptor } from '../../../../../platform/instantiation/common/descriptors.js';
 import { ILabelService } from '../../../../../platform/label/common/label.js';
@@ -35,6 +35,9 @@ import { aiCliViewContainer } from './agentViewContainer.js';
 
 /** The PENDING FILES view (the extension's `ai-cli-diff-view.agentChanges`), shown in Agent mode */
 export const AI_CLI_AGENT_CHANGES_VIEW_ID = 'aiCli.agentChanges';
+
+/** Internal: shows a page ('changes' or 'sessions') of the PENDING FILES view */
+export const AGENT_CHANGES_SHOW_PAGE_COMMAND = '_aiCli.agentChanges.showPage';
 
 export function registerAgentChangesView(): void {
 	Registry.as<IViewsRegistry>(ViewExtensions.ViewsRegistry).registerViews([{
@@ -225,6 +228,8 @@ export class AiCliAgentChangesView extends Disposable implements IWorkbenchContr
 		@ILogService logService: ILogService,
 	) {
 		super();
+		// The Agent area's Sessions and Pending buttons (agentArea/agentAreaActions.ts)
+		this._register(CommandsRegistry.registerCommand(AGENT_CHANGES_SHOW_PAGE_COMMAND, (_accessor, page: unknown) => this.showPage(page === 'sessions' ? 'sessions' : 'changes')));
 		this.refreshSoon = this._register(new RunOnceScheduler(() => {
 			this.firstScheduledAt = 0;
 			if (this.active) {
@@ -494,6 +499,14 @@ export class AiCliAgentChangesView extends Disposable implements IWorkbenchContr
 		return ui.renderSessionList(rows, { watch: this.isWatch(), currentTabId: this.agentTabs.activeId, iconBase: this.iconBase() });
 	}
 
+	private showPage(page: 'changes' | 'sessions'): void {
+		if (this.page !== page) {
+			this.page = page;
+			this.headerDirty = true;
+			this.render();
+		}
+	}
+
 	private render(): void {
 		const ui = this.ui;
 		// Watch has no accepting, only "seen": the footer says so
@@ -536,13 +549,11 @@ export class AiCliAgentChangesView extends Disposable implements IWorkbenchContr
 			: `<img class="btn-icon" src="${appIconBase}/view-diff.png" alt="" aria-hidden="true">`;
 		const hasPending = this.metadata.length > 0;
 		const catImg = asUri(hasPending ? 'meo_diff_wide.png' : 'meo_ngu_wide.png');
-		const agentIcon = `<img class="btn-icon" src="${appIconBase}/agent-mode.svg" alt="" aria-hidden="true">`;
 		const header = this.active ? `<header class="panel-header">
 	<button class="view-diff" data-action="toggleDiff" title="${toggleLabel}" aria-label="${toggleLabel}">${toggleIcon}<span class="btn-label">${toggleLabel}</span></button>
 	<button data-action="showSessions" class="${showSessions ? 'on' : ''}" title="${showSessions ? 'Back to pending files' : 'Sessions'}" aria-label="Sessions" aria-pressed="${showSessions}">${ICON_SESSIONS}</button>
 	<button data-action="showIntroduce" title="Introduce" aria-label="Introduce">${ICON_INFO}</button>
 	<button data-action="showSettings" title="Settings" aria-label="Settings">${ICON_SETTINGS}</button>
-	<button class="agent-mode" data-action="toggleAgentMode" title="Turn off Agent mode" aria-label="Turn off Agent mode">${agentIcon}<span class="btn-label">Exit Agent mode</span></button>
 </header>` : '';
 		return `<!DOCTYPE html>
 <html lang="en">
