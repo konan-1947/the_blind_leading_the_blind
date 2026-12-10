@@ -12,12 +12,16 @@ import { FileAccess } from '../../../base/common/network.js';
 import { dirname, join } from '../../../base/common/path.js';
 import { IAiCliCommittedFile, IAiCliHost, IAiCliHostLogMessage, IAiCliHostPong, IClaudeCliLocation } from '../common/aiCliHost.js';
 import { locateClaudeCli } from './claudeCliLocator.js';
+import { IAiCliRendererResponse, RendererRequests } from '../common/rendererRequests.js';
 import { readCommit } from './gitCommitReader.js';
 
 export class AiCliHost extends Disposable implements IAiCliHost {
 
 	private readonly _onLog = this._register(new Emitter<IAiCliHostLogMessage>());
 	readonly onLog = this._onLog.event;
+
+	protected readonly renderer = this._register(new RendererRequests());
+	readonly onRendererRequest = this.renderer.onRequest;
 
 	/** Environment for the CLIs the host runs: its own until the renderer sends the user's shell env. */
 	private env: IProcessEnvironment = { ...process.env };
@@ -43,5 +47,18 @@ export class AiCliHost extends Disposable implements IAiCliHost {
 		// The app's node_modules: out/ sits next to it, in a checkout and in a package.
 		const nodeModules = join(dirname(FileAccess.asFileUri('').fsPath), 'node_modules');
 		return locateClaudeCli({ configured, env: this.env, home: homedir(), nodeModules });
+	}
+
+	async respondToRenderer(response: IAiCliRendererResponse): Promise<void> {
+		this.renderer.respond(response);
+	}
+
+	async measureRendererRoundTrip(count: number): Promise<number> {
+		const runs = Math.max(1, Math.min(count, 100));
+		const start = performance.now();
+		for (let i = 0; i < runs; i++) {
+			await this.renderer.request('_aiCli.agentModeActive', [], 5000);
+		}
+		return (performance.now() - start) / runs;
 	}
 }

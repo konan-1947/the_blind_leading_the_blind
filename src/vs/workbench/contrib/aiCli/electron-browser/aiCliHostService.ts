@@ -4,10 +4,12 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { Emitter } from '../../../../base/common/event.js';
-import { Disposable, MutableDisposable } from '../../../../base/common/lifecycle.js';
+import { Disposable, DisposableStore, MutableDisposable } from '../../../../base/common/lifecycle.js';
 import { ProxyChannel } from '../../../../base/parts/ipc/common/ipc.js';
 import { localize } from '../../../../nls.js';
 import { AI_CLI_HOST_CHANNEL, AI_CLI_HOST_MODULE, IAiCliHost, IAiCliHostPong } from '../../../../platform/aiCli/common/aiCliHost.js';
+import { IAiCliRendererRequest, IAiCliRendererResponse } from '../../../../platform/aiCli/common/rendererRequests.js';
+import { ICommandService } from '../../../../platform/commands/common/commands.js';
 import { ILogger, ILoggerService, LogLevel } from '../../../../platform/log/common/log.js';
 import { INotificationService, Severity } from '../../../../platform/notification/common/notification.js';
 import { IShellEnvironmentService } from '../../../services/environment/electron-browser/shellEnvironmentService.js';
@@ -33,6 +35,7 @@ export class AiCliHostService extends Disposable implements IAiCliHostService {
 		@IShellEnvironmentService private readonly shellEnvironmentService: IShellEnvironmentService,
 		@INotificationService private readonly notificationService: INotificationService,
 		@ILoggerService loggerService: ILoggerService,
+		@ICommandService private readonly commandService: ICommandService,
 	) {
 		super();
 		this.logger = this._register(loggerService.createLogger('aiCliHost', { name: localize('aiCliHost.log', "AI CLI Host") }));
@@ -58,7 +61,9 @@ export class AiCliHostService extends Disposable implements IAiCliHostService {
 		});
 		this.worker.value = worker;
 		const host = ProxyChannel.toService<IAiCliHost>(worker.client.getChannel(AI_CLI_HOST_CHANNEL));
-		const logs = host.onLog(({ level, message }) => this.write(level, message));
+		const logs = new DisposableStore();
+		logs.add(host.onLog(({ level, message }) => this.write(level, message)));
+		logs.add(host.onRendererRequest(request => this.answer(host, request)));
 
 		worker.onDidTerminate.then(({ reason }) => {
 			logs.dispose();
@@ -83,6 +88,20 @@ export class AiCliHostService extends Disposable implements IAiCliHostService {
 		await host.setEnvironment(await this.shellEnvironmentService.getShellEnv());
 		this.logger.info(`host process started`);
 		return host;
+	}
+
+	/** A host → renderer call: runs the `_aiCli.*` command it names (nothing else may be called). */
+	private async answer(host: IAiCliHost, request: IAiCliRendererRequest): Promise<void> {
+		let response: IAiCliRendererResponse;
+		try {
+			if (!request.method.startsWith('_aiCli.')) {
+				throw new Error(`Not an AI CLI command: ${request.method}`);
+			}
+			response = { id: request.id, result: await this.commandService.executeCommand(request.method, ...request.args) };
+		} catch (error) {
+			response = { id: request.id, error: error instanceof Error ? error.message : String(error) };
+		}
+		host.respondToRenderer(response).catch(() => { /* host gone */ });
 	}
 
 	private write(level: LogLevel, message: string): void {
