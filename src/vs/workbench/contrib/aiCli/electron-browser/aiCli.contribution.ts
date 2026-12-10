@@ -22,7 +22,12 @@ import '../browser/claudeUi/claudeUiCommands.js';
 import { AiCliClaudeChats, IAiCliClaudeChats } from '../browser/claudeUi/claudeChats.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
 import { NewAgentTerminalAction } from '../browser/agentTerminals/agentTerminals.js';
-import { AiCliCoreSessions } from '../browser/sessions/aiCliCoreSessions.js';
+import { AiCliCoreSessions, AiCliSessionsContribution, IAiCliSessionsService } from '../browser/sessions/aiCliCoreSessions.js';
+import { Registry } from '../../../../platform/registry/common/platform.js';
+import { SyncDescriptor } from '../../../../platform/instantiation/common/descriptors.js';
+import { Extensions as ViewExtensions, IViewContainersRegistry, IViewsRegistry } from '../../../common/views.js';
+import { AI_CLI_SESSIONS_VIEW_ID, AiCliSessionsView } from '../browser/views/aiCliSessionsView.js';
+import { AI_CLI_VIEW_CONTAINER_ID } from '../browser/views/aiCliChangesView.js';
 
 registerSingleton(IAiCliHostService, AiCliHostService, InstantiationType.Delayed);
 
@@ -71,7 +76,8 @@ class AiCliClaudeChatsRevival implements IWorkbenchContribution {
 	constructor(@IAiCliClaudeChats _chats: IAiCliClaudeChats) { }
 }
 registerWorkbenchContribution2(AiCliClaudeChatsRevival.ID, AiCliClaudeChatsRevival, WorkbenchPhase.AfterRestored);
-registerWorkbenchContribution2(AiCliCoreSessions.ID, AiCliCoreSessions, WorkbenchPhase.AfterRestored);
+registerSingleton(IAiCliSessionsService, AiCliCoreSessions, InstantiationType.Delayed);
+registerWorkbenchContribution2(AiCliSessionsContribution.ID, AiCliSessionsContribution, WorkbenchPhase.AfterRestored);
 
 const claudeChatCategory = localize2('aiCli.claudeCategory', "Claude");
 
@@ -111,3 +117,19 @@ registerAction2(class ClaudeSettingsAction extends Action2 {
 });
 
 registerAction2(NewAgentTerminalAction);
+
+// The Sessions view (its sessions come from the AI CLI host)
+Registry.as<IViewsRegistry>(ViewExtensions.ViewsRegistry).registerViews([{
+	id: AI_CLI_SESSIONS_VIEW_ID,
+	name: localize2('aiCli.sessionsView', "Sessions"),
+	containerIcon: Codicon.commentDiscussion,
+	ctorDescriptor: new SyncDescriptor(AiCliSessionsView),
+	canToggleVisibility: true,
+	canMoveView: true,
+	order: 1,
+	openCommandActionDescriptor: {
+		id: 'workbench.action.aiCli.focusSessions',
+		title: localize2('aiCli.focusSessions', "Focus on Agent Sessions View"),
+		order: 1,
+	},
+}], Registry.as<IViewContainersRegistry>(ViewExtensions.ViewContainersRegistry).get(AI_CLI_VIEW_CONTAINER_ID)!);

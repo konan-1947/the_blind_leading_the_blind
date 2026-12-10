@@ -74,6 +74,10 @@ export interface IAiCliClaudeChats {
 	/** The chat in front, if one is */
 	readonly activeChatId: string | undefined;
 	open(options?: IClaudeChatOpenOptions): void;
+	/** Brings an open chat to front */
+	reveal(id: string): void;
+	close(id: string): void;
+	rename(id: string, title: string): void;
 }
 
 interface IChat {
@@ -250,17 +254,38 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 				break;
 			case 'rename':
 				if (chat && request.title) {
-					chat.state = { ...chat.state, title: request.title };
-					chat.input.setWebviewTitle(request.title);
-					this.saveState(chat);
-					this._onDidChangeChats.fire();
+					this.rename(chat.state.id, request.title);
 				}
 				break;
 			case 'focus':
 				if (chat) {
-					this.webviewWorkbenchService.revealWebview(chat.input, chat.input.group ?? ACTIVE_GROUP, false);
+					this.reveal(chat.state.id);
 				}
 				break;
+		}
+	}
+
+	reveal(id: string): void {
+		const chat = this.openChats.get(id);
+		if (chat) {
+			this.webviewWorkbenchService.revealWebview(chat.input, chat.input.group ?? ACTIVE_GROUP, false);
+		}
+	}
+
+	close(id: string): void {
+		const chat = this.openChats.get(id);
+		if (chat) {
+			void this.editorService.closeEditors(this.editorService.findEditors(chat.input));
+		}
+	}
+
+	rename(id: string, title: string): void {
+		const chat = this.openChats.get(id);
+		if (chat && title) {
+			chat.state = { ...chat.state, title };
+			chat.input.setWebviewTitle(title);
+			this.saveState(chat);
+			this._onDidChangeChats.fire();
 		}
 	}
 

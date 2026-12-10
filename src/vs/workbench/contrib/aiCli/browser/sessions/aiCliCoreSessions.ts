@@ -3,8 +3,9 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { Event } from '../../../../../base/common/event.js';
 import { combinedDisposable, Disposable, MutableDisposable } from '../../../../../base/common/lifecycle.js';
-import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
+import { createDecorator, IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
 import { ITerminalEditorService, ITerminalService } from '../../../terminal/browser/terminal.js';
 import { AiCliClaudeTerminals, terminalSessionKey } from './claudeTerminals.js';
@@ -16,7 +17,24 @@ import { IAiCliHostService } from '../../common/aiCliHostService.js';
 import { IAiCliAgentModeService } from '../agentMode/agentModeService.js';
 import { IAiCliClaudeChats } from '../claudeUi/claudeChats.js';
 import { IAiCliDiffService } from '../diff/aiCliDiffService.js';
-import { AiCliSessionMonitor } from './sessionMonitor.js';
+import { AiCliSessionMonitor, ISessionRow } from './sessionMonitor.js';
+
+export const IAiCliSessionsService = createDecorator<IAiCliSessionsService>('aiCliSessionsService');
+
+/** The agent sessions of the window (the Sessions view's rows) and what can be done with them. */
+export interface IAiCliSessionsService {
+	readonly _serviceBrand: undefined;
+	/** Coalesced */
+	readonly onDidChange: Event<void>;
+	/** Tab order, sessions without a tab last */
+	rows(): readonly ISessionRow[];
+	/** The session's tab is in front */
+	readonly activeKey: string | undefined;
+	/** Brings the session's tab to front */
+	reveal(key: string): void;
+	close(key: string): void;
+	rename(key: string, title: string): void;
+}
 
 /** `TerminalEditorInput.ID` */
 const TERMINAL_EDITOR_TYPE_ID = 'workbench.editors.terminal';
@@ -26,10 +44,11 @@ const TERMINAL_EDITOR_TYPE_ID = 'workbench.editors.terminal';
  * wrote a file, the sessions' names and turns) and to Watch (a message sent while a session was
  * idle marks the changes it wrote before as seen).
  */
-export class AiCliCoreSessions extends Disposable implements IWorkbenchContribution {
-	static readonly ID = 'workbench.contrib.aiCli.coreSessions';
+export class AiCliCoreSessions extends Disposable implements IAiCliSessionsService {
+	declare readonly _serviceBrand: undefined;
 
 	readonly monitor: AiCliSessionMonitor;
+	readonly onDidChange: Event<void>;
 	private readonly hostListener = this._register(new MutableDisposable());
 	private readonly terminals: AiCliClaudeTerminals;
 	private knownChats = new Set<string>();
@@ -42,7 +61,7 @@ export class AiCliCoreSessions extends Disposable implements IWorkbenchContribut
 		@IWorkspaceContextService workspaceContextService: IWorkspaceContextService,
 		@IPathService pathService: IPathService,
 		@ILogService private readonly logService: ILogService,
-		@ITerminalService terminalService: ITerminalService,
+		@ITerminalService private readonly terminalService: ITerminalService,
 		@ITerminalEditorService terminalEditorService: ITerminalEditorService,
 		@IEditorService editorService: IEditorService,
 		@IInstantiationService instantiationService: IInstantiationService,
@@ -61,6 +80,13 @@ export class AiCliCoreSessions extends Disposable implements IWorkbenchContribut
 			get home() { return pathService.resolvedUserHome?.fsPath; },
 		}));
 
+		this.onDidChange = Event.any(
+			this.monitor.onDidChange,
+			this.claudeChats.onDidChangeChats,
+			Event.map(terminalService.onAnyInstanceTitleChange, () => undefined),
+			Event.map(terminalService.onDidCreateInstance, () => undefined),
+			Event.map(terminalService.onDidDisposeInstance, () => undefined),
+		);
 		this._register(this.monitor.onDidChange(() => this.diffService.setSessions(this.monitor.sessionStates(), 'core')));
 		// A terminal's session is named after its title
 		this._register(terminalService.onAnyInstanceTitleChange(() => this.diffService.setSessions(this.monitor.sessionStates(), 'core')));
@@ -75,6 +101,47 @@ export class AiCliCoreSessions extends Disposable implements IWorkbenchContribut
 		this._register(this.hostService.onDidRestart(() => void this.listenToHost()));
 		this.chatsChanged();
 		void this.listenToHost();
+	}
+
+	rows(): readonly ISessionRow[] {
+		return this.monitor.rows();
+	}
+
+	get activeKey(): string | undefined {
+		return this.monitor.tabsActiveId();
+	}
+
+	reveal(key: string): void {
+		const terminal = this.terminalOf(key);
+		if (terminal) {
+			this.terminalService.setActiveInstance(terminal);
+			void this.terminalService.revealTerminal(terminal);
+			void terminal.focusWhenReady(true);
+		} else {
+			this.claudeChats.reveal(key);
+		}
+	}
+
+	close(key: string): void {
+		const terminal = this.terminalOf(key);
+		if (terminal) {
+			void this.terminalService.safeDisposeTerminal(terminal);
+		} else {
+			this.claudeChats.close(key);
+		}
+	}
+
+	rename(key: string, title: string): void {
+		const terminal = this.terminalOf(key);
+		if (terminal) {
+			void terminal.rename(title);
+		} else {
+			this.claudeChats.rename(key, title);
+		}
+	}
+
+	private terminalOf(key: string) {
+		return this.terminalService.instances.find(instance => terminalSessionKey(instance) === key);
 	}
 
 	private chatsChanged(): void {
@@ -100,4 +167,11 @@ export class AiCliCoreSessions extends Disposable implements IWorkbenchContribut
 			this.logService.error('[aiCli] sessions: no AI CLI host', error);
 		}
 	}
+}
+
+/** Starts the sessions service once the window is restored */
+export class AiCliSessionsContribution implements IWorkbenchContribution {
+	static readonly ID = 'workbench.contrib.aiCli.sessions';
+
+	constructor(@IAiCliSessionsService _sessions: IAiCliSessionsService) { }
 }
