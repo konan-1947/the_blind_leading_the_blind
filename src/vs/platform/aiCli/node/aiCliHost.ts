@@ -21,6 +21,7 @@ import { readCommit } from './gitCommitReader.js';
 import { ClaudeProcessWatcher } from './claudeProcesses.js';
 import { IAiCliOmpEvent, IAiCliOmpStart, IAiCliOmpUp } from '../common/omp.js';
 import { OmpTabs } from './omp/ompTabs.js';
+import { readClipboardFiles } from './clipboardFiles.js';
 import { nameClaudeSession } from './claude/claudeSessionTitle.js';
 import { recapClaudeSession } from './claude/claudeRecap.js';
 
@@ -118,6 +119,10 @@ export class AiCliHost extends Disposable implements IAiCliHost {
 			this._register(this.ompTabs.onEvent(event => this._onOmpEvent.fire(event)));
 		}
 		return this.ompTabs;
+	}
+
+	readClipboardFiles(): Promise<string[]> {
+		return readClipboardFiles(this.env);
 	}
 
 	async startOmp(options: IAiCliOmpStart): Promise<void> {

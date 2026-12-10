@@ -157,6 +157,8 @@ Registry.as<IViewsRegistry>(ViewExtensions.ViewsRegistry).registerViews([{
 
 // The extension's sub session mailboxes, once, when its chats move to core
 CommandsRegistry.registerCommand('_aiCli.importLegacySubSessionMail', (accessor, mail: IClaudeSubSessionMail) => accessor.get(IAiCliSessionsService).importLegacyMail(mail));
+// Files copied in the OS file manager, for the terminal's Paste (Task 9.4)
+CommandsRegistry.registerCommand('_aiCli.readClipboardFiles', async accessor => (await accessor.get(IAiCliHostService).host()).readClipboardFiles());
 // The extension's Claude chats: it tracks their CLIs itself (until they move to core)
 CommandsRegistry.registerCommand('_aiCli.excludeClaudeProcessesUnder', (accessor, pid: number) => {
 	if (typeof pid === 'number') {
