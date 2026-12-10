@@ -17,6 +17,7 @@ import { AiCliHostService } from './aiCliHostService.js';
 import '../browser/claudeUi/claudeUiCommands.js';
 import { AiCliClaudeChats, IAiCliClaudeChats } from '../browser/claudeUi/claudeChats.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
+import { NewAgentTerminalAction } from '../browser/agentTerminals/agentTerminals.js';
 
 registerSingleton(IAiCliHostService, AiCliHostService, InstantiationType.Delayed);
 
@@ -94,3 +95,5 @@ registerAction2(class ClaudeSettingsAction extends Action2 {
 		accessor.get(IAiCliClaudeChats).open({ page: 'settings' });
 	}
 });
+
+registerAction2(NewAgentTerminalAction);

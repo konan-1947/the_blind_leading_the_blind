@@ -481,11 +481,13 @@ Backend dùng `vscode.*` chỉ ở các service adapter (`services/*Service.ts`)
 - [ ] Khôi phục sau reload: terminal persistent của core (revive) thay headless mirror + serialize tự viết.
 
 ### Task 9.2: Launcher agent
+(một phần xong 2026-12-10: lệnh `AI CLI: New Agent Terminal...` (`aiCli.newAgentTerminal`, `browser/agentTerminals/agentTerminals.ts`) hỏi CLI nào (CLI không có trên PATH hiện nhưng không chọn được), host dò bằng `IAiCliHost.findAgentClis` theo PATH của shell người dùng, chạy thẳng file thực thi trong terminal editor của core với PATH đó; `aiCli.claude.cliPath` thay cho claude. Còn: menu "+" của group agent, profile trong dropdown terminal, tuỳ chọn chạy trong shell)
 **Files:** Create `src/vs/workbench/contrib/terminalContrib/aiCli/browser/terminal.aiCli.contribution.ts`
 - [ ] Danh mục `claude`, `opencode`, `copilot`, `codex`, `pi` (`agentLauncher.ts`): dò PATH trong aiCliHost (`which`/`where`, env đã resolve), hiện trong menu "+" của group agent và trong dropdown profile của terminal (đăng ký profile nội bộ bằng `ITerminalProfileService.registerInternalContributedProfile` hoặc tạo terminal với `IShellLaunchConfig {executable, args, name, icon}`).
 - [ ] Chạy thẳng tiến trình agent (executable) thay vì gõ `"claude\r"` vào shell; tuỳ chọn "chạy trong shell" để giữ shell khi agent thoát.
 
 ### Task 9.3: Icon theo tiêu đề
+(xong 2026-12-10: `TerminalInstance.icon` lấy icon của agent theo shell type (Claude, Codex, Copilot, Gemini) khi launch config và người dùng chưa đặt icon; test trong `terminalInstance.test.ts`)
 - [ ] Core đã nhận `GeneralShellType.Claude` (`terminalInstance.ts:133-136,2764`) và có `terminal.integrated.tabs.allowAgentCliTitle`. Dùng shell type để đổi icon tab (Clawd từ `brandIcons.ts` thành codicon/ThemeIcon riêng đăng ký bằng `registerIcon`). Thêm nhận diện cho opencode/codex nếu cần.
 
 ### Task 9.4: Clipboard

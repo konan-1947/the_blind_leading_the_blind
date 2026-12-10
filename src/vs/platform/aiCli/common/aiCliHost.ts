@@ -3,6 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { IAgentCliLocation } from './agentClis.js';
 import { Event } from '../../../base/common/event.js';
 import { IProcessEnvironment } from '../../../base/common/platform.js';
 import { LogLevel } from '../../log/common/log.js';
@@ -112,6 +113,9 @@ export interface IAiCliHost {
 
 	/** The Claude Code CLI to run; `configured` is the `aiCli.claude.cliPath` setting. */
 	locateClaudeCli(configured: string): Promise<IClaudeCliLocation | undefined>;
+
+	/** The CLIs of `AGENT_CLIS` found on the PATH of the environment set by `setEnvironment`. */
+	findAgentClis(): Promise<IAgentCliLocation[]>;
 
 	/** Messages from the Claude chat backend to the chats. */
 	readonly onClaudeUiMessage: Event<IAiCliClaudeUiMessage>;
