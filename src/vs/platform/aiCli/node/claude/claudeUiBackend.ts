@@ -3,11 +3,12 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { RunOnceScheduler } from '../../../../base/common/async.js';
 import { Emitter, Event } from '../../../../base/common/event.js';
 import { Disposable } from '../../../../base/common/lifecycle.js';
 import { IProcessEnvironment } from '../../../../base/common/platform.js';
 import { IInstantiationService } from '../../../instantiation/common/instantiation.js';
-import { IAiCliClaudeUiMessage, IAiCliClaudeUiState, IAiCliClaudeUiTabActivity, IAiCliClaudeUiTabRequest } from '../../common/aiCliHost.js';
+import { IAiCliClaudeUiMessage, IAiCliClaudeUiState, IAiCliClaudeUiTabActivity, IAiCliClaudeUiTabRequest, IClaudeSubSessionMail } from '../../common/aiCliHost.js';
 import { IClaudeAgentService } from './services/claude/ClaudeAgentService.js';
 import { IClaudeSdkService } from './services/claude/ClaudeSdkService.js';
 import { ClaudeChatTabs, ClaudeSubSessions } from './claudeSubSessions.js';
@@ -89,6 +90,10 @@ export class ClaudeUiBackend extends Disposable {
 	/** What the chats do (their protocol messages, stream events left out): the window's Sessions. */
 	private readonly _onTabActivity = this._register(new Emitter<IAiCliClaudeUiTabActivity>());
 	readonly onTabActivity: Event<IAiCliClaudeUiTabActivity> = this._onTabActivity.event;
+	private readonly _onSubSessionMail = this._register(new Emitter<IClaudeSubSessionMail>());
+	/** The sub sessions' mailboxes changed: all of them (coalesced) */
+	readonly onSubSessionMail: Event<IClaudeSubSessionMail> = this._onSubSessionMail.event;
+	private readonly mailSoon = this._register(new RunOnceScheduler(() => this._onSubSessionMail.fire(this.subSessions.mailboxes()), 300));
 
 	private readonly tabs = new ClaudeChatTabs();
 	private readonly subSessions: ClaudeSubSessions;
@@ -117,7 +122,7 @@ export class ClaudeUiBackend extends Disposable {
 			}
 		}));
 		this._register(this.webViews.onTabSession(({ tabId, sessionId }) => this.tabs.update(tabId, { sessionId })));
-		this.subSessions = this._register(new ClaudeSubSessions(this.tabs, this.webViews, request => this._onTabRequest.fire(request)));
+		this.subSessions = this._register(new ClaudeSubSessions(this.tabs, this.webViews, request => this._onTabRequest.fire(request), () => this.mailSoon.schedule()));
 		this._register(this.webViews.registerSink({ post: (tabId, payload) => this._onMessage.fire({ tabId, payload }) }));
 		this.webViews.setMessageHandler(message => {
 			void this.ensureAgent().fromClient(message);
@@ -138,6 +143,11 @@ export class ClaudeUiBackend extends Disposable {
 	releaseTab(tabId: string): void {
 		this.webViews.releaseTab(tabId);
 		this.tabs.close(tabId);
+	}
+
+	/** Mailboxes saved by the window (added to the ones here) */
+	restoreSubSessionMail(mail: IClaudeSubSessionMail): void {
+		this.subSessions.restoreMail(mail);
 	}
 
 	/** What the backend knows of a chat: its conversation, parent */

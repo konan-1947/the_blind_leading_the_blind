@@ -11,6 +11,8 @@ import { ITerminalEditorService, ITerminalService } from '../../../terminal/brow
 import { AiCliClaudeTerminals, terminalSessionKey } from './claudeTerminals.js';
 import { ILogService } from '../../../../../platform/log/common/log.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
+import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
+import { IClaudeSubSessionMail } from '../../../../../platform/aiCli/common/aiCliHost.js';
 import { AiCliSetting } from '../../common/aiCliConfiguration.js';
 import { IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
 import { IWorkbenchContribution } from '../../../../common/contributions.js';
@@ -36,10 +38,14 @@ export interface IAiCliSessionsService {
 	reveal(key: string): void;
 	close(key: string): void;
 	rename(key: string, title: string): void;
+	/** Sub session mailboxes of an older version (the extension's chats) */
+	importLegacyMail(mail: IClaudeSubSessionMail): Promise<void>;
 }
 
 /** Wait after a turn ends, so the CLI has written the transcript's lines */
 const TITLE_SETTLE_MS = 1500;
+/** Workspace storage of the sub sessions' unread messages to their parents */
+const SUB_SESSION_MAIL_KEY = 'aiCli.subSessionMail';
 /** Recaps running at once */
 const MAX_RECAPS = 2;
 
@@ -80,6 +86,7 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 		@IEditorService editorService: IEditorService,
 		@IInstantiationService instantiationService: IInstantiationService,
 		@IConfigurationService private readonly configurationService: IConfigurationService,
+		@IStorageService private readonly storageService: IStorageService,
 	) {
 		super();
 		this.monitor = this._register(new AiCliSessionMonitor({
@@ -229,6 +236,37 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 		return this.terminalService.instances.find(instance => terminalSessionKey(instance) === key);
 	}
 
+	/** Mailboxes of an older version (the extension's chats), added to the ones kept here */
+	async importLegacyMail(mail: IClaudeSubSessionMail): Promise<void> {
+		if (!mail || typeof mail !== 'object' || !Object.keys(mail).length) {
+			return;
+		}
+		const merged: Record<string, IClaudeSubSessionMail[string]> = { ...this.savedMail() };
+		for (const [sid, list] of Object.entries(mail)) {
+			merged[sid] = [...(merged[sid] ?? []), ...(Array.isArray(list) ? list : [])];
+		}
+		this.saveMail(merged);
+		const host = await this.hostService.host();
+		await host.restoreClaudeSubSessionMail(merged);
+	}
+
+	private savedMail(): IClaudeSubSessionMail {
+		try {
+			const saved = JSON.parse(this.storageService.get(SUB_SESSION_MAIL_KEY, StorageScope.WORKSPACE, '{}'));
+			return saved && typeof saved === 'object' ? saved : {};
+		} catch {
+			return {};
+		}
+	}
+
+	private saveMail(mail: IClaudeSubSessionMail): void {
+		if (Object.keys(mail).length) {
+			this.storageService.store(SUB_SESSION_MAIL_KEY, JSON.stringify(mail), StorageScope.WORKSPACE, StorageTarget.MACHINE);
+		} else {
+			this.storageService.remove(SUB_SESSION_MAIL_KEY, StorageScope.WORKSPACE);
+		}
+	}
+
 	private chatsChanged(): void {
 		const open = new Set(this.claudeChats.chats().map(chat => chat.id));
 		for (const id of this.knownChats) {
@@ -247,7 +285,12 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 			this.hostListener.value = combinedDisposable(
 				host.onClaudeUiTabActivity(({ tabId, dir, message }) => this.monitor.onClaudeUi(tabId, dir, message)),
 				this.terminals.attach(host),
+				host.onClaudeSubSessionMail(mail => this.saveMail(mail)),
 			);
+			const mail = this.savedMail();
+			if (Object.keys(mail).length) {
+				await host.restoreClaudeSubSessionMail(mail);
+			}
 		} catch (error) {
 			this.logService.error('[aiCli] sessions: no AI CLI host', error);
 		}

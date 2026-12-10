@@ -28,6 +28,7 @@ import { SyncDescriptor } from '../../../../platform/instantiation/common/descri
 import { Extensions as ViewExtensions, IViewContainersRegistry, IViewsRegistry } from '../../../common/views.js';
 import { AI_CLI_SESSIONS_VIEW_ID, AiCliSessionsView } from '../browser/views/aiCliSessionsView.js';
 import { AI_CLI_VIEW_CONTAINER_ID } from '../browser/views/aiCliChangesView.js';
+import { IClaudeSubSessionMail } from '../../../../platform/aiCli/common/aiCliHost.js';
 
 registerSingleton(IAiCliHostService, AiCliHostService, InstantiationType.Delayed);
 
@@ -133,3 +134,6 @@ Registry.as<IViewsRegistry>(ViewExtensions.ViewsRegistry).registerViews([{
 		order: 1,
 	},
 }], Registry.as<IViewContainersRegistry>(ViewExtensions.ViewContainersRegistry).get(AI_CLI_VIEW_CONTAINER_ID)!);
+
+// The extension's sub session mailboxes, once, when its chats move to core
+CommandsRegistry.registerCommand('_aiCli.importLegacySubSessionMail', (accessor, mail: IClaudeSubSessionMail) => accessor.get(IAiCliSessionsService).importLegacyMail(mail));
