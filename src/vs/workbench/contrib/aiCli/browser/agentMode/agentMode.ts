@@ -18,7 +18,7 @@ import { IWorkspaceContextService, WorkbenchState } from '../../../../../platfor
 import { IWorkbenchContribution } from '../../../../common/contributions.js';
 import { IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
 import { IEditorService, SIDE_GROUP } from '../../../../services/editor/common/editorService.js';
-import { ILifecycleService, LifecyclePhase } from '../../../../services/lifecycle/common/lifecycle.js';
+import { ILifecycleService } from '../../../../services/lifecycle/common/lifecycle.js';
 import { IViewsService } from '../../../../services/views/common/viewsService.js';
 import { IWorkbenchLayoutService, Parts } from '../../../../services/layout/browser/layoutService.js';
 import { IViewDescriptorService, ViewContainerLocation } from '../../../../common/views.js';
@@ -324,14 +324,23 @@ export class AiCliAgentModeService extends Disposable implements IAiCliAgentMode
 	}
 }
 
-/** Every window starts in Agent mode, whether or not it was on when the window last closed. */
+/**
+ * Every window starts in Agent mode, whether or not it was on when the window last closed.
+ * Created before the editors are restored (BlockRestore), so the window does not first show the
+ * files of last time and only then switch: the editor tabs are hidden at once, the page's bundle
+ * loads while the workbench restores, and the panel opens as soon as the editor groups exist.
+ */
 export class AiCliAgentModeStartup implements IWorkbenchContribution {
 	static readonly ID = 'workbench.contrib.aiCli.agentModeStartup';
 
 	constructor(
 		@IAiCliAgentModeService agentModeService: IAiCliAgentModeService,
-		@ILifecycleService lifecycleService: ILifecycleService,
+		@IEditorGroupsService editorGroupsService: IEditorGroupsService,
+		@IWorkspaceContextService workspaceService: IWorkspaceContextService,
+		@IConfigurationService configurationService: IConfigurationService,
+		@ILogService logService: ILogService,
 	) {
-		void lifecycleService.when(LifecyclePhase.Restored).then(() => agentModeService.enter());
+		loadAgentUi(workspaceService, configurationService).catch(error => logService.error('[aiCli] Agent mode: could not load the page', error));
+		void editorGroupsService.mainPart.whenReady.then(() => agentModeService.enter());
 	}
 }
