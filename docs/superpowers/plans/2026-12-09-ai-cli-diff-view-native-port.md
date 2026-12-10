@@ -492,7 +492,7 @@ Backend dùng `vscode.*` chỉ ở các service adapter (`services/*Service.ts`)
 - [ ] Core đã nhận `GeneralShellType.Claude` (`terminalInstance.ts:133-136,2764`) và có `terminal.integrated.tabs.allowAgentCliTitle`. Dùng shell type để đổi icon tab (Clawd từ `brandIcons.ts` thành codicon/ThemeIcon riêng đăng ký bằng `registerIcon`). Thêm nhận diện cho opencode/codex nếu cần.
 
 ### Task 9.4: Clipboard
-(một phần xong 2026-12-10: lệnh Paste của terminal (Ctrl+Shift+V trên Linux, Ctrl/Cmd+V trên Windows/macOS, menu) gửi `\x16` khi clipboard không có chữ và terminal đang chạy agent CLI; trên Linux Ctrl+V vốn đã tới thẳng CLI. File copy từ trình quản lý file: core đã dán đường dẫn (một file). Còn: nhiều file)
+(một phần xong 2026-12-10: lệnh Paste của terminal (Ctrl+Shift+V trên Linux, Ctrl/Cmd+V trên Windows/macOS, menu) gửi `\x16` khi clipboard không có chữ và terminal đang chạy agent CLI; trên Linux Ctrl+V vốn đã tới thẳng CLI. File copy từ trình quản lý file: core đã dán đường dẫn (một file). Nhiều file xong 2026-12-10: Paste của terminal dán mọi file (explorer `code/file-list`, chữ toàn `file://` như wl-copy/Dolphin, hoặc danh sách file của OS do host đọc qua `_aiCli.readClipboardFiles`), mỗi đường dẫn được quote theo shell (`preparePathForShell`))
 - [ ] Ctrl/Cmd+V khi clipboard không có chữ → gửi `\x16` để CLI tự đọc ảnh (`terminalContrib/clipboard`). Ctrl+C sao chép khi có vùng chọn: core có `terminal.integrated.copyOnSelection`/keybinding, kiểm hành vi.
 - [ ] Dán file từ clipboard của OS (danh sách file) thành đường dẫn: aiCliHost đọc (`wl-paste`, `xclip`, `osascript`, PowerShell) như `readClipboardFiles()`.
 

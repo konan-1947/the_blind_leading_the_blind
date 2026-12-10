@@ -181,6 +181,9 @@ export interface IAiCliHost {
 	setClaudeProcessRoots(pids: readonly number[], folders?: readonly string[], excluded?: readonly number[]): Promise<void>;
 	readonly onClaudeProcessUpdate: Event<IClaudeProcessUpdate>;
 
+	/** Files copied in the OS file manager (absolute paths); empty when there are none */
+	readClipboardFiles(): Promise<string[]>;
+
 	/** Starts the omp of an OMP tab (an open one sends its document again) */
 	startOmp(options: IAiCliOmpStart): Promise<void>;
 	/** A message of an OMP tab's page */
