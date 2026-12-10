@@ -8,7 +8,6 @@ import { Codicon } from '../../../../../base/common/codicons.js';
 import { Disposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { localize, localize2 } from '../../../../../nls.js';
 import { Action2, MenuId, registerAction2 } from '../../../../../platform/actions/common/actions.js';
-import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { ContextKeyExpr } from '../../../../../platform/contextkey/common/contextkey.js';
 import { ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
 import { ILogService } from '../../../../../platform/log/common/log.js';
@@ -18,12 +17,15 @@ import { IWorkbenchContribution } from '../../../../common/contributions.js';
 import { IsTopRightEditorGroupContext } from '../../../../common/contextkeys.js';
 import { IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
 import { IWorkbenchLayoutService } from '../../../../services/layout/browser/layoutService.js';
-import { IViewsService } from '../../../../services/views/common/viewsService.js';
 import { ITerminalService } from '../../../terminal/browser/terminal.js';
 import { AiCliAgentModeActive } from '../../common/aiCli.js';
 import { IAiCliAgentModeService } from '../agentMode/agentModeService.js';
-import { AGENT_CHANGES_SHOW_PAGE_COMMAND, AI_CLI_AGENT_CHANGES_VIEW_ID } from '../agentPage/agentChangesView.js';
+import { IAiCliAgentPopups, registerAgentPopup } from './agentPopups.js';
 import { createShellTerminal } from './agentTerminals.js';
+import { IntroducePopup } from './introducePopup.js';
+import { PendingPopup } from './pendingPopup.js';
+import { SessionsPopup } from './sessionsPopup.js';
+import { SettingsPopup } from './settingsPopup.js';
 
 /** On every workbench container: the editor area is the Agent panel, its tab bar styled as the extension's (agentArea.css) */
 export const AGENT_AREA_CLASS = 'aicli-agent-area';
@@ -97,10 +99,12 @@ export const AGENT_AREA_PENDING_COMMAND_ID = 'aiCli.agentArea.pendingFiles';
 export const AGENT_AREA_INTRODUCE_COMMAND_ID = 'aiCli.agentArea.introduce';
 export const AGENT_AREA_SETTINGS_COMMAND_ID = 'aiCli.agentArea.settings';
 
-async function showChangesPage(accessor: ServicesAccessor, page: 'sessions' | 'changes'): Promise<void> {
-	const commandService = accessor.get(ICommandService);
-	await accessor.get(IViewsService).openView(AI_CLI_AGENT_CHANGES_VIEW_ID, true);
-	await commandService.executeCommand(AGENT_CHANGES_SHOW_PAGE_COMMAND, page);
+/** The popups of the buttons (agentPopups.ts) */
+export function registerAgentAreaPopups(): void {
+	registerAgentPopup('sessions', instantiationService => instantiationService.createInstance(SessionsPopup));
+	registerAgentPopup('pending', instantiationService => instantiationService.createInstance(PendingPopup));
+	registerAgentPopup('settings', instantiationService => instantiationService.createInstance(SettingsPopup));
+	registerAgentPopup('introduce', instantiationService => instantiationService.createInstance(IntroducePopup));
 }
 
 export function registerAgentAreaButtons(): void {
@@ -115,8 +119,8 @@ export function registerAgentAreaButtons(): void {
 				menu: { id: MenuId.EditorTitle, group: 'navigation', order: 1000, when: tabBarButtons },
 			});
 		}
-		run(accessor: ServicesAccessor): Promise<void> {
-			return showChangesPage(accessor, 'sessions');
+		run(accessor: ServicesAccessor): void {
+			accessor.get(IAiCliAgentPopups).toggle('sessions');
 		}
 	});
 	registerAction2(class extends Action2 {
@@ -130,8 +134,8 @@ export function registerAgentAreaButtons(): void {
 				menu: { id: MenuId.EditorTitle, group: 'navigation', order: 1001, when: tabBarButtons },
 			});
 		}
-		run(accessor: ServicesAccessor): Promise<void> {
-			return showChangesPage(accessor, 'changes');
+		run(accessor: ServicesAccessor): void {
+			accessor.get(IAiCliAgentPopups).toggle('pending');
 		}
 	});
 	registerAction2(class extends Action2 {
@@ -146,7 +150,7 @@ export function registerAgentAreaButtons(): void {
 			});
 		}
 		run(accessor: ServicesAccessor): void {
-			accessor.get(IAiCliAgentModeService).showIntroduce();
+			accessor.get(IAiCliAgentPopups).toggle('introduce');
 		}
 	});
 	registerAction2(class extends Action2 {
@@ -161,7 +165,7 @@ export function registerAgentAreaButtons(): void {
 			});
 		}
 		run(accessor: ServicesAccessor): void {
-			accessor.get(IAiCliAgentModeService).showSettings();
+			accessor.get(IAiCliAgentPopups).toggle('settings');
 		}
 	});
 	// Until it is removed: the CP13 Agent page, only from the Command Palette

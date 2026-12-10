@@ -29,7 +29,7 @@ import { IAiCliAgentModeService } from '../agentMode/agentModeService.js';
 import { IAiCliClaudeChats } from '../claudeUi/claudeChats.js';
 import { IAiCliOmpTabs } from '../omp/ompTabs.js';
 import { AgentPageFeatures } from './agentPageFeatures.js';
-import { AgentPageSettings } from './agentPageSettings.js';
+import { AgentSettings } from '../agentArea/agentSettings.js';
 import { AgentLayoutNode, IAiCliAgentTabs } from './agentTabs.js';
 import { agentMediaRoot, agentUiWebview, IAgentUiModule } from './agentUi.js';
 
@@ -64,7 +64,7 @@ export class AgentPageController extends Disposable {
 
 	/** Tab messages held back while a rebuilt page waits for its `restoreSessions` snapshot */
 	private restoreQueue: unknown[] | undefined;
-	private readonly settings: AgentPageSettings;
+	private readonly settings: AgentSettings;
 	/** Sessions menu, Pending Files, file tabs, diff and file previews */
 	private readonly features: AgentPageFeatures;
 	private lastTerminalFocused = false;
@@ -95,7 +95,7 @@ export class AgentPageController extends Disposable {
 		@IAiCliOmpTabs private readonly ompTabs: IAiCliOmpTabs,
 	) {
 		super();
-		this.settings = new AgentPageSettings(ui, storageService, configurationService);
+		this.settings = new AgentSettings(storageService, configurationService);
 		this.features = this._register(instantiationService.createInstance(AgentPageFeatures, target.kind, ui, (msg: unknown) => this.post(msg), () => this.monacoTheme));
 		this.ompFocused = AiCliOmpFocused.bindTo(contextKeyService);
 		this._register({ dispose: () => this.ompFocused.reset() });
