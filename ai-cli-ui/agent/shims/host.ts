@@ -18,6 +18,10 @@ export interface AgentUiHost {
   getWorkspaceFolder(uri: AgentUiUri): { uri: AgentUiUri; name: string } | undefined;
   /** `vscode.workspace.asRelativePath`. */
   asRelativePath(pathOrUri: string | AgentUiUri, includeWorkspaceFolder?: boolean): string;
+  /** A setting's value (`vscode.workspace.getConfiguration(section).get(key)` asks for `section.key`). */
+  getConfiguration?(key: string): unknown;
+  /** Node's `process.platform`: the renderer has no `process` (see vite.config.mts). */
+  readonly platform: string;
   /** Node's `path` for the platform (core's `vs/base/common/path`). */
   path: {
     sep: string;

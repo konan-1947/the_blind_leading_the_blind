@@ -4,6 +4,8 @@
  *--------------------------------------------------------------------------------------------*/
 
 import assert from 'assert';
+import { IViewDescriptorService } from '../../../../common/views.js';
+import { IWorkbenchLayoutService } from '../../../../services/layout/browser/layoutService.js';
 import { Event } from '../../../../../base/common/event.js';
 import { DisposableStore } from '../../../../../base/common/lifecycle.js';
 import { URI } from '../../../../../base/common/uri.js';
@@ -59,6 +61,8 @@ suite('AiCli Agent mode', () => {
 			{ willShutdown: false } as ILifecycleService,
 			{} as INotificationService,
 			new NullLogService(),
+			{} as IWorkbenchLayoutService,
+			{} as IViewDescriptorService,
 		));
 		return { service, storage, updates, unlocked, opened };
 	}

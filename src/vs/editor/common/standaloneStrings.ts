@@ -40,7 +40,6 @@ export namespace AccessibilityHelpNLS {
 	export const setBreakpoint = nls.localize('debugConsole.setBreakpoint', "The Debug: Inline Breakpoint command{0} will set or unset a breakpoint at the current cursor position in the active editor.", '<keybinding:editor.debug.action.toggleInlineBreakpoint>');
 	export const addToWatch = nls.localize('debugConsole.addToWatch', "The Debug: Add to Watch command{0} will add the selected text to the watch view.", '<keybinding:editor.debug.action.selectionToWatch>');
 	export const debugExecuteSelection = nls.localize('debugConsole.executeSelection', "The Debug: Execute Selection command{0} will execute the selected text in the debug console.", '<keybinding:editor.debug.action.selectionToRepl>');
-	export const aiCliDiffEditor = nls.localize('aiCliDiffEditor', "This diff shows changes an AI CLI made to the file since it was last accepted. Go to the next{0} or previous{1} change, accept{2} or reject{3} the change at the cursor, accept{4} or reject{5} all changes in the file, and go to the next{6} or previous{7} file with changes.", '<keybinding:aiCli.nextHunk>', '<keybinding:aiCli.previousHunk>', '<keybinding:aiCli.acceptHunk>', '<keybinding:aiCli.rejectHunk>', '<keybinding:aiCli.acceptFile>', '<keybinding:aiCli.revertFile>', '<keybinding:aiCli.nextFile>', '<keybinding:aiCli.previousFile>');
 	export const editorDictation = nls.localize('editorDictation', "Start or stop dictation in the editor{0}.", '<keybinding:workbench.action.editorDictation.start>');
 }
 

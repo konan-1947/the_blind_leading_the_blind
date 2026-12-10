@@ -8,3 +8,12 @@ export const homedir = unavailable;
 export const get = unavailable;
 export const promises = {};
 export default {};
+
+// The renderer has no `process`: vite.config.mts imports this one into the modules that read it.
+import { host } from './host';
+export const process = {
+  get platform(): string {
+    return host().platform;
+  },
+  env: {} as Record<string, string | undefined>,
+};

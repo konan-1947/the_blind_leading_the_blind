@@ -44,9 +44,26 @@ function copyAssets(): Plugin {
 
 const shim = (name: string) => path.resolve(__dirname, 'shims', name);
 
+/**
+ * The extension's code reads `process.platform` (pending tree, diff skeleton), but core's renderer
+ * is sandboxed and has no `process`: such modules get the one in shims/node.ts.
+ */
+function injectProcess(): Plugin {
+  const srcDir = path.join(__dirname, 'src') + path.sep;
+  return {
+    name: 'agent-inject-process',
+    transform(code, id) {
+      if (!id.startsWith(srcDir) || !/\bprocess\./.test(code)) {
+        return null;
+      }
+      return { code: `import { process } from ${JSON.stringify(shim('node.ts'))};\n${code}`, map: null };
+    },
+  };
+}
+
 export default defineConfig({
   root: __dirname,
-  plugins: [copyAssets()],
+  plugins: [injectProcess(), copyAssets()],
   resolve: {
     alias: [
       { find: /^vscode$/, replacement: shim('vscode.ts') },

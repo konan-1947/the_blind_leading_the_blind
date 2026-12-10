@@ -5,11 +5,8 @@
 
 import { Disposable } from '../../../../base/common/lifecycle.js';
 import { localize } from '../../../../nls.js';
-import { registerAction2 } from '../../../../platform/actions/common/actions.js';
-import { SyncDescriptor } from '../../../../platform/instantiation/common/descriptors.js';
 import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
 import { Registry } from '../../../../platform/registry/common/platform.js';
-import { EditorPaneDescriptor, IEditorPaneRegistry } from '../../../browser/editor.js';
 import { EditorExtensions, IEditorFactoryRegistry } from '../../../common/editor.js';
 import { isBuiltInFeatureExtension } from '../../../../platform/extensionManagement/common/extensionManagementUtil.js';
 import { ExtensionType, IExtension } from '../../../../platform/extensions/common/extensions.js';
@@ -17,21 +14,20 @@ import { INotificationService, Severity } from '../../../../platform/notificatio
 import { IProductService } from '../../../../platform/product/common/productService.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
 import { EnablementState, IWorkbenchExtensionEnablementService, IWorkbenchExtensionManagementService } from '../../../services/extensionManagement/common/extensionManagement.js';
-import { AI_CLI_DIFF_EDITOR_ID, AI_CLI_DIFF_EDITOR_INPUT_ID } from '../common/aiCli.js';
+import { AI_CLI_DIFF_EDITOR_INPUT_ID } from '../common/aiCli.js';
 import { registerAiCliConfiguration } from '../common/aiCliConfiguration.js';
 import { AiCliBaselineProvider } from './diff/aiCliBaselineProvider.js';
 import { registerAiCliBridgeCommands } from './diff/aiCliBridge.js';
-import { AiCliDiffEditor } from './diff/aiCliDiffEditor.js';
-import { AiCliDiffEditorInput, AiCliDiffEditorInputSerializer } from './diff/aiCliDiffEditorInput.js';
-import { AiCliDiffEditorService, IAiCliDiffEditorService } from './diff/aiCliDiffEditorService.js';
+import { registerAiCliDiffActions } from './diff/aiCliDiffActions.js';
+import { AiCliDiffEditorInputSerializer } from './diff/aiCliDiffEditorInput.js';
+import { IAiCliDiffEditorService } from './diff/aiCliDiffEditorService.js';
+import { AiCliDiffEditorService } from './diff/aiCliDiffWebviewService.js';
 import { AiCliDiffService, IAiCliDiffService } from './diff/aiCliDiffService.js';
-import { registerAiCliHunkActions } from './diff/aiCliHunkActions.js';
-import { AiCliMultiDiffSource, ViewAllAiChangesAction } from './diff/aiCliMultiDiffSource.js';
 import { AiCliBesideEditorsStatusBarEntry, registerAgentModeActions } from './agentMode/agentModeActions.js';
 import { AiCliAgentModeService } from './agentMode/agentMode.js';
 import { AiCliAgentModeRouting } from './agentMode/agentModeRouting.js';
 import { IAiCliAgentModeService } from './agentMode/agentModeService.js';
-import { AiCliWatchFileTabs, IAiCliWatchFileTabs, registerWatchFileTabActions } from './agentMode/watchFileTabs.js';
+import { AiCliAgentPages, IAiCliAgentPages, registerAgentPageCommands } from './agentPage/agentPages.js';
 import { AiCliMermaidPreviewProvider, registerMermaidPreview } from './preview/aiCliMermaidPreview.js';
 import { AiCliWorkspaceWatcher, IAiCliWorkspaceWatcher } from './watcher/aiCliWorkspaceWatcher.js';
 
@@ -84,19 +80,17 @@ registerWorkbenchContribution2(BuiltInFeatureExtensionsContribution.ID, BuiltInF
 
 registerAiCliConfiguration();
 
-// --- Pending state, watchers and native diff
+// --- Pending state, watchers and the per-file diff page
 
 registerSingleton(IAiCliDiffService, AiCliDiffService, InstantiationType.Delayed);
 registerSingleton(IAiCliDiffEditorService, AiCliDiffEditorService, InstantiationType.Eager);
 registerSingleton(IAiCliWorkspaceWatcher, AiCliWorkspaceWatcher, InstantiationType.Eager);
 // Eager: it cleans up what earlier versions of Agent mode left (every window then starts in it, see AiCliAgentModeStartup)
 registerSingleton(IAiCliAgentModeService, AiCliAgentModeService, InstantiationType.Eager);
-registerSingleton(IAiCliWatchFileTabs, AiCliWatchFileTabs, InstantiationType.Eager);
+// The open Agent pages, to send them files (Watch's file tabs)
+registerSingleton(IAiCliAgentPages, AiCliAgentPages, InstantiationType.Delayed);
 
-Registry.as<IEditorPaneRegistry>(EditorExtensions.EditorPane).registerEditorPane(
-	EditorPaneDescriptor.create(AiCliDiffEditor, AI_CLI_DIFF_EDITOR_ID, localize('aiCliDiffEditor', "AI Changes Editor")),
-	[new SyncDescriptor(AiCliDiffEditorInput)]
-);
+// The diff page is a webview editor (shown by the webview editor pane)
 Registry.as<IEditorFactoryRegistry>(EditorExtensions.EditorFactory).registerEditorSerializer(AI_CLI_DIFF_EDITOR_INPUT_ID, AiCliDiffEditorInputSerializer);
 
 /**
@@ -109,20 +103,17 @@ class AiCliDiffEditorServiceStarter implements IWorkbenchContribution {
 		@IAiCliDiffEditorService _service: IAiCliDiffEditorService,
 		@IAiCliWorkspaceWatcher _watcher: IAiCliWorkspaceWatcher,
 		@IAiCliAgentModeService _agentMode: IAiCliAgentModeService,
-		@IAiCliWatchFileTabs _watchTabs: IAiCliWatchFileTabs,
 	) { }
 }
 
 registerWorkbenchContribution2(AiCliDiffEditorServiceStarter.ID, AiCliDiffEditorServiceStarter, WorkbenchPhase.AfterRestored);
 registerWorkbenchContribution2(AiCliBaselineProvider.ID, AiCliBaselineProvider, WorkbenchPhase.BlockStartup);
 registerWorkbenchContribution2(AiCliMermaidPreviewProvider.ID, AiCliMermaidPreviewProvider, WorkbenchPhase.BlockStartup);
-registerWorkbenchContribution2(AiCliMultiDiffSource.ID, AiCliMultiDiffSource, WorkbenchPhase.BlockStartup);
 registerWorkbenchContribution2(AiCliBesideEditorsStatusBarEntry.ID, AiCliBesideEditorsStatusBarEntry, WorkbenchPhase.AfterRestored);
 registerWorkbenchContribution2(AiCliAgentModeRouting.ID, AiCliAgentModeRouting, WorkbenchPhase.AfterRestored);
 
 registerAiCliBridgeCommands();
-registerAiCliHunkActions();
-registerAction2(ViewAllAiChangesAction);
+registerAiCliDiffActions();
 registerAgentModeActions();
-registerWatchFileTabActions();
+registerAgentPageCommands();
 registerMermaidPreview();
