@@ -7,12 +7,18 @@ Copied verbatim from the extension at commit `ec7d421` (`extensions/ai-cli-diff-
 
 - `res/webview/**`: the scripts and styles the webviews load by URL.
 - `media/**`: xterm build, icons, Introduce slides, file icons, images.
-- `src/**`: the extension's HTML code (Agent page, pending tree, sessions list, hunk calculator).
+- `src/**`: the extension's HTML code (Agent page, pending tree, sessions list, hunk calculator,
+  the per-file diff editor's `diffWebviewPanel.ts` with its `eol.ts` and `language.ts`).
 
 Changes against the extension, all marked `tbltb:` in the code:
 
 - `src/terminal/terminalTypes.ts`: `agentModeStyle` defaults to `watch`.
 - `src/diff/diffManager.ts`, `src/omp2/tspEngine.ts`: type stubs only (the real code is in core).
+
+`diffEditorHtml.ts` exports the diff editor's page builder (a private method of the extension's
+`DiffEditorProvider`); core's `AiCliDiffWebview` does the provider's other work. The renderer has no
+`process`: `vite.config.mts` imports the one in `shims/node.ts` into the modules that read
+`process.platform`.
 
 `vite.config.mts` bundles `index.ts` (which re-exports `src/`) into `agentUi.js`, resolving
 `vscode` and `path` to `shims/`, which forward to functions core passes in through `configure()`.

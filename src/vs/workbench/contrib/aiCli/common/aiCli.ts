@@ -9,13 +9,11 @@ import { localize } from '../../../../nls.js';
 import { ContextKeyExpr, RawContextKey } from '../../../../platform/contextkey/common/contextkey.js';
 
 export const AI_CLI_DIFF_EDITOR_INPUT_ID = 'workbench.editors.aiCliDiffEditorInput';
-export const AI_CLI_DIFF_EDITOR_ID = 'workbench.editor.aiCliDiffEditor';
+/** View type of the per-file diff editor (the extension's Monaco diff webview). */
+export const AI_CLI_DIFF_VIEW_TYPE = 'aiCli.diffEditor';
 
-/** The active editor is an AI CLI diff (`activeEditor` holds the editor pane id). */
-export const AiCliDiffEditorActive = ContextKeyExpr.equals('activeEditor', AI_CLI_DIFF_EDITOR_ID);
-
-/** Inside a diff (single or embedded in a multi diff) whose original side is an AI CLI baseline. */
-export const AiCliInBaselineDiff = ContextKeyExpr.regex('diffEditorOriginalUri', new RegExp(`^${Schemas.aiCliBaseline}:`));
+/** The active editor is an AI CLI diff (`activeWebviewPanelId` holds the view type of the active webview editor). */
+export const AiCliDiffEditorActive = ContextKeyExpr.equals('activeWebviewPanelId', AI_CLI_DIFF_VIEW_TYPE);
 
 /** Set on the files of the "All AI Changes" multi diff (their header toolbar). */
 export const AiCliMultiDiffItem = new RawContextKey<boolean>('aiCli.multiDiffItem', false);

@@ -16,3 +16,5 @@ export { SCROLLBAR_CSS } from './src/util/scrollbarCss';
 export { PENDING_TREE_CSS, renderPendingTree, renderPendingTreeGrouped, fileIconName, isSameFile } from './src/views/pendingTree';
 export { SESSION_LIST_CSS, SESSION_LIST_CLIENT, renderSessionList, ago } from './src/sessions/sessionRowsHtml';
 export { calculateHunks } from './src/diff/hunkCalculator';
+export { detectLanguageId } from './src/diff/language';
+export { buildDiffEditorHtml } from './diffEditorHtml';
