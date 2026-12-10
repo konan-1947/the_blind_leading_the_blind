@@ -3,6 +3,9 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { findExecutable } from '../../../base/node/processes.js';
+import { isDefined } from '../../../base/common/types.js';
+import { AGENT_CLIS, IAgentCliLocation } from '../common/agentClis.js';
 import { Emitter, Event } from '../../../base/common/event.js';
 import { Disposable } from '../../../base/common/lifecycle.js';
 import { IProcessEnvironment } from '../../../base/common/platform.js';
@@ -50,6 +53,14 @@ export class AiCliHost extends Disposable implements IAiCliHost {
 		// The app's node_modules: out/ sits next to it, in a checkout and in a package.
 		const nodeModules = join(dirname(FileAccess.asFileUri('').fsPath), 'node_modules');
 		return locateClaudeCli({ configured, env: this.env, home: homedir(), nodeModules });
+	}
+
+	async findAgentClis(): Promise<IAgentCliLocation[]> {
+		const found = await Promise.all(AGENT_CLIS.map(async ({ id, command }) => {
+			const path = await findExecutable(command, homedir(), undefined, this.env);
+			return path ? { id, path } : undefined;
+		}));
+		return found.filter(isDefined);
 	}
 
 	private readonly _onClaudeUiMessage = this._register(new Emitter<IAiCliClaudeUiMessage>());
