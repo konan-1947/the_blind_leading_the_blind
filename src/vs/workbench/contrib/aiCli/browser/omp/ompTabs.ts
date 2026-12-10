@@ -63,7 +63,8 @@ export interface IAiCliOmpTabs {
 	readonly onDidOmpEvent: Event<IAiCliOmpEvent>;
 	tabs(): readonly IOmpTabInfo[];
 	readonly activeId: string | undefined;
-	open(): void;
+	/** `resume`: an omp session to open again; `title`: omp's or, with `userTitle`, the user's */
+	open(options?: { readonly resume?: string; readonly title?: string; readonly userTitle?: boolean }): void;
 	reveal(id: string): void;
 	close(id: string): void;
 	/** An empty title goes back to omp's */
@@ -157,7 +158,7 @@ export class AiCliOmpTabs extends Disposable implements IAiCliOmpTabs {
 		return tabs;
 	}
 
-	open(): void {
+	open(options: { readonly resume?: string; readonly title?: string; readonly userTitle?: boolean } = {}): void {
 		const input = this.webviewWorkbenchService.openWebview({
 			title: OMP_TITLE,
 			options: { retainContextWhenHidden: true },
@@ -167,7 +168,12 @@ export class AiCliOmpTabs extends Disposable implements IAiCliOmpTabs {
 			// In Agent mode, beside the other agents
 			group: (this.agentModeService.active ? this.agentModeService.agentGroup : undefined) ?? ACTIVE_GROUP,
 		});
-		this.attach(input, { id: generateUuid() });
+		this.attach(input, {
+			id: generateUuid(),
+			resume: options.resume,
+			ompTitle: options.userTitle ? undefined : options.title,
+			userTitle: options.userTitle ? options.title : undefined,
+		});
 	}
 
 	reveal(id: string): void {
