@@ -10,6 +10,7 @@ import { IWorkspaceContextService } from '../../../../../platform/workspace/comm
 import { URI } from '../../../../../base/common/uri.js';
 import { IAiCliHost, IClaudeProcessUpdate } from '../../../../../platform/aiCli/common/aiCliHost.js';
 import { ITerminalInstance, ITerminalService } from '../../../terminal/browser/terminal.js';
+import { IAiCliAgentTabs } from '../agentPage/agentTabs.js';
 import { IAiCliDiffService } from '../diff/aiCliDiffService.js';
 import { AiCliSessionMonitor, ITracked } from './sessionMonitor.js';
 
@@ -26,9 +27,10 @@ export function terminalSessionKey(instance: Pick<ITerminalInstance, 'instanceId
 }
 
 /**
- * `claude` in the window's terminals: the host finds the CLIs under the terminals' shells and
- * reads their transcripts; each one becomes the session of its terminal, and the files its
- * transcript says it wrote are attributed to it.
+ * `claude` in the window's terminals (core's, and the Agent page's terminal tabs): the host finds
+ * the CLIs under the terminals' shells and reads their transcripts; each one becomes the session
+ * of its terminal, and the files its transcript says it wrote are attributed to it. A page tab's
+ * session key is the tab id, as in the extension.
  */
 export class AiCliClaudeTerminals extends Disposable {
 	private readonly startedAt = Date.now();
@@ -41,9 +43,16 @@ export class AiCliClaudeTerminals extends Disposable {
 		@ITerminalService private readonly terminalService: ITerminalService,
 		@IAiCliDiffService private readonly diffService: IAiCliDiffService,
 		@IWorkspaceContextService private readonly workspaceService: IWorkspaceContextService,
+		@IAiCliAgentTabs private readonly agentTabs: IAiCliAgentTabs,
 	) {
 		super();
 		this._register(this.terminalService.onDidDisposeInstance(instance => this.monitor.forget(terminalSessionKey(instance))));
+		this._register(this.agentTabs.onClosed(id => {
+			if (this.keys.delete(id)) {
+				this.sessionIds.delete(id);
+				this.monitor.forget(id);
+			}
+		}));
 	}
 
 	/** The conversation of the CLI running in the terminal of session `key` */
@@ -69,6 +78,8 @@ export class AiCliClaudeTerminals extends Disposable {
 
 	private apply(update: IClaudeProcessUpdate): void {
 		const byPid = new Map(this.terminalService.instances.map(instance => [instance.processId, instance]));
+		// The page's terminal tabs (their shells run in the host, which adds them to the roots)
+		const pageTabByPid = new Map(this.agentTabs.tabs().filter(tab => tab.kind === 'terminal' && tab.pid !== undefined).map(tab => [tab.pid, tab.id]));
 		const bySession = new Map<string, ITracked>();
 		const seen = new Set<string>();
 		for (const session of update.sessions) {
@@ -81,11 +92,12 @@ export class AiCliClaudeTerminals extends Disposable {
 				t = this.monitor.track(key, 'external', `${session.name || basename(session.cwd)} [${session.sessionId.slice(0, 6)}]`);
 				this.sessionIds.set(key, session.sessionId);
 			} else {
-				const instance = byPid.get(session.rootPid);
-				if (!instance) {
+				const pageTab = pageTabByPid.get(session.rootPid);
+				const instance = pageTab === undefined ? byPid.get(session.rootPid) : undefined;
+				const key = pageTab ?? (instance && terminalSessionKey(instance));
+				if (!key) {
 					continue;
 				}
-				const key = terminalSessionKey(instance);
 				seen.add(key);
 				t = this.monitor.track(key, 'terminal', '', key);
 				this.sessionIds.set(key, session.sessionId);

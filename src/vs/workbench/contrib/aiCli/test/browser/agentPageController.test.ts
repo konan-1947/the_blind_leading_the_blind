@@ -31,11 +31,13 @@ import { IAiCliAgentModeService } from '../../browser/agentMode/agentModeService
 import { AgentPageController } from '../../browser/agentPage/agentPageController.js';
 import { IAiCliAgentTabs } from '../../browser/agentPage/agentTabs.js';
 import { IAgentUiModule } from '../../browser/agentPage/agentUi.js';
+import { fakeFeaturesUi, stubPageFeatures } from './agentPageFeatures.test.js';
 import { createTabs, FakePtyHost } from './agentTabs.test.js';
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
 const fakeUi = {
+	...fakeFeaturesUi,
 	buildTerminalHtml: () => '<!DOCTYPE html>page',
 	findInstallableForPrimary: () => undefined,
 	TERMINAL_THEMES: [{ id: 'dracula', label: 'Dracula', group: 'dark' }],
@@ -57,9 +59,11 @@ suite('AiCli agent page controller', () => {
 		const storage = store.add(new TestStorageService());
 		const tabs = store.add(createTabs(fake, storage));
 		const instantiation = store.add(new TestInstantiationService());
+		// The features' services first: the stubs below replace the ones they share
+		stubPageFeatures(instantiation, store as DisposableStore);
 		instantiation.stub(IAiCliAgentTabs, tabs);
 		instantiation.stub(IAiCliHostService, fake.service);
-		instantiation.stub(IAiCliAgentModeService, { active: false, onDidChange: Event.None, toggle: async () => { } } as unknown as IAiCliAgentModeService);
+		instantiation.stub(IAiCliAgentModeService, { active: false, style: 'watch', onDidChange: Event.None, toggle: async () => { } } as unknown as IAiCliAgentModeService);
 		instantiation.stub(IStorageService, storage);
 		instantiation.stub(IConfigurationService, configuration);
 		instantiation.stub(IHostService, { onDidChangeFocus: Event.None, reload: async () => { } } as unknown as IHostService);
@@ -94,7 +98,7 @@ suite('AiCli agent page controller', () => {
 		assert.strictEqual(webview.contentOptions.allowScripts, true);
 		send({ type: 'ready' });
 		await flush();
-		assert.deepStrictEqual(posted.map(m => m.type).filter(t => t !== 'sessionTitleChanged'), ['sessionCreated', 'agentModeState', 'showIntroduce']);
+		assert.deepStrictEqual(posted.map(m => m.type).filter(t => t !== 'sessionTitleChanged'), ['sessionCreated', 'agentModeState', 'showIntroduce', 'sessions']);
 		assert.deepStrictEqual(posted.find(m => m.type === 'agentModeState'), { type: 'agentModeState', active: false, style: 'watch' });
 
 		send({ type: 'introduceSeen' });

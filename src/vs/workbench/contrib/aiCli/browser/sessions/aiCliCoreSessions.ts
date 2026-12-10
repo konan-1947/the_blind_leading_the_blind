@@ -24,6 +24,7 @@ import { IPathService } from '../../../../services/path/common/pathService.js';
 import { IAiCliHostService } from '../../common/aiCliHostService.js';
 import { IAiCliAgentModeService } from '../agentMode/agentModeService.js';
 import { IAiCliClaudeChats, IAiCliOmpTabs } from '../agentPage/agentChats.js';
+import { IAiCliAgentTabs } from '../agentPage/agentTabs.js';
 import { IAiCliDiffService } from '../diff/aiCliDiffService.js';
 import { AiCliSessionMonitor, ISessionRow } from './sessionMonitor.js';
 
@@ -105,17 +106,21 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 		@IStorageService private readonly storageService: IStorageService,
 		@ILabelService labelService: ILabelService,
 		@INotificationService notificationService: INotificationService,
+		@IAiCliAgentTabs private readonly agentTabs: IAiCliAgentTabs,
 	) {
 		super();
+		const pageTerminal = (id: string | undefined) => id !== undefined && agentTabs.kindOf(id) === 'terminal' ? id : undefined;
 		this.monitor = this._register(new AiCliSessionMonitor({
 			tabs: () => [
 				...this.claudeChats.chats().map(chat => ({ ...chat, kind: 'claude' as const })),
 				...ompTabs.tabs().map(tab => ({ ...tab, kind: 'omp' as const })),
+				// The page's terminal tabs: listed once a `claude` runs in one (claudeTerminals.ts)
+				...agentTabs.tabs().filter(tab => tab.kind === 'terminal').map(tab => ({ id: tab.id, title: tab.title, kind: 'terminal' as const })),
 				...terminalService.instances.map(instance => ({ id: terminalSessionKey(instance), title: instance.title, kind: 'terminal' as const })),
 			],
 			get activeId() {
 				const terminal = editorService.activeEditor?.typeId === TERMINAL_EDITOR_TYPE_ID ? terminalEditorService.activeInstance : undefined;
-				return claudeChats.activeChatId ?? ompTabs.activeId ?? (terminal && terminalSessionKey(terminal));
+				return claudeChats.activeChatId ?? ompTabs.activeId ?? pageTerminal(agentTabs.activeId) ?? (terminal && terminalSessionKey(terminal));
 			},
 			get roots() { return workspaceContextService.getWorkspace().folders.map(folder => folder.uri.fsPath); },
 			get home() { return pathService.resolvedUserHome?.fsPath; },
@@ -226,6 +231,8 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 		const terminal = this.terminalOf(key);
 		if (this.isOmp(key)) {
 			this.ompTabs.reveal(key);
+		} else if (this.isPageTerminal(key)) {
+			this.agentTabs.activate(key);
 		} else if (terminal) {
 			this.terminalService.setActiveInstance(terminal);
 			void this.terminalService.revealTerminal(terminal);
@@ -239,6 +246,8 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 		const terminal = this.terminalOf(key);
 		if (this.isOmp(key)) {
 			this.ompTabs.close(key);
+		} else if (this.isPageTerminal(key)) {
+			this.agentTabs.close(key);
 		} else if (terminal) {
 			void this.terminalService.safeDisposeTerminal(terminal);
 		} else {
@@ -250,11 +259,17 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 		const terminal = this.terminalOf(key);
 		if (this.isOmp(key)) {
 			this.ompTabs.rename(key, title);
+		} else if (this.isPageTerminal(key)) {
+			this.agentTabs.rename(key, title);
 		} else if (terminal) {
 			void terminal.rename(title);
 		} else {
 			this.claudeChats.rename(key, title);
 		}
+	}
+
+	private isPageTerminal(key: string): boolean {
+		return this.agentTabs.kindOf(key) === 'terminal';
 	}
 
 	private isOmp(key: string): boolean {

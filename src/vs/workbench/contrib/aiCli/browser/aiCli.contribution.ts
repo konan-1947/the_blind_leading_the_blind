@@ -30,7 +30,7 @@ import { AiCliMultiDiffSource, ViewAllAiChangesAction } from './diff/aiCliMultiD
 import { AiCliSideEditorsStatusBarEntry, registerAgentModeActions } from './agentMode/agentModeActions.js';
 import { AiCliAuxiliaryBarAutoHide } from './agentMode/auxiliaryBarAutoHide.js';
 import { AiCliAgentModeService, IAiCliAgentModeService } from './agentMode/agentModeService.js';
-import { AiCliWatchFileTabs, IAiCliWatchFileTabs, registerWatchFileTabActions } from './agentMode/watchFileTabs.js';
+import { AiCliAgentPages, IAiCliAgentPages, registerAgentPageCommands } from './agentPage/agentPages.js';
 import { AiCliMermaidPreviewProvider, registerMermaidPreview } from './preview/aiCliMermaidPreview.js';
 import { registerAiCliViews } from './views/aiCliViews.js';
 import { AiCliWorkspaceWatcher, IAiCliWorkspaceWatcher } from './watcher/aiCliWorkspaceWatcher.js';
@@ -91,7 +91,8 @@ registerSingleton(IAiCliDiffEditorService, AiCliDiffEditorService, Instantiation
 registerSingleton(IAiCliWorkspaceWatcher, AiCliWorkspaceWatcher, InstantiationType.Eager);
 // Eager: it brings Agent mode back on startup when the window closed with it on.
 registerSingleton(IAiCliAgentModeService, AiCliAgentModeService, InstantiationType.Eager);
-registerSingleton(IAiCliWatchFileTabs, AiCliWatchFileTabs, InstantiationType.Eager);
+// The open Agent pages, to send them files (Watch's file tabs)
+registerSingleton(IAiCliAgentPages, AiCliAgentPages, InstantiationType.Delayed);
 
 Registry.as<IEditorPaneRegistry>(EditorExtensions.EditorPane).registerEditorPane(
 	EditorPaneDescriptor.create(AiCliDiffEditor, AI_CLI_DIFF_EDITOR_ID, localize('aiCliDiffEditor', "AI Changes Editor")),
@@ -109,7 +110,6 @@ class AiCliDiffEditorServiceStarter implements IWorkbenchContribution {
 		@IAiCliDiffEditorService _service: IAiCliDiffEditorService,
 		@IAiCliWorkspaceWatcher _watcher: IAiCliWorkspaceWatcher,
 		@IAiCliAgentModeService _agentMode: IAiCliAgentModeService,
-		@IAiCliWatchFileTabs _watchTabs: IAiCliWatchFileTabs,
 	) { }
 }
 
@@ -125,5 +125,5 @@ registerAiCliHunkActions();
 registerAction2(ViewAllAiChangesAction);
 registerAiCliViews();
 registerAgentModeActions();
-registerWatchFileTabActions();
+registerAgentPageCommands();
 registerMermaidPreview();
