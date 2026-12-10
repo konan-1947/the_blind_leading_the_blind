@@ -6,6 +6,7 @@
 import { Event } from '../../../base/common/event.js';
 import { IProcessEnvironment } from '../../../base/common/platform.js';
 import { LogLevel } from '../../log/common/log.js';
+import { IAiCliRendererRequest, IAiCliRendererResponse } from './rendererRequests.js';
 
 /** Module the AI CLI host process runs (a utility process per window). */
 export const AI_CLI_HOST_MODULE = 'vs/platform/aiCli/node/aiCliHostMain';
@@ -43,6 +44,17 @@ export interface IAiCliCommittedFile {
 export interface IAiCliHost {
 	/** Log lines of the host, written by the renderer to the "AI CLI Host" output. */
 	readonly onLog: Event<IAiCliHostLogMessage>;
+
+	/**
+	 * Calls from the host to the renderer: the renderer runs the `_aiCli.*` command `method` with
+	 * `args` and answers with `respondToRenderer`.
+	 */
+	readonly onRendererRequest: Event<IAiCliRendererRequest>;
+
+	respondToRenderer(response: IAiCliRendererResponse): Promise<void>;
+
+	/** Average ms of `count` host → renderer → host round trips (Task 7.4 budget: < 20 ms). */
+	measureRendererRoundTrip(count: number): Promise<number>;
 
 	/**
 	 * The environment to run CLIs with: the user's resolved shell environment, so `claude`, `omp`

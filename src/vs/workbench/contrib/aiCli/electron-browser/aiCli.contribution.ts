@@ -44,8 +44,10 @@ registerAction2(class PingAiCliHostAction extends Action2 {
 	async run(accessor: ServicesAccessor): Promise<void> {
 		const notificationService = accessor.get(INotificationService);
 		try {
-			const pong = await accessor.get(IAiCliHostService).ping();
-			notificationService.info(localize('aiCli.pingHost.ok', "AI CLI host is running (pid {0}).", pong.pid));
+			const hostService = accessor.get(IAiCliHostService);
+			const pong = await hostService.ping();
+			const roundTrip = await (await hostService.host()).measureRendererRoundTrip(20);
+			notificationService.info(localize('aiCli.pingHost.ok', "AI CLI host is running (pid {0}). Host to window round trip: {1} ms.", pong.pid, roundTrip.toFixed(1)));
 		} catch (error) {
 			notificationService.error(localize('aiCli.pingHost.failed', "AI CLI host is not running: {0}", error instanceof Error ? error.message : String(error)));
 		}

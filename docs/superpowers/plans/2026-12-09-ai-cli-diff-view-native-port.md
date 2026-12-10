@@ -408,13 +408,13 @@ Mọi thứ cần Node (SDK, `child_process`, `~/.claude`, `/proc`, git, omp) ch
 **Files:** Create `node/git/gitCommitReader.ts`, `node/claude/cliLocator.ts`, `node/sessions/claudeProcessSource.ts`
 - [x] (`platform/aiCli/node/gitCommitReader.ts` + test node; `IAiCliHost.readCommit(folder, sha, only)`, git chạy với shell env; watcher HEAD gọi qua command `_aiCli.host.readCommit` (chỉ có trên desktop) rồi `rebaseSnapshots` thẳng trong core; xoá `src/git/*` và `rebaseSnapshots` của extension; e2e: commit file pending ở Watch → file rời danh sách) `gitCommitReader` (38 dòng): `execFile git diff-tree`, `git show` (timeout 10 s). Task 5.3 gọi cái này thay command extension.
 - [x] (`platform/aiCli/node/claudeCliLocator.ts`, fs bất đồng bộ, + test node; `IAiCliHost.locateClaudeCli`, PATH lấy từ shell env; command `_aiCli.host.locateClaudeCli` đọc `aiCli.claude.cliPath` (setting `ai-cli-diff-view.claudeCliPath` tự chuyển sang); `cliLocator.ts` của extension chỉ còn gọi command đó cho Claude UI, session title, recap) `cliLocator` (236 dòng): thứ tự tìm trong Phụ lục D; setting `aiCli.claude.cliPath`.
-- [ ] `claudeProcessSource` (265 dòng, chỉ Linux): đọc `~/.claude/sessions/<pid>.json`, `/proc`, tail transcript; đẩy sự kiện lên renderer (`onExternalSession`, `onExternalWrite`).
+- [ ] (dời sang CP10: gắn chặt với SessionMonitor và kho terminal session của extension, cả hai chuyển ở CP9/CP10) `claudeProcessSource` (265 dòng, chỉ Linux): đọc `~/.claude/sessions/<pid>.json`, `/proc`, tail transcript; đẩy sự kiện lên renderer (`onExternalSession`, `onExternalWrite`).
 
 ### Task 7.3: Kênh sự kiện + gọi ngược
-- [ ] Giao thức: request/response (Promise) và event (Emitter) như `IPtyService`. Với callback cần chờ (PreToolUse snapshot, `canUseTool`), host gửi event có `requestId`, renderer trả bằng `respond(requestId, result)`; host chờ có timeout (snapshot 5 s, permission: không timeout, huỷ khi tab đóng).
+- [x] (`common/rendererRequests.ts` + test: host gọi `request(method, args, timeoutMs?)`, gửi qua event `onRendererRequest`, renderer chạy command `_aiCli.*` cùng tên rồi `respondToRenderer`; không timeout thì chờ mãi, `cancelAll` khi huỷ; renderer chỉ chạy command có tiền tố `_aiCli.`) Giao thức: request/response (Promise) và event (Emitter) như `IPtyService`. Với callback cần chờ (PreToolUse snapshot, `canUseTool`), host gửi event có `requestId`, renderer trả bằng `respond(requestId, result)`; host chờ có timeout (snapshot 5 s, permission: không timeout, huỷ khi tab đóng).
 
 ### Task 7.4: Đường ghi file từ host
-- [ ] Mọi nguồn ghi chạy trong host (SDK hook, omp) gọi `snapshotBefore` của renderer qua 7.3 và `await`. Đo độ trễ thêm cho mỗi Edit (mục tiêu < 20 ms).
+- [~] (đã đo: 3.6 ms mỗi vòng host → renderer → host, lệnh "Check AI CLI Host Process"; nối vào hook của SDK khi backend chuyển vào host ở Task 8.1) Mọi nguồn ghi chạy trong host (SDK hook, omp) gọi `snapshotBefore` của renderer qua 7.3 và `await`. Đo độ trễ thêm cho mỗi Edit (mục tiêu < 20 ms).
 
 ### Task 7.5: Remote (nếu Q4 = có) — BỎ (Q4 = chỉ local)
 **Files:** Modify `src/vs/server/node/serverServices.ts`, Create `src/vs/platform/aiCli/node/remoteAiCliChannel.ts`, `src/vs/workbench/contrib/aiCli/browser/remoteAiCliHost.ts`
