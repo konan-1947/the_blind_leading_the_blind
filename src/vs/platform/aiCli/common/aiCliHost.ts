@@ -145,6 +145,14 @@ export interface IAiCliHost {
 	/** Messages from the Claude chat backend to the chats. */
 	readonly onClaudeUiMessage: Event<IAiCliClaudeUiMessage>;
 	readonly onClaudeUiTabRequest: Event<IAiCliClaudeUiTabRequest>;
+	/**
+	 * The title of a chat's conversation: the one its transcript has (the CLI's `ai-title`, a
+	 * `/rename`), else one Haiku gives from its first prompt, as the TUI does (written to the
+	 * transcript). Undefined for a sub session, when nothing was typed yet, or no CLI was found.
+	 * `configuredCli`: the `aiCli.claude.cliPath` setting.
+	 */
+	nameClaudeChat(tabId: string, configuredCli: string): Promise<string | undefined>;
+
 	/** The shell pids of the window's terminals: the `claude` CLIs under them are reported. */
 	setClaudeProcessRoots(pids: readonly number[]): Promise<void>;
 	readonly onClaudeProcessUpdate: Event<IClaudeProcessUpdate>;
