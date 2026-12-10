@@ -22,7 +22,7 @@ suite('AiCli agent area', () => {
 	test('status classes: one per state, none without a session', () => {
 		assert.deepStrictEqual(tabStatusClasses(undefined), []);
 		assert.deepStrictEqual(tabStatusClasses('working'), [TAB_STATUS_CLASS, 'aicli-tab-status-working']);
-		assert.deepStrictEqual(tabStatusClasses('doneUnseen'), [TAB_STATUS_CLASS, 'aicli-tab-status-done-unseen']);
+		assert.deepStrictEqual(tabStatusClasses('doneUnseen'), [TAB_STATUS_CLASS, 'aicli-tab-status-doneUnseen']);
 		const all = (['needs', 'working', 'doneUnseen', 'idle', 'error', 'ended'] as const).map(state => tabStatusClasses(state)[1]);
 		assert.strictEqual(new Set(all).size, all.length);
 	});

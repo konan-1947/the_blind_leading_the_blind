@@ -247,7 +247,7 @@
 	animation: aicli-tab-status-pulse 1.2s ease-in-out infinite;
 }
 
-.monaco-workbench .tab-label.aicli-tab-status-done-unseen > .monaco-icon-label-container::before {
+.monaco-workbench .tab-label.aicli-tab-status-doneUnseen > .monaco-icon-label-container::before {
 	background-color: var(--vscode-notificationsInfoIcon-foreground);
 }
 

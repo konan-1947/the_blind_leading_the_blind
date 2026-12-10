@@ -16,22 +16,14 @@ import { ISessionRow, SessionRowState } from '../sessions/sessionMonitor.js';
 /** Class of a tab label that shows a session status dot (agentArea.css) */
 export const TAB_STATUS_CLASS = 'aicli-tab-status';
 
-const STATE_CLASS: Record<SessionRowState, string> = {
-	working: 'aicli-tab-status-working',
-	needs: 'aicli-tab-status-needs',
-	doneUnseen: 'aicli-tab-status-done-unseen',
-	idle: 'aicli-tab-status-idle',
-	error: 'aicli-tab-status-error',
-	ended: 'aicli-tab-status-ended',
-};
-
 /**
  * The label classes of a tab whose session is in `state` (none without a session): a 6px dot
  * before the title, colored by state, pulsing while it works or waits for the user. For the
  * `getLabelExtraClasses()` of any editor input that shows a session.
  */
 export function tabStatusClasses(state: SessionRowState | undefined): string[] {
-	return state ? [TAB_STATUS_CLASS, STATE_CLASS[state]] : [];
+	// The same names as the Claude UI / OMP tabs (claudeUi/chatTabStatus.ts)
+	return state ? [TAB_STATUS_CLASS, `${TAB_STATUS_CLASS}-${state}`] : [];
 }
 
 /** The state of each session by its key, and by its tab id when it has one */
