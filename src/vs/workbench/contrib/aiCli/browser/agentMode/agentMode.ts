@@ -123,14 +123,14 @@ export class AiCliAgentModeService extends Disposable implements IAiCliAgentMode
 		}
 	}
 
-	async exit(): Promise<void> {
+	async exit(panelClosed = false): Promise<void> {
 		if (!this._active) {
 			return;
 		}
 		this._active = false;
 		this.generation++;
 		this.activeContext.set(false);
-		const panel = this.panel;
+		const hadPanel = panelClosed || this.panel !== undefined;
 		this.panel = undefined;
 		this.panelStore.clear();
 		this._onDidChangePreviewVisibility.fire(false);
@@ -138,7 +138,7 @@ export class AiCliAgentModeService extends Disposable implements IAiCliAgentMode
 		this._onDidChange.fire(false);
 		// The setting first: a failure below must never leave the editor tabs hidden
 		await this.restoreEditorTabs();
-		if (panel && !this.lifecycleService.willShutdown) {
+		if (hadPanel && !this.lifecycleService.willShutdown) {
 			// The "AI CLI" side view is back (its `when`): show it with the cursor in its terminal
 			void this.viewsService.openView(AI_CLI_TERMINAL_VIEW_ID, true).catch(() => { /* not registered */ });
 		}
@@ -168,9 +168,9 @@ export class AiCliAgentModeService extends Disposable implements IAiCliAgentMode
 			if (this.panel !== panel) {
 				return;
 			}
-			// The user closed the Agent panel: Agent mode ends with it
+			// The user closed the Agent panel: Agent mode ends with it, and its tabs go back to the side view
 			this.panel = undefined;
-			void this.exit();
+			void this.exit(true);
 		}));
 		this.panel = panel;
 		this.panelStore.value = store;
