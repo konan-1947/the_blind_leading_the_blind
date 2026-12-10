@@ -23,7 +23,8 @@ import { IWorkbenchContribution } from '../../../../common/contributions.js';
 import { IPathService } from '../../../../services/path/common/pathService.js';
 import { IAiCliHostService } from '../../common/aiCliHostService.js';
 import { IAiCliAgentModeService } from '../agentMode/agentModeService.js';
-import { IAiCliClaudeChats, IAiCliOmpTabs } from '../agentPage/agentChats.js';
+import { IAiCliClaudeChats } from '../claudeUi/claudeChats.js';
+import { IAiCliOmpTabs } from '../omp/ompTabs.js';
 import { IAiCliAgentTabs } from '../agentPage/agentTabs.js';
 import { IAiCliDiffService } from '../diff/aiCliDiffService.js';
 import { AiCliSessionMonitor, ISessionRow } from './sessionMonitor.js';
@@ -191,7 +192,7 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 		}));
 		this.ompTabsChanged();
 		this._register(editorService.onDidActiveEditorChange(() => this.monitor.tabActivated(this.monitor.tabsActiveId())));
-		// The Agent page's tabs come to front without an editor change
+		// A chat renamed or opened in the background (the active tab may not have changed)
 		this._register(Event.any(this.claudeChats.onDidChangeChats, this.ompTabs.onDidChange)(() => this.monitor.tabActivated(this.monitor.tabsActiveId())));
 		this._register(this.hostService.onDidRestart(() => void this.listenToHost()));
 		this.chatsChanged();

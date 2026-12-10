@@ -12,7 +12,8 @@ import { IAgentUiModule } from './agentUi.js';
 /** The Agent page's terminal look (the extension kept it in its global state) */
 const TERMINAL_KEY = 'aiCli.agentTerminal.settings';
 /** The Claude chats' look, colours included */
-const CLAUDE_UI_KEY = 'aiCli.claudeUi.appearance';
+export const CLAUDE_UI_APPEARANCE_KEY = 'aiCli.claudeUi.appearance';
+const CLAUDE_UI_KEY = CLAUDE_UI_APPEARANCE_KEY;
 /** The Introduce slides were shown */
 export const INTRODUCE_SEEN_KEY = 'aiCli.introduce.seen';
 

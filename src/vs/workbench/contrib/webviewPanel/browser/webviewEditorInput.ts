@@ -10,6 +10,7 @@ import { Schemas } from '../../../../base/common/network.js';
 import { ThemeIcon } from '../../../../base/common/themables.js';
 import { URI } from '../../../../base/common/uri.js';
 import { generateUuid } from '../../../../base/common/uuid.js';
+import { IDisposable, toDisposable } from '../../../../base/common/lifecycle.js';
 import { IContextKeyService } from '../../../../platform/contextkey/common/contextkey.js';
 import { isDark } from '../../../../platform/theme/common/theme.js';
 import { IThemeService } from '../../../../platform/theme/common/themeService.js';
@@ -24,7 +25,18 @@ export interface WebviewInputInitInfo {
 	readonly iconPath: WebviewIconPath | undefined;
 }
 
+/** Fork hook: extra classes for the tab label of a webview editor (the AI CLI chats' status dot) */
+export type WebviewLabelClassesProvider = (input: WebviewInput) => readonly string[];
+
+const labelClassesProviders = new Set<WebviewLabelClassesProvider>();
+
 export class WebviewInput extends EditorInput {
+
+	/** Adds classes to webview editors' tab labels; call `refreshLabel()` on an input when its classes change */
+	public static registerLabelClassesProvider(provider: WebviewLabelClassesProvider): IDisposable {
+		labelClassesProviders.add(provider);
+		return toDisposable(() => labelClassesProviders.delete(provider));
+	}
 
 	public async applyOptions(_options: IEditorOptions, _token: CancellationToken): Promise<void> { }
 
@@ -105,6 +117,19 @@ export class WebviewInput extends EditorInput {
 
 	public override getDescription(): string | undefined {
 		return undefined;
+	}
+
+	public override getLabelExtraClasses(): string[] {
+		const classes = super.getLabelExtraClasses();
+		for (const provider of labelClassesProviders) {
+			classes.push(...provider(this));
+		}
+		return classes;
+	}
+
+	/** Redraws the tab label (its classes changed) */
+	public refreshLabel(): void {
+		this._onDidChangeLabel.fire();
 	}
 
 	public setWebviewTitle(value: string): void {

@@ -14,13 +14,12 @@ import { IAiCliClaudeUiMessage, IAiCliClaudeUiTabRequest, IAiCliHost } from '../
 import { IAiCliOmpEvent, IAiCliOmpStart } from '../../../../../platform/aiCli/common/omp.js';
 import { IAiCliPtyEvent, IAiCliPtySnapshot, IAiCliPtyStart } from '../../../../../platform/aiCli/common/pty.js';
 import { TestConfigurationService } from '../../../../../platform/configuration/test/common/testConfigurationService.js';
-import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
 import { TestThemeService } from '../../../../../platform/theme/test/common/testThemeService.js';
 import { IPathService } from '../../../../services/path/common/pathService.js';
-import { TestContextService, TestStorageService } from '../../../../test/common/workbenchTestServices.js';
+import { TestContextService } from '../../../../test/common/workbenchTestServices.js';
 import { ITerminalProfileResolverService } from '../../../terminal/common/terminal.js';
 import { IAiCliHostService } from '../../common/aiCliHostService.js';
-import { AGENT_TABS_KEY, AiCliAgentTabs } from '../../browser/agentPage/agentTabs.js';
+import { AiCliAgentTabs } from '../../browser/agentPage/agentTabs.js';
 
 /** The pty half of the AI CLI host, recording what the tabs ask */
 export class FakePtyHost {
@@ -71,12 +70,12 @@ export class FakePtyHost {
 
 export const fakeProfileResolver = { getDefaultShell: async () => '/usr/bin/zsh' } as unknown as ITerminalProfileResolverService;
 
-/** A tab store on the fake host; `storage` holds what it keeps across reloads */
-export function createTabs(fake: FakePtyHost, storage: IStorageService, folder = URI.file('/work/proj')): AiCliAgentTabs {
+/** A tab store on the fake host */
+export function createTabs(fake: FakePtyHost, folder = URI.file('/work/proj')): AiCliAgentTabs {
 	const workspace = new TestContextService(testWorkspace(folder));
 	const configuration = new TestConfigurationService({ aiCli: { omp: { cliPath: '' } } });
 	const pathService = { resolvedUserHome: URI.file('/home/u') } as unknown as IPathService;
-	return new AiCliAgentTabs(fake.service, workspace, fakeProfileResolver, new NullLogService(), storage, configuration, new TestThemeService(), pathService);
+	return new AiCliAgentTabs(fake.service, workspace, fakeProfileResolver, new NullLogService(), configuration, new TestThemeService(), pathService);
 }
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -86,15 +85,14 @@ suite('AiCli agent tabs', () => {
 
 	function setup() {
 		const fake = new FakePtyHost(store as DisposableStore);
-		const storage = store.add(new TestStorageService());
-		const tabs = store.add(createTabs(fake, storage));
+		const tabs = store.add(createTabs(fake));
 		const events: string[] = [];
 		store.add(tabs.onCreated(e => events.push(`created ${e.id} ${e.kind} ${e.title}`)));
 		store.add(tabs.onClosed(id => events.push(`closed ${id}`)));
 		store.add(tabs.onData(e => events.push(`data ${e.id} ${e.data}`)));
 		store.add(tabs.onExit(e => events.push(`exit ${e.id} ${e.code}`)));
 		store.add(tabs.onTitle(e => events.push(`title ${e.id} ${e.title} ${e.user}`)));
-		return { fake, tabs, events, storage };
+		return { fake, tabs, events };
 	}
 
 	test('a terminal runs in the host; output, exit and restart go through its id', async () => {
@@ -227,32 +225,13 @@ suite('AiCli agent tabs', () => {
 		assert.deepStrictEqual(fake.calls.filter(c => /omp/i.test(c)).slice(4), [`startOmp ${id} 90x30 omp-2`, `omp ${id} restart`, `closeOmp ${id}`]);
 	});
 
-	test('chat tabs are kept across reloads, with their layout, behind a new terminal', async () => {
-		const { tabs, storage } = setup();
-		const chat = tabs.createClaude({ resume: 'conv-1', title: 'Fix tests' });
-		const sub = tabs.createClaude({ id: 'sub-1', parentId: chat, title: 'Docs' });
-		const omp = tabs.createOmp({ title: 'Mine', userTitle: true });
-		tabs.layout = { type: 'group', tabs: [chat, sub, omp], active: omp };
-		tabs.dispose();
-		const saved = JSON.parse(storage.get(AGENT_TABS_KEY, StorageScope.WORKSPACE, '{}'));
-		assert.deepStrictEqual(saved.tabs.map((t: { id: string; kind: string }) => `${t.id} ${t.kind}`), [`${chat} claude`, 'sub-1 claude', `${omp} ompv`]);
-
-		const fake = new FakePtyHost(store as DisposableStore);
-		const restored = store.add(createTabs(fake, storage));
-		const snap = await restored.snapshot();
-		assert.deepStrictEqual(snap.map(s => [s.kind, s.title, s.userTitle, s.resume, s.parent]), [
-			['terminal', 'zsh', undefined, undefined, undefined],
-			['claude', 'Fix tests', undefined, 'conv-1', undefined],
-			['claude', 'Docs', undefined, undefined, chat],
-			['ompv', 'OMP', 'Mine', undefined, undefined],
-		]);
-		assert.deepStrictEqual(restored.layout, { type: 'group', tabs: [chat, sub, omp], active: omp });
-		assert.strictEqual(restored.activeId, omp);
-		// New tabs do not take a restored tab's id
-		assert.ok(![chat, sub, omp].includes(restored.createTerminal(80, 24)));
-
-		storage.store(AGENT_TABS_KEY, '{broken', StorageScope.WORKSPACE, StorageTarget.MACHINE);
-		const empty = store.add(createTabs(new FakePtyHost(store as DisposableStore), storage));
-		assert.strictEqual(empty.size, 0);
+	test('requests of chats the page does not have are left to the Claude UI editors', async () => {
+		const { fake, tabs } = setup();
+		const chat = tabs.createClaude();
+		await flush();
+		fake.onClaudeUiTabRequest.fire({ kind: 'new', tabId: 'editor-chat', newTabId: 'sub-2', parentId: 'editor-chat', title: 'Docs' });
+		fake.onClaudeUiTabRequest.fire({ kind: 'focus', tabId: 'editor-chat' });
+		assert.deepStrictEqual(tabs.tabs().map(t => t.id), [chat]);
+		assert.strictEqual(tabs.activeId, chat);
 	});
 });

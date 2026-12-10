@@ -29,7 +29,7 @@ import { testWorkspace } from '../../../../../platform/workspace/test/common/tes
 import { IClaudeProcessUpdate, IAiCliHost } from '../../../../../platform/aiCli/common/aiCliHost.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
 import { ITextFileService } from '../../../../services/textfile/common/textfiles.js';
-import { TestContextService, TestStorageService } from '../../../../test/common/workbenchTestServices.js';
+import { TestContextService } from '../../../../test/common/workbenchTestServices.js';
 import { ITerminalService } from '../../../terminal/browser/terminal.js';
 import { IAiCliAgentModeService } from '../../browser/agentMode/agentModeService.js';
 import { AgentPageFeatures } from '../../browser/agentPage/agentPageFeatures.js';
@@ -192,8 +192,7 @@ suite('AiCli agent page features', () => {
 
 	function setup(opts: { agentMode?: { active: boolean; style: 'review' | 'watch' }; pending?: Map<string, IFakePending>; disk?: Map<string, string>; sessions?: ISessionRow[] } = {}) {
 		const fake = new FakePtyHost(store as DisposableStore);
-		const storage = store.add(new TestStorageService());
-		const tabs = store.add(createTabs(fake, storage));
+		const tabs = store.add(createTabs(fake));
 		const instantiation = store.add(new TestInstantiationService());
 		const agentMode = { active: false, style: 'watch', onDidChange: Event.None, ...opts.agentMode };
 		instantiation.stub(IAiCliAgentTabs, tabs);
@@ -352,8 +351,7 @@ suite('AiCli agent page features', () => {
 	test('a `claude` under a page terminal\'s shell is that tab\'s session', async () => {
 		const fake = new FakePtyHost(store as DisposableStore);
 		fake.screens.set('s1', '');
-		const storage = store.add(new TestStorageService());
-		const tabs = store.add(createTabs(fake, storage));
+		const tabs = store.add(createTabs(fake));
 		tabs.createTerminal(80, 24);
 		await flush();
 		await flush();

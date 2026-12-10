@@ -38,6 +38,8 @@ const desktopResourcePatterns = [
 	// The old extension's Agent UI and the libraries its webviews load, built from ai-cli-ui/agent/
 	'vs/workbench/contrib/aiCli/browser/media/agent/**/*.{js,css,png,svg,ttf,json}',
 	'vs/workbench/contrib/aiCli/browser/media/agent/vendor/*/LICENSE*',
+	// Tab icons of the Claude UI and OMP editors
+	'vs/workbench/contrib/aiCli/browser/claudeUi/media/*.svg',
 
 	// HTML
 	'vs/code/electron-browser/workbench/workbench.html',

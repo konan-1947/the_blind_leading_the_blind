@@ -10,7 +10,6 @@ import { OS } from '../../../../../base/common/platform.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { createDecorator } from '../../../../../platform/instantiation/common/instantiation.js';
 import { ILogService } from '../../../../../platform/log/common/log.js';
-import { IStorageService, StorageScope, StorageTarget, WillSaveStateReason } from '../../../../../platform/storage/common/storage.js';
 import { isDark } from '../../../../../platform/theme/common/theme.js';
 import { IThemeService } from '../../../../../platform/theme/common/themeService.js';
 import { IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
@@ -116,20 +115,6 @@ interface ITabRecord {
 	ompStart?: Promise<unknown>;
 }
 
-/** Workspace storage key of the chat tabs kept across reloads (the extension's `ai-cli-diff-view.chatTabs`) */
-export const AGENT_TABS_KEY = 'aiCli.agentTabs';
-
-type PersistedTab =
-	| { id: string; kind: 'claude'; title: string; resume?: string; forkOf?: string; parentId?: string; userTitle?: string }
-	| { id: string; kind: 'ompv'; title: string; resume?: string; userTitle?: string };
-
-interface IPersistedTabs {
-	v: 1;
-	tabs: PersistedTab[];
-	layout?: AgentLayoutNode;
-	activeId?: string;
-}
-
 const CLAUDE_TITLE = 'Claude Code';
 const OMP_TITLE = 'OMP';
 
@@ -139,7 +124,8 @@ export const IAiCliAgentTabs = createDecorator<IAiCliAgentTabs>('aiCliAgentTabs'
  * The tabs of the Agent page (the extension's TerminalSessionStore): they outlive the page's
  * webview, which can be rebuilt (side view ↔ Agent panel) and redrawn from `snapshot()`.
  * Terminals run in the AI CLI host (`IAiCliHost.createPty`), Claude UI tabs talk to its chat
- * backend, OMP tabs to its omp. Chat tabs are kept across reloads (a shell cannot come back).
+ * backend, OMP tabs to its omp. Nothing is kept across reloads: since CP14 the Claude UI and OMP
+ * tabs are editors (claudeUi/claudeChats.ts, omp/ompTabs.ts), and the page opens new ones there.
  */
 export interface IAiCliAgentTabs {
 	readonly _serviceBrand: undefined;
@@ -239,7 +225,6 @@ export class AiCliAgentTabs extends Disposable implements IAiCliAgentTabs {
 
 	private readonly hostListener = this._register(new MutableDisposable<DisposableStore>());
 	private shellName = 'bash';
-	private persistTimer: ReturnType<typeof setTimeout> | undefined;
 	/** OMP tabs waiting for their page's size to start omp (a page that never reports it: 1 s) */
 	private readonly ompStartTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -248,7 +233,6 @@ export class AiCliAgentTabs extends Disposable implements IAiCliAgentTabs {
 		@IWorkspaceContextService private readonly workspaceService: IWorkspaceContextService,
 		@ITerminalProfileResolverService private readonly profileResolver: ITerminalProfileResolverService,
 		@ILogService private readonly logService: ILogService,
-		@IStorageService private readonly storageService: IStorageService,
 		@IConfigurationService private readonly configurationService: IConfigurationService,
 		@IThemeService private readonly themeService: IThemeService,
 		@IPathService private readonly pathService: IPathService,
@@ -275,19 +259,7 @@ export class AiCliAgentTabs extends Disposable implements IAiCliAgentTabs {
 				void this.host(host => host.setOmpDark(this.dark()));
 			}
 		}));
-		this._register(this.storageService.onWillSaveState(e => {
-			if (e.reason === WillSaveStateReason.SHUTDOWN) {
-				this.persistNow();
-			}
-		}));
-		this._register(toDisposable(() => {
-			// The last change is kept
-			if (this.persistTimer) {
-				this.persistNow();
-			}
-			this.ompStartTimers.forEach(timer => clearTimeout(timer));
-		}));
-		this.restoreChats();
+		this._register(toDisposable(() => this.ompStartTimers.forEach(timer => clearTimeout(timer))));
 	}
 
 	get size(): number {
@@ -305,7 +277,6 @@ export class AiCliAgentTabs extends Disposable implements IAiCliAgentTabs {
 		if (this._activeId !== id) {
 			this._activeId = id;
 			this._onActiveChanged.fire(id);
-			this.schedulePersist();
 		}
 	}
 
@@ -315,7 +286,6 @@ export class AiCliAgentTabs extends Disposable implements IAiCliAgentTabs {
 
 	set layout(layout: AgentLayoutNode | undefined) {
 		this._layout = layout;
-		this.schedulePersist();
 	}
 
 	createTerminal(cols: number, rows: number, command?: string): string {
@@ -356,7 +326,6 @@ export class AiCliAgentTabs extends Disposable implements IAiCliAgentTabs {
 			prompt: start.prompt || undefined, parent: parentId,
 		});
 		this._onDidChange.fire();
-		this.schedulePersist();
 		return id;
 	}
 
@@ -372,7 +341,6 @@ export class AiCliAgentTabs extends Disposable implements IAiCliAgentTabs {
 		void this.listenToHost();
 		this._onCreated.fire({ id, title: rec.userTitle ?? rec.title, kind: 'ompv' });
 		this._onDidChange.fire();
-		this.schedulePersist();
 		return id;
 	}
 
@@ -458,7 +426,6 @@ export class AiCliAgentTabs extends Disposable implements IAiCliAgentTabs {
 		}
 		this._onClosed.fire(id);
 		this._onDidChange.fire();
-		this.schedulePersist();
 		if (this.records.size === 0) {
 			this.createTerminal(80, 24);
 		}
@@ -472,7 +439,6 @@ export class AiCliAgentTabs extends Disposable implements IAiCliAgentTabs {
 		rec.userTitle = title.trim() || undefined;
 		this._onTitle.fire({ id, title: rec.title, user: rec.userTitle ?? '' });
 		this._onDidChange.fire();
-		this.schedulePersist();
 	}
 
 	setAutoTitle(id: string, title: string): void {
@@ -484,7 +450,6 @@ export class AiCliAgentTabs extends Disposable implements IAiCliAgentTabs {
 		rec.title = next;
 		this._onTitle.fire({ id, title: next, user: rec.userTitle ?? '' });
 		this._onDidChange.fire();
-		this.schedulePersist();
 	}
 
 	activate(id: string): void {
@@ -734,20 +699,23 @@ export class AiCliAgentTabs extends Disposable implements IAiCliAgentTabs {
 			if (rec?.kind !== 'claude') {
 				return;
 			}
-			// Remember the conversation shown, so a reload reopens it
+			// Remember the conversation shown
 			const message = (payload as { message?: { type?: string; message?: { session_id?: unknown } } }).message;
 			const sessionId = message?.type === 'io_message' ? message.message?.session_id : undefined;
 			if (typeof sessionId === 'string' && sessionId && sessionId !== rec.resume) {
 				rec.resume = sessionId;
 				rec.forkOf = undefined;
 				this._onDidChange.fire();
-				this.schedulePersist();
 			}
 		}
 		this._onClaudeUi.fire({ id: tabId, payload });
 	}
 
 	private onClaudeUiTabRequest(request: IAiCliClaudeUiTabRequest): void {
+		// The Claude UI editors answer their own chats' requests
+		if (!this.records.has(request.tabId)) {
+			return;
+		}
 		switch (request.kind) {
 			case 'new':
 				this.createClaude({
@@ -794,87 +762,12 @@ export class AiCliAgentTabs extends Disposable implements IAiCliAgentTabs {
 			}
 			case 'session':
 				rec.resume = event.sessionId;
-				this.schedulePersist();
 				break;
 			case 'error':
 				this._onError.fire({ id: rec.id, message: event.message });
 				break;
 		}
 		this._onOmpEvent.fire(event);
-	}
-
-	/** The chat tabs an earlier window kept; the window opens with a terminal first, as without them */
-	private restoreChats(): void {
-		let saved: IPersistedTabs | undefined;
-		try {
-			saved = JSON.parse(this.storageService.get(AGENT_TABS_KEY, StorageScope.WORKSPACE, 'null'));
-		} catch {
-			saved = undefined;
-		}
-		if (!saved || saved.v !== 1 || !Array.isArray(saved.tabs) || !saved.tabs.length) {
-			return;
-		}
-		// The terminal comes first, under an id no saved tab has
-		for (const tab of saved.tabs) {
-			const num = /^s(\d+)$/.exec(String(tab?.id))?.[1];
-			this.nextNum = Math.max(this.nextNum, Number(num ?? 0));
-		}
-		this.createTerminal(80, 24);
-		for (const tab of saved.tabs) {
-			if (!tab || typeof tab.id !== 'string' || this.records.has(tab.id)) {
-				continue;
-			}
-			const rec: ITabRecord = {
-				id: tab.id, kind: tab.kind === 'claude' ? 'claude' : 'ompv', title: tab.title || (tab.kind === 'claude' ? CLAUDE_TITLE : OMP_TITLE),
-				userTitle: tab.userTitle || undefined, rawTitle: '', exited: false, exitCode: 0,
-				cols: tab.kind === 'claude' ? 80 : 100, rows: tab.kind === 'claude' ? 24 : 30, resume: tab.resume,
-			};
-			if (tab.kind === 'claude') {
-				rec.forkOf = tab.resume ? undefined : tab.forkOf;
-				rec.parentId = tab.parentId;
-			}
-			this.records.set(rec.id, rec);
-		}
-		// Sub session links to tabs that did not come back are dropped
-		for (const rec of this.records.values()) {
-			if (rec.parentId && !this.records.has(rec.parentId)) {
-				rec.parentId = undefined;
-			}
-		}
-		for (const rec of this.records.values()) {
-			if (rec.kind === 'claude' && (rec.parentId || rec.title !== CLAUDE_TITLE)) {
-				void this.host(host => host.updateClaudeUiTab(rec.id, { title: rec.title, parentId: rec.parentId }));
-			}
-		}
-		this._layout = saved.layout;
-		if (saved.activeId && this.records.has(saved.activeId)) {
-			this._activeId = saved.activeId;
-		}
-		void this.listenToHost().catch(() => { /* no host yet */ });
-	}
-
-	private schedulePersist(): void {
-		clearTimeout(this.persistTimer);
-		this.persistTimer = setTimeout(() => this.persistNow(), 300);
-	}
-
-	private persistNow(): void {
-		clearTimeout(this.persistTimer);
-		this.persistTimer = undefined;
-		const tabs: PersistedTab[] = [];
-		for (const rec of this.records.values()) {
-			if (rec.kind === 'claude') {
-				tabs.push({ id: rec.id, kind: 'claude', title: rec.title, resume: rec.resume, forkOf: rec.forkOf, parentId: rec.parentId, userTitle: rec.userTitle });
-			} else if (rec.kind === 'ompv') {
-				tabs.push({ id: rec.id, kind: 'ompv', title: rec.title, resume: rec.resume, userTitle: rec.userTitle });
-			}
-		}
-		if (!tabs.length) {
-			this.storageService.remove(AGENT_TABS_KEY, StorageScope.WORKSPACE);
-			return;
-		}
-		const state: IPersistedTabs = { v: 1, tabs, layout: this._layout, activeId: this._activeId };
-		this.storageService.store(AGENT_TABS_KEY, JSON.stringify(state), StorageScope.WORKSPACE, StorageTarget.MACHINE);
 	}
 
 	/** Runs `run` on the host; false when it failed (logged) */

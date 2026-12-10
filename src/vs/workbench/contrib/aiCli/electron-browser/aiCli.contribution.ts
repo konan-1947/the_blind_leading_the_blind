@@ -16,20 +16,31 @@ import { AiCliSetting } from '../common/aiCliConfiguration.js';
 import { AI_CLI_HOST_READ_COMMIT, IAiCliHostService } from '../common/aiCliHostService.js';
 import { AiCliHostService } from './aiCliHostService.js';
 import '../browser/claudeUi/claudeUiCommands.js';
-import { registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
+import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
 import { AiCliCoreSessions, AiCliSessionsContribution, IAiCliSessionsService } from '../browser/sessions/aiCliCoreSessions.js';
 import { AiCliSoundNotifications } from '../browser/sessions/soundNotifications.js';
 import { AiCliLegacySettingsImport } from '../browser/legacy/legacySettingsImport.js';
 import { AiCliLegacyTabsImport } from '../browser/legacy/legacyTabsImport.js';
 import { AiCliAgentTabs, IAiCliAgentTabs } from '../browser/agentPage/agentTabs.js';
 import { AiCliAgentPageViews, registerAgentPageViews } from '../browser/agentPage/agentViews.js';
-import { AiCliAgentClaudeChats, AiCliAgentOmpTabs, IAiCliClaudeChats, IAiCliOmpTabs } from '../browser/agentPage/agentChats.js';
-import { AiCliChatEditorsMigration } from '../browser/agentPage/chatEditorsMigration.js';
+import { AI_CLI_NEW_CLAUDE_UI_COMMAND, AiCliClaudeChats, IAiCliClaudeChats } from '../browser/claudeUi/claudeChats.js';
+import { AI_CLI_NEW_OMP_COMMAND, AiCliOmpTabs, IAiCliOmpTabs } from '../browser/omp/ompTabs.js';
+import { AiCliChatTabsMigration } from '../browser/claudeUi/chatTabsMigration.js';
+import { AiCliChatTabStatus } from '../browser/claudeUi/chatTabStatus.js';
 import { AiCliAgentChangesView, registerAgentChangesView } from '../browser/agentPage/agentChangesView.js';
 import { AiCliTerminalViewPlacement } from '../browser/agentPage/agentViewContainer.js';
 import { AiCliAgentModeStartup } from '../browser/agentMode/agentMode.js';
 
 registerSingleton(IAiCliHostService, AiCliHostService, InstantiationType.Delayed);
+
+/** Creates the Claude UI and OMP services before the editors are restored: they revive their editors */
+class AiCliChatEditorsStartup implements IWorkbenchContribution {
+	static readonly ID = 'workbench.contrib.aiCli.chatEditors';
+	constructor(
+		@IAiCliClaudeChats _claudeChats: IAiCliClaudeChats,
+		@IAiCliOmpTabs _ompTabs: IAiCliOmpTabs,
+	) { }
+}
 
 // The old extension's Agent page (CP13): its tabs, and the "AI CLI" view that shows it
 registerSingleton(IAiCliAgentTabs, AiCliAgentTabs, InstantiationType.Delayed);
@@ -71,11 +82,14 @@ registerAction2(class PingAiCliHostAction extends Action2 {
 	}
 });
 
-// The page's Claude UI and OMP tabs, as the Sessions list and links see them
-registerSingleton(IAiCliClaudeChats, AiCliAgentClaudeChats, InstantiationType.Delayed);
-registerSingleton(IAiCliOmpTabs, AiCliAgentOmpTabs, InstantiationType.Delayed);
-// Chat and OMP editors of an earlier version open again as tabs of the page
-registerWorkbenchContribution2(AiCliChatEditorsMigration.ID, AiCliChatEditorsMigration, WorkbenchPhase.AfterRestored);
+// The Claude UI and OMP tabs: webview editors in the editor area (CP14), restored with the window
+registerSingleton(IAiCliClaudeChats, AiCliClaudeChats, InstantiationType.Delayed);
+registerSingleton(IAiCliOmpTabs, AiCliOmpTabs, InstantiationType.Delayed);
+registerWorkbenchContribution2(AiCliChatEditorsStartup.ID, AiCliChatEditorsStartup, WorkbenchPhase.BlockRestore);
+// The chat tabs the Agent page kept (CP13) open again as editors, once
+registerWorkbenchContribution2(AiCliChatTabsMigration.ID, AiCliChatTabsMigration, WorkbenchPhase.AfterRestored);
+// Their tab labels show their session's state
+registerWorkbenchContribution2(AiCliChatTabStatus.ID, AiCliChatTabStatus, WorkbenchPhase.AfterRestored);
 registerSingleton(IAiCliSessionsService, AiCliCoreSessions, InstantiationType.Delayed);
 registerWorkbenchContribution2(AiCliSessionsContribution.ID, AiCliSessionsContribution, WorkbenchPhase.AfterRestored);
 // The extension's chat and OMP tabs, once it is gone
@@ -83,37 +97,51 @@ registerWorkbenchContribution2(AiCliLegacyTabsImport.ID, AiCliLegacyTabsImport, 
 registerWorkbenchContribution2(AiCliLegacySettingsImport.ID, AiCliLegacySettingsImport, WorkbenchPhase.Eventually);
 registerWorkbenchContribution2(AiCliSoundNotifications.ID, AiCliSoundNotifications, WorkbenchPhase.Eventually);
 
-const claudeChatCategory = localize2('aiCli.claudeCategory', "Claude");
+const aiCliCategory = localize2('aiCli.category', "AI CLI");
 
-registerAction2(class NewClaudeChatAction extends Action2 {
+/** `groupId`: the editor group to open in (the "+" of a group's tab bar) */
+interface INewChatTabArgs {
+	readonly groupId?: number;
+}
+
+function groupIdOf(args: unknown): number | undefined {
+	const groupId = (args as INewChatTabArgs | undefined)?.groupId;
+	return typeof groupId === 'number' ? groupId : undefined;
+}
+
+registerAction2(class NewClaudeUiTabAction extends Action2 {
 	constructor() {
 		super({
-			id: 'aiCli.newClaudeChat',
-			title: localize2('aiCli.newClaudeChat', "New Chat"),
-			category: claudeChatCategory,
+			id: AI_CLI_NEW_CLAUDE_UI_COMMAND,
+			title: localize2('aiCli.claudeUi.new', "New Claude UI Tab"),
+			category: aiCliCategory,
 			icon: Codicon.claude,
 			f1: true,
 		});
 	}
-	run(accessor: ServicesAccessor): void {
-		accessor.get(IAiCliClaudeChats).open();
+	run(accessor: ServicesAccessor, args?: INewChatTabArgs): void {
+		accessor.get(IAiCliClaudeChats).open({ groupId: groupIdOf(args) });
 	}
 });
 
 registerAction2(class NewOmpTabAction extends Action2 {
 	constructor() {
 		super({
-			id: 'aiCli.newOmpTab',
-			title: localize2('aiCli.newOmpTab', "New OMP Tab (Experimental)"),
-			category: localize2('aiCli.category', "AI CLI"),
+			id: AI_CLI_NEW_OMP_COMMAND,
+			title: localize2('aiCli.omp.new', "New OMP Tab (experimental)"),
+			category: aiCliCategory,
 			f1: true,
 			precondition: ContextKeyExpr.equals(`config.${AiCliSetting.OmpEnabled}`, true),
 		});
 	}
-	run(accessor: ServicesAccessor): void {
-		accessor.get(IAiCliOmpTabs).open();
+	run(accessor: ServicesAccessor, args?: INewChatTabArgs): void {
+		accessor.get(IAiCliOmpTabs).open({ groupId: groupIdOf(args) });
 	}
 });
+
+// The ids these commands had before CP14
+CommandsRegistry.registerCommandAlias('aiCli.newClaudeChat', AI_CLI_NEW_CLAUDE_UI_COMMAND);
+CommandsRegistry.registerCommandAlias('aiCli.newOmpTab', AI_CLI_NEW_OMP_COMMAND);
 
 // Files copied in the OS file manager, for the terminal's Paste (Task 9.4)
 CommandsRegistry.registerCommand('_aiCli.readClipboardFiles', async accessor => (await accessor.get(IAiCliHostService).host()).readClipboardFiles());
