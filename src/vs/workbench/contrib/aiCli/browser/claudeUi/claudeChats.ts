@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { CancellationToken } from '../../../../../base/common/cancellation.js';
+import { Emitter, Event } from '../../../../../base/common/event.js';
 import { Disposable, DisposableStore, MutableDisposable } from '../../../../../base/common/lifecycle.js';
 import { FileAccess } from '../../../../../base/common/network.js';
 import { joinPath } from '../../../../../base/common/resources.js';
@@ -13,7 +14,7 @@ import { IAiCliClaudeUiMessage, IAiCliClaudeUiTabRequest, IAiCliHost } from '../
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { createDecorator } from '../../../../../platform/instantiation/common/instantiation.js';
 import { ILogService } from '../../../../../platform/log/common/log.js';
-import { ACTIVE_GROUP } from '../../../../services/editor/common/editorService.js';
+import { ACTIVE_GROUP, IEditorService } from '../../../../services/editor/common/editorService.js';
 import { asWebviewUri, webviewGenericCspSource } from '../../../webview/common/webview.js';
 import { WebviewInput } from '../../../webviewPanel/browser/webviewEditorInput.js';
 import { IWebviewWorkbenchService } from '../../../webviewPanel/browser/webviewWorkbenchService.js';
@@ -57,8 +58,21 @@ export interface IClaudeChatOpenOptions {
 
 export const IAiCliClaudeChats = createDecorator<IAiCliClaudeChats>('aiCliClaudeChats');
 
+/** An open chat, as the Sessions list shows it. */
+export interface IClaudeChatInfo {
+	readonly id: string;
+	readonly title: string;
+	readonly parentId?: string;
+}
+
 export interface IAiCliClaudeChats {
 	readonly _serviceBrand: undefined;
+	/** Chats opened, closed or renamed, or another editor came to front */
+	readonly onDidChangeChats: Event<void>;
+	/** The open chats */
+	chats(): readonly IClaudeChatInfo[];
+	/** The chat in front, if one is */
+	readonly activeChatId: string | undefined;
 	open(options?: IClaudeChatOpenOptions): void;
 }
 
@@ -75,7 +89,9 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 
 	declare readonly _serviceBrand: undefined;
 
-	private readonly chats = new Map<string, IChat>();
+	private readonly openChats = new Map<string, IChat>();
+	private readonly _onDidChangeChats = this._register(new Emitter<void>());
+	readonly onDidChangeChats: Event<void> = this._onDidChangeChats.event;
 	private readonly hostListeners = this._register(new MutableDisposable<DisposableStore>());
 	private readonly media = FileAccess.asFileUri('vs/workbench/contrib/aiCli/browser/media/claude-ui');
 
@@ -85,8 +101,10 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 		@ILogService private readonly logService: ILogService,
 		@IConfigurationService private readonly configurationService: IConfigurationService,
 		@IAiCliAgentModeService private readonly agentModeService: IAiCliAgentModeService,
+		@IEditorService private readonly editorService: IEditorService,
 	) {
 		super();
+		this._register(this.editorService.onDidActiveEditorChange(() => this._onDidChangeChats.fire()));
 		this._register(this.webviewWorkbenchService.registerResolver({
 			canResolve: input => input.viewType === CLAUDE_CHAT_VIEW_TYPE,
 			resolveWebview: async (input, token) => this.restore(input, token),
@@ -94,17 +112,26 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 		this._register(this.configurationService.onDidChangeConfiguration(e => {
 			if (e.affectsConfiguration(CLAUDE_CHAT_APPEARANCE_SECTION)) {
 				const css = this.appearanceCss();
-				for (const chat of this.chats.values()) {
+				for (const chat of this.openChats.values()) {
 					void chat.input.webview.postMessage({ [APPEARANCE_MESSAGE]: css });
 				}
 			}
 		}));
 		// A restarted host has a new backend: listen to it (open chats start over)
 		this._register(this.hostService.onDidRestart(() => {
-			if (this.chats.size) {
+			if (this.openChats.size) {
 				void this.listenToHost();
 			}
 		}));
+	}
+
+	chats(): readonly IClaudeChatInfo[] {
+		return [...this.openChats.values()].map(({ input, state }) => ({ id: state.id, title: state.title ?? input.getName(), parentId: state.parentId }));
+	}
+
+	get activeChatId(): string | undefined {
+		const active = this.editorService.activeEditor;
+		return [...this.openChats.values()].find(chat => chat.input === active)?.state.id;
 	}
 
 	open(options: IClaudeChatOpenOptions = {}): void {
@@ -138,7 +165,8 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 
 	private attach(input: WebviewInput, state: IClaudeChatState, options: IClaudeChatOpenOptions): void {
 		const chat: IChat = { input, state };
-		this.chats.set(state.id, chat);
+		this.openChats.set(state.id, chat);
+		this._onDidChangeChats.fire();
 		this.saveState(chat);
 		if (state.title) {
 			input.setWebviewTitle(state.title);
@@ -154,7 +182,8 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 		}));
 		store.add(input.onWillDispose(() => {
 			store.dispose();
-			this.chats.delete(chat.state.id);
+			this.openChats.delete(chat.state.id);
+			this._onDidChangeChats.fire();
 			void this.hostService.host().then(host => host.releaseClaudeUiTab(chat.state.id)).catch(() => { /* host gone */ });
 		}));
 
@@ -187,12 +216,12 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 
 	private deliver({ tabId, payload }: IAiCliClaudeUiMessage): void {
 		if (tabId === undefined) {
-			for (const chat of this.chats.values()) {
+			for (const chat of this.openChats.values()) {
 				void chat.input.webview.postMessage(payload);
 			}
 			return;
 		}
-		const chat = this.chats.get(tabId);
+		const chat = this.openChats.get(tabId);
 		if (!chat) {
 			return;
 		}
@@ -207,7 +236,7 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 	}
 
 	private onTabRequest(request: IAiCliClaudeUiTabRequest): void {
-		const chat = this.chats.get(request.tabId);
+		const chat = this.openChats.get(request.tabId);
 		switch (request.kind) {
 			case 'new':
 				this.open({
@@ -224,6 +253,7 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 					chat.state = { ...chat.state, title: request.title };
 					chat.input.setWebviewTitle(request.title);
 					this.saveState(chat);
+					this._onDidChangeChats.fire();
 				}
 				break;
 			case 'focus':

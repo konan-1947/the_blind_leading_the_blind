@@ -22,6 +22,7 @@ import '../browser/claudeUi/claudeUiCommands.js';
 import { AiCliClaudeChats, IAiCliClaudeChats } from '../browser/claudeUi/claudeChats.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
 import { NewAgentTerminalAction } from '../browser/agentTerminals/agentTerminals.js';
+import { AiCliCoreSessions } from '../browser/sessions/aiCliCoreSessions.js';
 
 registerSingleton(IAiCliHostService, AiCliHostService, InstantiationType.Delayed);
 
@@ -70,6 +71,7 @@ class AiCliClaudeChatsRevival implements IWorkbenchContribution {
 	constructor(@IAiCliClaudeChats _chats: IAiCliClaudeChats) { }
 }
 registerWorkbenchContribution2(AiCliClaudeChatsRevival.ID, AiCliClaudeChatsRevival, WorkbenchPhase.AfterRestored);
+registerWorkbenchContribution2(AiCliCoreSessions.ID, AiCliCoreSessions, WorkbenchPhase.AfterRestored);
 
 const claudeChatCategory = localize2('aiCli.claudeCategory', "Claude");
 

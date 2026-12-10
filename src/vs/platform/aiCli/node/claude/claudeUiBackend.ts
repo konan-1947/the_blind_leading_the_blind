@@ -7,7 +7,7 @@ import { Emitter, Event } from '../../../../base/common/event.js';
 import { Disposable } from '../../../../base/common/lifecycle.js';
 import { IProcessEnvironment } from '../../../../base/common/platform.js';
 import { IInstantiationService } from '../../../instantiation/common/instantiation.js';
-import { IAiCliClaudeUiMessage, IAiCliClaudeUiState, IAiCliClaudeUiTabRequest } from '../../common/aiCliHost.js';
+import { IAiCliClaudeUiMessage, IAiCliClaudeUiState, IAiCliClaudeUiTabActivity, IAiCliClaudeUiTabRequest } from '../../common/aiCliHost.js';
 import { IClaudeAgentService } from './services/claude/ClaudeAgentService.js';
 import { IClaudeSdkService } from './services/claude/ClaudeSdkService.js';
 import { ClaudeChatTabs, ClaudeSubSessions } from './claudeSubSessions.js';
@@ -86,6 +86,10 @@ export class ClaudeUiBackend extends Disposable {
 	private readonly _onTabRequest = this._register(new Emitter<IAiCliClaudeUiTabRequest>());
 	readonly onTabRequest: Event<IAiCliClaudeUiTabRequest> = this._onTabRequest.event;
 
+	/** What the chats do (their protocol messages, stream events left out): the window's Sessions. */
+	private readonly _onTabActivity = this._register(new Emitter<IAiCliClaudeUiTabActivity>());
+	readonly onTabActivity: Event<IAiCliClaudeUiTabActivity> = this._onTabActivity.event;
+
 	private readonly tabs = new ClaudeChatTabs();
 	private readonly subSessions: ClaudeSubSessions;
 
@@ -106,6 +110,11 @@ export class ClaudeUiBackend extends Disposable {
 				this.tabs.update(request.tabId, { title: request.title });
 			}
 			this._onTabRequest.fire(request);
+		}));
+		this._register(this.webViews.onTabActivity(({ tabId, dir, message }) => {
+			if (isSessionActivity(dir, message)) {
+				this._onTabActivity.fire({ tabId, dir, message });
+			}
 		}));
 		this._register(this.webViews.onTabSession(({ tabId, sessionId }) => this.tabs.update(tabId, { sessionId })));
 		this.subSessions = this._register(new ClaudeSubSessions(this.tabs, this.webViews, request => this._onTabRequest.fire(request)));
@@ -141,7 +150,11 @@ export class ClaudeUiBackend extends Disposable {
 			// Every file Claude edits goes through the window's AI diff tracking: the content before the
 			// write is kept (the review baseline) and attributed to the conversation that wrote it.
 			const sdk = this.instantiation.invokeFunction(accessor => accessor.get(IClaudeSdkService));
-			sdk.setBeforeFileWrite((filePath, { sessionId }) => this.site.callRenderer<void>('_aiCli.snapshotBefore', [filePath, sessionId ? `claude-sid:${sessionId}` : 'unknown', false]));
+			// Writes are the chat's (its tab id: what the Sessions list shows), else the conversation's
+			sdk.setBeforeFileWrite((filePath, { sessionId }) => {
+				const key = sessionId ? this.tabs.tabOfSession(sessionId) ?? `claude-sid:${sessionId}` : 'unknown';
+				return this.site.callRenderer<void>('_aiCli.snapshotBefore', [filePath, key, false]);
+			});
 			sdk.setAfterFileWrite(filePath => {
 				this.site.callRenderer<void>('_aiCli.notifyContentChanged', [filePath]).catch(() => { /* the window went away */ });
 			});
@@ -157,5 +170,24 @@ export class ClaudeUiBackend extends Disposable {
 	override dispose(): void {
 		void this.agent?.shutdown();
 		super.dispose();
+	}
+}
+
+/** Protocol messages that tell what a chat does (see the window's session monitor). */
+function isSessionActivity(dir: 'in' | 'out', message: unknown): boolean {
+	const m = message as { type?: string; message?: { type?: string } } | undefined;
+	if (dir === 'in') {
+		return m?.type === 'response' || (m?.type === 'io_message' && m.message?.type === 'user');
+	}
+	switch (m?.type) {
+		case 'request':
+		case 'cancel_request':
+		case 'cancel_permission_request':
+		case 'close_channel':
+			return true;
+		case 'io_message':
+			return m.message?.type !== 'stream_event';
+		default:
+			return false;
 	}
 }

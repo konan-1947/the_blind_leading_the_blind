@@ -39,7 +39,9 @@ export interface IAiCliDiffStats {
 	readonly hunks: number;
 }
 
-/** A session the extension runs, as it reports them (see `setSessions`). */
+export type AiCliSessionSource = 'extension' | 'core';
+
+/** A session the extension or core runs, as they report them (see `setSessions`). */
 export interface IAiCliSessionState {
 	readonly key: SessionKey;
 	readonly turn: number;
@@ -119,8 +121,12 @@ export interface IAiCliDiffService {
 
 	// --- Attribution
 
-	setSessions(sessions: readonly IAiCliSessionState[]): void;
-	/** The sessions as the extension last reported them, in its Sessions menu order. */
+	/**
+	 * The sessions of a source: the extension's (its tabs) or core's (Claude chats, agent
+	 * terminals). Each source replaces only its own list.
+	 */
+	setSessions(sessions: readonly IAiCliSessionState[], source?: AiCliSessionSource): void;
+	/** The sessions as their sources last reported them: core's, then the extension's. */
 	sessions(): readonly IAiCliSessionState[];
 	/** `key` undefined: the writer is not known (watcher); the only busy session, else unknown. */
 	recordWrite(file: URI, key: SessionKey | undefined, at?: number): void;
@@ -166,6 +172,7 @@ export class AiCliDiffService extends Disposable implements IAiCliDiffService {
 	private readonly ledger: AttributionLedger;
 	private order: URI[] | undefined;
 	private sessionList: readonly IAiCliSessionState[] = [];
+	private readonly sessionsBySource = new Map<AiCliSessionSource, readonly IAiCliSessionState[]>();
 	private readonly statsCache: ResourceMap<{ baseline: string; stamp: string; stats: IAiCliDiffStats | undefined }>;
 
 	private readonly _onDidChange = this._register(new Emitter<readonly URI[]>());
@@ -725,7 +732,9 @@ export class AiCliDiffService extends Disposable implements IAiCliDiffService {
 
 	// --- Attribution
 
-	setSessions(sessions: readonly IAiCliSessionState[]): void {
+	setSessions(list: readonly IAiCliSessionState[], source: AiCliSessionSource = 'extension'): void {
+		this.sessionsBySource.set(source, list);
+		const sessions = [...this.sessionsBySource.get('core') ?? [], ...this.sessionsBySource.get('extension') ?? []];
 		const names = (list: readonly IAiCliSessionState[]) => list.map(s => `${s.key}\0${s.label ?? ''}`).join('\n');
 		const renamed = names(sessions) !== names(this.sessionList);
 		const states = (list: readonly IAiCliSessionState[]) => list.map(s => `${s.key}\0${s.label ?? ''}\0${s.turn}\0${s.busy}`).join('\n');
