@@ -19,6 +19,7 @@ import { WebviewInput } from '../../../webviewPanel/browser/webviewEditorInput.j
 import { IWebviewWorkbenchService } from '../../../webviewPanel/browser/webviewWorkbenchService.js';
 import { CLAUDE_CHAT_APPEARANCE_SECTION } from '../../common/aiCliConfiguration.js';
 import { IAiCliHostService } from '../../common/aiCliHostService.js';
+import { IAiCliAgentModeService } from '../agentMode/agentModeService.js';
 import { claudeChatAppearanceCss, readClaudeChatAppearance } from '../../common/claudeChatAppearance.js';
 
 export const CLAUDE_CHAT_VIEW_TYPE = 'aiCli.claudeChat';
@@ -83,6 +84,7 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 		@IAiCliHostService private readonly hostService: IAiCliHostService,
 		@ILogService private readonly logService: ILogService,
 		@IConfigurationService private readonly configurationService: IConfigurationService,
+		@IAiCliAgentModeService private readonly agentModeService: IAiCliAgentModeService,
 	) {
 		super();
 		this._register(this.webviewWorkbenchService.registerResolver({
@@ -113,7 +115,11 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 			options: { retainContextWhenHidden: true, enableFindWidget: true },
 			contentOptions: { allowScripts: true, localResourceRoots: [this.media] },
 			extension: undefined,
-		}, CLAUDE_CHAT_VIEW_TYPE, title, undefined, { group: ACTIVE_GROUP, preserveFocus: !!options.parentId });
+		}, CLAUDE_CHAT_VIEW_TYPE, title, undefined, {
+			// In Agent mode, beside the other agents
+			group: (this.agentModeService.active ? this.agentModeService.agentGroup : undefined) ?? ACTIVE_GROUP,
+			preserveFocus: !!options.parentId,
+		});
 		this.attach(input, { id: options.id ?? generateUuid(), page, resume: options.fork ? undefined : options.resume, title: options.title, parentId: options.parentId }, options);
 	}
 
