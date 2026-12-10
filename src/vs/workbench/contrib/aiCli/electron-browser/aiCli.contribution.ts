@@ -17,13 +17,7 @@ import { AI_CLI_HOST_READ_COMMIT, IAiCliHostService } from '../common/aiCliHostS
 import { AiCliHostService } from './aiCliHostService.js';
 import '../browser/claudeUi/claudeUiCommands.js';
 import { registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
-import { AiCliAgentTerminalProfiles, registerAgentTerminalActions } from '../browser/agentTerminals/agentTerminals.js';
 import { AiCliCoreSessions, AiCliSessionsContribution, IAiCliSessionsService } from '../browser/sessions/aiCliCoreSessions.js';
-import { Registry } from '../../../../platform/registry/common/platform.js';
-import { SyncDescriptor } from '../../../../platform/instantiation/common/descriptors.js';
-import { Extensions as ViewExtensions, IViewContainersRegistry, IViewsRegistry } from '../../../common/views.js';
-import { AI_CLI_SESSIONS_VIEW_ID, AiCliSessionsView } from '../browser/views/aiCliSessionsView.js';
-import { AI_CLI_VIEW_CONTAINER_ID } from '../browser/views/aiCliChangesView.js';
 import { AiCliSoundNotifications } from '../browser/sessions/soundNotifications.js';
 import { AiCliLegacySettingsImport } from '../browser/legacy/legacySettingsImport.js';
 import { AiCliLegacyTabsImport } from '../browser/legacy/legacyTabsImport.js';
@@ -31,6 +25,9 @@ import { AiCliAgentTabs, IAiCliAgentTabs } from '../browser/agentPage/agentTabs.
 import { AiCliAgentPageViews, registerAgentPageViews } from '../browser/agentPage/agentViews.js';
 import { AiCliAgentClaudeChats, AiCliAgentOmpTabs, IAiCliClaudeChats, IAiCliOmpTabs } from '../browser/agentPage/agentChats.js';
 import { AiCliChatEditorsMigration } from '../browser/agentPage/chatEditorsMigration.js';
+import { AiCliAgentChangesView, registerAgentChangesView } from '../browser/agentPage/agentChangesView.js';
+import { AiCliTerminalViewPlacement } from '../browser/agentPage/agentViewContainer.js';
+import { AiCliAgentModeStartup } from '../browser/agentMode/agentMode.js';
 
 registerSingleton(IAiCliHostService, AiCliHostService, InstantiationType.Delayed);
 
@@ -38,6 +35,12 @@ registerSingleton(IAiCliHostService, AiCliHostService, InstantiationType.Delayed
 registerSingleton(IAiCliAgentTabs, AiCliAgentTabs, InstantiationType.Delayed);
 registerAgentPageViews();
 registerWorkbenchContribution2(AiCliAgentPageViews.ID, AiCliAgentPageViews, WorkbenchPhase.AfterRestored);
+// Agent mode's PENDING FILES view, and the Agent panel every window starts with
+registerAgentChangesView();
+registerWorkbenchContribution2(AiCliAgentChangesView.ID, AiCliAgentChangesView, WorkbenchPhase.AfterRestored);
+registerWorkbenchContribution2(AiCliAgentModeStartup.ID, AiCliAgentModeStartup, WorkbenchPhase.AfterRestored);
+// The "AI CLI" view goes to the secondary side bar on the first run
+registerWorkbenchContribution2(AiCliTerminalViewPlacement.ID, AiCliTerminalViewPlacement, WorkbenchPhase.Eventually);
 
 /** Internal: what a commit changed in these pending files (see IAiCliHost.readCommit); used by the git HEAD watcher. */
 CommandsRegistry.registerCommand(AI_CLI_HOST_READ_COMMIT, async (accessor, folder: string, sha: string, only: readonly string[]) => {
@@ -97,9 +100,6 @@ registerAction2(class NewClaudeChatAction extends Action2 {
 	}
 });
 
-registerAgentTerminalActions();
-registerWorkbenchContribution2(AiCliAgentTerminalProfiles.ID, AiCliAgentTerminalProfiles, WorkbenchPhase.Eventually);
-
 registerAction2(class NewOmpTabAction extends Action2 {
 	constructor() {
 		super({
@@ -114,22 +114,6 @@ registerAction2(class NewOmpTabAction extends Action2 {
 		accessor.get(IAiCliOmpTabs).open();
 	}
 });
-
-// The Sessions view (its sessions come from the AI CLI host)
-Registry.as<IViewsRegistry>(ViewExtensions.ViewsRegistry).registerViews([{
-	id: AI_CLI_SESSIONS_VIEW_ID,
-	name: localize2('aiCli.sessionsView', "Sessions"),
-	containerIcon: Codicon.commentDiscussion,
-	ctorDescriptor: new SyncDescriptor(AiCliSessionsView),
-	canToggleVisibility: true,
-	canMoveView: true,
-	order: 1,
-	openCommandActionDescriptor: {
-		id: 'workbench.action.aiCli.focusSessions',
-		title: localize2('aiCli.focusSessions', "Focus on Agent Sessions View"),
-		order: 1,
-	},
-}], Registry.as<IViewContainersRegistry>(ViewExtensions.ViewContainersRegistry).get(AI_CLI_VIEW_CONTAINER_ID)!);
 
 // Files copied in the OS file manager, for the terminal's Paste (Task 9.4)
 CommandsRegistry.registerCommand('_aiCli.readClipboardFiles', async accessor => (await accessor.get(IAiCliHostService).host()).readClipboardFiles());

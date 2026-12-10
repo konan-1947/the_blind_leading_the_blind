@@ -11,14 +11,14 @@ import { ILogService } from '../../../../../platform/log/common/log.js';
 import { Registry } from '../../../../../platform/registry/common/platform.js';
 import { IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
 import { IWorkbenchContribution } from '../../../../common/contributions.js';
-import { Extensions as ViewExtensions, IViewContainersRegistry, IViewsRegistry } from '../../../../common/views.js';
+import { Extensions as ViewExtensions, IViewsRegistry } from '../../../../common/views.js';
 import { WebviewViewPane } from '../../../webviewView/browser/webviewViewPane.js';
 import { IWebviewViewService } from '../../../webviewView/browser/webviewViewService.js';
 import { AiCliAgentModeActive } from '../../common/aiCli.js';
-import { AI_CLI_VIEW_CONTAINER_ID } from '../views/aiCliChangesView.js';
 import { AI_CLI_TERMINAL_VIEW_ID } from './agentChats.js';
 import { AgentPageController } from './agentPageController.js';
 import { loadAgentUi } from './agentUi.js';
+import { aiCliViewContainer } from './agentViewContainer.js';
 
 /** The "AI CLI" view: the Agent page in the side bar while Agent mode is off (the extension's terminal view) */
 export { AI_CLI_TERMINAL_VIEW_ID };
@@ -32,7 +32,7 @@ export function registerAgentPageViews(): void {
 		canToggleVisibility: false,
 		canMoveView: true,
 		order: -1,
-	}], Registry.as<IViewContainersRegistry>(ViewExtensions.ViewContainersRegistry).get(AI_CLI_VIEW_CONTAINER_ID)!);
+	}], aiCliViewContainer());
 }
 
 /** Fills the "AI CLI" view with the Agent page */

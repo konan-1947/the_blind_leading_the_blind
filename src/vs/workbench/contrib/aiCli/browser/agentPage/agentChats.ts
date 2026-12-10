@@ -9,9 +9,10 @@ import { Disposable } from '../../../../../base/common/lifecycle.js';
 import { IAiCliOmpEvent } from '../../../../../platform/aiCli/common/omp.js';
 import { createDecorator } from '../../../../../platform/instantiation/common/instantiation.js';
 import { IViewsService } from '../../../../services/views/common/viewsService.js';
+import { IAiCliAgentModeService } from '../agentMode/agentModeService.js';
 import { IAgentClaudeStart, IAgentOmpStart, IAiCliAgentTabs } from './agentTabs.js';
 
-/** The view the Agent page is shown in (the panel's editor in Agent mode joins it later) */
+/** The view the Agent page is shown in outside Agent mode (in Agent mode it is the Agent panel) */
 export const AI_CLI_TERMINAL_VIEW_ID = 'aiCli.terminal';
 
 /** How long a chat may take to start before something sent to it is given up */
@@ -70,8 +71,12 @@ export interface IAiCliOmpTabs {
 	rename(id: string, title: string): void;
 }
 
-/** Shows the Agent page; `focus`: it takes the keyboard */
-async function showPage(viewsService: IViewsService, focus: boolean): Promise<void> {
+/** Shows the Agent page (the Agent panel in Agent mode, else the "AI CLI" view); `focus`: it takes the keyboard */
+async function showPage(viewsService: IViewsService, agentModeService: IAiCliAgentModeService, focus: boolean): Promise<void> {
+	if (agentModeService.active) {
+		agentModeService.revealPanel(!focus);
+		return;
+	}
 	await viewsService.openView(AI_CLI_TERMINAL_VIEW_ID, focus);
 }
 
@@ -83,6 +88,7 @@ export class AiCliAgentClaudeChats extends Disposable implements IAiCliClaudeCha
 	constructor(
 		@IAiCliAgentTabs private readonly agentTabs: IAiCliAgentTabs,
 		@IViewsService private readonly viewsService: IViewsService,
+		@IAiCliAgentModeService private readonly agentModeService: IAiCliAgentModeService,
 	) {
 		super();
 		this.onDidChangeChats = Event.any(agentTabs.onDidChange, Event.map(agentTabs.onActiveChanged, () => undefined));
@@ -99,13 +105,13 @@ export class AiCliAgentClaudeChats extends Disposable implements IAiCliClaudeCha
 
 	open(options: IAgentClaudeStart = {}): void {
 		this.agentTabs.createClaude(options);
-		void showPage(this.viewsService, !options.parentId);
+		void showPage(this.viewsService, this.agentModeService, !options.parentId);
 	}
 
 	reveal(id: string): void {
 		if (this.agentTabs.kindOf(id) === 'claude') {
 			this.agentTabs.activate(id);
-			void showPage(this.viewsService, true);
+			void showPage(this.viewsService, this.agentModeService, true);
 		}
 	}
 
@@ -117,7 +123,7 @@ export class AiCliAgentClaudeChats extends Disposable implements IAiCliClaudeCha
 			return true;
 		}
 		const ready = Event.toPromise(Event.filter(this.agentTabs.onClaudeReady, readyId => readyId === id));
-		await showPage(this.viewsService, false);
+		await showPage(this.viewsService, this.agentModeService, false);
 		const started = await raceTimeout(ready.then(() => true), LOAD_TIMEOUT_MS);
 		ready.cancel();
 		return !!started;
@@ -150,6 +156,7 @@ export class AiCliAgentOmpTabs extends Disposable implements IAiCliOmpTabs {
 	constructor(
 		@IAiCliAgentTabs private readonly agentTabs: IAiCliAgentTabs,
 		@IViewsService private readonly viewsService: IViewsService,
+		@IAiCliAgentModeService private readonly agentModeService: IAiCliAgentModeService,
 	) {
 		super();
 		this.onDidChange = Event.any(agentTabs.onDidChange, Event.map(agentTabs.onActiveChanged, () => undefined));
@@ -167,13 +174,13 @@ export class AiCliAgentOmpTabs extends Disposable implements IAiCliOmpTabs {
 
 	open(options: IAgentOmpStart = {}): void {
 		this.agentTabs.createOmp(options);
-		void showPage(this.viewsService, true);
+		void showPage(this.viewsService, this.agentModeService, true);
 	}
 
 	reveal(id: string): void {
 		if (this.agentTabs.kindOf(id) === 'ompv') {
 			this.agentTabs.activate(id);
-			void showPage(this.viewsService, true);
+			void showPage(this.viewsService, this.agentModeService, true);
 		}
 	}
 

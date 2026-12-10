@@ -27,12 +27,12 @@ import { AiCliDiffEditorService, IAiCliDiffEditorService } from './diff/aiCliDif
 import { AiCliDiffService, IAiCliDiffService } from './diff/aiCliDiffService.js';
 import { registerAiCliHunkActions } from './diff/aiCliHunkActions.js';
 import { AiCliMultiDiffSource, ViewAllAiChangesAction } from './diff/aiCliMultiDiffSource.js';
-import { AiCliSideEditorsStatusBarEntry, registerAgentModeActions } from './agentMode/agentModeActions.js';
-import { AiCliAuxiliaryBarAutoHide } from './agentMode/auxiliaryBarAutoHide.js';
-import { AiCliAgentModeService, IAiCliAgentModeService } from './agentMode/agentModeService.js';
+import { AiCliBesideEditorsStatusBarEntry, registerAgentModeActions } from './agentMode/agentModeActions.js';
+import { AiCliAgentModeService } from './agentMode/agentMode.js';
+import { AiCliAgentModeRouting } from './agentMode/agentModeRouting.js';
+import { IAiCliAgentModeService } from './agentMode/agentModeService.js';
 import { AiCliWatchFileTabs, IAiCliWatchFileTabs, registerWatchFileTabActions } from './agentMode/watchFileTabs.js';
 import { AiCliMermaidPreviewProvider, registerMermaidPreview } from './preview/aiCliMermaidPreview.js';
-import { registerAiCliViews } from './views/aiCliViews.js';
 import { AiCliWorkspaceWatcher, IAiCliWorkspaceWatcher } from './watcher/aiCliWorkspaceWatcher.js';
 
 /**
@@ -89,7 +89,7 @@ registerAiCliConfiguration();
 registerSingleton(IAiCliDiffService, AiCliDiffService, InstantiationType.Delayed);
 registerSingleton(IAiCliDiffEditorService, AiCliDiffEditorService, InstantiationType.Eager);
 registerSingleton(IAiCliWorkspaceWatcher, AiCliWorkspaceWatcher, InstantiationType.Eager);
-// Eager: it brings Agent mode back on startup when the window closed with it on.
+// Eager: it cleans up what earlier versions of Agent mode left (every window then starts in it, see AiCliAgentModeStartup)
 registerSingleton(IAiCliAgentModeService, AiCliAgentModeService, InstantiationType.Eager);
 registerSingleton(IAiCliWatchFileTabs, AiCliWatchFileTabs, InstantiationType.Eager);
 
@@ -101,7 +101,7 @@ Registry.as<IEditorFactoryRegistry>(EditorExtensions.EditorFactory).registerEdit
 
 /**
  * Creates the diff editor service at startup (it routes pending files opened as
- * text and keeps `aiCli.hasPending` up to date) starts watching the workspace and restores Agent mode.
+ * text and keeps `aiCli.hasPending` up to date) and starts watching the workspace.
  */
 class AiCliDiffEditorServiceStarter implements IWorkbenchContribution {
 	static readonly ID = 'workbench.contrib.aiCli.diffEditorService';
@@ -117,13 +117,12 @@ registerWorkbenchContribution2(AiCliDiffEditorServiceStarter.ID, AiCliDiffEditor
 registerWorkbenchContribution2(AiCliBaselineProvider.ID, AiCliBaselineProvider, WorkbenchPhase.BlockStartup);
 registerWorkbenchContribution2(AiCliMermaidPreviewProvider.ID, AiCliMermaidPreviewProvider, WorkbenchPhase.BlockStartup);
 registerWorkbenchContribution2(AiCliMultiDiffSource.ID, AiCliMultiDiffSource, WorkbenchPhase.BlockStartup);
-registerWorkbenchContribution2(AiCliSideEditorsStatusBarEntry.ID, AiCliSideEditorsStatusBarEntry, WorkbenchPhase.AfterRestored);
-registerWorkbenchContribution2(AiCliAuxiliaryBarAutoHide.ID, AiCliAuxiliaryBarAutoHide, WorkbenchPhase.AfterRestored);
+registerWorkbenchContribution2(AiCliBesideEditorsStatusBarEntry.ID, AiCliBesideEditorsStatusBarEntry, WorkbenchPhase.AfterRestored);
+registerWorkbenchContribution2(AiCliAgentModeRouting.ID, AiCliAgentModeRouting, WorkbenchPhase.AfterRestored);
 
 registerAiCliBridgeCommands();
 registerAiCliHunkActions();
 registerAction2(ViewAllAiChangesAction);
-registerAiCliViews();
 registerAgentModeActions();
 registerWatchFileTabActions();
 registerMermaidPreview();
