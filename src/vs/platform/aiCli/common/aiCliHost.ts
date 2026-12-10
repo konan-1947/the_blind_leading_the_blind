@@ -9,6 +9,7 @@ import { IProcessEnvironment } from '../../../base/common/platform.js';
 import { LogLevel } from '../../log/common/log.js';
 import { IAiCliRendererRequest, IAiCliRendererResponse } from './rendererRequests.js';
 import { IAiCliOmpEvent, IAiCliOmpStart, IAiCliOmpUp } from './omp.js';
+import { IAiCliFontInstallResult, IAiCliInstallableFont, IAiCliPtyEvent, IAiCliPtySnapshot, IAiCliPtyStart } from './pty.js';
 
 /** Module the AI CLI host process runs (a utility process per window). */
 export const AI_CLI_HOST_MODULE = 'vs/platform/aiCli/node/aiCliHostMain';
@@ -209,4 +210,23 @@ export interface IAiCliHost {
 	releaseClaudeUiTab(tabId: string): Promise<void>;
 	/** What the window knows of a chat (a restored one's title and parent). */
 	updateClaudeUiTab(tabId: string, info: { readonly title?: string; readonly parentId?: string }): Promise<void>;
+
+	/**
+	 * The Agent page's terminals: a shell in a pty per tab. Their shell pids count as roots for
+	 * `onClaudeProcessUpdate`, like the terminals passed to `setClaudeProcessRoots`.
+	 */
+	createPty(start: IAiCliPtyStart): Promise<void>;
+	writePty(id: string, data: string): Promise<void>;
+	resizePty(id: string, cols: number, rows: number): Promise<void>;
+	/** A fresh shell under the same id, after the previous one exited */
+	restartPty(id: string): Promise<void>;
+	closePty(id: string): Promise<void>;
+	/** The screens of `ids` (every terminal when undefined), to redraw a rebuilt page */
+	snapshotPtys(ids?: readonly string[]): Promise<IAiCliPtySnapshot[]>;
+	/** Output (batched), exits, titles and spawn errors of the terminals */
+	readonly onPtyEvent: Event<IAiCliPtyEvent>;
+
+	/** Downloads and installs a font for the current user (Settings popover); progress in `onFontInstallProgress` */
+	installFont(font: IAiCliInstallableFont): Promise<IAiCliFontInstallResult>;
+	readonly onFontInstallProgress: Event<string>;
 }
