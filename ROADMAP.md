@@ -83,14 +83,14 @@ Các mục cũ ở đây được thay bằng kế hoạch chi tiết (Checkpoin
 ### Checkpoint 13 — Đưa lại nguyên giao diện của extension, chạy trong core
 Port ở CP3–CP11 đã thay giao diện của extension bằng giao diện native; chủ dự án muốn giữ y hệt giao diện cũ. Kế hoạch: [docs/superpowers/plans/2026-12-10-restore-extension-ui.md](docs/superpowers/plans/2026-12-10-restore-extension-ui.md).
 - [x] PR 1: kế hoạch
-- [ ] PR 2: tài nguyên webview cũ (nguyên văn từ `ec7d421`) và đường build/đóng gói
-- [ ] PR 3: pty trong host AI CLI
-- [ ] PR 4: view "AI CLI" (tab terminal, chia pane, Settings, Introduce)
-- [ ] PR 5: tab Claude và OMP trong trang
-- [ ] PR 6: menu Sessions, lớp phủ Pending, file tab của Watch, diff tổng hợp, preview
-- [ ] PR 7: panel Agent cũ, PENDING FILES, luôn vào Agent mode khi mở app, mặc định Watch; xoá UI native
-- [ ] PR 8: diff Monaco từng file như cũ
-- [ ] PR 9: tài liệu, smoke, đóng gói
+- [x] PR 2: tài nguyên webview cũ (nguyên văn từ `ec7d421`) và đường build/đóng gói
+- [x] PR 3: pty trong host AI CLI
+- [x] PR 4: view "AI CLI" (tab terminal, chia pane, Settings, Introduce)
+- [x] PR 5: tab Claude và OMP trong trang
+- [x] PR 6: menu Sessions, lớp phủ Pending, file tab của Watch, diff tổng hợp, preview
+- [x] PR 7: panel Agent cũ, PENDING FILES, luôn vào Agent mode khi mở app, mặc định Watch; xoá UI native
+- [x] PR 8: diff Monaco từng file như cũ
+- [x] PR 9: tài liệu, smoke, đóng gói
 
 ---
 
@@ -166,4 +166,12 @@ So với subagent (tool Agent):
   | 50 | 6.8 s (5.1) | 6.2 s (6.1) | 1808 MB (2162) | 2661 MB (2977) | 2610 MB (2950) |
 
   RSS lúc đầu giảm ~300–350 MB khi không còn extension. "Pending sau" cao hơn lần đo trước, nhưng đo xen kẽ bản trước CP11 và bản hiện tại trong cùng điều kiện (máy đang chạy cả VS Code, Chrome của người dùng) thì như nhau: 5.07/5.07 s và 5.06/5.06 s ở N=20; giá trị dồn quanh 5.06 s nên phần lớn là chu kỳ ghi storage mà script đọc, không phải thay đổi của code.
+- 2026-12-10: Xong Checkpoint 13 (PR #54–#63 và PR tài liệu): giao diện cũ của extension chạy trong core, mở app là vào Agent mode kiểu Watch. Smoke C1–C8 trên Linux và bản đóng gói ([docs/ai-cli/SMOKE.md](docs/ai-cli/SMOKE.md)). Đo lại (`node scripts/ai-cli/bench-diff.mts 20 50`):
+
+  | N | pending sau | ổn định sau | RSS trước | RSS đỉnh | RSS sau |
+  |---|---|---|---|---|---|
+  | 20 | 4.3 s (CP12: 4.7–6.2) | 12.8 s (4.2) | 1654 MB (1844) | 5399 MB (2574) | 5043 MB (2574) |
+  | 50 | 5.1 s (6.8) | 2.0 s (6.2) | 2025 MB (1808) | 2053 MB (2661) | 2049 MB (2610) |
+
+  **Việc còn mở:** ở N=20 RSS tăng +3.7 GB (CP12: +730 MB), có lẽ vì mỗi file pending mở một file tab/trang Monaco trong panel Agent; ở N=50 quá ngưỡng tự mở nên gần như không tăng. Cần đo theo từng tiến trình và giới hạn số trang mở cùng lúc.
 - 2026-12-10: Chủ dự án không đồng ý việc thay giao diện của extension bằng giao diện native (CP3–CP11). Lập Checkpoint 13: đưa lại nguyên giao diện cũ, chạy trong core; mở app luôn vào Agent mode, kiểu Watch mặc định.

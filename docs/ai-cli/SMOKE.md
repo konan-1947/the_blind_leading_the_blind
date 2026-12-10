@@ -5,7 +5,24 @@ Mỗi dòng một tính năng; cột nền tảng ghi ngày chạy và kết qu�
 Chạy trong bản dev (`./scripts/code.sh`) với profile riêng. Trước CP11 chạy với extension AI CLI Diff View
 tắt (`--disable-extension tbltb.ai-cli-diff-view`); từ CP11 extension không còn trong app.
 
-## Luồng chính
+## CP13: giao diện cũ của extension (chạy lại 2026-12-10)
+
+Từ CP13 giao diện là trang webview của extension (panel Agent, view "AI CLI", trang diff Monaco). Các dòng S1–S22 bên dưới
+ghi lại giao diện native của CP3–CP12; những dòng nói tới "AI Changes", "Sessions", menu "+", multi-diff hay group agent bị khoá
+không còn áp dụng.
+
+| # | Bước | Mong đợi | Linux | macOS | Windows |
+|---|---|---|---|---|---|
+| C1 | Mở cửa sổ (kể cả lần trước đã thoát Agent mode) | Vào Agent mode: panel "Agent Terminal" phủ vùng editor, ẩn tab editor, thanh bên phải đóng | ✓ 2026-12-10 | | |
+| C2 | Reload cửa sổ | Tab terminal, Claude Code, OMP trở lại | ✓ 2026-12-10 | | |
+| C3 | Tab Claude Code trong panel | Màn chào hiện phiên bản `claude` và model | ✓ 2026-12-10 | | |
+| C4 | Một shell ngoài sửa file đã theo dõi (kiểu Watch) | File tab trong panel, diff "Unknown session", nút Mark seen | ✓ 2026-12-10 | | |
+| C5 | Thoát Agent mode | View "AI CLI" quay lại thanh bên với nút "Agent mode" | ✓ 2026-12-10 | | |
+| C6 | Ngoài Agent mode: "AI CLI: Open Pending File" | Trang diff Monaco cũ: Accept/Reject trên hunk, thanh dưới đếm hunk và file | ✓ 2026-12-10 | | |
+| C7 | Accept hunk ở file mới; Reject hunk ở file đã sửa | File mới được giữ, trang sang file kế; file sửa về đúng nội dung trước; hết pending thì trang đóng, file mở lại dạng chữ | ✓ 2026-12-10 | | |
+| C8 | Bản đóng gói `vscode-linux-x64`, profile mới | Vào Agent mode, slideshow Introduce ở lần đầu, xterm tải được, tab Claude Code chạy | ✓ 2026-12-10 | | |
+
+## Luồng chính (CP12, giao diện native đã bỏ ở CP13)
 
 | # | Bước | Mong đợi | Linux | macOS | Windows |
 |---|---|---|---|---|---|
@@ -42,6 +59,10 @@ tắt (`--disable-extension tbltb.ai-cli-diff-view`); từ CP11 extension không
 | P4 | Sau CP11 | Không còn `ai-cli-diff-view` trong `resources/app/extensions`; P1–P3 vẫn đúng | ✓ 2026-12-10 | | |
 
 ## Chưa chạy
+
+- CP13 chưa kiểm tay trong app: menu Sessions, lớp phủ Pending, diff tổng hợp, preview file, Settings của panel, kéo thả
+  và chia pane, OMP thật (bản thử dùng đường dẫn `omp` giả), phím Alt+H/L và Ctrl+Shift+Y/Z khi focus ở trong webview,
+  một lượt Claude thật sửa file (test e2e không gửi prompt cho Claude).
 
 - macOS, Windows: toàn bộ (TSP qua OSC 877, clipboard `osascript`/PowerShell chưa từng chạy).
 - Alt+Tab thật (Wayland không có công cụ điều khiển cửa sổ); đã thử chuyển sang một cửa sổ khác của app rồi quay lại.
