@@ -536,7 +536,7 @@ Backend dùng `vscode.*` chỉ ở các service adapter (`services/*Service.ts`)
 - [ ] Xoá mọi command `_aiCli.*` chỉ dùng cho cầu nối, `importLegacyState` giữ thêm một bản phát hành rồi xoá (ghi ngày trong ROADMAP).
 - [ ] Danh sách chặn Open VSX (Task 2.7) giữ nguyên.
 - [ ] Dọn leftovers chat của core trùng khái niệm: `MenuId.ChatEditing*` (`src/vs/platform/actions/common/actions.ts:262-302`), chuỗi trợ giúp `chatEditor.action.*` (`src/vs/editor/common/standaloneStrings.ts:40,47`) — thay bằng trợ giúp cho `aiCli.*` trong accessible view của diff.
-- [ ] Giấy phép (Q2): cập nhật `LICENSE.txt`, `ThirdPartyNotices.txt` (Vue, Tailwind, reka-ui, motion-v, marked, dompurify, mermaid, fuse.js, @mdi/font với Pictogrammers Free License, codicons CC-BY-4.0, `@gn8/alien-signals-vue` — kiểm giấy phép gói này, SDK theo Q1), `cgmanifest.json`.
+- [x] (xong: `LICENSE.txt` thêm dòng bản quyền của fork; `ThirdPartyNotices.txt` thêm 14 mục (SDK ghi rõ giấy phép riêng của Anthropic, fuse.js, Vue, Tailwind, reka-ui, motion-v, marked, mermaid, alien-signals, `@gn8/alien-signals-vue` (MIT), dompurify, @mdi/font, codicons, path-browserify-esm); repo không có `cgmanifest.json` gốc: gói npm theo package-lock) Giấy phép (Q2): cập nhật `LICENSE.txt`, `ThirdPartyNotices.txt` (Vue, Tailwind, reka-ui, motion-v, marked, dompurify, mermaid, fuse.js, @mdi/font với Pictogrammers Free License, codicons CC-BY-4.0, `@gn8/alien-signals-vue` — kiểm giấy phép gói này, SDK theo Q1), `cgmanifest.json`.
 - [ ] README: mục tính năng; ROADMAP: đánh dấu xong.
 - **Kiểm tra:** `grep -rn "ai-cli-diff-view" src build extensions product.json` chỉ còn migration và danh sách chặn.
 
