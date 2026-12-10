@@ -1,5 +1,12 @@
 # cleanup rules for node modules, .gitignore style
 
+# AI CLI: the Agent SDK runs the user's own `claude` CLI (aiCli.claude.cliPath), never the
+# per-platform CLI packages it pulls in as optional dependencies (~350 MB each)
+@anthropic-ai/claude-agent-sdk-*/**
+@anthropic-ai/claude-agent-sdk/browser-sdk.*
+@anthropic-ai/claude-agent-sdk/bridge.*
+@anthropic-ai/claude-agent-sdk/**/*.d.ts
+
 # native node modules
 
 nan/**
