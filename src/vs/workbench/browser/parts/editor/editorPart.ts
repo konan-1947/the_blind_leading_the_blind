@@ -36,6 +36,7 @@ import { IContextKeyService } from '../../../../platform/contextkey/common/conte
 import { ServiceCollection } from '../../../../platform/instantiation/common/serviceCollection.js';
 import { EditorAreaFocusContext, EditorPartMaximizedEditorGroupContext, EditorPartMultipleEditorGroupsContext, EditorTabsVisibleContext, IsTopRightEditorGroupContext } from '../../../common/contextkeys.js';
 import { mainWindow } from '../../../../base/browser/window.js';
+import { MenuId } from '../../../../platform/actions/common/actions.js';
 
 /**
  * The width (in pixels) of the editor card border drawn on every side when the
@@ -682,7 +683,8 @@ export class EditorPart extends Part<IEditorPartMemento> implements IEditorPart,
 	 * Subclasses override to configure part-wide group behavior (e.g. header menus).
 	 */
 	protected getGroupViewOptions(): IEditorGroupViewOptions | undefined {
-		return undefined;
+		// Fork: the tab bar's add-tab (`+`) control lists `MenuId.EditorTabsBarAddTab` (hidden while it has no items)
+		return { menuIds: { tabsBarAddTab: MenuId.EditorTabsBarAddTab } };
 	}
 
 	private doCreateGroupView(from?: IEditorGroupView | ISerializedEditorGroupModel | null, options?: IEditorGroupViewOptions): IEditorGroupView {

@@ -221,7 +221,8 @@ export abstract class EditorTabsControl extends Themable implements IEditorTabsC
 	protected createAddTabControl(parent: HTMLElement, menuId: MenuId, before?: HTMLElement, onDidChangeVisibility?: () => void): HTMLElement {
 		const control = this._register(this.instantiationService.createInstance(EditorAddTabControl, parent, menuId, this.contextKeyService, {
 			before,
-			keybindingProvider: action => this.getKeybinding(action)
+			keybindingProvider: action => this.getKeybinding(action),
+			context: { groupId: this.groupView.id } satisfies IEditorCommandsContext
 		}));
 		if (onDidChangeVisibility) {
 			this._register(control.onDidChangeVisibility(onDidChangeVisibility));
@@ -602,8 +603,17 @@ export abstract class EditorTabsControl extends Themable implements IEditorTabsC
 		return keybinding ? keybinding.getLabel() ?? undefined : undefined;
 	}
 
+	/**
+	 * Fork hook: the height (px) of the multi-tab title bar, for a product that restyles it
+	 * (the tabs themselves are sized by its CSS). Undefined keeps the built-in heights.
+	 */
+	static multiTabTitleHeight: number | undefined = undefined;
+
 	protected get tabHeight() {
 		const isCompact = this.groupsView.partOptions.tabHeight === 'compact';
+		if (EditorTabsControl.multiTabTitleHeight !== undefined && this.parent.classList.contains('tabs')) {
+			return EditorTabsControl.multiTabTitleHeight;
+		}
 		// In modern multi-tab mode the tabs-and-actions-container gains extra
 		// padding (tabs.css), so the total height differs from the base values.
 		// The `.tabs` class is present only when showTabs === 'multiple'; single-tab
