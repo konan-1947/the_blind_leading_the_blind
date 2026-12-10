@@ -7,6 +7,7 @@ import { localize } from '../../../../nls.js';
 import { ConfigurationScope, Extensions as ConfigurationExtensions, IConfigurationRegistry } from '../../../../platform/configuration/common/configurationRegistry.js';
 import { Registry } from '../../../../platform/registry/common/platform.js';
 import { Extensions as WorkbenchExtensions, IConfigurationMigrationRegistry } from '../../../common/configuration.js';
+import { CLAUDE_CHAT_APPEARANCE_DEFAULTS, CLAUDE_CHAT_APPEARANCE_LIMITS } from './claudeChatAppearance.js';
 import { LEGACY_INCLUDE_KEYS, legacyToPattern, stringList } from './pathRules.js';
 
 export const enum AiCliSetting {
@@ -26,6 +27,9 @@ export const enum AiCliSetting {
 	ClaudeCliPath = 'aiCli.claude.cliPath',
 	ClaudeAllowBypassPermissions = 'aiCli.claude.allowBypassPermissions',
 }
+
+/** Prefix of the `IClaudeChatAppearance` settings (`aiCli.claude.chat.fontSize`, ...) */
+export const CLAUDE_CHAT_APPEARANCE_SECTION = 'aiCli.claude.chat';
 
 export function registerAiCliConfiguration(): void {
 	Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).registerConfiguration({
@@ -130,6 +134,44 @@ export function registerAiCliConfiguration(): void {
 				default: false,
 				scope: ConfigurationScope.MACHINE,
 				markdownDescription: localize('aiCli.claude.allowBypassPermissions', "Offer **Bypass permissions** in the mode picker of Claude chats (Claude runs every tool without asking). Only use it in isolated environments. Takes effect for conversations started after the change."),
+			},
+			[`${CLAUDE_CHAT_APPEARANCE_SECTION}.fontSize`]: {
+				type: 'number',
+				default: CLAUDE_CHAT_APPEARANCE_DEFAULTS.fontSize,
+				minimum: CLAUDE_CHAT_APPEARANCE_LIMITS.fontSize.min,
+				maximum: CLAUDE_CHAT_APPEARANCE_LIMITS.fontSize.max,
+				description: localize('aiCli.claude.chat.fontSize', "Text size of Claude chats, in pixels. The whole chat is scaled."),
+			},
+			[`${CLAUDE_CHAT_APPEARANCE_SECTION}.fontFamily`]: {
+				type: 'string',
+				default: CLAUDE_CHAT_APPEARANCE_DEFAULTS.fontFamily,
+				description: localize('aiCli.claude.chat.fontFamily', "Font of the text in Claude chats. Leave empty to use the workbench font."),
+			},
+			[`${CLAUDE_CHAT_APPEARANCE_SECTION}.codeFontFamily`]: {
+				type: 'string',
+				default: CLAUDE_CHAT_APPEARANCE_DEFAULTS.codeFontFamily,
+				markdownDescription: localize('aiCli.claude.chat.codeFontFamily', "Font of commands and code in Claude chats. Leave empty to use `#editor.fontFamily#`."),
+			},
+			[`${CLAUDE_CHAT_APPEARANCE_SECTION}.lineHeight`]: {
+				type: 'number',
+				default: CLAUDE_CHAT_APPEARANCE_DEFAULTS.lineHeight,
+				minimum: CLAUDE_CHAT_APPEARANCE_LIMITS.lineHeight.min,
+				maximum: CLAUDE_CHAT_APPEARANCE_LIMITS.lineHeight.max,
+				description: localize('aiCli.claude.chat.lineHeight', "Line height of Claude chats, in pixels."),
+			},
+			[`${CLAUDE_CHAT_APPEARANCE_SECTION}.rowGap`]: {
+				type: 'number',
+				default: CLAUDE_CHAT_APPEARANCE_DEFAULTS.rowGap,
+				minimum: CLAUDE_CHAT_APPEARANCE_LIMITS.rowGap.min,
+				maximum: CLAUDE_CHAT_APPEARANCE_LIMITS.rowGap.max,
+				description: localize('aiCli.claude.chat.rowGap', "Space between the messages of Claude chats, in pixels."),
+			},
+			[`${CLAUDE_CHAT_APPEARANCE_SECTION}.columnMaxWidth`]: {
+				type: 'number',
+				default: CLAUDE_CHAT_APPEARANCE_DEFAULTS.columnMaxWidth,
+				minimum: CLAUDE_CHAT_APPEARANCE_LIMITS.columnMaxWidth.min,
+				maximum: CLAUDE_CHAT_APPEARANCE_LIMITS.columnMaxWidth.max,
+				description: localize('aiCli.claude.chat.columnMaxWidth', "Widest the conversation column of Claude chats gets, in pixels. 0 uses the full width."),
 			},
 		},
 	});

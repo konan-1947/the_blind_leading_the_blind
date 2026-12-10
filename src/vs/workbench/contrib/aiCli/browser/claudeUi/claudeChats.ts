@@ -10,15 +10,21 @@ import { joinPath } from '../../../../../base/common/resources.js';
 import { generateUuid } from '../../../../../base/common/uuid.js';
 import { localize } from '../../../../../nls.js';
 import { IAiCliClaudeUiMessage, IAiCliClaudeUiTabRequest, IAiCliHost } from '../../../../../platform/aiCli/common/aiCliHost.js';
+import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { createDecorator } from '../../../../../platform/instantiation/common/instantiation.js';
 import { ILogService } from '../../../../../platform/log/common/log.js';
 import { ACTIVE_GROUP } from '../../../../services/editor/common/editorService.js';
 import { asWebviewUri, webviewGenericCspSource } from '../../../webview/common/webview.js';
 import { WebviewInput } from '../../../webviewPanel/browser/webviewEditorInput.js';
 import { IWebviewWorkbenchService } from '../../../webviewPanel/browser/webviewWorkbenchService.js';
+import { CLAUDE_CHAT_APPEARANCE_SECTION } from '../../common/aiCliConfiguration.js';
 import { IAiCliHostService } from '../../common/aiCliHostService.js';
+import { claudeChatAppearanceCss, readClaudeChatAppearance } from '../../common/claudeChatAppearance.js';
 
 export const CLAUDE_CHAT_VIEW_TYPE = 'aiCli.claudeChat';
+
+/** Message key (and style element id) of the `aiCli.claude.chat.*` style sheet sent to a chat page */
+const APPEARANCE_MESSAGE = 'aiCliAppearance';
 
 export type ClaudeChatPage = 'chat' | 'sessions' | 'settings';
 
@@ -76,11 +82,20 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 		@IWebviewWorkbenchService private readonly webviewWorkbenchService: IWebviewWorkbenchService,
 		@IAiCliHostService private readonly hostService: IAiCliHostService,
 		@ILogService private readonly logService: ILogService,
+		@IConfigurationService private readonly configurationService: IConfigurationService,
 	) {
 		super();
 		this._register(this.webviewWorkbenchService.registerResolver({
 			canResolve: input => input.viewType === CLAUDE_CHAT_VIEW_TYPE,
 			resolveWebview: async (input, token) => this.restore(input, token),
+		}));
+		this._register(this.configurationService.onDidChangeConfiguration(e => {
+			if (e.affectsConfiguration(CLAUDE_CHAT_APPEARANCE_SECTION)) {
+				const css = this.appearanceCss();
+				for (const chat of this.chats.values()) {
+					void chat.input.webview.postMessage({ [APPEARANCE_MESSAGE]: css });
+				}
+			}
 		}));
 		// A restarted host has a new backend: listen to it (open chats start over)
 		this._register(this.hostService.onDidRestart(() => {
@@ -217,6 +232,10 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 		chat.input.webview.state = JSON.stringify(chat.state);
 	}
 
+	private appearanceCss(): string {
+		return claudeChatAppearanceCss(readClaudeChatAppearance(key => this.configurationService.getValue(`${CLAUDE_CHAT_APPEARANCE_SECTION}.${key}`)));
+	}
+
 	private html(bootstrap: object): string {
 		const nonce = generateUuid();
 		const resource = (name: string) => asWebviewUri(joinPath(this.media, name)).toString(true);
@@ -236,7 +255,9 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 	<meta http-equiv="Content-Security-Policy" content="${csp}">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<link rel="stylesheet" href="${resource('style.css')}">
-	<script nonce="${nonce}">window.UIC_BOOTSTRAP = ${boot};</script>
+	<style id="${APPEARANCE_MESSAGE}">${this.appearanceCss()}</style>
+	<script nonce="${nonce}">window.UIC_BOOTSTRAP = ${boot};
+	window.addEventListener('message', e => { const css = e.data && e.data.${APPEARANCE_MESSAGE}; if (typeof css === 'string') { document.getElementById('${APPEARANCE_MESSAGE}').textContent = css; } });</script>
 </head>
 <body>
 	<div id="app"></div>
