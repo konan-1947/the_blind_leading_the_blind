@@ -19,6 +19,8 @@ import { locateClaudeCli } from './claudeCliLocator.js';
 import { IAiCliRendererResponse, RendererRequests } from '../common/rendererRequests.js';
 import { readCommit } from './gitCommitReader.js';
 import { ClaudeProcessWatcher } from './claudeProcesses.js';
+import { IAiCliOmpEvent, IAiCliOmpStart, IAiCliOmpUp } from '../common/omp.js';
+import { OmpTabs } from './omp/ompTabs.js';
 import { nameClaudeSession } from './claude/claudeSessionTitle.js';
 import { recapClaudeSession } from './claude/claudeRecap.js';
 
@@ -102,6 +104,37 @@ export class AiCliHost extends Disposable implements IAiCliHost {
 	private readonly _onClaudeProcessUpdate = this._register(new Emitter<IClaudeProcessUpdate>());
 	readonly onClaudeProcessUpdate: Event<IClaudeProcessUpdate> = this._onClaudeProcessUpdate.event;
 	private claudeProcesses: ClaudeProcessWatcher | undefined;
+
+	private readonly _onOmpEvent = this._register(new Emitter<IAiCliOmpEvent>());
+	readonly onOmpEvent: Event<IAiCliOmpEvent> = this._onOmpEvent.event;
+	private ompTabs: OmpTabs | undefined;
+
+	private omp(): OmpTabs {
+		if (!this.ompTabs) {
+			// omp's writes go through the window's AI diff tracking (by the tab's id: what Sessions shows)
+			this.ompTabs = this._register(new OmpTabs(() => this.env, (tabId, absPath, written) => {
+				this.renderer.request('_aiCli.snapshotBefore', [absPath, tabId, written]).catch(() => { /* the window went away */ });
+			}));
+			this._register(this.ompTabs.onEvent(event => this._onOmpEvent.fire(event)));
+		}
+		return this.ompTabs;
+	}
+
+	async startOmp(options: IAiCliOmpStart): Promise<void> {
+		await this.omp().start(options);
+	}
+
+	async sendOmpMessage(id: string, message: IAiCliOmpUp): Promise<void> {
+		await this.omp().receive(id, message);
+	}
+
+	async closeOmp(id: string): Promise<void> {
+		this.ompTabs?.close(id);
+	}
+
+	async setOmpDark(dark: boolean): Promise<void> {
+		this.ompTabs?.setDark(dark);
+	}
 
 	async setClaudeProcessRoots(pids: readonly number[], folders: readonly string[] = [], excluded: readonly number[] = []): Promise<void> {
 		if (!this.claudeProcesses) {

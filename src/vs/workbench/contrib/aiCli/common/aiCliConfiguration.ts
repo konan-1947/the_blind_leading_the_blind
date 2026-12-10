@@ -27,6 +27,8 @@ export const enum AiCliSetting {
 	ClaudeCliPath = 'aiCli.claude.cliPath',
 	ClaudeAllowBypassPermissions = 'aiCli.claude.allowBypassPermissions',
 	SessionsRecap = 'aiCli.sessions.recap',
+	OmpEnabled = 'aiCli.omp.enabled',
+	OmpCliPath = 'aiCli.omp.cliPath',
 }
 
 /** Prefix of the `IClaudeChatAppearance` settings (`aiCli.claude.chat.fontSize`, ...) */
@@ -142,6 +144,18 @@ export function registerAiCliConfiguration(): void {
 				scope: ConfigurationScope.MACHINE,
 				markdownDescription: localize('aiCli.sessions.recap', "After each finished turn of a Claude session, show the CLI's own `/recap` of the conversation (the goal, where it stands, the next step) in the Sessions view instead of its last message. Each recap is one short request on the conversation's warm prompt cache, billed like any other."),
 			},
+			[AiCliSetting.OmpEnabled]: {
+				type: 'boolean',
+				default: false,
+				scope: ConfigurationScope.MACHINE,
+				markdownDescription: localize('aiCli.omp.enabled', "Offer **New OMP Tab (Experimental)**: the `omp` coding agent's TUI drawn as a page (its Tern Surface Protocol), its file writes tracked like those of Claude."),
+			},
+			[AiCliSetting.OmpCliPath]: {
+				type: 'string',
+				default: '',
+				scope: ConfigurationScope.MACHINE,
+				description: localize('aiCli.omp.cliPath', "Full path to the `omp` executable used by OMP tabs. Leave empty to use the `omp` found on PATH or in a well-known install location."),
+			},
 			[`${CLAUDE_CHAT_APPEARANCE_SECTION}.fontSize`]: {
 				type: 'number',
 				default: CLAUDE_CHAT_APPEARANCE_DEFAULTS.fontSize,
@@ -224,4 +238,5 @@ const RENAMED: readonly [string, AiCliSetting][] = [
 	['ai-cli-diff-view.revealInExplorer', AiCliSetting.RevealInExplorer],
 	['ai-cli-diff-view.claudeCliPath', AiCliSetting.ClaudeCliPath],
 	['ai-cli-diff-view.claudeAllowBypassPermissions', AiCliSetting.ClaudeAllowBypassPermissions],
+	['ai-cli-diff-view.ompCliPath', AiCliSetting.OmpCliPath],
 ];

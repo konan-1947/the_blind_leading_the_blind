@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import assert from 'assert';
+import * as sinon from 'sinon';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { AiCliSessionMonitor, ISessionSeen, plainBlock, toolLabel } from '../../browser/sessions/sessionMonitor.js';
 
@@ -11,7 +12,7 @@ suite('AiCli session monitor', () => {
 	const store = ensureNoDisposablesAreLeakedInTestSuite();
 
 	function setup() {
-		const tabs = { activeId: undefined as string | undefined, roots: ['/ws'], home: '/home/u', tabs: () => [{ id: 'c1', title: 'Fix tests', kind: 'claude' as const }, { id: 'c2', title: 'Docs', kind: 'claude' as const, parentId: 'c1' }] };
+		const tabs = { activeId: undefined as string | undefined, roots: ['/ws'], home: '/home/u', tabs: () => [{ id: 'c1', title: 'Fix tests', kind: 'claude' as const }, { id: 'c2', title: 'Docs', kind: 'claude' as const, parentId: 'c1' }, { id: 'o1', title: 'OMP', kind: 'omp' as const }] };
 		const monitor = store.add(new AiCliSessionMonitor(tabs));
 		const seen: ISessionSeen[] = [];
 		const ended: string[] = [];
@@ -60,6 +61,39 @@ suite('AiCli session monitor', () => {
 		user('<tab-result from="Docs">done</tab-result>');
 		assert.strictEqual(seen.length, 1);
 		assert.strictEqual(monitor.sessionStates()[0].turn, 2);
+	});
+
+	test('an OMP tab: activity from its document, state from OSC 7501, exit', () => {
+		const clock = sinon.useFakeTimers();
+		try {
+			const { monitor, ended } = setup();
+			monitor.ompActivity('o1', { kind: 'user' });
+			monitor.ompActivity('o1', { kind: 'tool', text: 'edit a.ts' });
+			let row = monitor.rows().find(row => row.key === 'o1')!;
+			assert.deepStrictEqual([row.kind, row.state, row.history], ['omp', 'working', ['edit a.ts']]);
+			monitor.ompActivity('o1', { kind: 'ask', text: 'Allow edit?' });
+			assert.strictEqual(monitor.rows().find(row => row.key === 'o1')!.state, 'needs');
+			monitor.ompActivity('o1', { kind: 'turnEnd', text: 'Done.' });
+			assert.deepStrictEqual(ended, ['o1']);
+			assert.strictEqual(monitor.lastAnswer('o1'), 'Done.');
+
+			// "working" alone marks it busy only when no user message follows soon
+			monitor.ompState('o1', 'working');
+			assert.strictEqual(monitor.rows().find(row => row.key === 'o1')!.state, 'doneUnseen');
+			clock.tick(1600);
+			row = monitor.rows().find(row => row.key === 'o1')!;
+			assert.strictEqual(row.state, 'working');
+			monitor.ompState('o1', 'idle');
+			assert.deepStrictEqual(ended, ['o1', 'o1']);
+
+			monitor.ompActivity('o1', { kind: 'user' });
+			monitor.exited('o1');
+			assert.deepStrictEqual([monitor.rows().find(row => row.key === 'o1')!.state, ended.length], ['ended', 3]);
+			monitor.ompState('o1', 'working');
+			monitor.forget('o1');
+		} finally {
+			clock.restore();
+		}
 	});
 
 	test('formatting', () => {

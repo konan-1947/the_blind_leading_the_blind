@@ -6,6 +6,7 @@
 import { RunOnceScheduler } from '../../../../../base/common/async.js';
 import { Emitter, Event } from '../../../../../base/common/event.js';
 import { Disposable } from '../../../../../base/common/lifecycle.js';
+import { OmpActivity } from '../../../../../platform/aiCli/common/omp.js';
 import { SessionKey } from '../../common/attributionLedger.js';
 
 const HISTORY = 8;
@@ -63,6 +64,8 @@ export interface ITracked {
 	needs?: string;
 	error?: string;
 	exited: boolean;
+	/** omp said it works: busy unless a user message follows soon (`ompState`) */
+	pendingWork?: ReturnType<typeof setTimeout>;
 	since: number;
 	activity: string;
 	lastText: string;
@@ -183,6 +186,7 @@ export class AiCliSessionMonitor extends Disposable {
 	}
 
 	forget(key: SessionKey): void {
+		clearTimeout(this.tracked.get(key)?.pendingWork);
 		if (this.tracked.delete(key)) {
 			this.changedSoon.schedule();
 		}
@@ -273,6 +277,56 @@ export class AiCliSessionMonitor extends Disposable {
 			t.since = Date.now();
 		}
 		this.changedSoon.schedule();
+	}
+
+	/** What an OMP tab does (its omp's TSP document) */
+	ompActivity(id: string, activity: OmpActivity): void {
+		const t = this.track(id, 'omp', '', id);
+		switch (activity.kind) {
+			case 'user': this.userMessage(t); break;
+			case 'tool': this.activity(t, activity.text); break;
+			case 'ask': this.needs(t, activity.text); break;
+			case 'turnEnd': this.turnEnd(t, activity.text); break;
+		}
+	}
+
+	/**
+	 * omp's OSC 7501 state. "working" may come just before the user message node, which must still
+	 * start a new turn, so it only marks the session busy when no message follows shortly.
+	 */
+	ompState(id: string, state: string): void {
+		const t = this.track(id, 'omp', '', id);
+		if (state === 'working') {
+			if (t.busy || t.pendingWork) {
+				return;
+			}
+			t.pendingWork = setTimeout(() => {
+				t.pendingWork = undefined;
+				if (!t.busy) {
+					this.working(t);
+					this.changedSoon.schedule();
+				}
+			}, 1500);
+		} else if (t.busy || t.pendingWork) {
+			clearTimeout(t.pendingWork);
+			t.pendingWork = undefined;
+			this.turnEnd(t, undefined);
+		}
+	}
+
+	/** The process of session `key` exited (it may be started again) */
+	exited(key: SessionKey): void {
+		const t = this.tracked.get(key);
+		if (t) {
+			const wasBusy = t.busy;
+			t.exited = true;
+			t.busy = false;
+			t.needs = undefined;
+			this.changedSoon.schedule();
+			if (wasBusy) {
+				this._onTurnEnd.fire(t.key);
+			}
+		}
 	}
 
 	turnEnd(t: ITracked, lastText: string | undefined, error?: string): void {

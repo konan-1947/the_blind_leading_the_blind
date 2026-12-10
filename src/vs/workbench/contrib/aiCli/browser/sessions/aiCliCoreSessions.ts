@@ -24,6 +24,7 @@ import { IPathService } from '../../../../services/path/common/pathService.js';
 import { IAiCliHostService } from '../../common/aiCliHostService.js';
 import { IAiCliAgentModeService } from '../agentMode/agentModeService.js';
 import { IAiCliClaudeChats } from '../claudeUi/claudeChats.js';
+import { IAiCliOmpTabs } from '../omp/ompTabs.js';
 import { IAiCliDiffService } from '../diff/aiCliDiffService.js';
 import { AiCliSessionMonitor, ISessionRow } from './sessionMonitor.js';
 
@@ -92,6 +93,7 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 	constructor(
 		@IAiCliHostService private readonly hostService: IAiCliHostService,
 		@IAiCliClaudeChats private readonly claudeChats: IAiCliClaudeChats,
+		@IAiCliOmpTabs private readonly ompTabs: IAiCliOmpTabs,
 		@IAiCliDiffService private readonly diffService: IAiCliDiffService,
 		@IAiCliAgentModeService private readonly agentModeService: IAiCliAgentModeService,
 		@IWorkspaceContextService workspaceContextService: IWorkspaceContextService,
@@ -110,11 +112,12 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 		this.monitor = this._register(new AiCliSessionMonitor({
 			tabs: () => [
 				...this.claudeChats.chats().map(chat => ({ ...chat, kind: 'claude' as const })),
+				...ompTabs.tabs().map(tab => ({ ...tab, kind: 'omp' as const })),
 				...terminalService.instances.map(instance => ({ id: terminalSessionKey(instance), title: instance.title, kind: 'terminal' as const })),
 			],
 			get activeId() {
 				const terminal = editorService.activeEditor?.typeId === TERMINAL_EDITOR_TYPE_ID ? terminalEditorService.activeInstance : undefined;
-				return claudeChats.activeChatId ?? (terminal && terminalSessionKey(terminal));
+				return claudeChats.activeChatId ?? ompTabs.activeId ?? (terminal && terminalSessionKey(terminal));
 			},
 			get roots() { return workspaceContextService.getWorkspace().folders.map(folder => folder.uri.fsPath); },
 			get home() { return pathService.resolvedUserHome?.fsPath; },
@@ -143,6 +146,7 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 			this.links.onDidChange,
 			this.monitor.onDidChange,
 			this.claudeChats.onDidChangeChats,
+			this.ompTabs.onDidChange,
 			Event.map(terminalService.onAnyInstanceTitleChange, () => undefined),
 			Event.map(terminalService.onDidCreateInstance, () => undefined),
 			Event.map(terminalService.onDidDisposeInstance, () => undefined),
@@ -169,6 +173,20 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 			this.recapQueue.length = 0;
 		}));
 		this._register(this.claudeChats.onDidChangeChats(() => this.chatsChanged()));
+		// OMP tabs: listed from when they open; what their omp does comes from the host
+		this._register(this.ompTabs.onDidChange(() => this.ompTabsChanged()));
+		this._register(this.ompTabs.onDidOmpEvent(event => {
+			switch (event.kind) {
+				case 'activity': this.monitor.ompActivity(event.id, event.activity); break;
+				case 'state': this.monitor.ompState(event.id, event.state); break;
+				case 'tsp':
+					if (event.msg.t === 'exit') {
+						this.monitor.exited(event.id);
+					}
+					break;
+			}
+		}));
+		this.ompTabsChanged();
 		this._register(editorService.onDidActiveEditorChange(() => this.monitor.tabActivated(this.monitor.tabsActiveId())));
 		this._register(this.hostService.onDidRestart(() => void this.listenToHost()));
 		this.chatsChanged();
@@ -209,7 +227,9 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 
 	reveal(key: string): void {
 		const terminal = this.terminalOf(key);
-		if (terminal) {
+		if (this.isOmp(key)) {
+			this.ompTabs.reveal(key);
+		} else if (terminal) {
 			this.terminalService.setActiveInstance(terminal);
 			void this.terminalService.revealTerminal(terminal);
 			void terminal.focusWhenReady(true);
@@ -220,7 +240,9 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 
 	close(key: string): void {
 		const terminal = this.terminalOf(key);
-		if (terminal) {
+		if (this.isOmp(key)) {
+			this.ompTabs.close(key);
+		} else if (terminal) {
 			void this.terminalService.safeDisposeTerminal(terminal);
 		} else {
 			this.claudeChats.close(key);
@@ -229,10 +251,29 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 
 	rename(key: string, title: string): void {
 		const terminal = this.terminalOf(key);
-		if (terminal) {
+		if (this.isOmp(key)) {
+			this.ompTabs.rename(key, title);
+		} else if (terminal) {
 			void terminal.rename(title);
 		} else {
 			this.claudeChats.rename(key, title);
+		}
+	}
+
+	private isOmp(key: string): boolean {
+		return this.ompTabs.tabs().some(tab => tab.id === key);
+	}
+
+	private ompTabsChanged(): void {
+		const open = new Set<string>();
+		for (const tab of this.ompTabs.tabs()) {
+			open.add(tab.id);
+			this.monitor.track(tab.id, 'omp', '', tab.id);
+		}
+		for (const row of this.monitor.rows()) {
+			if (row.kind === 'omp' && !open.has(row.key)) {
+				this.monitor.forget(row.key);
+			}
 		}
 	}
 

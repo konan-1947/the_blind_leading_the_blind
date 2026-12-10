@@ -8,7 +8,6 @@ import { CancellationToken } from '../../../../../base/common/cancellation.js';
 import { Emitter, Event } from '../../../../../base/common/event.js';
 import { Disposable, DisposableStore, MutableDisposable } from '../../../../../base/common/lifecycle.js';
 import { FileAccess } from '../../../../../base/common/network.js';
-import { joinPath } from '../../../../../base/common/resources.js';
 import { generateUuid } from '../../../../../base/common/uuid.js';
 import { localize } from '../../../../../nls.js';
 import { IAiCliClaudeUiMessage, IAiCliClaudeUiTabRequest, IAiCliHost } from '../../../../../platform/aiCli/common/aiCliHost.js';
@@ -16,20 +15,18 @@ import { IConfigurationService } from '../../../../../platform/configuration/com
 import { createDecorator } from '../../../../../platform/instantiation/common/instantiation.js';
 import { ILogService } from '../../../../../platform/log/common/log.js';
 import { ACTIVE_GROUP, IEditorService } from '../../../../services/editor/common/editorService.js';
-import { asWebviewUri, webviewGenericCspSource } from '../../../webview/common/webview.js';
 import { WebviewInput } from '../../../webviewPanel/browser/webviewEditorInput.js';
 import { IWebviewWorkbenchService } from '../../../webviewPanel/browser/webviewWorkbenchService.js';
 import { CLAUDE_CHAT_APPEARANCE_SECTION } from '../../common/aiCliConfiguration.js';
 import { IAiCliHostService } from '../../common/aiCliHostService.js';
 import { IAiCliAgentModeService } from '../agentMode/agentModeService.js';
 import { claudeChatAppearanceCss, readClaudeChatAppearance } from '../../common/claudeChatAppearance.js';
+import { APPEARANCE_MESSAGE, claudeUiHtml } from './claudeUiHtml.js';
 
 export const CLAUDE_CHAT_VIEW_TYPE = 'aiCli.claudeChat';
 /** How long a chat may take to start before something sent to it is given up */
 const LOAD_TIMEOUT_MS = 20_000;
 
-/** Message key (and style element id) of the `aiCli.claude.chat.*` style sheet sent to a chat page */
-const APPEARANCE_MESSAGE = 'aiCliAppearance';
 
 export type ClaudeChatPage = 'chat' | 'sessions' | 'settings';
 
@@ -341,33 +338,7 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 	}
 
 	private html(bootstrap: object): string {
-		const nonce = generateUuid();
-		const resource = (name: string) => asWebviewUri(joinPath(this.media, name)).toString(true);
-		// `<` escaped so the JSON cannot end the script element
-		const boot = JSON.stringify(bootstrap).replace(/</g, '\\u003c');
-		const csp = [
-			`default-src 'none'`,
-			`script-src 'nonce-${nonce}' ${webviewGenericCspSource}`,
-			`style-src 'unsafe-inline' ${webviewGenericCspSource}`,
-			`font-src data: ${webviewGenericCspSource}`,
-			`img-src data: blob: ${webviewGenericCspSource}`,
-		].join('; ');
-		return `<!DOCTYPE html>
-<html lang="en">
-<head>
-	<meta charset="UTF-8">
-	<meta http-equiv="Content-Security-Policy" content="${csp}">
-	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<link rel="stylesheet" href="${resource('style.css')}">
-	<style id="${APPEARANCE_MESSAGE}">${this.appearanceCss()}</style>
-	<script nonce="${nonce}">window.UIC_BOOTSTRAP = ${boot};
-	window.addEventListener('message', e => { const css = e.data && e.data.${APPEARANCE_MESSAGE}; if (typeof css === 'string') { document.getElementById('${APPEARANCE_MESSAGE}').textContent = css; } });</script>
-</head>
-<body>
-	<div id="app"></div>
-	<script type="module" nonce="${nonce}" src="${resource('main.js')}"></script>
-</body>
-</html>`;
+		return claudeUiHtml(this.media, bootstrap, this.appearanceCss());
 	}
 }
 

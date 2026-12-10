@@ -8,6 +8,7 @@ import { Event } from '../../../base/common/event.js';
 import { IProcessEnvironment } from '../../../base/common/platform.js';
 import { LogLevel } from '../../log/common/log.js';
 import { IAiCliRendererRequest, IAiCliRendererResponse } from './rendererRequests.js';
+import { IAiCliOmpEvent, IAiCliOmpStart, IAiCliOmpUp } from './omp.js';
 
 /** Module the AI CLI host process runs (a utility process per window). */
 export const AI_CLI_HOST_MODULE = 'vs/platform/aiCli/node/aiCliHostMain';
@@ -179,6 +180,16 @@ export interface IAiCliHost {
 	 */
 	setClaudeProcessRoots(pids: readonly number[], folders?: readonly string[], excluded?: readonly number[]): Promise<void>;
 	readonly onClaudeProcessUpdate: Event<IClaudeProcessUpdate>;
+
+	/** Starts the omp of an OMP tab (an open one sends its document again) */
+	startOmp(options: IAiCliOmpStart): Promise<void>;
+	/** A message of an OMP tab's page */
+	sendOmpMessage(id: string, message: IAiCliOmpUp): Promise<void>;
+	/** Stops the omp of an OMP tab */
+	closeOmp(id: string): Promise<void>;
+	/** The window's theme changed (omp asks the terminal's colours) */
+	setOmpDark(dark: boolean): Promise<void>;
+	readonly onOmpEvent: Event<IAiCliOmpEvent>;
 
 	/** What the chats do: their protocol messages, stream events left out. */
 	readonly onClaudeUiTabActivity: Event<IAiCliClaudeUiTabActivity>;
