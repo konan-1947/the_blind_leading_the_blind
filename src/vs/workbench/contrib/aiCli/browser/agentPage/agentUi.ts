@@ -5,8 +5,10 @@
 
 import { AppResourcePath, FileAccess } from '../../../../../base/common/network.js';
 import * as paths from '../../../../../base/common/path.js';
+import { OperatingSystem, OS } from '../../../../../base/common/platform.js';
 import { isEqual, joinPath, relativePath } from '../../../../../base/common/resources.js';
 import { URI } from '../../../../../base/common/uri.js';
+import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
 import { asWebviewUri, webviewGenericCspSource } from '../../../webview/common/webview.js';
 
@@ -77,6 +79,10 @@ export interface IAgentUiModule {
 	renderPendingTreeGrouped(groups: readonly { key: string; label: string; files: readonly IAgentUiPendingFile[] }[], activeFilePath: string | undefined, iconBase: string): string;
 	renderSessionList(rows: readonly unknown[], opts: { labels?: Map<string, string>; watch: boolean; currentTabId?: string; iconBase: string }): string;
 	calculateHunks(original: string, current: string): IAgentUiHunk[];
+	/** The per-file diff editor's page (the extension's `DiffEditorProvider.buildHtml`). */
+	buildDiffEditorHtml(args: { webview: IAgentUiWebview; extensionUri: URI }): string;
+	/** Monaco language id of a file in the diff editor, from its extension. */
+	detectLanguageId(filePath: string): string;
 	fileIconName(filePath: string): string;
 	isSameFile(a: string, b: string | undefined): boolean;
 	findInstallableForPrimary(primary: string): { id: string; displayName: string; primary: string; files: { url: string; filename: string; regName: string }[] } | undefined;
@@ -101,6 +107,8 @@ export interface IAgentUiHost {
 	file(fsPath: string): URI;
 	getWorkspaceFolder(uri: URI): { uri: URI; name: string } | undefined;
 	asRelativePath(pathOrUri: string | URI, includeWorkspaceFolder?: boolean): string;
+	getConfiguration?(key: string): unknown;
+	readonly platform: string;
 	path: {
 		sep: string;
 		basename(p: string, ext?: string): string;
@@ -110,6 +118,9 @@ export interface IAgentUiHost {
 		dirname(p: string): string;
 	};
 }
+
+/** Settings for the extension's code (`vscode.workspace.getConfiguration`), once a caller gave them. */
+let uiConfiguration: IConfigurationService | undefined;
 
 export function createAgentUiHost(workspace: IWorkspaceContextService): IAgentUiHost {
 	const root = agentMediaRoot();
@@ -133,6 +144,8 @@ export function createAgentUiHost(workspace: IWorkspaceContextService): IAgentUi
 			const multi = workspace.getWorkspace().folders.length > 1;
 			return (includeWorkspaceFolder ?? true) && multi ? `${folder.name}/${rel}` : rel;
 		},
+		getConfiguration: key => uiConfiguration?.getValue(key),
+		platform: OS === OperatingSystem.Windows ? 'win32' : OS === OperatingSystem.Macintosh ? 'darwin' : 'linux',
 		path: {
 			sep: paths.sep,
 			basename: paths.basename,
@@ -146,8 +159,9 @@ export function createAgentUiHost(workspace: IWorkspaceContextService): IAgentUi
 
 let loading: Promise<IAgentUiModule> | undefined;
 
-/** Imports agentUi.js once and configures it. */
-export function loadAgentUi(workspace: IWorkspaceContextService): Promise<IAgentUiModule> {
+/** Imports agentUi.js once and configures it; `configuration` gives it the settings (the diff editor reads `editor.*`). */
+export function loadAgentUi(workspace: IWorkspaceContextService, configuration?: IConfigurationService): Promise<IAgentUiModule> {
+	uiConfiguration ??= configuration;
 	if (!loading) {
 		const url = FileAccess.asBrowserUri(`${AGENT_MEDIA}/agentUi.js` satisfies AppResourcePath).toString(true);
 		loading = (import(/* webpackIgnore: true */ /* @vite-ignore */ url) as Promise<IAgentUiModule>).then(module => {

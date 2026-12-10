@@ -15,8 +15,6 @@ import { IKeybindingService } from '../../../../platform/keybinding/common/keybi
 import { AccessibilityVerbositySettingId } from '../../accessibility/browser/accessibilityConfiguration.js';
 import { getCommentCommandInfo } from '../../accessibility/browser/editorAccessibilityHelp.js';
 import { IEditorService } from '../../../services/editor/common/editorService.js';
-import { AccessibilityHelpNLS } from '../../../../editor/common/standaloneStrings.js';
-import { AI_CLI_DIFF_EDITOR_ID } from '../../aiCli/common/aiCli.js';
 
 export class DiffEditorAccessibilityHelp implements IAccessibleViewImplementation {
 	readonly priority = 105;
@@ -52,9 +50,6 @@ export class DiffEditorAccessibilityHelp implements IAccessibleViewImplementatio
 			diffEditorActiveAnnouncement,
 			localize('msg4', "To control which accessibility signals should be played, the following settings can be configured: {0}.", keys.join(', ')),
 		];
-		if (contextKeyService.getContextKeyValue('activeEditor') === AI_CLI_DIFF_EDITOR_ID) {
-			content.splice(1, 0, AccessibilityHelpNLS.aiCliDiffEditor);
-		}
 		const commentCommandInfo = getCommentCommandInfo(keybindingService, contextKeyService, codeEditor);
 		if (commentCommandInfo) {
 			content.push(commentCommandInfo);
