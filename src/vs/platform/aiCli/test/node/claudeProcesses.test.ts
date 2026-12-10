@@ -51,5 +51,16 @@ import { ClaudeProcessWatcher } from '../../node/claudeProcesses.js';
 		await watcher.scan();
 		update = updates.pop()!;
 		assert.deepStrictEqual(update.entries, [{ sessionId: 's1', entries: [{ type: 'assistant', message: { content: [] } }] }]);
+
+		// Outside the window's terminals: reported when it runs in one of the window's folders, unless under an excluded process
+		watcher.setRoots([], ['/elsewhere']);
+		await watcher.scan();
+		assert.deepStrictEqual(updates.pop()!.sessions, []);
+		watcher.setRoots([], ['/ws']);
+		await watcher.scan();
+		assert.deepStrictEqual(updates.pop()!.sessions, [{ pid: process.pid, sessionId: 's1', cwd, status: 'busy', name: 'fix', rootPid: undefined }]);
+		watcher.setRoots([], ['/ws'], [process.ppid]);
+		await watcher.scan();
+		assert.deepStrictEqual(updates.pop()!.sessions, []);
 	});
 });

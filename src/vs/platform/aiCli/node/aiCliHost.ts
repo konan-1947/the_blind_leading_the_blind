@@ -103,14 +103,14 @@ export class AiCliHost extends Disposable implements IAiCliHost {
 	readonly onClaudeProcessUpdate: Event<IClaudeProcessUpdate> = this._onClaudeProcessUpdate.event;
 	private claudeProcesses: ClaudeProcessWatcher | undefined;
 
-	async setClaudeProcessRoots(pids: readonly number[]): Promise<void> {
+	async setClaudeProcessRoots(pids: readonly number[], folders: readonly string[] = [], excluded: readonly number[] = []): Promise<void> {
 		if (!this.claudeProcesses) {
 			this.claudeProcesses = this._register(new ClaudeProcessWatcher(
 				() => this.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'),
 				update => this._onClaudeProcessUpdate.fire(update),
 			));
 		}
-		this.claudeProcesses.setRoots(pids);
+		this.claudeProcesses.setRoots(pids, folders, excluded);
 	}
 
 	async findAgentClis(): Promise<IAgentCliLocation[]> {

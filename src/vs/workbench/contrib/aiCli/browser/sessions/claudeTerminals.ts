@@ -3,7 +3,11 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { Emitter } from '../../../../../base/common/event.js';
 import { Disposable, DisposableStore, IDisposable } from '../../../../../base/common/lifecycle.js';
+import { Schemas } from '../../../../../base/common/network.js';
+import { basename } from '../../../../../base/common/path.js';
+import { IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { IAiCliHost, IClaudeProcessUpdate } from '../../../../../platform/aiCli/common/aiCliHost.js';
 import { ITerminalInstance, ITerminalService } from '../../../terminal/browser/terminal.js';
@@ -11,6 +15,11 @@ import { IAiCliDiffService } from '../diff/aiCliDiffService.js';
 import { AiCliSessionMonitor, ITracked } from './sessionMonitor.js';
 
 const WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
+
+/** The session key of a `claude` running outside the window (by its conversation) */
+export function externalSessionKey(sessionId: string): string {
+	return `ext:${sessionId}`;
+}
 
 /** The session key of a terminal (the Sessions list's row of the `claude` running in it) */
 export function terminalSessionKey(instance: Pick<ITerminalInstance, 'instanceId'>): string {
@@ -27,11 +36,15 @@ export class AiCliClaudeTerminals extends Disposable {
 	private readonly keys = new Set<string>();
 	/** Session key to the conversation of the CLI running there */
 	private readonly sessionIds = new Map<string, string>();
+	/** Processes whose `claude` CLIs are tracked by someone else (the extension's chats) */
+	private readonly excluded = new Set<number>();
+	private readonly _onDidChangeRoots = this._register(new Emitter<void>());
 
 	constructor(
 		private readonly monitor: AiCliSessionMonitor,
 		@ITerminalService private readonly terminalService: ITerminalService,
 		@IAiCliDiffService private readonly diffService: IAiCliDiffService,
+		@IWorkspaceContextService private readonly workspaceService: IWorkspaceContextService,
 	) {
 		super();
 		this._register(this.terminalService.onDidDisposeInstance(instance => this.monitor.forget(terminalSessionKey(instance))));
@@ -42,14 +55,25 @@ export class AiCliClaudeTerminals extends Disposable {
 		return this.sessionIds.get(key);
 	}
 
+	/** The `claude` CLIs under this process are not reported (another part of the app tracks them) */
+	exclude(pid: number): void {
+		if (!this.excluded.has(pid)) {
+			this.excluded.add(pid);
+			this._onDidChangeRoots.fire();
+		}
+	}
+
 	/** Reports the terminals' shells to `host` and follows the CLIs it finds under them. */
 	attach(host: IAiCliHost): IDisposable {
 		const store = new DisposableStore();
 		const sendRoots = () => {
 			const pids = this.terminalService.instances.map(instance => instance.processId).filter((pid): pid is number => typeof pid === 'number');
-			void host.setClaudeProcessRoots(pids).catch(() => { /* host gone */ });
+			const folders = this.workspaceService.getWorkspace().folders.map(folder => folder.uri).filter(uri => uri.scheme === Schemas.file).map(uri => uri.fsPath);
+			void host.setClaudeProcessRoots(pids, folders, [...this.excluded]).catch(() => { /* host gone */ });
 		};
 		store.add(this.terminalService.onAnyInstanceProcessIdReady(sendRoots));
+		store.add(this.workspaceService.onDidChangeWorkspaceFolders(sendRoots));
+		store.add(this._onDidChangeRoots.event(sendRoots));
 		store.add(this.terminalService.onDidDisposeInstance(sendRoots));
 		store.add(host.onClaudeProcessUpdate(update => this.apply(update)));
 		sendRoots();
@@ -61,14 +85,24 @@ export class AiCliClaudeTerminals extends Disposable {
 		const bySession = new Map<string, ITracked>();
 		const seen = new Set<string>();
 		for (const session of update.sessions) {
-			const instance = byPid.get(session.rootPid);
-			if (!instance) {
-				continue;
+			let t: ITracked;
+			if (session.rootPid === undefined) {
+				// Elsewhere (another window, an outside terminal), in one of the window's folders.
+				// Sessions of one folder share a derived name: the id's start tells them apart.
+				const key = externalSessionKey(session.sessionId);
+				seen.add(key);
+				t = this.monitor.track(key, 'external', `${session.name || basename(session.cwd)} [${session.sessionId.slice(0, 6)}]`);
+				this.sessionIds.set(key, session.sessionId);
+			} else {
+				const instance = byPid.get(session.rootPid);
+				if (!instance) {
+					continue;
+				}
+				const key = terminalSessionKey(instance);
+				seen.add(key);
+				t = this.monitor.track(key, 'terminal', '', key);
+				this.sessionIds.set(key, session.sessionId);
 			}
-			const key = terminalSessionKey(instance);
-			seen.add(key);
-			const t = this.monitor.track(key, 'terminal', '', key);
-			this.sessionIds.set(key, session.sessionId);
 			bySession.set(session.sessionId, t);
 			if (session.status === 'waiting' || session.status === 'blocked') {
 				this.monitor.needs(t, 'Waiting for your answer');

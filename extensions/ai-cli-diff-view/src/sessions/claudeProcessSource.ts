@@ -1,9 +1,9 @@
 /**
  * claudeProcessSource.ts
  *
- * `claude` sessions that are not Claude UI tabs of this window: the CLI in a terminal tab, or
- * anywhere else (another VS Code window, an outside terminal) when its cwd is inside a
- * workspace folder. Every running Claude Code session registers itself in
+ * `claude` sessions that are not Claude UI tabs of this window: the CLI in one of this extension's
+ * terminal tabs (core lists the ones elsewhere: other windows, outside terminals, core's
+ * terminals). Every running Claude Code session registers itself in
  * `<config>/sessions/<pid>.json` ({ pid, sessionId, cwd, status, name, … }) and writes its
  * transcript to `<config>/projects/<cwd with non-alnum → '-'>/<sessionId>.jsonl`.
  *
@@ -45,11 +45,6 @@ function configDir(): string {
   return process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
 }
 
-function isInside(child: string, parent: string): boolean {
-  const rel = path.relative(parent, child);
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
-}
-
 export class ClaudeProcessSource implements vscode.Disposable {
   private readonly disposables: vscode.Disposable[] = [];
   private readonly tails = new Map<string, Tail>();
@@ -76,6 +71,8 @@ export class ClaudeProcessSource implements vscode.Disposable {
     this.timer = setInterval(() => this.scanSoon.schedule(), SCAN_INTERVAL_MS);
     this.disposables.push(tabs.onCreated(() => this.scanSoon.schedule()), tabs.onClosed(() => this.scanSoon.schedule()));
     this.scanSoon.schedule();
+    // Core lists the claude sessions outside the window: not the ones under this extension host
+    void vscode.commands.executeCommand('_aiCli.excludeClaudeProcessesUnder', process.pid).then(undefined, () => undefined);
   }
 
   dispose(): void {
@@ -98,7 +95,6 @@ export class ClaudeProcessSource implements vscode.Disposable {
   }
 
   private async scanOnce(): Promise<void> {
-    const folders = (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath);
     const tabs = this.tabs.tabs();
     const ownedSessions = new Set(tabs.map((t) => t.claudeSessionId).filter((id): id is string => !!id));
     const terminalByPid = new Map<number, string>();
@@ -130,8 +126,8 @@ export class ClaudeProcessSource implements vscode.Disposable {
         if (tabId) { break; }
         if (pid === process.pid || corePids.has(pid)) { ours = true; break; }
       }
-      if (ours) { continue; }
-      if (!tabId && !folders.some((f) => isInside(reg.cwd, f))) { continue; }
+      // Sessions outside this window are listed by core (which leaves this extension host's out)
+      if (ours || !tabId) { continue; }
       const key = tabId ?? 'ext:' + reg.sessionId;
       seen.add(key);
       // Sessions of one folder share a derived name; the id start tells them apart.
