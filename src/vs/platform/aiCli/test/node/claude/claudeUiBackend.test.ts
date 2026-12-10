@@ -17,8 +17,7 @@ import { IWebViewService } from '../../../node/claude/services/webViewService.js
 import { createClaudeUiServices } from '../../../node/claude/services/serviceRegistry.js';
 import { ClaudeUiBackend } from '../../../node/claude/claudeUiBackend.js';
 import { ClaudeChatTabs, ClaudeSubSessions } from '../../../node/claude/claudeSubSessions.js';
-import { IAiCliClaudeUiTabRequest } from '../../../common/aiCliHost.js';
-import { IAiCliClaudeUiMessage } from '../../../common/aiCliHost.js';
+import { IAiCliClaudeUiMessage, IAiCliClaudeUiTabRequest } from '../../../common/aiCliHost.js';
 
 class TestHost implements IClaudeUiHost {
 	declare readonly _serviceBrand: undefined;
