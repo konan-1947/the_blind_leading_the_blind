@@ -10,7 +10,7 @@ import { LogLevel } from '../../log/common/log.js';
 import { homedir } from 'os';
 import { FileAccess } from '../../../base/common/network.js';
 import { dirname, join } from '../../../base/common/path.js';
-import { IAiCliClaudeUiMessage, IAiCliClaudeUiState, IAiCliCommittedFile, IAiCliHost, IAiCliHostLogMessage, IAiCliHostPong, IClaudeCliLocation } from '../common/aiCliHost.js';
+import { IAiCliClaudeUiMessage, IAiCliClaudeUiState, IAiCliClaudeUiTabRequest, IAiCliCommittedFile, IAiCliHost, IAiCliHostLogMessage, IAiCliHostPong, IClaudeCliLocation } from '../common/aiCliHost.js';
 import { ClaudeUiBackend } from './claude/claudeUiBackend.js';
 import { locateClaudeCli } from './claudeCliLocator.js';
 import { IAiCliRendererResponse, RendererRequests } from '../common/rendererRequests.js';
@@ -54,6 +54,8 @@ export class AiCliHost extends Disposable implements IAiCliHost {
 
 	private readonly _onClaudeUiMessage = this._register(new Emitter<IAiCliClaudeUiMessage>());
 	readonly onClaudeUiMessage: Event<IAiCliClaudeUiMessage> = this._onClaudeUiMessage.event;
+	private readonly _onClaudeUiTabRequest = this._register(new Emitter<IAiCliClaudeUiTabRequest>());
+	readonly onClaudeUiTabRequest: Event<IAiCliClaudeUiTabRequest> = this._onClaudeUiTabRequest.event;
 	private claudeUiBackend: ClaudeUiBackend | undefined;
 	private claudeUiState: IAiCliClaudeUiState = { workspaceFolders: [], settings: {} };
 
@@ -70,6 +72,7 @@ export class AiCliHost extends Disposable implements IAiCliHost {
 			}));
 			backend.setState(this.claudeUiState);
 			this._register(backend.onMessage(message => this._onClaudeUiMessage.fire(message)));
+			this._register(backend.onTabRequest(request => this._onClaudeUiTabRequest.fire(request)));
 			this.claudeUiBackend = backend;
 		}
 		return this.claudeUiBackend;

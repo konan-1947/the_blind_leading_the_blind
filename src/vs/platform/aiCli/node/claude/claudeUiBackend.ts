@@ -7,7 +7,7 @@ import { Emitter, Event } from '../../../../base/common/event.js';
 import { Disposable } from '../../../../base/common/lifecycle.js';
 import { IProcessEnvironment } from '../../../../base/common/platform.js';
 import { IInstantiationService } from '../../../instantiation/common/instantiation.js';
-import { IAiCliClaudeUiMessage, IAiCliClaudeUiState } from '../../common/aiCliHost.js';
+import { IAiCliClaudeUiMessage, IAiCliClaudeUiState, IAiCliClaudeUiTabRequest } from '../../common/aiCliHost.js';
 import { IClaudeAgentService } from './services/claude/ClaudeAgentService.js';
 import { VSCodeTransport } from './services/claude/transport/VSCodeTransport.js';
 import { ClaudeUiLogLevel, IClaudeUiHost, IClaudeUiWorkspaceFolder } from './services/claudeUiHost.js';
@@ -80,6 +80,9 @@ export class ClaudeUiBackend extends Disposable {
 	private readonly _onMessage = this._register(new Emitter<IAiCliClaudeUiMessage>());
 	readonly onMessage: Event<IAiCliClaudeUiMessage> = this._onMessage.event;
 
+	/** A chat asks for a new tab, or to rename or focus one. */
+	readonly onTabRequest: Event<IAiCliClaudeUiTabRequest>;
+
 	private readonly host: ClaudeUiHost;
 	private readonly instantiation: IInstantiationService;
 	private readonly webViews: IWebViewService;
@@ -92,6 +95,7 @@ export class ClaudeUiBackend extends Disposable {
 		this.instantiation = createClaudeUiServices(this.host);
 		this._register(this.instantiation);
 		this.webViews = this.instantiation.invokeFunction(accessor => accessor.get(IWebViewService));
+		this.onTabRequest = this.webViews.onTabRequest;
 		this._register(this.webViews.registerSink({ post: (tabId, payload) => this._onMessage.fire({ tabId, payload }) }));
 		this.webViews.setMessageHandler(message => {
 			void this.ensureAgent().fromClient(message);

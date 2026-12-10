@@ -1,0 +1,229 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+import { CancellationToken } from '../../../../../base/common/cancellation.js';
+import { Disposable, DisposableStore, MutableDisposable } from '../../../../../base/common/lifecycle.js';
+import { FileAccess } from '../../../../../base/common/network.js';
+import { joinPath } from '../../../../../base/common/resources.js';
+import { generateUuid } from '../../../../../base/common/uuid.js';
+import { localize } from '../../../../../nls.js';
+import { IAiCliClaudeUiMessage, IAiCliClaudeUiTabRequest, IAiCliHost } from '../../../../../platform/aiCli/common/aiCliHost.js';
+import { createDecorator } from '../../../../../platform/instantiation/common/instantiation.js';
+import { ILogService } from '../../../../../platform/log/common/log.js';
+import { ACTIVE_GROUP } from '../../../../services/editor/common/editorService.js';
+import { asWebviewUri, webviewGenericCspSource } from '../../../webview/common/webview.js';
+import { WebviewInput } from '../../../webviewPanel/browser/webviewEditorInput.js';
+import { IWebviewWorkbenchService } from '../../../webviewPanel/browser/webviewWorkbenchService.js';
+import { IAiCliHostService } from '../../common/aiCliHostService.js';
+
+export const CLAUDE_CHAT_VIEW_TYPE = 'aiCli.claudeChat';
+
+export type ClaudeChatPage = 'chat' | 'sessions' | 'settings';
+
+/** What a chat editor keeps across reloads (the webview's state). */
+interface IClaudeChatState {
+	readonly id: string;
+	readonly page: ClaudeChatPage;
+	/** The conversation shown: reopened when the editor is restored. */
+	readonly resume?: string;
+	readonly title?: string;
+}
+
+export interface IClaudeChatOpenOptions {
+	readonly page?: ClaudeChatPage;
+	/** Conversation to open */
+	readonly resume?: string;
+	/** `resume` is a conversation to open a copy of */
+	readonly fork?: boolean;
+	/** First message to send */
+	readonly prompt?: string;
+}
+
+export const IAiCliClaudeChats = createDecorator<IAiCliClaudeChats>('aiCliClaudeChats');
+
+export interface IAiCliClaudeChats {
+	readonly _serviceBrand: undefined;
+	open(options?: IClaudeChatOpenOptions): void;
+}
+
+interface IChat {
+	readonly input: WebviewInput;
+	state: IClaudeChatState;
+}
+
+/**
+ * Claude chats: each one is a webview editor running the chat app (ai-cli-ui, built into
+ * media/claude-ui) whose protocol messages go to the chat backend in the AI CLI host.
+ */
+export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
+
+	declare readonly _serviceBrand: undefined;
+
+	private readonly chats = new Map<string, IChat>();
+	private readonly hostListeners = this._register(new MutableDisposable<DisposableStore>());
+	private readonly media = FileAccess.asFileUri('vs/workbench/contrib/aiCli/browser/media/claude-ui');
+
+	constructor(
+		@IWebviewWorkbenchService private readonly webviewWorkbenchService: IWebviewWorkbenchService,
+		@IAiCliHostService private readonly hostService: IAiCliHostService,
+		@ILogService private readonly logService: ILogService,
+	) {
+		super();
+		this._register(this.webviewWorkbenchService.registerResolver({
+			canResolve: input => input.viewType === CLAUDE_CHAT_VIEW_TYPE,
+			resolveWebview: async (input, token) => this.restore(input, token),
+		}));
+		// A restarted host has a new backend: listen to it (open chats start over)
+		this._register(this.hostService.onDidRestart(() => {
+			if (this.chats.size) {
+				void this.listenToHost();
+			}
+		}));
+	}
+
+	open(options: IClaudeChatOpenOptions = {}): void {
+		const page = options.page ?? 'chat';
+		const title = page === 'sessions' ? localize('claudeSessions', "Claude Sessions") : page === 'settings' ? localize('claudeSettings', "Claude Settings") : localize('claudeChat', "Claude");
+		const input = this.webviewWorkbenchService.openWebview({
+			title,
+			options: { retainContextWhenHidden: true, enableFindWidget: true },
+			contentOptions: { allowScripts: true, localResourceRoots: [this.media] },
+			extension: undefined,
+		}, CLAUDE_CHAT_VIEW_TYPE, title, undefined, { group: ACTIVE_GROUP });
+		this.attach(input, { id: generateUuid(), page, resume: options.fork ? undefined : options.resume }, options);
+	}
+
+	private async restore(input: WebviewInput, _token: CancellationToken): Promise<void> {
+		let state: IClaudeChatState | undefined;
+		try {
+			const raw = input.webview.state ? JSON.parse(input.webview.state) : undefined;
+			if (raw && typeof raw.id === 'string') {
+				state = raw;
+			}
+		} catch {
+			// a damaged state: start a new chat in this editor
+		}
+		this.attach(input, state ?? { id: generateUuid(), page: 'chat' }, { resume: state?.resume });
+	}
+
+	private attach(input: WebviewInput, state: IClaudeChatState, options: IClaudeChatOpenOptions): void {
+		const chat: IChat = { input, state };
+		this.chats.set(state.id, chat);
+		this.saveState(chat);
+		if (state.title) {
+			input.setWebviewTitle(state.title);
+		}
+
+		const store = new DisposableStore();
+		store.add(input.webview.onMessage(({ message }) => {
+			void this.hostService.host().then(host => host.sendClaudeUiMessage(state.id, message)).catch(error => this.logService.error('[aiCli] Claude chat message not delivered', error));
+		}));
+		store.add(input.onWillDispose(() => {
+			store.dispose();
+			this.chats.delete(chat.state.id);
+			void this.hostService.host().then(host => host.releaseClaudeUiTab(chat.state.id)).catch(() => { /* host gone */ });
+		}));
+
+		input.webview.setHtml(this.html({
+			host: 'editor',
+			id: state.id,
+			page: state.page,
+			resume: options.resume ?? state.resume,
+			fork: options.fork,
+			prompt: options.prompt,
+		}));
+		if (!this.hostListeners.value) {
+			void this.listenToHost();
+		}
+	}
+
+	private async listenToHost(): Promise<void> {
+		let host: IAiCliHost;
+		try {
+			host = await this.hostService.host();
+		} catch (error) {
+			this.logService.error('[aiCli] Claude chats: no AI CLI host', error);
+			return;
+		}
+		const store = new DisposableStore();
+		store.add(host.onClaudeUiMessage(message => this.deliver(message)));
+		store.add(host.onClaudeUiTabRequest(request => this.onTabRequest(request)));
+		this.hostListeners.value = store;
+	}
+
+	private deliver({ tabId, payload }: IAiCliClaudeUiMessage): void {
+		if (tabId === undefined) {
+			for (const chat of this.chats.values()) {
+				void chat.input.webview.postMessage(payload);
+			}
+			return;
+		}
+		const chat = this.chats.get(tabId);
+		if (!chat) {
+			return;
+		}
+		void chat.input.webview.postMessage(payload);
+		// Remember the conversation shown, so a reload reopens it
+		const message = (payload as { message?: { type?: string; message?: { session_id?: unknown } } }).message;
+		const sessionId = message?.type === 'io_message' ? message.message?.session_id : undefined;
+		if (typeof sessionId === 'string' && sessionId && sessionId !== chat.state.resume) {
+			chat.state = { ...chat.state, resume: sessionId };
+			this.saveState(chat);
+		}
+	}
+
+	private onTabRequest(request: IAiCliClaudeUiTabRequest): void {
+		const chat = this.chats.get(request.tabId);
+		switch (request.kind) {
+			case 'new':
+				this.open({ resume: request.forkOf, fork: !!request.forkOf, prompt: request.initialPrompt });
+				break;
+			case 'rename':
+				if (chat && request.title) {
+					chat.state = { ...chat.state, title: request.title };
+					chat.input.setWebviewTitle(request.title);
+					this.saveState(chat);
+				}
+				break;
+			case 'focus':
+				if (chat) {
+					this.webviewWorkbenchService.revealWebview(chat.input, chat.input.group ?? ACTIVE_GROUP, false);
+				}
+				break;
+		}
+	}
+
+	private saveState(chat: IChat): void {
+		chat.input.webview.state = JSON.stringify(chat.state);
+	}
+
+	private html(bootstrap: object): string {
+		const nonce = generateUuid();
+		const resource = (name: string) => asWebviewUri(joinPath(this.media, name)).toString(true);
+		// `<` escaped so the JSON cannot end the script element
+		const boot = JSON.stringify(bootstrap).replace(/</g, '\\u003c');
+		const csp = [
+			`default-src 'none'`,
+			`script-src 'nonce-${nonce}' ${webviewGenericCspSource}`,
+			`style-src 'unsafe-inline' ${webviewGenericCspSource}`,
+			`font-src data: ${webviewGenericCspSource}`,
+			`img-src data: blob: ${webviewGenericCspSource}`,
+		].join('; ');
+		return `<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta http-equiv="Content-Security-Policy" content="${csp}">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<link rel="stylesheet" href="${resource('style.css')}">
+	<script nonce="${nonce}">window.UIC_BOOTSTRAP = ${boot};</script>
+</head>
+<body>
+	<div id="app"></div>
+	<script type="module" nonce="${nonce}" src="${resource('main.js')}"></script>
+</body>
+</html>`;
+	}
+}

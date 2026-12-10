@@ -47,6 +47,18 @@ export interface IAiCliClaudeUiMessage {
 	readonly payload: unknown;
 }
 
+/** A chat asks the window for a tab: open a new chat (`/fork`, "new conversation"), rename or focus one. */
+export interface IAiCliClaudeUiTabRequest {
+	readonly kind: 'new' | 'rename' | 'focus';
+	/** `new`: the chat that asked; `rename`/`focus`: the chat to change */
+	readonly tabId: string;
+	readonly title?: string;
+	/** `new`: first message of the new chat */
+	readonly initialPrompt?: string;
+	/** `new`: the new chat opens a copy of this conversation */
+	readonly forkOf?: string;
+}
+
 /** Window state the Claude chat backend reads, sent by the renderer when it changes. */
 export interface IAiCliClaudeUiState {
 	readonly workspaceFolders: readonly { readonly name: string; readonly path: string; readonly index: number }[];
@@ -99,6 +111,7 @@ export interface IAiCliHost {
 
 	/** Messages from the Claude chat backend to the chats. */
 	readonly onClaudeUiMessage: Event<IAiCliClaudeUiMessage>;
+	readonly onClaudeUiTabRequest: Event<IAiCliClaudeUiTabRequest>;
 	setClaudeUiState(state: IAiCliClaudeUiState): Promise<void>;
 	/** A message from the chat `tabId` to the backend. */
 	sendClaudeUiMessage(tabId: string, message: unknown): Promise<void>;

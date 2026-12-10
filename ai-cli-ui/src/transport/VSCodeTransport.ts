@@ -1,7 +1,7 @@
 import { BaseTransport } from './BaseTransport';
 import { EventEmitter } from '../utils/events';
 import type { FromExtensionWrapper, WebViewToExtensionMessage } from '@shared/messages';
-import { isFromEditor, vscodeApi } from '../vscodeApi';
+import { vscodeApi } from '../vscodeApi';
 
 /**
  * Transport of a Claude chat: the page runs in the webview of core's Claude chat editor.
@@ -17,9 +17,7 @@ export class VSCodeTransport extends BaseTransport {
     }
 
     private handleMessage = (event: MessageEvent<FromExtensionWrapper>) => {
-        if (!isFromEditor(event)) {
-            return;
-        }
+        // Only the editor posts into the page (core's webview relays it; its source is not a window here)
         const data = event.data;
         if (!data || data.type !== 'from-extension') {
             return;
