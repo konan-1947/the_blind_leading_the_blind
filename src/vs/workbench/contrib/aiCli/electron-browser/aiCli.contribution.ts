@@ -31,8 +31,15 @@ import { AiCliOmpTabs, IAiCliOmpTabs } from '../browser/omp/ompTabs.js';
 import { AiCliSoundNotifications } from '../browser/sessions/soundNotifications.js';
 import { AiCliLegacySettingsImport } from '../browser/legacy/legacySettingsImport.js';
 import { AiCliLegacyTabsImport } from '../browser/legacy/legacyTabsImport.js';
+import { AiCliAgentTabs, IAiCliAgentTabs } from '../browser/agentPage/agentTabs.js';
+import { AiCliAgentPageViews, registerAgentPageViews } from '../browser/agentPage/agentViews.js';
 
 registerSingleton(IAiCliHostService, AiCliHostService, InstantiationType.Delayed);
+
+// The old extension's Agent page (CP13): its tabs, and the "AI CLI" view that shows it
+registerSingleton(IAiCliAgentTabs, AiCliAgentTabs, InstantiationType.Delayed);
+registerAgentPageViews();
+registerWorkbenchContribution2(AiCliAgentPageViews.ID, AiCliAgentPageViews, WorkbenchPhase.AfterRestored);
 
 /** Internal: what a commit changed in these pending files (see IAiCliHost.readCommit); used by the git HEAD watcher. */
 CommandsRegistry.registerCommand(AI_CLI_HOST_READ_COMMIT, async (accessor, folder: string, sha: string, only: readonly string[]) => {
