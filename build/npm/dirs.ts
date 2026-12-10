@@ -10,6 +10,7 @@ import { existsSync } from 'fs';
  */
 export const dirs = [
 	'',
+	'ai-cli-ui',
 	'build',
 	'build/rspack',
 	'build/vite',
