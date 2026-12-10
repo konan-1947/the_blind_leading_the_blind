@@ -7,9 +7,11 @@ import { localize, localize2 } from '../../../../nls.js';
 import { Categories } from '../../../../platform/action/common/actionCommonCategories.js';
 import { Action2, registerAction2 } from '../../../../platform/actions/common/actions.js';
 import { CommandsRegistry } from '../../../../platform/commands/common/commands.js';
+import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
 import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
 import { ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
 import { INotificationService } from '../../../../platform/notification/common/notification.js';
+import { AiCliSetting } from '../common/aiCliConfiguration.js';
 import { AI_CLI_HOST_READ_COMMIT, IAiCliHostService } from '../common/aiCliHostService.js';
 import { AiCliHostService } from './aiCliHostService.js';
 
@@ -21,6 +23,12 @@ CommandsRegistry.registerCommand('_aiCli.pingHost', accessor => accessor.get(IAi
 /** Internal: what a commit changed in these pending files (see IAiCliHost.readCommit); used by the git HEAD watcher. */
 CommandsRegistry.registerCommand(AI_CLI_HOST_READ_COMMIT, async (accessor, folder: string, sha: string, only: readonly string[]) => {
 	return (await accessor.get(IAiCliHostService).host()).readCommit(folder, sha, only);
+});
+
+/** Internal: the Claude Code CLI to run, found by the host (`aiCli.claude.cliPath`, PATH, install locations). */
+CommandsRegistry.registerCommand('_aiCli.host.locateClaudeCli', async accessor => {
+	const configured = accessor.get(IConfigurationService).getValue<string>(AiCliSetting.ClaudeCliPath) ?? '';
+	return (await accessor.get(IAiCliHostService).host()).locateClaudeCli(typeof configured === 'string' ? configured : '');
 });
 
 registerAction2(class PingAiCliHostAction extends Action2 {

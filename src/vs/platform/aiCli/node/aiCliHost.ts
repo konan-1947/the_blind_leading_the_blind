@@ -7,7 +7,11 @@ import { Emitter } from '../../../base/common/event.js';
 import { Disposable } from '../../../base/common/lifecycle.js';
 import { IProcessEnvironment } from '../../../base/common/platform.js';
 import { LogLevel } from '../../log/common/log.js';
-import { IAiCliCommittedFile, IAiCliHost, IAiCliHostLogMessage, IAiCliHostPong } from '../common/aiCliHost.js';
+import { homedir } from 'os';
+import { FileAccess } from '../../../base/common/network.js';
+import { dirname, join } from '../../../base/common/path.js';
+import { IAiCliCommittedFile, IAiCliHost, IAiCliHostLogMessage, IAiCliHostPong, IClaudeCliLocation } from '../common/aiCliHost.js';
+import { locateClaudeCli } from './claudeCliLocator.js';
 import { readCommit } from './gitCommitReader.js';
 
 export class AiCliHost extends Disposable implements IAiCliHost {
@@ -33,5 +37,11 @@ export class AiCliHost extends Disposable implements IAiCliHost {
 
 	readCommit(folder: string, sha: string, only: readonly string[]): Promise<IAiCliCommittedFile[]> {
 		return readCommit(this.env, folder, sha, only);
+	}
+
+	async locateClaudeCli(configured: string): Promise<IClaudeCliLocation | undefined> {
+		// The app's node_modules: out/ sits next to it, in a checkout and in a package.
+		const nodeModules = join(dirname(FileAccess.asFileUri('').fsPath), 'node_modules');
+		return locateClaudeCli({ configured, env: this.env, home: homedir(), nodeModules });
 	}
 }

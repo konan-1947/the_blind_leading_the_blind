@@ -146,7 +146,7 @@ export class SessionTitles implements vscode.Disposable {
   }
 
   private async generate(prompt: string): Promise<string | undefined> {
-    const cli = await locateClaudeCli(this.extensionPath);
+    const cli = await locateClaudeCli();
     if (!cli) { return undefined; }
     const args = [
       '-p', '--model', 'haiku', '--output-format', 'json', '--no-session-persistence',
