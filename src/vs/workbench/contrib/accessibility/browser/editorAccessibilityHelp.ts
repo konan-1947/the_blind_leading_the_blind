@@ -21,6 +21,7 @@ import { AccessibilityVerbositySettingId } from './accessibilityConfiguration.js
 import { IAccessibilityService } from '../../../../platform/accessibility/common/accessibility.js';
 import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
 import { localize } from '../../../../nls.js';
+import { AI_CLI_DIFF_EDITOR_ID } from '../../aiCli/common/aiCli.js';
 
 export class EditorAccessibilityHelpContribution extends Disposable {
 	static ID: 'editorAccessibilityHelpContribution';
@@ -63,6 +64,9 @@ class EditorAccessibilityHelpProvider extends Disposable implements IAccessibleV
 		const content = [];
 
 		if (options.get(EditorOption.inDiffEditor)) {
+			if (this._contextKeyService.getContextKeyValue('activeEditor') === AI_CLI_DIFF_EDITOR_ID) {
+				content.push(AccessibilityHelpNLS.aiCliDiffEditor);
+			}
 			if (options.get(EditorOption.readOnly)) {
 				content.push(AccessibilityHelpNLS.readonlyDiffEditor);
 			} else {

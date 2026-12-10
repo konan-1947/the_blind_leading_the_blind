@@ -4,20 +4,20 @@
  *--------------------------------------------------------------------------------------------*/
 
 /**
- * Đo mốc hiệu năng của AI CLI diff (Task 2.8 / 4.6 / 12.2 trong
+ * Performance benchmark of the AI CLI diff (Tasks 2.8 / 4.6 / 12.2 in
  * docs/superpowers/plans/2026-12-09-ai-cli-diff-view-native-port.md).
  *
- *   node scripts/ai-cli/bench-diff.mts [N...]      (mặc định: 20 50)
+ *   node scripts/ai-cli/bench-diff.mts [N...]      (default: 20 50)
  *
- * Với mỗi N: tạo workspace tạm có N file 300 dòng, mở app dev (./scripts/code.sh)
- * với profile tạm, chờ extension kích hoạt, rồi một tiến trình ngoài sửa N file
- * trong 2 s. Ghi lại:
- *   - pendingMs: thời gian từ lần ghi đầu tới khi cả N file thành pending
- *     (đọc `aiCli.snapshots` trong storage của workspace);
- *   - settleMs: thời gian tới khi RAM của cả cây tiến trình app ổn định
- *     (thay đổi < 2% trong 5 s) — xấp xỉ lúc mọi tab diff đã mở xong;
- *   - rssBeforeMB / rssPeakMB / rssAfterMB: tổng RSS cây tiến trình app.
- * Độ trễ chuyển tab (Alt+L) chưa đo tự động: cần performance mark trong diff editor.
+ * For each N: creates a temporary workspace with N files of 300 lines, opens the dev app
+ * (./scripts/code.sh) with a temporary profile, waits for the window, then an outside process
+ * changes the N files within 2 s. Records:
+ *   - pendingMs: time from the first write until all N files are pending
+ *     (read from `aiCli.snapshots` in the workspace's storage);
+ *   - settleMs: time until the RSS of the app's whole process tree is stable
+ *     (changes < 2% over 5 s), roughly when every diff tab has opened;
+ *   - rssBeforeMB / rssPeakMB / rssAfterMB: total RSS of the app's process tree.
+ * Tab switch latency (Alt+L) is not measured automatically: it needs a performance mark in the diff editor.
  */
 
 import { spawn, execFileSync } from 'node:child_process';
@@ -64,11 +64,9 @@ function pendingCount(userDataDir: string): number {
 		}
 		try {
 			const db = new DatabaseSync(file, { readOnly: true });
-			// Core owns the pending state since Checkpoint 5 (`aiCli.snapshots`); before, the extension did.
 			const core = db.prepare(`SELECT value FROM ItemTable WHERE key = 'aiCli.snapshots'`).get() as { value?: string } | undefined;
-			const extension = db.prepare(`SELECT value FROM ItemTable WHERE key = 'tbltb.ai-cli-diff-view'`).get() as { value?: string } | undefined;
 			db.close();
-			const snapshots = core?.value ? JSON.parse(core.value) : extension?.value ? JSON.parse(extension.value)['ai-cli-diff.snapshots'] : undefined;
+			const snapshots = core?.value ? JSON.parse(core.value) : undefined;
 			count += snapshots ? Object.keys(snapshots).length : 0;
 		} catch {
 			// database busy: try again on the next poll
@@ -77,17 +75,10 @@ function pendingCount(userDataDir: string): number {
 	return count;
 }
 
-function activated(userDataDir: string): boolean {
+/** The window is up: its extension host started (after the workbench restored) */
+function windowUp(userDataDir: string): boolean {
 	const logs = path.join(userDataDir, 'logs');
-	if (!fs.existsSync(logs)) {
-		return false;
-	}
-	for (const file of fs.readdirSync(logs, { recursive: true }) as string[]) {
-		if (file.endsWith('exthost.log') && fs.readFileSync(path.join(logs, file), 'utf8').includes('tbltb.ai-cli-diff-view')) {
-			return true;
-		}
-	}
-	return false;
+	return fs.existsSync(logs) && (fs.readdirSync(logs, { recursive: true }) as string[]).some(file => file.endsWith('exthost.log'));
 }
 
 async function bench(n: number) {
@@ -107,9 +98,9 @@ async function bench(n: number) {
 
 	try {
 		const startWait = Date.now();
-		while (!activated(userDataDir)) {
+		while (!windowUp(userDataDir)) {
 			if (Date.now() - startWait > 120_000) {
-				throw new Error('extension did not activate within 120 s');
+				throw new Error('the window did not open within 120 s');
 			}
 			await sleep(500);
 		}

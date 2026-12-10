@@ -348,7 +348,7 @@ Hiện mỗi file diff là một webview chứa riêng một bản Monaco (`reta
 - [x] `ViewPane` dùng `WorkbenchCompressibleObjectTree` (như SCM/Explorer): cây thư mục, icon theo file icon theme của core (bỏ `media/file-icons/`), "+a −d" và số hunk, nút inline Accept/Revert/Open, toolbar Accept All, View diff.
 - [x] Nhóm theo session khi Watch (`groupPendingBySession` → hàm thuần trong `common/sessionGroups.ts`), "Unknown session" cuối.
 - [x] (giữ ảnh mèo như bản cũ; đổi nếu người dùng muốn) Trạng thái trống: ảnh mèo (`media/empty-diff-background.png`) hoặc thông điệp chữ — hỏi người dùng.
-- [ ] Bỏ view `ai-cli-diff-view.agentChanges` và `src/views/{agentChangesPanel,pendingTree}.ts` trong extension; overlay "☰ Pending Files" trong terminal webview → focus view này.
+- [x] (xoá cùng extension ở CP11) Bỏ view `ai-cli-diff-view.agentChanges` và `src/views/{agentChangesPanel,pendingTree}.ts` trong extension; overlay "☰ Pending Files" trong terminal webview → focus view này.
 
 - Đã làm ở PR CP6a: `browser/views/aiCliChangesView.ts` (view "AI Changes"), `aiCliViews.ts` (container, Accept All / Mark All Seen / View All trên title, status bar đếm như view: chỉ file còn khác), `common/sessionGroups.ts` + test. Nhãn session lấy từ `_aiCli.setSessions` (extension gửi theo thứ tự menu Sessions). View `agentChanges` của extension còn trong Agent mode (có trang Sessions, header Agent mode) tới Task 6.4/CP10.
 
@@ -469,7 +469,7 @@ Backend dùng `vscode.*` chỉ ở các service adapter (`services/*Service.ts`)
 - [ ] Đóng tab → `releaseTab` (dừng lượt đang chạy). Tắt app → host đóng mọi `Query`.
 - [ ] Lệnh: `aiCli.newClaudeChat`, `aiCli.claudeSessions`, `aiCli.claudeSettings`; nút "+" trong group "agent".
 - [ ] Ảnh dán/thả: lưu vào `os.tmpdir()/ai-cli-diff-view-claude/<id>/` như cũ (host làm).
-- [ ] Xoá trong extension: `src/claude/**`, `res/webview/claudeFrame.js`, `res/claude/`, phần relay `claudeUi` trong `terminalHtml.ts`/`terminalPanel.ts`, `webview-ui/`.
+- [x] (xoá cùng extension ở CP11) Xoá trong extension: `src/claude/**`, `res/webview/claudeFrame.js`, `res/claude/`, phần relay `claudeUi` trong `terminalHtml.ts`/`terminalPanel.ts`, `webview-ui/`.
 - **Kiểm tra:** toàn bộ mục F của Phụ lục A (danh sách tính năng Claude UI); `docs/CLAUDE_UI_CLI_PARITY.md` của repo extension; resume phiên cũ; fork; `/btw`, `/branch`, `/fork`; permission; Code Mode; MCP bật/tắt; đăng nhập; đổi theme sáng/tối; reload giữ tab.
 
 **Gợi ý commit:** `aiCli: Claude UI hosted by core`.
@@ -479,7 +479,7 @@ Backend dùng `vscode.*` chỉ ở các service adapter (`services/*Service.ts`)
 ## Checkpoint 9: Terminal agent trên terminal của core
 
 ### Task 9.1: Terminal trong group "agent"
-(phần lớn xong 2026-12-10: Agent mode coi terminal editor, chat Claude và panel của extension là editor agent; group agent nhận editor agent đầu tiên, gom các agent ở group khác về, khoá group; thanh tab chỉ ẩn khi panel của extension đứng một mình; đóng editor agent cuối cùng thì tắt Agent mode; nút New Chat / New Agent Terminal trên thanh tiêu đề group agent; launcher và chat mở vào group agent. Còn: Agent mode mở chat của core thay panel của extension khi extension bị xoá (CP11))
+(phần lớn xong 2026-12-10: Agent mode coi terminal editor, chat Claude và panel của extension là editor agent; group agent nhận editor agent đầu tiên, gom các agent ở group khác về, khoá group; thanh tab chỉ ẩn khi panel của extension đứng một mình; đóng editor agent cuối cùng thì tắt Agent mode; nút New Chat / New Agent Terminal trên thanh tiêu đề group agent; launcher và chat mở vào group agent. Agent mode mở chat của core thay panel của extension: xong ở CP11, bỏ panel)
 - [ ] "+" → Terminal: `ITerminalService.createTerminal({location: {viewColumn: <group agent>}})` (terminal editor, `TerminalLocation.Editor`). Tab terminal, tab Claude UI, tab file nằm chung editor group, chia/kéo thả bằng editor group của core (thay `paneLayout.js` 893 dòng).
 - [x] (xong: terminal editor của core được revive sau reload bằng persistent session mặc định; kiểm 2026-12-10 qua nhiều lần reload) Khôi phục sau reload: terminal persistent của core (revive) thay headless mirror + serialize tự viết.
 
@@ -502,8 +502,8 @@ Backend dùng `vscode.*` chỉ ở các service adapter (`services/*Service.ts`)
 - [x] (kiểm 2026-12-10: core đã làm, không thêm gì. Chuyển sang cửa sổ khác rồi quay lại, phần tử active vẫn là textarea của xterm hoặc iframe webview; webview tự chuyển focus vào frame qua `did-focus`/`focus`. Chưa thử Alt+Tab thật trên Wayland, máy test không có công cụ điều khiển cửa sổ) Sau Alt+Tab quay lại, focus lại terminal/chat đang active (core thường đã làm; kiểm, chỉ thêm nếu thiếu).
 
 ### Task 9.6: Bỏ phần không giữ
-- [ ] (một phần, 2026-12-10: chuyển font xong. Khi extension không còn, `AiCliLegacySettingsImport` đọc global state của extension, một lần cho mỗi profile, và đề nghị áp dụng font/cỡ chữ terminal vào `terminal.integrated.fontFamily/fontSize` cùng giao diện Claude UI vào `aiCli.claude.chat.*`; bỏ qua setting người dùng đã đặt. Phần còn lại là xoá code extension ở CP11; âm thanh Windows chờ người dùng trả lời) Bỏ: theme/font riêng của panel (dùng `terminal.integrated.*`; khi chuyển, đọc `ai-cli-diff-view.terminal.settings` cũ và đề nghị áp dụng font/cỡ chữ vào `terminal.integrated.fontFamily/fontSize` một lần), trình cài font, âm thanh Windows (`soundNotifications.ts` — hỏi người dùng có giữ không; nếu giữ, chuyển vào host), `preventAltMenuFocus` (đổi thành tài liệu: người dùng tự đặt `window.customMenuBarAltFocus`).
-- [ ] Xoá trong extension: `src/terminal/**`, `src/runner/**` (runner `startSession` cũ: bỏ, Claude UI thay thế — xác nhận với người dùng), `media/xterm`, `res/webview/{paneLayout,sessionsMenu,monacoColorize}.js`, `media/file-icons`.
+- [x] (2026-12-10: chuyển font xong; âm thanh giữ và chạy trên mọi nền tảng (PR #52); code extension xoá ở CP11. Khi extension không còn, `AiCliLegacySettingsImport` đọc global state của extension, một lần cho mỗi profile, và đề nghị áp dụng font/cỡ chữ terminal vào `terminal.integrated.fontFamily/fontSize` cùng giao diện Claude UI vào `aiCli.claude.chat.*`; bỏ qua setting người dùng đã đặt. Phần còn lại là xoá code extension ở CP11; âm thanh Windows chờ người dùng trả lời) Bỏ: theme/font riêng của panel (dùng `terminal.integrated.*`; khi chuyển, đọc `ai-cli-diff-view.terminal.settings` cũ và đề nghị áp dụng font/cỡ chữ vào `terminal.integrated.fontFamily/fontSize` một lần), trình cài font, âm thanh Windows (`soundNotifications.ts` — hỏi người dùng có giữ không; nếu giữ, chuyển vào host), `preventAltMenuFocus` (đổi thành tài liệu: người dùng tự đặt `window.customMenuBarAltFocus`).
+- [x] (xoá cùng extension ở CP11; `startSession` bỏ theo quyết định của người dùng) Xoá trong extension: `src/terminal/**`, `src/runner/**` (runner `startSession` cũ: bỏ, Claude UI thay thế — xác nhận với người dùng), `media/xterm`, `res/webview/{paneLayout,sessionsMenu,monacoColorize}.js`, `media/file-icons`.
 - **Kiểm tra:** mục E của Phụ lục A; claude CLI trong terminal editor vẫn được ghi nhận là session (CP10); `claude` dán ảnh bằng Ctrl+V.
 
 **Gợi ý commit:** `aiCli: agent terminals on core terminal`.
@@ -525,7 +525,7 @@ Backend dùng `vscode.*` chỉ ở các service adapter (`services/*Service.ts`)
 ### Task 10.2: View Sessions
 - [x] (xong 2026-12-10, phần chính: view "Sessions" thứ hai trong khung AI CLI (`views/aiCliSessionsView.ts`, `WorkbenchObjectTree`), qua `IAiCliSessionsService` (`aiCliCoreSessions.ts`): biểu tượng trạng thái, tên, thời gian, dòng hoạt động (lịch sử trong hover), "n files +a −d", file con, sub session lồng (`common/sessionTree.ts`), Mark seen (Watch), Close; menu chuột phải Open / Rename / Mark seen / Close. ) Trang Sessions trong view "AI CLI" (Task 6.3 có hai trang: Changes, Sessions) — `WorkbenchObjectTree`: thẻ trạng thái (needs/working/doneUnseen/idle/error/ended), dòng hoạt động, thời gian, cây file "+a −d", Mark seen, sub session lồng, menu chuột phải (Open, Rename, Close), kéo thẻ lên thẻ khác (Read result / Wait for).
 - [x] (mặc định: bỏ, dùng icon trạng thái codicon; thêm lại sau nếu người dùng muốn) Mascot hoạt hình (`clawdSprite`): giữ bằng CSS sprite trong template của tree, hoặc bỏ — hỏi người dùng.
-- [ ] Xoá `src/sessions/**` trong extension.
+- [x] (xoá cùng extension ở CP11) Xoá `src/sessions/**` trong extension.
 
 ### Task 10.3: OMP (nếu Q3 = giữ)
 (xong 2026-12-10: host `node/omp/{tspEngine,ompCli,ompSessionFile,ompTabs}.ts` (node-pty của core, env shell của người dùng), `IAiCliHost.startOmp/sendOmpMessage/closeOmp/setOmpDark/onOmpEvent`; renderer `browser/omp/ompTabs.ts`: editor webview `aiCli.omp` chạy trang `omp` của app (trang tự báo kích thước), khôi phục sau reload bằng `omp --resume`, link mở trong editor, `aiCli.ompFocused`; lệnh `AI CLI: New OMP Tab (Experimental)` sau `aiCli.omp.enabled` (mặc định tắt), `aiCli.omp.cliPath` (nhận `ai-cli-diff-view.ompCliPath` cũ); ghi file vào diff theo id tab, dòng trong Sessions; editor agent. Sửa lỗi race của core `WebviewEditorService.resolveWebview` (webview khôi phục không bao giờ được resolve nếu resolver đăng ký trong lúc chờ). Checklist `OMP2_TEST_CHECKLIST.md` (repo extension), phần do core lo, chạy trên Linux 2026-12-10: màn chào Full, Gọn khi pane thấp; theme sáng/tối; cỡ chữ của `aiCli.claude.chat.*` (sửa: trước chỉ áp khi trang nạp, nay áp ngay); reload `omp --resume`; bật/tắt Agent mode và chia group không tải lại trang; `/exit` hiện "omp exited" và Restart chạy lại; link mở trong editor; một lượt ghi file vào diff. Phần còn lại của checklist (mục 2–5: phím tắt, lệnh `/`, thẻ) là TUI của omp vẽ bằng cùng trang app như extension, không đổi khi chuyển)
@@ -541,13 +541,13 @@ Backend dùng `vscode.*` chỉ ở các service adapter (`services/*Service.ts`)
 
 ## Checkpoint 11: Xoá extension, dọn dẹp
 
-- [ ] Xoá `extensions/ai-cli-diff-view/`; bỏ khỏi `build/npm/dirs.ts`, `gulpfile.extensions.ts`, `build/lib/extensions.ts`, `build/filters.ts`, `.eslint-ignore`.
-- [ ] Xoá mọi command `_aiCli.*` chỉ dùng cho cầu nối, `importLegacyState` giữ thêm một bản phát hành rồi xoá (ghi ngày trong ROADMAP).
-- [ ] Danh sách chặn Open VSX (Task 2.7) giữ nguyên.
-- [ ] Dọn leftovers chat của core trùng khái niệm: `MenuId.ChatEditing*` (`src/vs/platform/actions/common/actions.ts:262-302`), chuỗi trợ giúp `chatEditor.action.*` (`src/vs/editor/common/standaloneStrings.ts:40,47`) — thay bằng trợ giúp cho `aiCli.*` trong accessible view của diff.
+- [x] (2026-12-10; cả `scripts/ai-cli/hunk-differences.mts` vì cần mã của extension; `bench-diff.mts` nay chờ cửa sổ mở thay vì chờ extension kích hoạt) Xoá `extensions/ai-cli-diff-view/`; bỏ khỏi `build/npm/dirs.ts`, `gulpfile.extensions.ts`, `build/lib/extensions.ts`, `build/filters.ts`, `.eslint-ignore`.
+- [x] (2026-12-10: còn `_aiCli.snapshotBefore`, `_aiCli.notifyContentChanged` (host gọi về cửa sổ), `_aiCli.agentModeActive`, `_aiCli.readClipboardFiles`, `_aiCli.host.readCommit`, `_aiCli.openWatchFile` mà core dùng; bỏ `AiCliBridgeNotifier`, `_aiCli.pingHost`, `_aiCli.host.locateClaudeCli`, `excludeClaudeProcessesUnder` cùng phần loại trừ trong `ClaudeTerminals`, panel agent của extension trong Agent mode ("Back to Agent" nay focus group agent). `importLegacyState` không còn là command: `AiCliLegacyTabsImport` đọc `ai-cli-diff.snapshots`/`ai-cli-diff.attribution` từ storage của extension và gọi thẳng service; giữ tới sau 2027-03-10, ghi trong ROADMAP) Xoá mọi command `_aiCli.*` chỉ dùng cho cầu nối, `importLegacyState` giữ thêm một bản phát hành rồi xoá (ghi ngày trong ROADMAP).
+- [x] Danh sách chặn Open VSX (Task 2.7) giữ nguyên.
+- [x] (2026-12-10: xoá mọi `MenuId` Chat*/Agent*/Browser*/InlineChat* không ai vẽ, cùng các mục `fileActions` và Quick Fix gắn vào chúng; xoá chuỗi `chatEditActions`, `quickChat`, `startInlineChat`, `chatEditor*`; thêm `AccessibilityHelpNLS.aiCliDiffEditor` vào trợ giúp của diff editor và editor) Dọn leftovers chat của core trùng khái niệm: `MenuId.ChatEditing*` (`src/vs/platform/actions/common/actions.ts:262-302`), chuỗi trợ giúp `chatEditor.action.*` (`src/vs/editor/common/standaloneStrings.ts:40,47`) — thay bằng trợ giúp cho `aiCli.*` trong accessible view của diff.
 - [x] (xong: `LICENSE.txt` thêm dòng bản quyền của fork; `ThirdPartyNotices.txt` thêm 14 mục (SDK ghi rõ giấy phép riêng của Anthropic, fuse.js, Vue, Tailwind, reka-ui, motion-v, marked, mermaid, alien-signals, `@gn8/alien-signals-vue` (MIT), dompurify, @mdi/font, codicons, path-browserify-esm); repo không có `cgmanifest.json` gốc: gói npm theo package-lock) Giấy phép (Q2): cập nhật `LICENSE.txt`, `ThirdPartyNotices.txt` (Vue, Tailwind, reka-ui, motion-v, marked, dompurify, mermaid, fuse.js, @mdi/font với Pictogrammers Free License, codicons CC-BY-4.0, `@gn8/alien-signals-vue` — kiểm giấy phép gói này, SDK theo Q1), `cgmanifest.json`.
-- [ ] README: mục tính năng; ROADMAP: đánh dấu xong.
-- **Kiểm tra:** `grep -rn "ai-cli-diff-view" src build extensions product.json` chỉ còn migration và danh sách chặn.
+- [x] (2026-12-10; README cũng ghi `window.customMenuBarAltFocus` thay `preventAltMenuFocus`) README: mục tính năng; ROADMAP: đánh dấu xong.
+- **Kiểm tra:** `grep -rn "ai-cli-diff-view" src build extensions product.json` chỉ còn migration và danh sách chặn. (2026-12-10: còn migration setting, đọc storage cũ, danh sách chặn, và tên file cấu hình `~/.claude/ai-cli-diff-view-{ui,settings}.json` của Claude UI (giữ tên để không mất profile người dùng). Chạy app: pending/diff, Agent mode, "Back to Agent", Alt+F1 trong diff AI CLI đúng.)
 
 ---
 
@@ -615,7 +615,7 @@ Mỗi mục: tính năng — file nguồn chính — checkpoint đưa vào core.
 - [x] A4. Luật file: `includedPaths`/`excludedPaths`, `respectGitignore`, `supportedFileDetectionMode`, `maxFileLines`, bỏ binary, migration setting cũ — `fileTypeRules.ts`, `pathExclusions.ts`, `fileSizeLimit.ts` — CP3, CP5
 - [x] A5. Giới hạn tự mở (`maxAutoOpenDiffs`, lô 10) — `autoOpenQueue.ts` — CP5
 - [x] A6. Xoá file đang theo dõi thì bỏ theo dõi sau một nhịp — CP5
-- [ ] A7. Runner `startSession` (Ctrl+Shift+A, `claude` stream-json) — `src/runner/*` — CP9 (đề xuất bỏ)
+- [x] (xoá cùng extension ở CP11, theo quyết định của người dùng) A7. Runner `startSession` (Ctrl+Shift+A, `claude` stream-json) — `src/runner/*` — CP9 (đề xuất bỏ)
 
 **B. Xem diff**
 - [ ] B1. Diff inline, dòng xoá trên dòng thêm — CP4
@@ -642,7 +642,7 @@ Mỗi mục: tính năng — file nguồn chính — checkpoint đưa vào core.
 - [ ] E4. Theme, font, cỡ chữ, con trỏ; cài font — CP9 (đề xuất bỏ, dùng setting core)
 - [ ] E5. Popover Settings, trang Introduce — CP5/CP6 (Settings của core), CP6 (walkthrough)
 - [x] E6. Âm thanh khi Claude Stop/Notification (Windows) — CP9 (người dùng chọn giữ và làm cả Linux, 2026-12-10: `aiCli.soundNotifications` (nhận setting cũ), core phát âm khi một session xong lượt hoặc cần người dùng, mọi nền tảng, không cần hook; hook âm thanh cũ trong `~/.claude/settings.json` (Windows) được gỡ một lần)
-- [ ] E7. `preventAltMenuFocus` — CP9 (bỏ)
+- [x] (bỏ ở CP11; README ghi `window.customMenuBarAltFocus`) E7. `preventAltMenuFocus` — CP9 (bỏ)
 - [ ] E8. Thanh cuộn mảnh — bỏ (theo theme core)
 - [ ] E9. Khôi phục tab chat + bố cục sau reload — CP8
 

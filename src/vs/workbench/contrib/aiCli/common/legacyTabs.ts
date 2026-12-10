@@ -9,6 +9,9 @@ export const LEGACY_EXTENSION_ID = 'tbltb.ai-cli-diff-view';
 const CHAT_TABS_KEY = 'ai-cli-diff-view.chatTabs';
 /** Its key for the sub session mailboxes */
 const MAIL_KEY = 'ai-cli-diff-view.subSessionMail';
+/** Its keys for the pending files' baselines and who wrote them, from before core kept them */
+const SNAPSHOTS_KEY = 'ai-cli-diff.snapshots';
+const ATTRIBUTION_KEY = 'ai-cli-diff.attribution';
 
 /** A tab of the extension's panel to open again as a core editor */
 export type LegacyTab =
@@ -18,13 +21,18 @@ export type LegacyTab =
 export interface ILegacyState {
 	readonly tabs: readonly LegacyTab[];
 	readonly mail?: Record<string, unknown>;
+	/** Pending files' baselines (file path to snapshot), for `IAiCliDiffService.importLegacyState` */
+	readonly snapshots?: Record<string, unknown>;
+	/** Their attribution, as JSON */
+	readonly attribution?: string;
 }
 
 const str = (value: unknown) => typeof value === 'string' && value ? value : undefined;
 
 /**
  * What the extension's workspace state (its memento: one JSON object under its id) holds that core
- * takes over: its chat and OMP tabs, parents before their sub sessions, and its mailboxes.
+ * takes over: its chat and OMP tabs, parents before their sub sessions, its mailboxes, and the
+ * pending files an older version kept itself.
  */
 export function readLegacyState(raw: string | undefined): ILegacyState | undefined {
 	let state: Record<string, unknown>;
@@ -58,5 +66,12 @@ export function readLegacyState(raw: string | undefined): ILegacyState | undefin
 	const parentOf = (tab: LegacyTab) => tab.kind === 'claude' && tab.parentId && ids.has(tab.parentId) ? 1 : 0;
 	tabs.sort((a, b) => parentOf(a) - parentOf(b));
 	const mail = state[MAIL_KEY];
-	return { tabs, mail: mail && typeof mail === 'object' ? mail as Record<string, unknown> : undefined };
+	const snapshots = state[SNAPSHOTS_KEY];
+	const attribution = state[ATTRIBUTION_KEY];
+	return {
+		tabs,
+		mail: mail && typeof mail === 'object' ? mail as Record<string, unknown> : undefined,
+		snapshots: snapshots && typeof snapshots === 'object' && !Array.isArray(snapshots) ? snapshots as Record<string, unknown> : undefined,
+		attribution: attribution && typeof attribution === 'object' ? JSON.stringify(attribution) : undefined,
+	};
 }

@@ -6,17 +6,15 @@
 import { Disposable, MutableDisposable } from '../../../../../base/common/lifecycle.js';
 import { localize, localize2 } from '../../../../../nls.js';
 import { Action2, registerAction2 } from '../../../../../platform/actions/common/actions.js';
-import { CommandsRegistry, ICommandService } from '../../../../../platform/commands/common/commands.js';
+import { CommandsRegistry } from '../../../../../platform/commands/common/commands.js';
 import { ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
 import { IWorkbenchContribution } from '../../../../common/contributions.js';
+import { IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
 import { IStatusbarEntryAccessor, IStatusbarService, StatusbarAlignment } from '../../../../services/statusbar/browser/statusbar.js';
 import { AiCliAgentModeActive } from '../../common/aiCli.js';
 import { IAiCliAgentModeService } from './agentModeService.js';
 
 const category = localize2('aiCli', "AI CLI");
-
-/** Focuses the agent terminal inside the extension's panel. */
-const EXTENSION_FOCUS_AGENT = 'ai-cli-diff-view.focusAgentTerminal';
 
 class ToggleAgentModeAction extends Action2 {
 	static readonly ID = 'aiCli.toggleAgentMode';
@@ -66,8 +64,11 @@ class FocusAgentAction extends Action2 {
 	}
 
 	async run(accessor: ServicesAccessor): Promise<void> {
-		if (CommandsRegistry.getCommand(EXTENSION_FOCUS_AGENT)) {
-			await accessor.get(ICommandService).executeCommand(EXTENSION_FOCUS_AGENT);
+		const id = accessor.get(IAiCliAgentModeService).agentGroup;
+		const group = id !== undefined ? accessor.get(IEditorGroupsService).getGroup(id) : undefined;
+		if (group) {
+			accessor.get(IEditorGroupsService).activateGroup(group);
+			group.focus();
 		}
 	}
 }

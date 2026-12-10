@@ -1,9 +1,0 @@
-{
-	// Dùng cho bước typecheck media của gulp (tsgo không đọc được file .vue).
-	// Kiểm đầy đủ cả .vue: `npm run typecheck` trong extensions/ai-cli-diff-view (vue-tsc).
-	"extends": "./tsconfig.json",
-	"include": [
-		"src/**/*.ts",
-		"vue-shims.tsgo.d.ts"
-	]
-}
