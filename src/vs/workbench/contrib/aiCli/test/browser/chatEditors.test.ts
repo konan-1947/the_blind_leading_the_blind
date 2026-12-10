@@ -37,7 +37,7 @@ import { resolveChatAppearance } from '../../browser/claudeUi/chatWebview.js';
 import { AiCliClaudeChats, CLAUDE_CHAT_VIEW_TYPE, IAiCliClaudeChats, IClaudeChatStart } from '../../browser/claudeUi/claudeChats.js';
 import { AiCliOmpTabs, IAiCliOmpTabs, IOmpTabStart, OMP_VIEW_TYPE } from '../../browser/omp/ompTabs.js';
 import { ISessionRow } from '../../browser/sessions/sessionMonitor.js';
-import { FakePtyHost } from './agentTabs.test.js';
+import { FakeAiCliHost } from './fakeAiCliHost.js';
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
@@ -138,7 +138,7 @@ suite('AiCli Claude UI and OMP editors', () => {
 
 	function setup() {
 		const disposables = store as DisposableStore;
-		const host = new FakePtyHost(disposables);
+		const host = new FakeAiCliHost(disposables);
 		const editors = new FakeEditors(disposables);
 		const instantiation = disposables.add(new TestInstantiationService());
 		const resolvers: WebviewResolver[] = [];

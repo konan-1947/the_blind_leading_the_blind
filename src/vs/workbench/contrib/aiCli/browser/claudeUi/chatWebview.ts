@@ -15,12 +15,11 @@ import { asWebviewUri, webviewGenericCspSource } from '../../../webview/common/w
 import { WebviewIconPath, WebviewInput } from '../../../webviewPanel/browser/webviewEditorInput.js';
 import { IClaudeUiAppearance, ITerminalThemeDefinition, TERMINAL_THEMES } from '../../common/agentSettingsData.js';
 import { AgentSettings, CLAUDE_UI_APPEARANCE_KEY } from '../agentArea/agentSettings.js';
-import { agentMediaRoot } from '../agentPage/agentUi.js';
 
 /**
- * The page of a Claude UI or OMP editor: the chat app (media/claude-ui, the bundle the Agent page
- * uses) in an iframe, hosted by the Agent page's own `claudeFrame.js`, so the editor looks like
- * the page's tab did. The page relays the app's messages to the window and back:
+ * The page of a Claude UI or OMP editor: the chat app (media/claude-ui, built from ai-cli-ui/) in an
+ * iframe, hosted by `frame/claudeFrame.js` (the CP13 Agent page's), so the editor looks like the
+ * page's tab did. The page relays the app's messages to the window and back:
  * - up: `{ type: 'frame', message }` (the app's message), `{ type: 'focus', focused }` (the app
  *   took or lost the keyboard), `{ type: 'resize', cols, rows }` (OMP: its size in omp's cells);
  * - down: `{ type: 'post', payload }` (into the app), `{ type: 'appearance', appearance }`.
@@ -39,7 +38,7 @@ export interface IChatEditorBootstrap {
 	readonly prompt?: string;
 }
 
-/** What `ClaudeFrame.setAppearance` applies (res/webview/claudeFrame.js); colours null: the VS Code theme */
+/** What `ClaudeFrame.setAppearance` applies (frame/claudeFrame.js); colours null: the VS Code theme */
 export interface IChatAppearance {
 	readonly zoom: number;
 	readonly fontFamily: string;
@@ -71,7 +70,7 @@ const CLAUDE_UI_MEDIA = 'vs/workbench/contrib/aiCli/browser/media/claude-ui';
 const ICONS = 'vs/workbench/contrib/aiCli/browser/claudeUi/media';
 
 export function chatEditorMediaRoots(): URI[] {
-	return [agentMediaRoot(), FileAccess.asFileUri(CLAUDE_UI_MEDIA)];
+	return [FileAccess.asFileUri(CLAUDE_UI_MEDIA)];
 }
 
 /** The tab icon of a Claude UI (`chat`) or OMP editor */
@@ -111,12 +110,11 @@ function json(value: unknown): string {
 
 export function chatEditorHtml(bootstrap: IChatEditorBootstrap, appearance: IChatAppearance | undefined): string {
 	const nonce = generateUuid();
-	const agent = agentMediaRoot();
 	const resource = (uri: URI) => asWebviewUri(uri).toString(true);
 	const claudeUi = FileAccess.asFileUri(CLAUDE_UI_MEDIA);
 	const config = { js: resource(joinPath(claudeUi, 'main.js')), css: resource(joinPath(claudeUi, 'style.css')), nonce };
-	const libs = { mermaid: resource(joinPath(agent, 'vendor', 'mermaid', 'dist', 'mermaid.min.js')) };
-	const script = (name: string) => `<script nonce="${nonce}" src="${resource(joinPath(agent, 'res', 'webview', ...name.split('/')))}"></script>`;
+	const libs = { mermaid: resource(joinPath(claudeUi, 'vendor', 'mermaid', 'dist', 'mermaid.min.js')) };
+	const script = (name: string) => `<script nonce="${nonce}" src="${resource(joinPath(claudeUi, 'frame', name))}"></script>`;
 	const csp = [
 		`default-src 'none'`,
 		`style-src ${webviewGenericCspSource} 'unsafe-inline'`,
@@ -150,8 +148,8 @@ export function chatEditorHtml(bootstrap: IChatEditorBootstrap, appearance: ICha
 	window.__AI_CLI_CHAT_EDITOR__ = ${json({ ...bootstrap, appearance: appearance ?? null })};
 </script>
 ${script('claudeFrame.js')}
-${script('preview/libs.js')}
-${script('preview/mermaid.js')}
+${script('libs.js')}
+${script('mermaid.js')}
 </head>
 <body>
 <script nonce="${nonce}">

@@ -9,13 +9,13 @@ import type * as https from 'https';
 import { homedir } from 'os';
 import { promisify } from 'util';
 import { basename, join } from '../../../base/common/path.js';
-import { IAiCliFontInstallResult, IAiCliInstallableFont } from '../common/pty.js';
+import { IAiCliFontInstallResult, IAiCliInstallableFont } from '../common/fonts.js';
 
 const execFileP = promisify(execFile);
 
 /**
  * Installs a font for the current user (ported from the extension's fontInstaller.ts; the list of
- * fonts stays with the Settings popover's code in ai-cli-ui/agent).
+ * fonts is in the Settings popup's data, workbench/contrib/aiCli/common/agentSettingsData.ts).
  */
 export async function installFont(font: IAiCliInstallableFont, onProgress: (message: string) => void): Promise<IAiCliFontInstallResult> {
 	const targetDir = getFontDir();

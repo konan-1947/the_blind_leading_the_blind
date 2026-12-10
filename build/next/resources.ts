@@ -26,8 +26,6 @@ const commonResourcePatterns = [
 	'vs/workbench/browser/media/code-icon.svg',
 	'vs/workbench/browser/parts/editor/media/letterpress*.svg',
 	'vs/workbench/contrib/chat/browser/widget/media/chatPet/**/*.{gif,png}',
-	// AI CLI Changes view (loaded with FileAccess)
-	'vs/workbench/contrib/aiCli/browser/views/media/*.png',
 	// AI CLI agent area popups: the cat of Pending files, the Introduce slides (loaded with FileAccess)
 	'vs/workbench/contrib/aiCli/browser/agentArea/media/**/*.png',
 ];
@@ -35,11 +33,10 @@ const commonResourcePatterns = [
 // Resources for desktop target
 const desktopResourcePatterns = [
 	...commonResourcePatterns,
-	// Claude chat UI, built from ai-cli-ui/ (npm run compile-ai-cli-ui); desktop only, it talks to the AI CLI host
+	// Claude chat UI with the scripts of its editors' page (frame/) and Mermaid (vendor/), built from
+	// ai-cli-ui/ (npm run compile-ai-cli-ui); desktop only, it talks to the AI CLI host
 	'vs/workbench/contrib/aiCli/browser/media/claude-ui/**/*.{js,css}',
-	// The old extension's Agent UI and the libraries its webviews load, built from ai-cli-ui/agent/
-	'vs/workbench/contrib/aiCli/browser/media/agent/**/*.{js,css,png,svg,ttf,json}',
-	'vs/workbench/contrib/aiCli/browser/media/agent/vendor/*/LICENSE*',
+	'vs/workbench/contrib/aiCli/browser/media/claude-ui/vendor/*/LICENSE*',
 	// Tab icons of the Claude UI and OMP editors
 	'vs/workbench/contrib/aiCli/browser/claudeUi/media/*.svg',
 

@@ -13,7 +13,7 @@ import { LogLevel } from '../../log/common/log.js';
 import { homedir } from 'os';
 import { FileAccess } from '../../../base/common/network.js';
 import { dirname, join } from '../../../base/common/path.js';
-import { IAiCliClaudeUiMessage, IAiCliClaudeUiState, IAiCliClaudeUiTabActivity, IAiCliClaudeUiTabRequest, IAiCliCommittedFile, IAiCliHost, IAiCliHostLogMessage, IAiCliHostPong, IClaudeCliLocation, IClaudeProcessUpdate, IClaudeSubSessionMail } from '../common/aiCliHost.js';
+import { AI_CLI_RENDERER_PING, IAiCliClaudeUiMessage, IAiCliClaudeUiState, IAiCliClaudeUiTabActivity, IAiCliClaudeUiTabRequest, IAiCliCommittedFile, IAiCliHost, IAiCliHostLogMessage, IAiCliHostPong, IClaudeCliLocation, IClaudeProcessUpdate, IClaudeSubSessionMail } from '../common/aiCliHost.js';
 import { ClaudeUiBackend } from './claude/claudeUiBackend.js';
 import { locateClaudeCli } from './claudeCliLocator.js';
 import { IAiCliRendererResponse, RendererRequests } from '../common/rendererRequests.js';
@@ -25,8 +25,7 @@ import { readClipboardFiles } from './clipboardFiles.js';
 import { removeLegacySoundHooks } from './claude/legacySoundHooks.js';
 import { nameClaudeSession } from './claude/claudeSessionTitle.js';
 import { recapClaudeSession } from './claude/claudeRecap.js';
-import { IAiCliFontInstallResult, IAiCliInstallableFont, IAiCliPtyEvent, IAiCliPtySnapshot, IAiCliPtyStart } from '../common/pty.js';
-import { PtySessions } from './pty/ptySessions.js';
+import { IAiCliFontInstallResult, IAiCliInstallableFont } from '../common/fonts.js';
 import { installFont } from './fontInstaller.js';
 
 export class AiCliHost extends Disposable implements IAiCliHost {
@@ -149,64 +148,12 @@ export class AiCliHost extends Disposable implements IAiCliHost {
 		this.ompTabs?.setDark(dark);
 	}
 
-	/** What the renderer last passed to setClaudeProcessRoots; the Agent page's shells are added to it */
-	private processRoots: { pids: readonly number[]; folders: readonly string[]; excluded: readonly number[] } | undefined;
-
 	async setClaudeProcessRoots(pids: readonly number[], folders: readonly string[] = [], excluded: readonly number[] = []): Promise<void> {
-		this.processRoots = { pids, folders, excluded };
-		this.updateProcessRoots();
-	}
-
-	private updateProcessRoots(): void {
-		const ptyPids = this.ptySessions?.pids() ?? [];
-		if (!this.processRoots && !ptyPids.length && !this.claudeProcesses) {
-			return;
-		}
-		if (!this.claudeProcesses) {
-			this.claudeProcesses = this._register(new ClaudeProcessWatcher(
-				() => this.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'),
-				update => this._onClaudeProcessUpdate.fire(update),
-			));
-		}
-		const roots = this.processRoots ?? { pids: [], folders: [], excluded: [] };
-		this.claudeProcesses.setRoots([...roots.pids, ...ptyPids], roots.folders, roots.excluded);
-	}
-
-	private readonly _onPtyEvent = this._register(new Emitter<IAiCliPtyEvent>());
-	readonly onPtyEvent: Event<IAiCliPtyEvent> = this._onPtyEvent.event;
-	private ptySessions: PtySessions | undefined;
-
-	private ptys(): PtySessions {
-		if (!this.ptySessions) {
-			const ptys = this.ptySessions = this._register(new PtySessions(() => this.env));
-			this._register(ptys.onEvent(event => this._onPtyEvent.fire(event)));
-			this._register(ptys.onDidChangePids(() => this.updateProcessRoots()));
-		}
-		return this.ptySessions;
-	}
-
-	createPty(start: IAiCliPtyStart): Promise<void> {
-		return this.ptys().create(start);
-	}
-
-	async writePty(id: string, data: string): Promise<void> {
-		this.ptySessions?.write(id, data);
-	}
-
-	async resizePty(id: string, cols: number, rows: number): Promise<void> {
-		this.ptySessions?.resize(id, cols, rows);
-	}
-
-	async restartPty(id: string): Promise<void> {
-		await this.ptySessions?.restart(id);
-	}
-
-	async closePty(id: string): Promise<void> {
-		this.ptySessions?.close(id);
-	}
-
-	async snapshotPtys(ids?: readonly string[]): Promise<IAiCliPtySnapshot[]> {
-		return this.ptySessions?.snapshot(ids) ?? [];
+		this.claudeProcesses ??= this._register(new ClaudeProcessWatcher(
+			() => this.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'),
+			update => this._onClaudeProcessUpdate.fire(update),
+		));
+		this.claudeProcesses.setRoots(pids, folders, excluded);
 	}
 
 	private readonly _onFontInstallProgress = this._register(new Emitter<string>());
@@ -283,7 +230,7 @@ export class AiCliHost extends Disposable implements IAiCliHost {
 		const runs = Math.max(1, Math.min(count, 100));
 		const start = performance.now();
 		for (let i = 0; i < runs; i++) {
-			await this.renderer.request('_aiCli.agentModeActive', [], 5000);
+			await this.renderer.request(AI_CLI_RENDERER_PING, [], 5000);
 		}
 		return (performance.now() - start) / runs;
 	}

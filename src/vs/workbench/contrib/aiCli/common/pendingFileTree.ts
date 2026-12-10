@@ -5,7 +5,7 @@
 
 /**
  * Pending files as a folder tree, as the extension's pending tree and Sessions rows drew them
- * (ai-cli-ui/agent/src/views/pendingTree.ts, sessions/sessionRowsHtml.ts): folders first, then
+ * (its views/pendingTree.ts and sessions/sessionRowsHtml.ts): folders first, then
  * files, each by name; with `compact`, a run of folders with one folder in each shows as one
  * `a/b/c` row.
  */

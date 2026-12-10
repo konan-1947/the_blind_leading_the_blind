@@ -20,7 +20,7 @@ import { ILabelService } from '../../../../../platform/label/common/label.js';
 import { IQuickInputService } from '../../../../../platform/quickinput/common/quickInput.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
 import { AiCliSetting } from '../../common/aiCliConfiguration.js';
-import { buildSessionRows, IPageSessionRow, IPendingFileStats } from '../../common/agentPage/sessionRows.js';
+import { buildSessionRows, IPageSessionRow, IPendingFileStats } from '../../common/sessionRows.js';
 import { ago, pendingFileTree, PendingTreeNode, toolSteps } from '../../common/pendingFileTree.js';
 import { IAiCliDiffEditorService } from '../diff/aiCliDiffEditorService.js';
 import { IAiCliDiffService } from '../diff/aiCliDiffService.js';

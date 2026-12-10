@@ -8,18 +8,20 @@ import { Codicon } from '../../../../../base/common/codicons.js';
 import { Disposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { localize, localize2 } from '../../../../../nls.js';
 import { Action2, MenuId, registerAction2 } from '../../../../../platform/actions/common/actions.js';
-import { ContextKeyExpr } from '../../../../../platform/contextkey/common/contextkey.js';
+import { ContextKeyExpr, IContextKeyService } from '../../../../../platform/contextkey/common/contextkey.js';
 import { ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
 import { ILogService } from '../../../../../platform/log/common/log.js';
 import { registerIcon } from '../../../../../platform/theme/common/iconRegistry.js';
 import { EditorTabsControl } from '../../../../browser/parts/editor/editorTabsControl.js';
 import { IWorkbenchContribution } from '../../../../common/contributions.js';
 import { IsTopRightEditorGroupContext } from '../../../../common/contextkeys.js';
+import { IViewDescriptorService, ViewContainerLocation } from '../../../../common/views.js';
 import { IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
-import { IWorkbenchLayoutService } from '../../../../services/layout/browser/layoutService.js';
+import { IExtensionService } from '../../../../services/extensions/common/extensions.js';
+import { IWorkbenchLayoutService, Parts } from '../../../../services/layout/browser/layoutService.js';
+import { IPaneCompositePartService } from '../../../../services/panecomposite/browser/panecomposite.js';
 import { ITerminalService } from '../../../terminal/browser/terminal.js';
 import { AiCliAgentModeActive } from '../../common/aiCli.js';
-import { IAiCliAgentModeService } from '../agentMode/agentModeService.js';
 import { IAiCliAgentPopups, registerAgentPopup } from './agentPopups.js';
 import { createShellTerminal } from './agentTerminals.js';
 import { IntroducePopup } from './introducePopup.js';
@@ -40,21 +42,27 @@ export function registerAgentAreaLayout(): void {
 
 /**
  * Every window starts with the agent area: the class on its containers (and on those of the
- * windows opened later), and a terminal tab when no editor came back from last time.
- * Created before the editors are restored (BlockRestore), so the tab bar never shows its old look.
+ * windows opened later), `aiCli.agentModeActive` on, and a terminal tab when no editor came back
+ * from last time. Created before the editors are restored (BlockRestore), so the tab bar never
+ * shows its old look. A secondary side bar left with nothing to show (the CP13 "AI CLI" view it
+ * held is gone) is closed.
  */
 export class AiCliAgentAreaStartup extends Disposable implements IWorkbenchContribution {
 	static readonly ID = 'workbench.contrib.aiCli.agentModeStartup';
 
 	constructor(
-		// Sets `aiCli.agentModeActive`
-		@IAiCliAgentModeService _agentModeService: IAiCliAgentModeService,
-		@IWorkbenchLayoutService layoutService: IWorkbenchLayoutService,
+		@IContextKeyService contextKeyService: IContextKeyService,
+		@IWorkbenchLayoutService private readonly layoutService: IWorkbenchLayoutService,
 		@IEditorGroupsService private readonly editorGroupsService: IEditorGroupsService,
 		@ITerminalService private readonly terminalService: ITerminalService,
+		@IPaneCompositePartService private readonly paneCompositeService: IPaneCompositePartService,
+		@IViewDescriptorService private readonly viewDescriptorService: IViewDescriptorService,
+		@IExtensionService extensionService: IExtensionService,
 		@ILogService private readonly logService: ILogService,
 	) {
 		super();
+		// The editor area is always the Agent panel (Watch, the keys and the buttons check it)
+		AiCliAgentModeActive.bindTo(contextKeyService).set(true);
 		for (const container of layoutService.containers) {
 			container.classList.add(AGENT_AREA_CLASS);
 		}
@@ -65,6 +73,27 @@ export class AiCliAgentAreaStartup extends Disposable implements IWorkbenchContr
 			}
 		}));
 		void editorGroupsService.mainPart.whenRestored.then(() => this.openTerminalWhenEmpty());
+		// Once every view is known (extensions contribute some)
+		void Promise.all([layoutService.whenRestored, extensionService.whenInstalledExtensionsRegistered()]).then(() => this.closeEmptyAuxiliaryBar());
+	}
+
+	/** The secondary side bar is open on a container without views (or on none): it would show an empty "User View Container" */
+	private closeEmptyAuxiliaryBar(): void {
+		if (this._store.isDisposed || !this.layoutService.isVisible(Parts.AUXILIARYBAR_PART)) {
+			return;
+		}
+		const hasViews = (id: string) => {
+			const container = this.viewDescriptorService.getViewContainerById(id);
+			return !!container && this.viewDescriptorService.getViewContainerModel(container).activeViewDescriptors.length > 0;
+		};
+		const active = this.paneCompositeService.getActivePaneComposite(ViewContainerLocation.AuxiliaryBar);
+		const empty = active
+			? !hasViews(active.getId())
+			: !this.viewDescriptorService.getViewContainersByLocation(ViewContainerLocation.AuxiliaryBar).some(container => hasViews(container.id));
+		if (empty) {
+			this.logService.info('[aiCli] Agent area: closing the empty secondary side bar');
+			this.layoutService.setPartHidden(true, Parts.AUXILIARYBAR_PART);
+		}
 	}
 
 	/** The area is never empty at startup: a terminal tab when no editor was restored */
@@ -166,20 +195,6 @@ export function registerAgentAreaButtons(): void {
 		}
 		run(accessor: ServicesAccessor): void {
 			accessor.get(IAiCliAgentPopups).toggle('settings');
-		}
-	});
-	// Until it is removed: the CP13 Agent page, only from the Command Palette
-	registerAction2(class extends Action2 {
-		constructor() {
-			super({
-				id: 'aiCli.openLegacyAgentPage',
-				title: localize2('aiCli.openLegacyAgentPage', "Open Legacy Agent Page (debug)"),
-				category,
-				f1: true,
-			});
-		}
-		run(accessor: ServicesAccessor): Promise<void> {
-			return accessor.get(IAiCliAgentModeService).enter();
 		}
 	});
 }

@@ -6,7 +6,7 @@
 import { timeout } from '../../../../../base/common/async.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { KeyCode, KeyMod } from '../../../../../base/common/keyCodes.js';
-import { basename } from '../../../../../base/common/resources.js';
+import { basename, dirname } from '../../../../../base/common/resources.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { ICodeEditorService } from '../../../../../editor/browser/services/codeEditorService.js';
 import { localize, localize2 } from '../../../../../nls.js';
@@ -14,10 +14,14 @@ import { Action2, registerAction2 } from '../../../../../platform/actions/common
 import { ContextKeyExpr } from '../../../../../platform/contextkey/common/contextkey.js';
 import { ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
 import { KeybindingWeight } from '../../../../../platform/keybinding/common/keybindingsRegistry.js';
+import { ILabelService } from '../../../../../platform/label/common/label.js';
+import { INotificationService } from '../../../../../platform/notification/common/notification.js';
 import { IProgressService, ProgressLocation } from '../../../../../platform/progress/common/progress.js';
+import { IQuickInputService, IQuickPickItem } from '../../../../../platform/quickinput/common/quickInput.js';
 import { AiCliAgentModeReview, AiCliEditorPending, AiCliEditorReview, AiCliHasPending, AiCliOmpFocused, AiCliReviewStyle } from '../../common/aiCli.js';
 import { AiCliChangesController } from './aiCliChangesController.js';
 import { IAiCliDiffEditorService } from './aiCliDiffEditorService.js';
+import { IAiCliDiffService } from './aiCliDiffService.js';
 
 /**
  * The extension's diff commands and their keys (docs/ai-cli/keybindings.md), on the AI changes shown
@@ -198,7 +202,62 @@ class GoToFileAction extends Action2 {
 	}
 }
 
+/** Keeps every pending file as it is now (the Pending popup's "Accept All Changes"). */
+class AcceptAllChangesAction extends Action2 {
+	constructor() {
+		super({
+			id: 'aiCli.acceptAll',
+			title: localize2('aiCli.acceptAllChanges', "Accept All Changes (All Files)"),
+			category,
+			f1: true,
+			precondition: AiCliHasPending,
+		});
+	}
+
+	async run(accessor: ServicesAccessor): Promise<void> {
+		const notificationService = accessor.get(INotificationService);
+		const count = await accessor.get(IAiCliDiffEditorService).acceptAll();
+		notificationService.info(count === 0
+			? localize('aiCli.acceptedNone', "No pending changes to accept.")
+			: localize('aiCli.acceptedFiles', "Accepted all changes in {0} file(s).", count));
+	}
+}
+
+/** Opens a pending file in its text editor, with its AI changes. Without a file (Command Palette) it asks which one. */
+class OpenPendingFileAction extends Action2 {
+	constructor() {
+		super({
+			id: 'aiCli.openPendingFile',
+			title: localize2('aiCli.openPendingFile', "Open Pending File..."),
+			category,
+			f1: true,
+			precondition: AiCliHasPending,
+		});
+	}
+
+	async run(accessor: ServicesAccessor, arg?: unknown): Promise<void> {
+		const diffService = accessor.get(IAiCliDiffService);
+		const diffEditorService = accessor.get(IAiCliDiffEditorService);
+		let file = typeof arg === 'string' ? URI.file(arg) : URI.isUri(arg) ? arg : undefined;
+		if (!file) {
+			const labelService = accessor.get(ILabelService);
+			const items: (IQuickPickItem & { file: URI })[] = diffService.files().map(file => ({
+				file,
+				label: basename(file),
+				description: labelService.getUriLabel(dirname(file), { relative: true }),
+			}));
+			const picked = await accessor.get(IQuickInputService).pick(items, { placeHolder: localize('aiCli.openPendingFilePlaceholder', "Select a file with pending AI changes"), matchOnDescription: true });
+			file = picked?.file;
+		}
+		if (file) {
+			await diffEditorService.openDiff(file);
+		}
+	}
+}
+
 export function registerAiCliDiffActions(): void {
+	registerAction2(AcceptAllChangesAction);
+	registerAction2(OpenPendingFileAction);
 	registerAction2(class extends HunkAction { constructor() { super(true); } });
 	registerAction2(class extends HunkAction { constructor() { super(false); } });
 	registerAction2(class extends GoToHunkAction { constructor() { super(true); } });

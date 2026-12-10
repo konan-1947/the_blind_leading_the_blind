@@ -1,7 +1,8 @@
 /**
- * OMP2 UI: syntax colours from the Monaco of the terminal webview around this
- * iframe (res/webview/monacoColorize.js), the way utils/mermaid.ts reaches the
- * parent's mermaid. Resolves the coloured HTML of each line, or null.
+ * OMP2 UI: syntax colours from a Monaco in the page around this iframe
+ * (`window.parent.aiCliColorize`), the way utils/mermaid.ts reaches the
+ * parent's mermaid. The CP13 Agent page had one; the OMP editor's page has
+ * none, so lines stay plain (null).
  */
 interface HostColorize {
   lines(text: string, lang: string): Promise<string[] | null>;
