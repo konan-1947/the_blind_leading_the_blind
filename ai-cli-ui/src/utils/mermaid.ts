@@ -1,12 +1,20 @@
 /**
  * Mermaid diagrams in chat messages.
  *
- * The library (~3 MB) is a separate chunk of the bundle, loaded the first time a message has a
- * diagram. Diagrams are drawn in an off-screen node and kept as SVG strings.
+ * The library is not bundled: dist/claude-ui is a single chunk inlined into
+ * every tab's iframe, and mermaid is ~3 MB. The terminal webview around the
+ * iframe already loads it on demand for the Agent mode preview
+ * (res/webview/preview/mermaid.js), and the iframe (srcdoc or blob:) is
+ * same-origin with it, so diagrams are drawn there and the SVG string comes
+ * back. Outside that host (plain Vite dev page) rendering rejects and the
+ * caller keeps the code block.
  */
 
 type MermaidTheme = 'default' | 'dark';
 
+interface HostMermaid {
+  renderSvg(source: string, theme?: MermaidTheme): Promise<string>;
+}
 
 export interface MermaidResult {
   svg?: string;
@@ -17,26 +25,13 @@ export interface MermaidResult {
 const cache = new Map<string, MermaidResult>();
 const inFlight = new Map<string, Promise<void>>();
 
-let appliedTheme: MermaidTheme | undefined;
-let counter = 0;
-
-async function renderSvg(source: string, theme: MermaidTheme): Promise<string> {
-  const mermaid = (await import('mermaid')).default;
-  if (theme !== appliedTheme) {
-    mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme });
-    appliedTheme = theme;
-  }
-  const id = `ai-cli-mermaid-${++counter}`;
-  // Without a host element mermaid draws its temp node in <body>, visible below the content
-  const scratch = document.createElement('div');
-  scratch.style.cssText = 'position:absolute;left:-99999px;top:0;visibility:hidden;';
-  document.body.appendChild(scratch);
+function hostMermaid(): HostMermaid | undefined {
   try {
-    return (await mermaid.render(id, source, scratch)).svg;
-  } finally {
-    // A failed render leaves its temp element behind
-    document.getElementById(`d${id}`)?.remove();
-    scratch.remove();
+    if (window.parent === window) return undefined;
+    return (window.parent as unknown as { aiCliPreviewMermaid?: HostMermaid }).aiCliPreviewMermaid;
+  } catch {
+    // Cross-origin parent
+    return undefined;
   }
 }
 
@@ -71,7 +66,8 @@ export function renderMermaid(source: string, theme: MermaidTheme): Promise<void
   if (cache.has(key)) return Promise.resolve();
   let job = inFlight.get(key);
   if (!job) {
-    job = renderSvg(source, theme)
+    const host = hostMermaid();
+    job = (host ? host.renderSvg(source, theme) : Promise.reject(new Error('Mermaid is not available here')))
       .then(
         svg => { cache.set(key, { svg }); },
         (e: unknown) => {

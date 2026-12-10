@@ -5,11 +5,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
- * Claude chat UI (the uic Vue app), shown in the webview of core's Claude chat editor.
+ * Claude chat UI (the uic Vue app), shown in the Claude UI and OMP tabs of the Agent page.
  *
  * Output: src/vs/workbench/contrib/aiCli/browser/media/claude-ui/ (gitignored), which the core
- * build copies to out/ like any other resource. main.js is an ES module loaded by URL; mermaid is a
- * separate chunk loaded on first use. Fonts stay inlined (data: URIs) so the CSS has no URLs.
+ * build copies to out/ like any other resource. The bundle is not loaded by URL: the Agent page
+ * (ai-cli-ui/agent/res/webview/claudeFrame.js) fetches main.js and style.css once and inlines them
+ * into each tab's `<iframe srcdoc>`. An about:srcdoc document has no base URL of its own, so the
+ * build is a single chunk with every asset (fonts) inlined as a data: URI. Mermaid diagrams are
+ * drawn by the page around the iframe (res/webview/preview/mermaid.js).
  */
 
 /** Keep only the woff2 source of the Material Design Icons font (drops eot/woff/ttf). */
@@ -64,7 +67,7 @@ export default defineConfig({
       input: path.resolve(__dirname, 'src/main.ts'),
       output: {
         entryFileNames: 'main.js',
-        chunkFileNames: 'chunks/[name]-[hash].js',
+        codeSplitting: false,
         assetFileNames: (assetInfo) => {
           const name = assetInfo.names?.[0] ?? '';
           return name.endsWith('.css') ? 'style.css' : '[name][extname]';

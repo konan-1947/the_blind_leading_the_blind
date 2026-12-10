@@ -11,9 +11,8 @@ import { IWorkbenchContribution } from '../../../../common/contributions.js';
 import { IExtensionService } from '../../../../services/extensions/common/extensions.js';
 import { IClaudeSubSessionMail } from '../../../../../platform/aiCli/common/aiCliHost.js';
 import { LEGACY_EXTENSION_ID, readLegacyState } from '../../common/legacyTabs.js';
-import { IAiCliClaudeChats } from '../claudeUi/claudeChats.js';
 import { IAiCliDiffService } from '../diff/aiCliDiffService.js';
-import { IAiCliOmpTabs } from '../omp/ompTabs.js';
+import { IAiCliAgentTabs } from '../agentPage/agentTabs.js';
 import { IAiCliSessionsService } from '../sessions/aiCliCoreSessions.js';
 
 /** Set once the extension's tabs were opened in this workspace */
@@ -21,7 +20,7 @@ const IMPORTED_KEY = 'aiCli.legacyTabsImported';
 
 /**
  * Once the AI CLI Diff View extension is gone, its Claude UI and OMP tabs (its workspace state)
- * open again as core editors, once per workspace, its sub session mailboxes join core's, and
+ * open again as tabs of the Agent page, once per workspace, its sub session mailboxes join core's, and
  * pending files an older version kept itself become core's.
  * Nothing happens while the extension runs: its tabs are still its own.
  */
@@ -31,8 +30,7 @@ export class AiCliLegacyTabsImport extends Disposable implements IWorkbenchContr
 	constructor(
 		@IExtensionService private readonly extensionService: IExtensionService,
 		@IStorageService private readonly storageService: IStorageService,
-		@IAiCliClaudeChats private readonly claudeChats: IAiCliClaudeChats,
-		@IAiCliOmpTabs private readonly ompTabs: IAiCliOmpTabs,
+		@IAiCliAgentTabs private readonly agentTabs: IAiCliAgentTabs,
 		@IAiCliSessionsService private readonly sessions: IAiCliSessionsService,
 		@ILogService private readonly logService: ILogService,
 		@IAiCliDiffService private readonly diffService: IAiCliDiffService,
@@ -64,12 +62,12 @@ export class AiCliLegacyTabsImport extends Disposable implements IWorkbenchContr
 		for (const tab of state.tabs) {
 			if (tab.kind === 'claude') {
 				// The same id: sub sessions name their parent by it, and so does the mail
-				this.claudeChats.open({ id: tab.id, resume: tab.resume, fork: tab.fork, title: tab.title, parentId: tab.parentId });
+				this.agentTabs.createClaude({ id: tab.id, resume: tab.resume, fork: tab.fork, title: tab.title, parentId: tab.parentId });
 				if (tab.userTitle && tab.title) {
-					this.claudeChats.rename(tab.id, tab.title);
+					this.agentTabs.rename(tab.id, tab.title);
 				}
 			} else {
-				this.ompTabs.open({ resume: tab.resume, title: tab.title, userTitle: tab.userTitle });
+				this.agentTabs.createOmp({ resume: tab.resume, title: tab.title, userTitle: tab.userTitle });
 			}
 		}
 	}

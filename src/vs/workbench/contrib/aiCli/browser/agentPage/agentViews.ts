@@ -16,11 +16,12 @@ import { WebviewViewPane } from '../../../webviewView/browser/webviewViewPane.js
 import { IWebviewViewService } from '../../../webviewView/browser/webviewViewService.js';
 import { AiCliAgentModeActive } from '../../common/aiCli.js';
 import { AI_CLI_VIEW_CONTAINER_ID } from '../views/aiCliChangesView.js';
+import { AI_CLI_TERMINAL_VIEW_ID } from './agentChats.js';
 import { AgentPageController } from './agentPageController.js';
 import { loadAgentUi } from './agentUi.js';
 
 /** The "AI CLI" view: the Agent page in the side bar while Agent mode is off (the extension's terminal view) */
-export const AI_CLI_TERMINAL_VIEW_ID = 'aiCli.terminal';
+export { AI_CLI_TERMINAL_VIEW_ID };
 
 export function registerAgentPageViews(): void {
 	Registry.as<IViewsRegistry>(ViewExtensions.ViewsRegistry).registerViews([{

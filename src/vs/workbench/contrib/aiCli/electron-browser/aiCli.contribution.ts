@@ -5,11 +5,9 @@
 
 import { localize, localize2 } from '../../../../nls.js';
 import { Categories } from '../../../../platform/action/common/actionCommonCategories.js';
-import { Action2, MenuId, registerAction2 } from '../../../../platform/actions/common/actions.js';
+import { Action2, registerAction2 } from '../../../../platform/actions/common/actions.js';
 import { Codicon } from '../../../../base/common/codicons.js';
 import { ContextKeyExpr } from '../../../../platform/contextkey/common/contextkey.js';
-import { ActiveEditorGroupLockedContext } from '../../../common/contextkeys.js';
-import { AiCliAgentModeActive } from '../common/aiCli.js';
 import { CommandsRegistry } from '../../../../platform/commands/common/commands.js';
 import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
 import { ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
@@ -18,8 +16,7 @@ import { AiCliSetting } from '../common/aiCliConfiguration.js';
 import { AI_CLI_HOST_READ_COMMIT, IAiCliHostService } from '../common/aiCliHostService.js';
 import { AiCliHostService } from './aiCliHostService.js';
 import '../browser/claudeUi/claudeUiCommands.js';
-import { AiCliClaudeChats, IAiCliClaudeChats } from '../browser/claudeUi/claudeChats.js';
-import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
+import { registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
 import { AiCliAgentTerminalProfiles, registerAgentTerminalActions } from '../browser/agentTerminals/agentTerminals.js';
 import { AiCliCoreSessions, AiCliSessionsContribution, IAiCliSessionsService } from '../browser/sessions/aiCliCoreSessions.js';
 import { Registry } from '../../../../platform/registry/common/platform.js';
@@ -27,12 +24,13 @@ import { SyncDescriptor } from '../../../../platform/instantiation/common/descri
 import { Extensions as ViewExtensions, IViewContainersRegistry, IViewsRegistry } from '../../../common/views.js';
 import { AI_CLI_SESSIONS_VIEW_ID, AiCliSessionsView } from '../browser/views/aiCliSessionsView.js';
 import { AI_CLI_VIEW_CONTAINER_ID } from '../browser/views/aiCliChangesView.js';
-import { AiCliOmpTabs, IAiCliOmpTabs } from '../browser/omp/ompTabs.js';
 import { AiCliSoundNotifications } from '../browser/sessions/soundNotifications.js';
 import { AiCliLegacySettingsImport } from '../browser/legacy/legacySettingsImport.js';
 import { AiCliLegacyTabsImport } from '../browser/legacy/legacyTabsImport.js';
 import { AiCliAgentTabs, IAiCliAgentTabs } from '../browser/agentPage/agentTabs.js';
 import { AiCliAgentPageViews, registerAgentPageViews } from '../browser/agentPage/agentViews.js';
+import { AiCliAgentClaudeChats, AiCliAgentOmpTabs, IAiCliClaudeChats, IAiCliOmpTabs } from '../browser/agentPage/agentChats.js';
+import { AiCliChatEditorsMigration } from '../browser/agentPage/chatEditorsMigration.js';
 
 registerSingleton(IAiCliHostService, AiCliHostService, InstantiationType.Delayed);
 
@@ -70,15 +68,11 @@ registerAction2(class PingAiCliHostAction extends Action2 {
 	}
 });
 
-registerSingleton(IAiCliClaudeChats, AiCliClaudeChats, InstantiationType.Eager);
-registerSingleton(IAiCliOmpTabs, AiCliOmpTabs, InstantiationType.Eager);
-
-/** Creates the chats and OMP services at startup: they revive the editors restored with the layout. */
-class AiCliClaudeChatsRevival implements IWorkbenchContribution {
-	static readonly ID = 'workbench.contrib.aiCli.claudeChatsRevival';
-	constructor(@IAiCliClaudeChats _chats: IAiCliClaudeChats, @IAiCliOmpTabs _omp: IAiCliOmpTabs) { }
-}
-registerWorkbenchContribution2(AiCliClaudeChatsRevival.ID, AiCliClaudeChatsRevival, WorkbenchPhase.AfterRestored);
+// The page's Claude UI and OMP tabs, as the Sessions list and links see them
+registerSingleton(IAiCliClaudeChats, AiCliAgentClaudeChats, InstantiationType.Delayed);
+registerSingleton(IAiCliOmpTabs, AiCliAgentOmpTabs, InstantiationType.Delayed);
+// Chat and OMP editors of an earlier version open again as tabs of the page
+registerWorkbenchContribution2(AiCliChatEditorsMigration.ID, AiCliChatEditorsMigration, WorkbenchPhase.AfterRestored);
 registerSingleton(IAiCliSessionsService, AiCliCoreSessions, InstantiationType.Delayed);
 registerWorkbenchContribution2(AiCliSessionsContribution.ID, AiCliSessionsContribution, WorkbenchPhase.AfterRestored);
 // The extension's chat and OMP tabs, once it is gone
@@ -96,30 +90,10 @@ registerAction2(class NewClaudeChatAction extends Action2 {
 			category: claudeChatCategory,
 			icon: Codicon.claude,
 			f1: true,
-			// The agent group's title bar
-			menu: { id: MenuId.EditorTitle, group: 'navigation', order: 0, when: ContextKeyExpr.and(AiCliAgentModeActive, ActiveEditorGroupLockedContext) },
 		});
 	}
 	run(accessor: ServicesAccessor): void {
 		accessor.get(IAiCliClaudeChats).open();
-	}
-});
-
-registerAction2(class ClaudeSessionsAction extends Action2 {
-	constructor() {
-		super({ id: 'aiCli.claudeSessions', title: localize2('aiCli.claudeSessions', "Show Sessions"), category: claudeChatCategory, f1: true });
-	}
-	run(accessor: ServicesAccessor): void {
-		accessor.get(IAiCliClaudeChats).open({ page: 'sessions' });
-	}
-});
-
-registerAction2(class ClaudeSettingsAction extends Action2 {
-	constructor() {
-		super({ id: 'aiCli.claudeSettings', title: localize2('aiCli.claudeSettings', "Open Claude Settings"), category: claudeChatCategory, f1: true });
-	}
-	run(accessor: ServicesAccessor): void {
-		accessor.get(IAiCliClaudeChats).open({ page: 'settings' });
 	}
 });
 

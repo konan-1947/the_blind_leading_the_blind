@@ -1,15 +1,19 @@
 import { BaseTransport } from './BaseTransport';
 import { EventEmitter } from '../utils/events';
 import type { FromExtensionWrapper, WebViewToExtensionMessage } from '@shared/messages';
-import { vscodeApi } from '../vscodeApi';
 
 /**
- * Transport of a Claude chat: the page runs in the webview of core's Claude chat editor.
- * - up:   `acquireVsCodeApi().postMessage(message)`; the editor sends it to the chat backend
- *         (AI CLI host) tagged with its chat id;
- * - down: the editor posts the `{ type: 'from-extension' }` wrapper into the page.
+ * Transport for a Claude UI tab.
+ *
+ * The app does not call `acquireVsCodeApi()`: it runs in an `<iframe srcdoc>` inside the terminal webview (one per
+ * Claude UI tab), so messages are relayed by the parent document:
+ * - up:   `parent.postMessage({ __claudeUi: tabId, message })`, which the
+ *         terminal webview forwards to the extension as `{ type: 'claudeUi' }`;
+ * - down: the parent posts the `{ type: 'from-extension' }` wrapper into this
+ *         iframe's window.
  */
 export class VSCodeTransport extends BaseTransport {
+    private readonly tabId: string;
     private readonly closedPromise: Promise<void>;
 
     override get closed(): Promise<void> {
@@ -17,7 +21,9 @@ export class VSCodeTransport extends BaseTransport {
     }
 
     private handleMessage = (event: MessageEvent<FromExtensionWrapper>) => {
-        // Only the editor posts into the page (core's webview relays it; its source is not a window here)
+        if (event.source !== window.parent) {
+            return;
+        }
         const data = event.data;
         if (!data || data.type !== 'from-extension') {
             return;
@@ -28,6 +34,7 @@ export class VSCodeTransport extends BaseTransport {
     constructor(atMentionEvents: EventEmitter<string>, selectionChangedEvents: EventEmitter<any>) {
         super(atMentionEvents, selectionChangedEvents);
 
+        this.tabId = window.UIC_BOOTSTRAP?.id ?? '';
         window.addEventListener('message', this.handleMessage);
 
         this.closedPromise = new Promise(() => {
@@ -36,7 +43,7 @@ export class VSCodeTransport extends BaseTransport {
     }
 
     protected send(message: WebViewToExtensionMessage): void {
-        vscodeApi().postMessage(message);
+        window.parent.postMessage({ __claudeUi: this.tabId, message }, '*');
     }
 
     override close(): void {

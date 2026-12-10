@@ -13,7 +13,7 @@ declare global {
     UIC_BOOTSTRAP?: {
       host?: 'sidebar' | 'editor' | 'panel';
       page?: string;
-      /** Id of the Claude chat editor; tags every message to the backend. */
+      /** Claude UI tab id in the terminal panel; tags every message to the host. */
       id?: string;
       /** Claude session id to reopen when the tab is rebuilt (webview reload, Agent mode toggle). */
       resume?: string;
