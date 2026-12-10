@@ -82,6 +82,9 @@ export const CLAUDE_UI_SETTINGS: readonly string[] = [
 	'search.useParentIgnoreFiles',
 ];
 
+/** Unread messages sub sessions left for their parent chats, by the parent's conversation id. */
+export type IClaudeSubSessionMail = Record<string, readonly { readonly from: string; readonly text: string; readonly at: number; readonly noted?: boolean }[]>;
+
 /** A `claude` CLI running in one of the window's terminals (see `setClaudeProcessRoots`). */
 export interface IClaudeProcessSession {
 	readonly pid: number;
@@ -158,6 +161,11 @@ export interface IAiCliHost {
 	 * fork that leaves it untouched. Undefined when its transcript is unknown or no CLI was found.
 	 */
 	recapClaude(target: { readonly tabId?: string; readonly sessionId?: string }, configuredCli: string): Promise<string | undefined>;
+
+	/** The sub sessions' mailboxes changed: all of them (the window keeps them for the next start) */
+	readonly onClaudeSubSessionMail: Event<IClaudeSubSessionMail>;
+	/** Mailboxes the window kept, added to the ones the host has */
+	restoreClaudeSubSessionMail(mail: IClaudeSubSessionMail): Promise<void>;
 
 	/** The shell pids of the window's terminals: the `claude` CLIs under them are reported. */
 	setClaudeProcessRoots(pids: readonly number[]): Promise<void>;

@@ -13,7 +13,7 @@ import { LogLevel } from '../../log/common/log.js';
 import { homedir } from 'os';
 import { FileAccess } from '../../../base/common/network.js';
 import { dirname, join } from '../../../base/common/path.js';
-import { IAiCliClaudeUiMessage, IAiCliClaudeUiState, IAiCliClaudeUiTabActivity, IAiCliClaudeUiTabRequest, IAiCliCommittedFile, IAiCliHost, IAiCliHostLogMessage, IAiCliHostPong, IClaudeCliLocation, IClaudeProcessUpdate } from '../common/aiCliHost.js';
+import { IAiCliClaudeUiMessage, IAiCliClaudeUiState, IAiCliClaudeUiTabActivity, IAiCliClaudeUiTabRequest, IAiCliCommittedFile, IAiCliHost, IAiCliHostLogMessage, IAiCliHostPong, IClaudeCliLocation, IClaudeProcessUpdate, IClaudeSubSessionMail } from '../common/aiCliHost.js';
 import { ClaudeUiBackend } from './claude/claudeUiBackend.js';
 import { locateClaudeCli } from './claudeCliLocator.js';
 import { IAiCliRendererResponse, RendererRequests } from '../common/rendererRequests.js';
@@ -81,6 +81,20 @@ export class AiCliHost extends Disposable implements IAiCliHost {
 		return recapClaudeSession(cli.path, configDir, sessionId, this.env, line => this.log(LogLevel.Info, line));
 	}
 
+	private readonly _onClaudeSubSessionMail = this._register(new Emitter<IClaudeSubSessionMail>());
+	readonly onClaudeSubSessionMail: Event<IClaudeSubSessionMail> = this._onClaudeSubSessionMail.event;
+
+	/** Mail the window kept, for a backend not created yet (it loads the Agent SDK: not before a chat needs it) */
+	private savedMail: IClaudeSubSessionMail | undefined;
+
+	async restoreClaudeSubSessionMail(mail: IClaudeSubSessionMail): Promise<void> {
+		if (this.claudeUiBackend) {
+			this.claudeUiBackend.restoreSubSessionMail(mail);
+		} else {
+			this.savedMail = { ...this.savedMail, ...mail };
+		}
+	}
+
 	private readonly _onClaudeProcessUpdate = this._register(new Emitter<IClaudeProcessUpdate>());
 	readonly onClaudeProcessUpdate: Event<IClaudeProcessUpdate> = this._onClaudeProcessUpdate.event;
 	private claudeProcesses: ClaudeProcessWatcher | undefined;
@@ -127,6 +141,11 @@ export class AiCliHost extends Disposable implements IAiCliHost {
 			this._register(backend.onMessage(message => this._onClaudeUiMessage.fire(message)));
 			this._register(backend.onTabRequest(request => this._onClaudeUiTabRequest.fire(request)));
 			this._register(backend.onTabActivity(activity => this._onClaudeUiTabActivity.fire(activity)));
+			this._register(backend.onSubSessionMail(mail => this._onClaudeSubSessionMail.fire(mail)));
+			if (this.savedMail) {
+				backend.restoreSubSessionMail(this.savedMail);
+				this.savedMail = undefined;
+			}
 			this.claudeUiBackend = backend;
 		}
 		return this.claudeUiBackend;

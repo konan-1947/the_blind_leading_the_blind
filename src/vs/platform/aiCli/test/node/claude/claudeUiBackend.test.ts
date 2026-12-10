@@ -141,6 +141,35 @@ suite('AiCli Claude UI backend', () => {
 		instantiation.dispose();
 	});
 
+	test('the sub sessions\' mail is kept by the window and comes back after a restart', () => {
+		const instantiation = createClaudeUiServices(new TestHost());
+		const webViews = instantiation.invokeFunction(accessor => accessor.get(IWebViewService));
+		const tabs = new ClaudeChatTabs();
+		let changes = 0;
+		const first = new ClaudeSubSessions(tabs, webViews, () => undefined, () => changes++);
+		webViews.receive('parent', { type: 'launch_claude', channelId: 'c1' });
+		webViews.receive('child', { type: 'launch_claude', channelId: 'c2' });
+		tabs.update('parent', { title: 'Main', sessionId: 's-parent' });
+		tabs.update('child', { title: 'Check', parentId: 'parent' });
+		first.sendToParent('c2', 'one');
+		first.promptNote('c1');
+		assert.strictEqual(changes, 2);
+		const saved = first.mailboxes();
+		assert.deepStrictEqual(Object.keys(saved), ['s-parent']);
+		assert.deepStrictEqual(saved['s-parent'].map(m => [m.from, m.text, m.noted]), [['Check', 'one', true]]);
+
+		// A restarted host: the same mail twice is kept once; a damaged entry is skipped
+		const second = new ClaudeSubSessions(tabs, webViews, () => undefined);
+		second.restoreMail(saved);
+		second.restoreMail({ ...saved, other: [{ from: 1, text: 'x', at: 0 } as never] });
+		assert.deepStrictEqual(second.mailboxes(), saved);
+		assert.match(second.readInbox('c1'), /From "Check".*\none/);
+
+		first.dispose();
+		second.dispose();
+		instantiation.dispose();
+	});
+
 	test('file search lists the folder with the bundled ripgrep and honours files.exclude', async () => {
 		const root = getRandomTestPath(await fs.realpath(tmpdir()), 'vsctests', 'aicli-claude-files');
 		await fs.mkdir(join(root, 'src', 'deep'), { recursive: true });

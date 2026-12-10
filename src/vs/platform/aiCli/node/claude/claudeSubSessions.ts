@@ -31,7 +31,7 @@ const MAIL_MAX_CHARS = 8000;
 /** Name of the read tool as Claude sees it */
 const READ_TOOL = 'mcp__tabs__read_sub_sessions';
 
-interface IMail {
+export interface IMail {
 	/** Title of the sub session that sent it */
 	readonly from: string;
 	readonly text: string;
@@ -96,7 +96,37 @@ export class ClaudeSubSessions implements SubSessionHost, IDisposable {
 		private readonly webViews: IWebViewService,
 		/** Asks the window to open a chat */
 		private readonly requestTab: (request: IAiCliClaudeUiTabRequest) => void,
+		/** The mailboxes changed (the window keeps them for the next start) */
+		private readonly onMailChanged: () => void = () => undefined,
 	) { }
+
+	/** Unread messages, by the parent's conversation id (tab ids change when chats are restored; the conversation does not) */
+	mailboxes(): Record<string, IMail[]> {
+		return Object.fromEntries([...this.mail].map(([sid, list]) => [sid, list.map(m => ({ ...m }))]));
+	}
+
+	/** Adds saved mailboxes (after a restart): messages already here are not added twice */
+	restoreMail(saved: Record<string, readonly IMail[]>): void {
+		for (const [sid, list] of Object.entries(saved ?? {})) {
+			if (!Array.isArray(list)) {
+				continue;
+			}
+			const box = this.mail.get(sid) ?? [];
+			const known = new Set(box.map(m => `${m.at}\0${m.from}\0${m.text}`));
+			for (const m of list) {
+				if (typeof m?.from === 'string' && typeof m.text === 'string' && typeof m.at === 'number' && !known.has(`${m.at}\0${m.from}\0${m.text}`)) {
+					box.push({ from: m.from, text: m.text, at: m.at, noted: m.noted === true || undefined });
+				}
+			}
+			box.sort((a, b) => a.at - b.at);
+			if (box.length > MAIL_PER_PARENT) {
+				box.splice(0, box.length - MAIL_PER_PARENT);
+			}
+			if (box.length) {
+				this.mail.set(sid, box);
+			}
+		}
+	}
 
 	isSubSession(channelId: string): boolean {
 		const tab = this.webViews.tabOfChannel(channelId);
@@ -111,6 +141,7 @@ export class ClaudeSubSessions implements SubSessionHost, IDisposable {
 			list.splice(0, list.length - MAIL_PER_PARENT);
 		}
 		this.mail.set(parentSid, list);
+		this.onMailChanged();
 		return `Left for "${this.title(parent)}" (${list.length} unread there). It was not started: it reads it when it needs to.`;
 	}
 
@@ -140,6 +171,9 @@ export class ClaudeSubSessions implements SubSessionHost, IDisposable {
 			} else {
 				this.mail.delete(sid);
 			}
+			if (taken.length) {
+				this.onMailChanged();
+			}
 		}
 		if (!taken.length) {
 			return from ? `No unread messages from "${from}".` : 'No unread messages from sub sessions.';
@@ -157,6 +191,7 @@ export class ClaudeSubSessions implements SubSessionHost, IDisposable {
 		for (const m of fresh) {
 			m.noted = true;
 		}
+		this.onMailChanged();
 		const by = new Map<string, number>();
 		for (const m of list) {
 			by.set(m.from, (by.get(m.from) ?? 0) + 1);
