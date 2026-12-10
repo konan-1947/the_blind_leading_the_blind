@@ -12,13 +12,15 @@ A code editor built on VS Code (Code - OSS 1.143.1) for working with AI CLI agen
 
 ## AI CLI features
 
-- **Pending changes:** files that Claude Code, OMP or any other CLI writes become *pending*. They open as an inline diff against the content before the AI touched them. Accept or reject each change (Ctrl+Y / Ctrl+N) or the whole file (Ctrl+Shift+Y / Ctrl+Shift+Z); go to the next or previous file with Alt+L / Alt+H. *View All AI Changes* shows every pending file in one multi-diff.
-- **AI CLI view** (secondary side bar): *AI Changes* lists pending files with their line counts and the session that wrote them; *Sessions* lists Claude Code and OMP sessions with their state (working, needs you, done).
-- **Agent mode:** keeps the agents (terminals, Claude chats, OMP tabs) in a locked editor group and opens files beside them. In the *Review* style changed files open as diffs; in the *Watch* style they open as plain editors.
-- **Agent terminals:** the terminal's "+" menu and profiles start Claude Code, OMP and other CLIs.
-- **Claude chat and OMP tabs:** graphical editors for Claude Code (through the bundled Agent SDK) and for OMP (off by default: `aiCli.omp.enabled`).
+The UI of the old *AI CLI Diff View* extension, built into the app.
+
+- **Agent mode, always on:** every window opens in Agent mode. The *Agent Terminal* panel fills the editor area with tabs for terminals, Claude Code chats and OMP; panes can be split. Files open beside it. Toggle it with *AI CLI: Toggle Agent Mode*.
+- **Watch or Review** (`aiCli.agentMode.style`, default *Watch (view only)*): in Watch, changed files open as file tabs inside the panel; in Review, they open as diffs.
+- **Pending changes:** files that Claude Code, OMP or any other CLI writes become *pending*. They show in *PENDING FILES* and in the panel's Pending overlay. The diff page (Monaco) lets you accept or reject each hunk (Ctrl+Y / Ctrl+N, F7 / Shift+F7) or the whole file (Ctrl+Shift+Y / Ctrl+Shift+Z); Alt+L / Alt+H go to the next or previous file.
+- **Sessions menu:** Claude Code and OMP sessions with their state (working, needs you, done).
+- **Claude chat and OMP tabs:** Claude Code through the bundled Agent SDK; OMP is off by default (`aiCli.omp.enabled`).
 - **Sounds** when a session needs you or finishes (`aiCli.soundNotifications`).
-- Settings are under `aiCli.*`. Settings, chat tabs and pending files from the old *AI CLI Diff View* extension are moved over the first time the app starts.
+- Settings are under `aiCli.*` and in the panel's Settings. Settings, chat tabs and pending files from the old extension are moved over the first time the app starts.
 - **Alt in terminals and chats:** the AI CLIs use Alt shortcuts. To keep a lone Alt press from focusing the menu bar, set `"window.customMenuBarAltFocus": false`.
 
 ## Build and run from source
