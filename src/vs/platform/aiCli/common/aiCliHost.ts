@@ -82,6 +82,13 @@ export const CLAUDE_UI_SETTINGS: readonly string[] = [
 	'search.useParentIgnoreFiles',
 ];
 
+/** A protocol message of a chat: `in` from the chat, `out` to it. */
+export interface IAiCliClaudeUiTabActivity {
+	readonly tabId: string;
+	readonly dir: 'in' | 'out';
+	readonly message: unknown;
+}
+
 export interface IAiCliHost {
 	/** Log lines of the host, written by the renderer to the "AI CLI Host" output. */
 	readonly onLog: Event<IAiCliHostLogMessage>;
@@ -120,6 +127,8 @@ export interface IAiCliHost {
 	/** Messages from the Claude chat backend to the chats. */
 	readonly onClaudeUiMessage: Event<IAiCliClaudeUiMessage>;
 	readonly onClaudeUiTabRequest: Event<IAiCliClaudeUiTabRequest>;
+	/** What the chats do: their protocol messages, stream events left out. */
+	readonly onClaudeUiTabActivity: Event<IAiCliClaudeUiTabActivity>;
 	setClaudeUiState(state: IAiCliClaudeUiState): Promise<void>;
 	/** A message from the chat `tabId` to the backend. */
 	sendClaudeUiMessage(tabId: string, message: unknown): Promise<void>;

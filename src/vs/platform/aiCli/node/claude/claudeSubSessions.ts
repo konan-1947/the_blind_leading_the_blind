@@ -61,6 +61,16 @@ export class ClaudeChatTabs {
 		this.tabs.set(tabId, { ...tab, ...Object.fromEntries(Object.entries(info).filter(([, value]) => value !== undefined)) });
 	}
 
+	/** The open chat showing the conversation `sessionId` */
+	tabOfSession(sessionId: string): string | undefined {
+		for (const [id, tab] of this.tabs) {
+			if (tab.sessionId === sessionId) {
+				return id;
+			}
+		}
+		return undefined;
+	}
+
 	close(tabId: string): void {
 		if (this.tabs.delete(tabId)) {
 			for (const listener of [...this.closeListeners]) {

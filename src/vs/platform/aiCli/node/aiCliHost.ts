@@ -13,7 +13,7 @@ import { LogLevel } from '../../log/common/log.js';
 import { homedir } from 'os';
 import { FileAccess } from '../../../base/common/network.js';
 import { dirname, join } from '../../../base/common/path.js';
-import { IAiCliClaudeUiMessage, IAiCliClaudeUiState, IAiCliClaudeUiTabRequest, IAiCliCommittedFile, IAiCliHost, IAiCliHostLogMessage, IAiCliHostPong, IClaudeCliLocation } from '../common/aiCliHost.js';
+import { IAiCliClaudeUiMessage, IAiCliClaudeUiState, IAiCliClaudeUiTabActivity, IAiCliClaudeUiTabRequest, IAiCliCommittedFile, IAiCliHost, IAiCliHostLogMessage, IAiCliHostPong, IClaudeCliLocation } from '../common/aiCliHost.js';
 import { ClaudeUiBackend } from './claude/claudeUiBackend.js';
 import { locateClaudeCli } from './claudeCliLocator.js';
 import { IAiCliRendererResponse, RendererRequests } from '../common/rendererRequests.js';
@@ -67,6 +67,8 @@ export class AiCliHost extends Disposable implements IAiCliHost {
 	readonly onClaudeUiMessage: Event<IAiCliClaudeUiMessage> = this._onClaudeUiMessage.event;
 	private readonly _onClaudeUiTabRequest = this._register(new Emitter<IAiCliClaudeUiTabRequest>());
 	readonly onClaudeUiTabRequest: Event<IAiCliClaudeUiTabRequest> = this._onClaudeUiTabRequest.event;
+	private readonly _onClaudeUiTabActivity = this._register(new Emitter<IAiCliClaudeUiTabActivity>());
+	readonly onClaudeUiTabActivity: Event<IAiCliClaudeUiTabActivity> = this._onClaudeUiTabActivity.event;
 	private claudeUiBackend: ClaudeUiBackend | undefined;
 	private claudeUiState: IAiCliClaudeUiState = { workspaceFolders: [], settings: {} };
 
@@ -84,6 +86,7 @@ export class AiCliHost extends Disposable implements IAiCliHost {
 			backend.setState(this.claudeUiState);
 			this._register(backend.onMessage(message => this._onClaudeUiMessage.fire(message)));
 			this._register(backend.onTabRequest(request => this._onClaudeUiTabRequest.fire(request)));
+			this._register(backend.onTabActivity(activity => this._onClaudeUiTabActivity.fire(activity)));
 			this.claudeUiBackend = backend;
 		}
 		return this.claudeUiBackend;
