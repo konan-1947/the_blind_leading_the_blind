@@ -211,7 +211,8 @@ suite('TelemetryService', () => {
 
 	test('common properties added to *all* events, simple event', function () {
 		const testAppender = new TestTelemetryAppender();
-		const service = new TelemetryService({ telemetryLevel: TelemetryLevel.USAGE,
+		const service = new TelemetryService({
+			telemetryLevel: TelemetryLevel.USAGE,
 			appenders: [testAppender],
 			commonProperties: { foo: 'JA!', get bar() { return Math.random() % 2 === 0; } }
 		}, undefined, TestProductService);
@@ -228,7 +229,8 @@ suite('TelemetryService', () => {
 
 	test('common properties added to *all* events, event with data', function () {
 		const testAppender = new TestTelemetryAppender();
-		const service = new TelemetryService({ telemetryLevel: TelemetryLevel.USAGE,
+		const service = new TelemetryService({
+			telemetryLevel: TelemetryLevel.USAGE,
 			appenders: [testAppender],
 			commonProperties: { foo: 'JA!', get bar() { return Math.random() % 2 === 0; } }
 		}, undefined, TestProductService);
@@ -246,7 +248,8 @@ suite('TelemetryService', () => {
 	});
 
 	test('TelemetryInfo comes from properties', function () {
-		const service = new TelemetryService({ telemetryLevel: TelemetryLevel.USAGE,
+		const service = new TelemetryService({
+			telemetryLevel: TelemetryLevel.USAGE,
 			appenders: [NullAppender],
 			commonProperties: {
 				sessionID: 'one',
@@ -262,7 +265,8 @@ suite('TelemetryService', () => {
 
 	test('setCommonProperty adds and removes property from subsequent events', function () {
 		const testAppender = new TestTelemetryAppender();
-		const service = new TelemetryService({ telemetryLevel: TelemetryLevel.USAGE,
+		const service = new TelemetryService({
+			telemetryLevel: TelemetryLevel.USAGE,
 			appenders: [testAppender],
 		}, undefined, TestProductService);
 
@@ -282,7 +286,8 @@ suite('TelemetryService', () => {
 	});
 
 	test('msftInternal reflects common properties set after construction', function () {
-		const service = new TelemetryService({ telemetryLevel: TelemetryLevel.USAGE,
+		const service = new TelemetryService({
+			telemetryLevel: TelemetryLevel.USAGE,
 			appenders: [NullAppender],
 		}, undefined, TestProductService);
 
