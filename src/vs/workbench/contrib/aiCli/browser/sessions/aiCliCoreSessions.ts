@@ -3,12 +3,16 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { localize } from '../../../../../nls.js';
 import { Event } from '../../../../../base/common/event.js';
 import { combinedDisposable, Disposable, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { createDecorator, IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
 import { ITerminalEditorService, ITerminalService } from '../../../terminal/browser/terminal.js';
 import { AiCliClaudeTerminals, terminalSessionKey } from './claudeTerminals.js';
+import { AiCliTabLinks } from './tabLinks.js';
+import { ILabelService } from '../../../../../platform/label/common/label.js';
+import { INotificationService } from '../../../../../platform/notification/common/notification.js';
 import { ILogService } from '../../../../../platform/log/common/log.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
@@ -38,6 +42,15 @@ export interface IAiCliSessionsService {
 	reveal(key: string): void;
 	close(key: string): void;
 	rename(key: string, title: string): void;
+	/** Sends `from`'s last answer (and the files it changed) into the chat `to` now */
+	sendResult(from: string, to: string): boolean;
+	/** The chat `target` gets `source`'s result when it finishes its next turn */
+	wait(source: string, target: string): boolean;
+	unwait(source: string, target: string): void;
+	/** Sessions the chat `target` waits for */
+	waitsFor(target: string): readonly string[];
+	/** Whether the session is a Claude chat (only chats take a result) */
+	isChat(key: string): boolean;
 	/** Sub session mailboxes of an older version (the extension's chats) */
 	importLegacyMail(mail: IClaudeSubSessionMail): Promise<void>;
 }
@@ -61,6 +74,7 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 	declare readonly _serviceBrand: undefined;
 
 	readonly monitor: AiCliSessionMonitor;
+	private readonly links: AiCliTabLinks;
 	readonly onDidChange: Event<void>;
 	private readonly hostListener = this._register(new MutableDisposable());
 	private readonly terminals: AiCliClaudeTerminals;
@@ -87,6 +101,8 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 		@IInstantiationService instantiationService: IInstantiationService,
 		@IConfigurationService private readonly configurationService: IConfigurationService,
 		@IStorageService private readonly storageService: IStorageService,
+		@ILabelService labelService: ILabelService,
+		@INotificationService notificationService: INotificationService,
 	) {
 		super();
 		this.monitor = this._register(new AiCliSessionMonitor({
@@ -102,7 +118,27 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 			get home() { return pathService.resolvedUserHome?.fsPath; },
 		}));
 
+		this.links = this._register(new AiCliTabLinks({
+			sessions: () => this.monitor.rows(),
+			lastAnswer: key => this.monitor.lastAnswer(key),
+			pendingFilesOf: key => this.diffService.pendingFilesOf(key),
+			relativePath: file => labelService.getUriLabel(file, { relative: true }),
+			// A restored chat not shown yet is not running: it is loaded first
+			send: (to, fromTitle, reason, body) => void this.claudeChats.load(to)
+				.then(async ready => {
+					if (!ready) {
+						notificationService.warn(localize('aiCli.resultNotSent', "The result of \"{0}\" was not sent: the chat did not start.", fromTitle));
+						return;
+					}
+					const host = await this.hostService.host();
+					await host.sendClaudeTabResult(to, fromTitle, reason, body);
+				})
+				.catch(error => this.logService.error('[aiCli] result not sent', error)),
+			notify: message => notificationService.info(message),
+			onTurnEnd: this.monitor.onTurnEnd,
+		}));
 		this.onDidChange = Event.any(
+			this.links.onDidChange,
 			this.monitor.onDidChange,
 			this.claudeChats.onDidChangeChats,
 			Event.map(terminalService.onAnyInstanceTitleChange, () => undefined),
@@ -118,6 +154,9 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 			}
 		}));
 		this.terminals = this._register(instantiationService.createInstance(AiCliClaudeTerminals, this.monitor));
+		// A closed chat or terminal stops waiting and is not waited for
+		this._register(this.monitor.onDidChange(() => this.links.prune()));
+		this._register(this.claudeChats.onDidChangeChats(() => this.links.prune()));
 		this._register(this.monitor.onTurnEnd(key => {
 			this.scheduleTitle(key);
 			this.scheduleRecap(key);
@@ -140,6 +179,26 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 
 	get activeKey(): string | undefined {
 		return this.monitor.tabsActiveId();
+	}
+
+	sendResult(from: string, to: string): boolean {
+		return this.links.sendResult(from, to);
+	}
+
+	wait(source: string, target: string): boolean {
+		return this.links.wait(source, target);
+	}
+
+	unwait(source: string, target: string): void {
+		this.links.unwait(source, target);
+	}
+
+	waitsFor(target: string): readonly string[] {
+		return this.links.waitsFor(target);
+	}
+
+	isChat(key: string): boolean {
+		return this.links.isChat(key);
 	}
 
 	reveal(key: string): void {

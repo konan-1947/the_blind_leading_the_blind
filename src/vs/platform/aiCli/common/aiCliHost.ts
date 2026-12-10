@@ -162,6 +162,12 @@ export interface IAiCliHost {
 	 */
 	recapClaude(target: { readonly tabId?: string; readonly sessionId?: string }, configuredCli: string): Promise<string | undefined>;
 
+	/**
+	 * Sends `body` into the chat `toTabId` as a `<tab-result>` block (queued by the CLI while a turn
+	 * runs): the result of another session, sent or waited for from the Sessions view.
+	 */
+	sendClaudeTabResult(toTabId: string, fromTitle: string, reason: 'send' | 'watch', body: string): Promise<void>;
+
 	/** The sub sessions' mailboxes changed: all of them (the window keeps them for the next start) */
 	readonly onClaudeSubSessionMail: Event<IClaudeSubSessionMail>;
 	/** Mailboxes the window kept, added to the ones the host has */

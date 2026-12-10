@@ -11,7 +11,7 @@ import { IInstantiationService } from '../../../instantiation/common/instantiati
 import { IAiCliClaudeUiMessage, IAiCliClaudeUiState, IAiCliClaudeUiTabActivity, IAiCliClaudeUiTabRequest, IClaudeSubSessionMail } from '../../common/aiCliHost.js';
 import { IClaudeAgentService } from './services/claude/ClaudeAgentService.js';
 import { IClaudeSdkService } from './services/claude/ClaudeSdkService.js';
-import { ClaudeChatTabs, ClaudeSubSessions } from './claudeSubSessions.js';
+import { ClaudeChatTabs, ClaudeSubSessions, postTabResult } from './claudeSubSessions.js';
 import { VSCodeTransport } from './services/claude/transport/VSCodeTransport.js';
 import { ClaudeUiLogLevel, IClaudeUiHost, IClaudeUiWorkspaceFolder } from './services/claudeUiHost.js';
 import { createClaudeUiServices } from './services/serviceRegistry.js';
@@ -143,6 +143,11 @@ export class ClaudeUiBackend extends Disposable {
 	releaseTab(tabId: string): void {
 		this.webViews.releaseTab(tabId);
 		this.tabs.close(tabId);
+	}
+
+	/** A `<tab-result>` block into a chat */
+	sendTabResult(toTabId: string, fromTitle: string, reason: string, body: string): void {
+		postTabResult(this.webViews, toTabId, fromTitle, reason, body);
 	}
 
 	/** Mailboxes saved by the window (added to the ones here) */

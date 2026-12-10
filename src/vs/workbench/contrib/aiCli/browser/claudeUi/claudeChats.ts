@@ -3,6 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { DeferredPromise, raceTimeout } from '../../../../../base/common/async.js';
 import { CancellationToken } from '../../../../../base/common/cancellation.js';
 import { Emitter, Event } from '../../../../../base/common/event.js';
 import { Disposable, DisposableStore, MutableDisposable } from '../../../../../base/common/lifecycle.js';
@@ -24,6 +25,8 @@ import { IAiCliAgentModeService } from '../agentMode/agentModeService.js';
 import { claudeChatAppearanceCss, readClaudeChatAppearance } from '../../common/claudeChatAppearance.js';
 
 export const CLAUDE_CHAT_VIEW_TYPE = 'aiCli.claudeChat';
+/** How long a chat may take to start before something sent to it is given up */
+const LOAD_TIMEOUT_MS = 20_000;
 
 /** Message key (and style element id) of the `aiCli.claude.chat.*` style sheet sent to a chat page */
 const APPEARANCE_MESSAGE = 'aiCliAppearance';
@@ -80,6 +83,8 @@ export interface IAiCliClaudeChats {
 	open(options?: IClaudeChatOpenOptions): void;
 	/** Brings an open chat to front */
 	reveal(id: string): void;
+	/** Gets a chat running (a restored one runs once shown: it is shown without the focus); false when it did not start */
+	load(id: string): Promise<boolean>;
 	close(id: string): void;
 	/** `auto`: a title the chat or Haiku gave, which does not replace one the user gave */
 	rename(id: string, title: string, auto?: boolean): void;
@@ -88,6 +93,8 @@ export interface IAiCliClaudeChats {
 interface IChat {
 	readonly input: WebviewInput;
 	state: IClaudeChatState;
+	/** Settled once the chat's page has sent its first message (it is running) */
+	readonly ready?: DeferredPromise<void>;
 }
 
 /**
@@ -99,6 +106,8 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 	declare readonly _serviceBrand: undefined;
 
 	private readonly openChats = new Map<string, IChat>();
+	/** Readiness of restored chats being loaded, before their editor attaches */
+	private readonly pendingReady = new Map<string, DeferredPromise<void>>();
 	private readonly _onDidChangeChats = this._register(new Emitter<void>());
 	readonly onDidChangeChats: Event<void> = this._onDidChangeChats.event;
 	private readonly hostListeners = this._register(new MutableDisposable<DisposableStore>());
@@ -184,7 +193,8 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 	}
 
 	private attach(input: WebviewInput, state: IClaudeChatState, options: IClaudeChatOpenOptions): void {
-		const chat: IChat = { input, state };
+		const chat: IChat = { input, state, ready: this.pendingReady.get(state.id) ?? new DeferredPromise<void>() };
+		this.pendingReady.delete(state.id);
 		this.openChats.set(state.id, chat);
 		this._onDidChangeChats.fire();
 		this.saveState(chat);
@@ -198,6 +208,7 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 
 		const store = new DisposableStore();
 		store.add(input.webview.onMessage(({ message }) => {
+			void chat.ready?.complete();
 			void this.hostService.host().then(host => host.sendClaudeUiMessage(state.id, message)).catch(error => this.logService.error('[aiCli] Claude chat message not delivered', error));
 		}));
 		store.add(input.onWillDispose(() => {
@@ -279,6 +290,22 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 				}
 				break;
 		}
+	}
+
+	async load(id: string): Promise<boolean> {
+		const open = this.openChats.get(id);
+		if (open) {
+			return raceTimeout(open.ready!.p.then(() => true), LOAD_TIMEOUT_MS, () => false).then(ready => !!ready);
+		}
+		const restored = this.allChats().find(chat => chat.state.id === id);
+		if (!restored) {
+			return false;
+		}
+		// A restored chat runs once its editor is shown: show it, without taking the focus
+		const ready = this.pendingReady.get(id) ?? new DeferredPromise<void>();
+		this.pendingReady.set(id, ready);
+		this.webviewWorkbenchService.revealWebview(restored.input, restored.input.group ?? ACTIVE_GROUP, true);
+		return !!(await raceTimeout(ready.p.then(() => true), LOAD_TIMEOUT_MS));
 	}
 
 	reveal(id: string): void {
