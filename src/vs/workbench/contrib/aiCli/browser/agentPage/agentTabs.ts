@@ -424,6 +424,7 @@ export class AiCliAgentTabs extends Disposable implements IAiCliAgentTabs {
 			// After a host restart the shell is not there to restart: start it again
 			const known = (await host.snapshotPtys([id])).length > 0;
 			await (known ? host.restartPty(id) : host.createPty({ id, cwd: this.cwd(), cols: rec.cols, rows: rec.rows, shell: await this.shell() }));
+			await this.readPid(host, rec);
 		});
 	}
 
@@ -671,11 +672,20 @@ export class AiCliAgentTabs extends Disposable implements IAiCliAgentTabs {
 		await this.host(async host => {
 			await this.listenToHost();
 			await host.createPty({ id: rec.id, cwd: this.cwd(), cols: rec.cols, rows: rec.rows, shell });
+			await this.readPid(host, rec);
 			if (command && this.records.has(rec.id)) {
 				// The pty buffers input until the shell reads it, so the command runs once it starts
 				await host.writePty(rec.id, command + '\r');
 			}
 		});
+	}
+
+	/** The shell's pid: a `claude` the host finds under it is the session of this tab */
+	private async readPid(host: IAiCliHost, rec: ITabRecord): Promise<void> {
+		const [snap] = await host.snapshotPtys([rec.id]);
+		if (this.records.get(rec.id) === rec && !rec.exited) {
+			rec.pid = snap?.pid;
+		}
 	}
 
 	private async listenToHost(): Promise<void> {

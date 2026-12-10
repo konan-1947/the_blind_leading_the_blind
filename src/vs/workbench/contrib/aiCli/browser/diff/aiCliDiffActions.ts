@@ -9,12 +9,12 @@ import { KeyCode, KeyMod } from '../../../../../base/common/keyCodes.js';
 import { basename } from '../../../../../base/common/resources.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { localize, localize2 } from '../../../../../nls.js';
-import { Action2, MenuId, registerAction2 } from '../../../../../platform/actions/common/actions.js';
+import { Action2, registerAction2 } from '../../../../../platform/actions/common/actions.js';
 import { ContextKeyExpr } from '../../../../../platform/contextkey/common/contextkey.js';
 import { ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
 import { KeybindingWeight } from '../../../../../platform/keybinding/common/keybindingsRegistry.js';
 import { IProgressService, ProgressLocation } from '../../../../../platform/progress/common/progress.js';
-import { AiCliAgentModeReview, AiCliDiffEditorActive, AiCliHasPending, AiCliMultiDiffItem, AiCliOmpFocused } from '../../common/aiCli.js';
+import { AiCliAgentModeReview, AiCliDiffEditorActive, AiCliHasPending, AiCliOmpFocused } from '../../common/aiCli.js';
 import { IAiCliDiffEditorService } from './aiCliDiffEditorService.js';
 
 /**
@@ -71,7 +71,6 @@ class AcceptFileAction extends FileAction {
 				primary: KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyY,
 				weight,
 			},
-			menu: { id: MenuId.MultiDiffEditorFileToolbar, when: AiCliMultiDiffItem, group: 'navigation', order: 1 },
 		});
 	}
 
@@ -99,7 +98,6 @@ class RevertFileAction extends FileAction {
 				primary: KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyZ,
 				weight,
 			},
-			menu: { id: MenuId.MultiDiffEditorFileToolbar, when: AiCliMultiDiffItem, group: 'navigation', order: 2 },
 		});
 	}
 

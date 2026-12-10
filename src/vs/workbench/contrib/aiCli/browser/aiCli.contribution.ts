@@ -5,7 +5,6 @@
 
 import { Disposable } from '../../../../base/common/lifecycle.js';
 import { localize } from '../../../../nls.js';
-import { registerAction2 } from '../../../../platform/actions/common/actions.js';
 import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
 import { Registry } from '../../../../platform/registry/common/platform.js';
 import { EditorExtensions, IEditorFactoryRegistry } from '../../../common/editor.js';
@@ -24,12 +23,11 @@ import { AiCliDiffEditorInputSerializer } from './diff/aiCliDiffEditorInput.js';
 import { IAiCliDiffEditorService } from './diff/aiCliDiffEditorService.js';
 import { AiCliDiffEditorService } from './diff/aiCliDiffWebviewService.js';
 import { AiCliDiffService, IAiCliDiffService } from './diff/aiCliDiffService.js';
-import { AiCliMultiDiffSource, ViewAllAiChangesAction } from './diff/aiCliMultiDiffSource.js';
 import { AiCliBesideEditorsStatusBarEntry, registerAgentModeActions } from './agentMode/agentModeActions.js';
 import { AiCliAgentModeService } from './agentMode/agentMode.js';
 import { AiCliAgentModeRouting } from './agentMode/agentModeRouting.js';
 import { IAiCliAgentModeService } from './agentMode/agentModeService.js';
-import { AiCliWatchFileTabs, IAiCliWatchFileTabs, registerWatchFileTabActions } from './agentMode/watchFileTabs.js';
+import { AiCliAgentPages, IAiCliAgentPages, registerAgentPageCommands } from './agentPage/agentPages.js';
 import { AiCliMermaidPreviewProvider, registerMermaidPreview } from './preview/aiCliMermaidPreview.js';
 import { AiCliWorkspaceWatcher, IAiCliWorkspaceWatcher } from './watcher/aiCliWorkspaceWatcher.js';
 
@@ -89,7 +87,8 @@ registerSingleton(IAiCliDiffEditorService, AiCliDiffEditorService, Instantiation
 registerSingleton(IAiCliWorkspaceWatcher, AiCliWorkspaceWatcher, InstantiationType.Eager);
 // Eager: it cleans up what earlier versions of Agent mode left (every window then starts in it, see AiCliAgentModeStartup)
 registerSingleton(IAiCliAgentModeService, AiCliAgentModeService, InstantiationType.Eager);
-registerSingleton(IAiCliWatchFileTabs, AiCliWatchFileTabs, InstantiationType.Eager);
+// The open Agent pages, to send them files (Watch's file tabs)
+registerSingleton(IAiCliAgentPages, AiCliAgentPages, InstantiationType.Delayed);
 
 // The diff page is a webview editor (shown by the webview editor pane)
 Registry.as<IEditorFactoryRegistry>(EditorExtensions.EditorFactory).registerEditorSerializer(AI_CLI_DIFF_EDITOR_INPUT_ID, AiCliDiffEditorInputSerializer);
@@ -104,20 +103,17 @@ class AiCliDiffEditorServiceStarter implements IWorkbenchContribution {
 		@IAiCliDiffEditorService _service: IAiCliDiffEditorService,
 		@IAiCliWorkspaceWatcher _watcher: IAiCliWorkspaceWatcher,
 		@IAiCliAgentModeService _agentMode: IAiCliAgentModeService,
-		@IAiCliWatchFileTabs _watchTabs: IAiCliWatchFileTabs,
 	) { }
 }
 
 registerWorkbenchContribution2(AiCliDiffEditorServiceStarter.ID, AiCliDiffEditorServiceStarter, WorkbenchPhase.AfterRestored);
 registerWorkbenchContribution2(AiCliBaselineProvider.ID, AiCliBaselineProvider, WorkbenchPhase.BlockStartup);
 registerWorkbenchContribution2(AiCliMermaidPreviewProvider.ID, AiCliMermaidPreviewProvider, WorkbenchPhase.BlockStartup);
-registerWorkbenchContribution2(AiCliMultiDiffSource.ID, AiCliMultiDiffSource, WorkbenchPhase.BlockStartup);
 registerWorkbenchContribution2(AiCliBesideEditorsStatusBarEntry.ID, AiCliBesideEditorsStatusBarEntry, WorkbenchPhase.AfterRestored);
 registerWorkbenchContribution2(AiCliAgentModeRouting.ID, AiCliAgentModeRouting, WorkbenchPhase.AfterRestored);
 
 registerAiCliBridgeCommands();
 registerAiCliDiffActions();
-registerAction2(ViewAllAiChangesAction);
 registerAgentModeActions();
-registerWatchFileTabActions();
+registerAgentPageCommands();
 registerMermaidPreview();

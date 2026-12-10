@@ -7,7 +7,6 @@ import { Disposable } from '../../../../../base/common/lifecycle.js';
 import { isEqual } from '../../../../../base/common/resources.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { isCodeEditor } from '../../../../../editor/browser/editorBrowser.js';
-import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { IContextKeyService } from '../../../../../platform/contextkey/common/contextkey.js';
 import { ITextEditorOptions } from '../../../../../platform/editor/common/editor.js';
 import { IFileService } from '../../../../../platform/files/common/files.js';
@@ -21,7 +20,6 @@ import { ACTIVE_GROUP, IEditorService } from '../../../../services/editor/common
 import { ITextEditorService } from '../../../../services/textfile/common/textEditorService.js';
 import { FILE_EDITOR_INPUT_ID } from '../../../files/common/files.js';
 import { AiCliAgentModeActive, AiCliHasPending, AiCliPendingCount } from '../../common/aiCli.js';
-import { AiCliSetting } from '../../common/aiCliConfiguration.js';
 import { AiCliDiffEditorInput } from './aiCliDiffEditorInput.js';
 import { IAiCliDiffEditorService, IOpenAiCliDiffOptions } from './aiCliDiffEditorService.js';
 import { IAiCliDiffService } from './aiCliDiffService.js';
@@ -44,7 +42,6 @@ export class AiCliDiffEditorService extends Disposable implements IAiCliDiffEdit
 		@IContextKeyService private readonly contextKeyService: IContextKeyService,
 		@IAiCliDiffService private readonly diffModel: IAiCliDiffService,
 		@INotificationService private readonly notificationService: INotificationService,
-		@IConfigurationService private readonly configurationService: IConfigurationService,
 	) {
 		super();
 
@@ -303,9 +300,8 @@ export class AiCliDiffEditorService extends Disposable implements IAiCliDiffEdit
 		if (!this.diffModel.has(active.resource)) {
 			return;
 		}
-		// Watch style shows pending files as they are (file tabs), not as diffs.
-		if (this.contextKeyService.getContextKeyValue<boolean>(AiCliAgentModeActive.key)
-			&& this.configurationService.getValue<string>(AiCliSetting.AgentModeStyle) === 'watch') {
+		// In Agent mode files go into the Agent panel instead (agentModeRouting.ts), as in the extension
+		if (this.contextKeyService.getContextKeyValue<boolean>(AiCliAgentModeActive.key)) {
 			return;
 		}
 		const replacement = AiCliDiffEditorInput.create(this.instantiationService, active.resource);

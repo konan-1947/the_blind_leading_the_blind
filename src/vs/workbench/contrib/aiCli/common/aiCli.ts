@@ -15,8 +15,6 @@ export const AI_CLI_DIFF_VIEW_TYPE = 'aiCli.diffEditor';
 /** The active editor is an AI CLI diff (`activeWebviewPanelId` holds the view type of the active webview editor). */
 export const AiCliDiffEditorActive = ContextKeyExpr.equals('activeWebviewPanelId', AI_CLI_DIFF_VIEW_TYPE);
 
-/** Set on the files of the "All AI Changes" multi diff (their header toolbar). */
-export const AiCliMultiDiffItem = new RawContextKey<boolean>('aiCli.multiDiffItem', false);
 
 export const AiCliHasPending = new RawContextKey<boolean>('aiCli.hasPending', false, localize('aiCli.hasPending', "Whether there are pending AI CLI changes"));
 export const AiCliPendingCount = new RawContextKey<number>('aiCli.pendingCount', 0, localize('aiCli.pendingCount', "Number of files with pending AI CLI changes"));

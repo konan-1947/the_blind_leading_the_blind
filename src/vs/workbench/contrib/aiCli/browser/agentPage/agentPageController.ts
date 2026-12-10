@@ -10,6 +10,7 @@ import { URI } from '../../../../../base/common/uri.js';
 import { localize } from '../../../../../nls.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { IContextKey, IContextKeyService } from '../../../../../platform/contextkey/common/contextkey.js';
+import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { ILogService } from '../../../../../platform/log/common/log.js';
 import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
 import { IQuickInputService } from '../../../../../platform/quickinput/common/quickInput.js';
@@ -25,6 +26,7 @@ import { IWebview } from '../../../webview/browser/webview.js';
 import { AiCliOmpFocused } from '../../common/aiCli.js';
 import { IAiCliHostService } from '../../common/aiCliHostService.js';
 import { IAiCliAgentModeService } from '../agentMode/agentModeService.js';
+import { AgentPageFeatures } from './agentPageFeatures.js';
 import { AgentPageSettings } from './agentPageSettings.js';
 import { AgentLayoutNode, IAiCliAgentTabs } from './agentTabs.js';
 import { agentMediaRoot, agentUiWebview, IAgentUiModule } from './agentUi.js';
@@ -61,6 +63,8 @@ export class AgentPageController extends Disposable {
 	/** Tab messages held back while a rebuilt page waits for its `restoreSessions` snapshot */
 	private restoreQueue: unknown[] | undefined;
 	private readonly settings: AgentPageSettings;
+	/** Sessions menu, Pending Files, file tabs, diff and file previews */
+	private readonly features: AgentPageFeatures;
 	private lastTerminalFocused = false;
 	private windowBlurredAt = 0;
 	private blurTimer: ReturnType<typeof setTimeout> | undefined;
@@ -84,9 +88,11 @@ export class AgentPageController extends Disposable {
 		@IOpenerService private readonly openerService: IOpenerService,
 		@IEditorService private readonly editorService: IEditorService,
 		@IContextKeyService contextKeyService: IContextKeyService,
+		@IInstantiationService instantiationService: IInstantiationService,
 	) {
 		super();
 		this.settings = new AgentPageSettings(ui, storageService, configurationService);
+		this.features = this._register(instantiationService.createInstance(AgentPageFeatures, target.kind, ui, (msg: unknown) => this.post(msg), () => this.monacoTheme));
 		this.ompFocused = AiCliOmpFocused.bindTo(contextKeyService);
 		this._register({ dispose: () => this.ompFocused.reset() });
 
@@ -146,7 +152,7 @@ export class AgentPageController extends Disposable {
 	}
 
 	toggleDiffPreview(): void {
-		this.post({ type: 'toggleDiffPreview' });
+		this.features.toggleDiffPreview();
 	}
 
 	protected post(msg: unknown): void {
@@ -247,8 +253,11 @@ export class AgentPageController extends Disposable {
 		await this.editorService.openEditor({ resource: uri, options: { pinned: false, selection: line ? { startLineNumber: line, startColumn: 1 } : undefined } });
 	}
 
-	/** Messages the later parts of the port handle (chats, OMP, files, sessions) */
+	/** The page's features (agentPageFeatures.ts) */
 	protected onOtherMessage(msg: Msg): void {
+		if (this.features.handle(msg)) {
+			return;
+		}
 		this.logService.trace(`[aiCli] Agent page: unhandled message ${String(msg.type)}`);
 	}
 
@@ -262,6 +271,7 @@ export class AgentPageController extends Disposable {
 				this.tabs.pageReset();
 				void this.restoreSessions();
 				this.postAgentModeState();
+				this.features.onReady();
 				if (this.focusWhenReady) {
 					this.focusWhenReady = false;
 					this.post({ type: 'focusTerminal' });

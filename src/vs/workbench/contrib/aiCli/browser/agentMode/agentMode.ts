@@ -20,6 +20,8 @@ import { IEditorGroupsService } from '../../../../services/editor/common/editorG
 import { IEditorService, SIDE_GROUP } from '../../../../services/editor/common/editorService.js';
 import { ILifecycleService, LifecyclePhase } from '../../../../services/lifecycle/common/lifecycle.js';
 import { IViewsService } from '../../../../services/views/common/viewsService.js';
+import { IWorkbenchLayoutService, Parts } from '../../../../services/layout/browser/layoutService.js';
+import { IViewDescriptorService, ViewContainerLocation } from '../../../../common/views.js';
 import { AiCliAgentModeActive } from '../../common/aiCli.js';
 import { AiCliSetting } from '../../common/aiCliConfiguration.js';
 import { LEGACY_EXTENSION_ID } from '../../common/legacyTabs.js';
@@ -79,6 +81,8 @@ export class AiCliAgentModeService extends Disposable implements IAiCliAgentMode
 		@ILifecycleService private readonly lifecycleService: ILifecycleService,
 		@INotificationService private readonly notificationService: INotificationService,
 		@ILogService private readonly logService: ILogService,
+		@IWorkbenchLayoutService private readonly layoutService: IWorkbenchLayoutService,
+		@IViewDescriptorService private readonly viewDescriptorService: IViewDescriptorService,
 	) {
 		super();
 		this.activeContext = AiCliAgentModeActive.bindTo(contextKeyService);
@@ -110,6 +114,7 @@ export class AiCliAgentModeService extends Disposable implements IAiCliAgentMode
 		this._onDidChange.fire(true);
 		try {
 			await this.hideEditorTabs();
+			this.closeEmptySideBar();
 			await this.openPanel(generation);
 		} catch (error) {
 			this.logService.error('[aiCli] Agent mode: could not be turned on', error);
@@ -242,6 +247,21 @@ export class AiCliAgentModeService extends Disposable implements IAiCliAgentMode
 	}
 
 	// --- Editor tabs
+
+	/**
+	 * The "AI CLI" view hides in Agent mode (its page is the panel now). The extension's view left
+	 * its side bar empty, which VS Code then closed: when it sits alone in the secondary side bar, close it.
+	 */
+	private closeEmptySideBar(): void {
+		const container = this.viewDescriptorService.getViewContainerByViewId(AI_CLI_TERMINAL_VIEW_ID);
+		if (!container || this.viewDescriptorService.getViewContainerLocation(container) !== ViewContainerLocation.AuxiliaryBar) {
+			return;
+		}
+		const shown = this.viewDescriptorService.getViewContainerModel(container).visibleViewDescriptors;
+		if (shown.every(view => view.id === AI_CLI_TERMINAL_VIEW_ID) && this.viewsService.isViewContainerVisible(container.id)) {
+			this.layoutService.setPartHidden(true, Parts.AUXILIARYBAR_PART);
+		}
+	}
 
 	private async hideEditorTabs(): Promise<void> {
 		if (this.configurationService.getValue(SHOW_TABS) !== 'none') {
