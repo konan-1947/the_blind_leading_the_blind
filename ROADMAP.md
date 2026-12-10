@@ -9,11 +9,11 @@ Biến bản fork VS Code 1.143.1 này thành app riêng tên **"The Blind Leadi
 
 1. **Fork sạch:** không AI tích hợp sẵn của Microsoft (Copilot, chat, lm, agent…), không dịch vụ online/telemetry của Microsoft. Kho extension dùng Open VSX. *(đã xong, xem Checkpoint 0)*
 2. **Tính năng AI duy nhất là "AI CLI Diff View"**: xem diff inline kiểu Cursor cho mọi file mà AI CLI agent sửa. Nguồn là extension của chủ dự án (`../claude_diff_view_vscode_extension`, đã **archive**, không phát hành marketplace nữa).
-3. **Chuyển hẳn tính năng vào core** (`src/vs/workbench/contrib/aiCliDiff/`), làm dần từng phần. Khi xong thì xoá extension khỏi app. Không giữ lớp API trung gian hay đường lui về webview.
+3. **Chuyển hẳn tính năng vào core** (`src/vs/workbench/contrib/aiCli/`, `src/vs/platform/aiCli/`), làm dần từng phần. Khi xong thì xoá extension khỏi app. Không giữ lớp API trung gian hay đường lui về webview. *(đã xong 2026-12-10, xem Checkpoint 3–7)*
 
 ### Nguyên tắc đã chốt
 - Ưu tiên **xoá triệt để** thay vì giữ shim tương thích. Không đưa lại `vscode.chat`, `vscode.lm`, Integrated Browser, `platform/github`, `defaultAccount`.
-- Trong giai đoạn chuyển tiếp, extension built-in gọi sang core bằng **command nội bộ** (`_aiCliDiff.*`), không mở proposed API mới. Mỗi phần đã có bản native thì xoá ngay phần tương ứng trong extension.
+- Trong giai đoạn chuyển tiếp, extension built-in gọi sang core bằng **command nội bộ** (`_aiCli.*`), không mở proposed API mới. Mỗi phần đã có bản native thì xoá ngay phần tương ứng trong extension. (Giai đoạn này đã hết: extension bị xoá ở CP11.)
 - Git: chỉ commit/push khi người dùng yêu cầu rõ.
 - Báo cáo các lần dọn dẹp: [vscodium/cleanup-reports/](vscodium/cleanup-reports/).
 
@@ -70,33 +70,15 @@ Mục đích: app luôn chạy được trong lúc chuyển dần sang core.
 - `@anthropic-ai/claude-agent-sdk` có điều khoản riêng (`SEE LICENSE IN README.md`), cần đọc trước khi đóng gói vào app.
 - Checkpoint 3–6 được lập theo bản 5.1.1; bản `dev` thêm Claude UI, OMP (`src/omp2/`), Sessions (`src/sessions/`), attribution (`src/diff/attributionLedger.ts`), kiểu Watch của Agent mode, nên cần lập lại các checkpoint này.
 
-### Checkpoint 3 — Giao diện diff native (lợi nhiều nhất)
-Vì sao: hiện mỗi file diff là một iframe chứa riêng một bản Monaco, bật `retainContextWhenHidden`; diff Myers O(n²) chạy trong extension host.
-- [ ] `contrib/aiCliDiff/`: EditorPane riêng bọc `DiffEditorWidget` chế độ inline, nút Accept/Revert từng hunk và cả file, next/prev
-- [ ] Tính diff bằng `IEditorWorkerService.computeDiff` (worker của core), bỏ `hunkCalculator.ts` và thư viện `diff`
-- [ ] Extension mở diff qua command `_aiCliDiff.open(uri, baseline)`; nhận kết quả accept/revert qua command ngược lại
-- [ ] Xem tổng hợp: dùng `multiDiffEditor` của core, bỏ `aggregateDiff.js`
-- [ ] Xoá `diffWebviewPanel.ts`, `res/webview/diff.monaco.*`, Monaco trong extension
-- [ ] Đo lại, so với mốc ở Checkpoint 2
-
-### Checkpoint 4 — Trạng thái và watcher vào core
-- [x] Service `IAiCliDiffService` (thay `diffManager.ts`): baseline, pending, accept/revert qua `ITextFileService`
-- [x] Watcher dùng `IFileService`: baseline scan, burst detection, git branch, gitignore/includedPaths/excludedPaths, giới hạn số dòng
-- [x] Chuyển setting `ai-cli-diff-view.*` sang core (giữ nguyên tên để không mất cấu hình cũ, hoặc đổi tên kèm migration)
-- [x] Xoá `watcher/*`, `diff/*` trong extension (còn `diffManager.ts` mỏng và phần preview của Agent mode); command bắc cầu `_aiCli.*` còn cho tới khi các view của extension vào core
-
-### Checkpoint 5 — Views, lệnh, phím tắt native
-- [ ] Pending Files và NavBar thành ViewPane native (list/tree); nút trên thanh tiêu đề editor, status bar
-- [ ] Command và keybinding đăng ký trong core; kiểm tra trùng phím (Alt+H, Alt+L, Ctrl+Shift+Y/Z/A…)
-- [ ] Layout mặc định: view mở sẵn ở auxiliary bar; trang Welcome giới thiệu tính năng
-
-### Checkpoint 6 — Terminal agent
-- [ ] Chốt cách làm: dùng terminal của core (bỏ node-pty riêng, xterm webview) và dời các tính năng phụ (preview file/diff, nhiều phiên, cài font) ra chỗ khác, hay viết view terminal riêng trên `ITerminalService`
-- [ ] Chuyển xong thì **xoá hẳn extension** khỏi `extensions/` và `build/npm/dirs.ts`
-
-### Checkpoint 7 — Build và kiểm thử
-- [ ] Smoke test: agent sửa file thì diff tự mở; accept/revert từng hunk và cả file; Pending Files, next/prev; terminal agent; preview, mermaid; burst khi đổi git branch
-- [ ] Đóng gói bằng `gulp vscode-linux-x64` và chạy thử bản đã đóng gói
+### Checkpoint 3–7 — Đưa tính năng vào core và xoá extension ✅ (2026-12-10)
+Các mục cũ ở đây được thay bằng kế hoạch chi tiết (Checkpoint 3–12 của [kế hoạch](docs/superpowers/plans/2026-12-09-ai-cli-diff-view-native-port.md)), làm theo bản `dev` 6.3.1.
+- [x] Diff native: editor diff inline của core, Accept/Reject từng hunk và cả file, next/prev hunk và file, "View All AI Changes" bằng multi-diff; diff tính bằng worker của core
+- [x] Trạng thái và watcher vào core (`IAiCliDiffService`, `aiCliWorkspaceWatcher`, git HEAD watcher); setting `ai-cli-diff-view.*` chuyển sang `aiCli.*` kèm migration
+- [x] Views (AI Changes, Sessions), lệnh, phím tắt ([docs/ai-cli/keybindings.md](docs/ai-cli/keybindings.md)), Agent mode (Review/Watch) trong core
+- [x] Terminal agent dùng terminal của core (profile và menu "+" cho Claude Code, OMP…); Claude UI và OMP là editor webview của core; AI CLI host là utility process (`src/vs/platform/aiCli/`), Agent SDK đóng gói trong app
+- [x] Chuyển dữ liệu cũ của extension một lần: tab chat/OMP, hộp thư sub session, pending files, font terminal và giao diện Claude UI
+- [x] **Xoá hẳn extension** khỏi `extensions/` và build (CP11); bỏ các command cầu nối `_aiCli.*`, chỉ giữ hai command host gọi về cửa sổ (`_aiCli.snapshotBefore`, `_aiCli.notifyContentChanged`) cùng các command nội bộ của core. Danh sách chặn bản Open VSX (`builtInFeatureExtensions`) giữ nguyên.
+- [x] Smoke test trên Linux ([docs/ai-cli/SMOKE.md](docs/ai-cli/SMOKE.md)); đóng gói `vscode-linux-x64` chạy được. Còn: chạy lại kiểm tĩnh, bản đóng gói và đo hiệu năng sau khi xoá extension (CP12).
 
 ---
 
@@ -163,3 +145,4 @@ So với subagent (tool Agent):
   | 50 | 5.1 s (5.1) | 6.1 s (5.1) | 2162 MB (2018) | 2977 MB (2818) | 2950 MB (2818) |
 
   Pending như cũ. App lúc đầu nặng hơn khoảng 130–145 MB (Sessions, OMP, Claude UI nay trong core, extension vẫn chạy song song); mức tăng khi sửa N file gần như cũ (+720 MB ở N=20, +815 MB ở N=50). "Ổn định" ở N=20 chậm hơn, đo theo RSS nên dao động; đo lại sau CP11.
+- 2026-12-10: Xong Checkpoint 11: xoá `extensions/ai-cli-diff-view/` khỏi repo và build, bỏ các command cầu nối, panel agent của extension (Agent mode chỉ còn terminal, chat Claude, OMP; "Back to Agent" đưa focus về group agent) và menu/chuỗi trợ giúp chat còn sót của core; trợ giúp trợ năng (Alt+F1) của diff AI CLI liệt kê phím tắt `aiCli.*`. Pending files mà bản extension cũ tự giữ (`ai-cli-diff.snapshots`) nay được core nhận cùng lúc nhận tab cũ. Việc nhận dữ liệu cũ (`importLegacyState`, tab, hộp thư, font) giữ thêm một bản phát hành, xoá sau ngày 2027-03-10.

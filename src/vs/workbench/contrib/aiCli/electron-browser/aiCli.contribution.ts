@@ -11,7 +11,6 @@ import { ContextKeyExpr } from '../../../../platform/contextkey/common/contextke
 import { ActiveEditorGroupLockedContext } from '../../../common/contextkeys.js';
 import { AiCliAgentModeActive } from '../common/aiCli.js';
 import { CommandsRegistry } from '../../../../platform/commands/common/commands.js';
-import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
 import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
 import { ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
 import { INotificationService } from '../../../../platform/notification/common/notification.js';
@@ -28,7 +27,6 @@ import { SyncDescriptor } from '../../../../platform/instantiation/common/descri
 import { Extensions as ViewExtensions, IViewContainersRegistry, IViewsRegistry } from '../../../common/views.js';
 import { AI_CLI_SESSIONS_VIEW_ID, AiCliSessionsView } from '../browser/views/aiCliSessionsView.js';
 import { AI_CLI_VIEW_CONTAINER_ID } from '../browser/views/aiCliChangesView.js';
-import { IClaudeSubSessionMail } from '../../../../platform/aiCli/common/aiCliHost.js';
 import { AiCliOmpTabs, IAiCliOmpTabs } from '../browser/omp/ompTabs.js';
 import { AiCliSoundNotifications } from '../browser/sessions/soundNotifications.js';
 import { AiCliLegacySettingsImport } from '../browser/legacy/legacySettingsImport.js';
@@ -36,19 +34,11 @@ import { AiCliLegacyTabsImport } from '../browser/legacy/legacyTabsImport.js';
 
 registerSingleton(IAiCliHostService, AiCliHostService, InstantiationType.Delayed);
 
-/** Internal: the host's pid and PATH (checks that the host answers). */
-CommandsRegistry.registerCommand('_aiCli.pingHost', accessor => accessor.get(IAiCliHostService).ping());
-
 /** Internal: what a commit changed in these pending files (see IAiCliHost.readCommit); used by the git HEAD watcher. */
 CommandsRegistry.registerCommand(AI_CLI_HOST_READ_COMMIT, async (accessor, folder: string, sha: string, only: readonly string[]) => {
 	return (await accessor.get(IAiCliHostService).host()).readCommit(folder, sha, only);
 });
 
-/** Internal: the Claude Code CLI to run, found by the host (`aiCli.claude.cliPath`, PATH, install locations). */
-CommandsRegistry.registerCommand('_aiCli.host.locateClaudeCli', async accessor => {
-	const configured = accessor.get(IConfigurationService).getValue<string>(AiCliSetting.ClaudeCliPath) ?? '';
-	return (await accessor.get(IAiCliHostService).host()).locateClaudeCli(typeof configured === 'string' ? configured : '');
-});
 
 registerAction2(class PingAiCliHostAction extends Action2 {
 	constructor() {
@@ -160,13 +150,5 @@ Registry.as<IViewsRegistry>(ViewExtensions.ViewsRegistry).registerViews([{
 	},
 }], Registry.as<IViewContainersRegistry>(ViewExtensions.ViewContainersRegistry).get(AI_CLI_VIEW_CONTAINER_ID)!);
 
-// The extension's sub session mailboxes, once, when its chats move to core
-CommandsRegistry.registerCommand('_aiCli.importLegacySubSessionMail', (accessor, mail: IClaudeSubSessionMail) => accessor.get(IAiCliSessionsService).importLegacyMail(mail));
 // Files copied in the OS file manager, for the terminal's Paste (Task 9.4)
 CommandsRegistry.registerCommand('_aiCli.readClipboardFiles', async accessor => (await accessor.get(IAiCliHostService).host()).readClipboardFiles());
-// The extension's Claude chats: it tracks their CLIs itself (until they move to core)
-CommandsRegistry.registerCommand('_aiCli.excludeClaudeProcessesUnder', (accessor, pid: number) => {
-	if (typeof pid === 'number') {
-		accessor.get(IAiCliSessionsService).excludeClaudeProcessesUnder(pid);
-	}
-});

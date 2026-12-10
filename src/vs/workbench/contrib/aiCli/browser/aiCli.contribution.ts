@@ -20,7 +20,7 @@ import { EnablementState, IWorkbenchExtensionEnablementService, IWorkbenchExtens
 import { AI_CLI_DIFF_EDITOR_ID, AI_CLI_DIFF_EDITOR_INPUT_ID } from '../common/aiCli.js';
 import { registerAiCliConfiguration } from '../common/aiCliConfiguration.js';
 import { AiCliBaselineProvider } from './diff/aiCliBaselineProvider.js';
-import { AiCliBridgeNotifier, registerAiCliBridgeCommands } from './diff/aiCliBridge.js';
+import { registerAiCliBridgeCommands } from './diff/aiCliBridge.js';
 import { AiCliDiffEditor } from './diff/aiCliDiffEditor.js';
 import { AiCliDiffEditorInput, AiCliDiffEditorInputSerializer } from './diff/aiCliDiffEditorInput.js';
 import { AiCliDiffEditorService, IAiCliDiffEditorService } from './diff/aiCliDiffEditorService.js';
@@ -117,7 +117,6 @@ registerWorkbenchContribution2(AiCliDiffEditorServiceStarter.ID, AiCliDiffEditor
 registerWorkbenchContribution2(AiCliBaselineProvider.ID, AiCliBaselineProvider, WorkbenchPhase.BlockStartup);
 registerWorkbenchContribution2(AiCliMermaidPreviewProvider.ID, AiCliMermaidPreviewProvider, WorkbenchPhase.BlockStartup);
 registerWorkbenchContribution2(AiCliMultiDiffSource.ID, AiCliMultiDiffSource, WorkbenchPhase.BlockStartup);
-registerWorkbenchContribution2(AiCliBridgeNotifier.ID, AiCliBridgeNotifier, WorkbenchPhase.AfterRestored);
 registerWorkbenchContribution2(AiCliSideEditorsStatusBarEntry.ID, AiCliSideEditorsStatusBarEntry, WorkbenchPhase.AfterRestored);
 registerWorkbenchContribution2(AiCliAuxiliaryBarAutoHide.ID, AiCliAuxiliaryBarAutoHide, WorkbenchPhase.AfterRestored);
 

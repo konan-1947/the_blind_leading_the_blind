@@ -1,6 +1,6 @@
 # Cách gom hunk: extension cũ và diff của core
 
-Sinh bởi `node scripts/ai-cli/hunk-differences.mts` (Task 3.2, quyết định D5 trong
+Sinh bởi `scripts/ai-cli/hunk-differences.mts` (đã xoá cùng extension ở CP11, vì cần mã của nó) (Task 3.2, quyết định D5 trong
 [kế hoạch](../superpowers/plans/2026-12-09-ai-cli-diff-view-native-port.md)).
 
 - **Cũ:** `hunkCalculator.ts` của extension (Myers, gói `diff`), mỗi dòng là một *khối* (`groupId`) trước khi webview tách nhỏ thêm.

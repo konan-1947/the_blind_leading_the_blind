@@ -5,7 +5,6 @@
 
 import { Emitter, Event } from '../../../../../base/common/event.js';
 import { Disposable, MutableDisposable } from '../../../../../base/common/lifecycle.js';
-import { CommandsRegistry, ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { IContextKey, IContextKeyService } from '../../../../../platform/contextkey/common/contextkey.js';
 import { createDecorator } from '../../../../../platform/instantiation/common/instantiation.js';
@@ -18,17 +17,12 @@ import { ILifecycleService, LifecyclePhase } from '../../../../services/lifecycl
 import { AiCliAgentModeActive } from '../../common/aiCli.js';
 import { AiCliSetting } from '../../common/aiCliConfiguration.js';
 
-/** The extension's agent terminal panel (`createWebviewPanel('ai-cli-diff-view.terminalPanel')`), until it is removed. */
-export const AGENT_PANEL_VIEW_TYPE = 'mainThreadWebview-ai-cli-diff-view.terminalPanel';
 /** Claude chats (`browser/claudeUi/claudeChats.ts`, not imported: it lives in electron-browser's reach) */
 const CLAUDE_CHAT_VIEW_TYPE = 'aiCli.claudeChat';
 const OMP_VIEW_TYPE = 'aiCli.omp';
 const WEBVIEW_INPUT_TYPE_ID = 'workbench.editors.webviewInput';
 /** `TerminalEditorInput.ID` */
 const TERMINAL_EDITOR_TYPE_ID = 'workbench.editors.terminal';
-
-/** The extension opens / closes its agent panel when told (guarded: absent until it activates). */
-const EXTENSION_ON_DID_CHANGE = 'ai-cli-diff-view._onDidChangeAgentMode';
 
 const WAS_ACTIVE_KEY = 'aiCli.agentMode.wasActive';
 /** The group Agent mode locked: the lock is saved with the editor layout and must not outlive Agent mode. */
@@ -47,14 +41,14 @@ export interface IAiCliAgentModeService {
 	readonly onDidChange: Event<boolean>;
 	/** The group of the agent editors while Agent mode is on (once one opened). */
 	readonly agentGroup: GroupIdentifier | undefined;
-	/** Fires when the editors beside the agent panel change. */
+	/** Fires when the editors beside the agent group change. */
 	readonly onDidChangeSideEditors: Event<void>;
 
 	enter(): Promise<void>;
 	exit(): Promise<void>;
 	toggle(): Promise<void>;
 
-	/** Editors in groups other than the agent panel's, while Agent mode is on. */
+	/** Editors in groups other than the agent group, while Agent mode is on. */
 	sideEditors(): { group: IEditorGroup; editor: EditorInput }[];
 	closeSideEditors(): Promise<void>;
 }
@@ -63,20 +57,14 @@ function viewTypeOf(editor: EditorInput): string | undefined {
 	return editor.typeId === WEBVIEW_INPUT_TYPE_ID ? (editor as EditorInput & { viewType?: string }).viewType : undefined;
 }
 
-export function isAgentPanel(editor: EditorInput): boolean {
-	return viewTypeOf(editor) === AGENT_PANEL_VIEW_TYPE;
-}
-
-/** What Agent mode keeps in its group: the extension's panel, terminal editors, Claude chats and OMP tabs. */
+/** What Agent mode keeps in its group: terminal editors, Claude chats and OMP tabs. */
 export function isAgentEditor(editor: EditorInput): boolean {
-	return editor.typeId === TERMINAL_EDITOR_TYPE_ID || isAgentPanel(editor) || viewTypeOf(editor) === CLAUDE_CHAT_VIEW_TYPE || viewTypeOf(editor) === OMP_VIEW_TYPE;
+	return editor.typeId === TERMINAL_EDITOR_TYPE_ID || viewTypeOf(editor) === CLAUDE_CHAT_VIEW_TYPE || viewTypeOf(editor) === OMP_VIEW_TYPE;
 }
 
 /**
- * Agent mode: the agent editors (terminals, Claude chats, the extension's panel) fill a locked
- * editor group, so files opened meanwhile go to a group beside it (the core's locked-group
- * routing). While the extension's panel is alone there the tab bars are hidden (it has tabs of
- * its own); nothing is written to the user's settings: `enforcePartOptions` ends with it.
+ * Agent mode: the agent editors (terminals, Claude chats, OMP tabs) fill a locked editor group,
+ * so files opened meanwhile go to a group beside it (the core's locked-group routing).
  */
 export class AiCliAgentModeService extends Disposable implements IAiCliAgentModeService {
 	declare readonly _serviceBrand: undefined;
@@ -91,7 +79,6 @@ export class AiCliAgentModeService extends Disposable implements IAiCliAgentMode
 	private readonly activeContext: IContextKey<boolean>;
 	private _agentGroup: GroupIdentifier | undefined;
 	private readonly layout = this._register(new MutableDisposable());
-	private readonly hiddenTabs = this._register(new MutableDisposable());
 
 	constructor(
 		@IContextKeyService contextKeyService: IContextKeyService,
@@ -99,7 +86,6 @@ export class AiCliAgentModeService extends Disposable implements IAiCliAgentMode
 		@IConfigurationService private readonly configurationService: IConfigurationService,
 		@IEditorGroupsService private readonly editorGroupsService: IEditorGroupsService,
 		@IEditorService editorService: IEditorService,
-		@ICommandService private readonly commandService: ICommandService,
 		@ILifecycleService private readonly lifecycleService: ILifecycleService,
 	) {
 		super();
@@ -109,14 +95,11 @@ export class AiCliAgentModeService extends Disposable implements IAiCliAgentMode
 			if (!this._active) {
 				return;
 			}
-			// The first agent editor makes its group the agent group (the panel always does)
-			if (event.kind === GroupModelChangeKind.EDITOR_OPEN && event.editor && (isAgentPanel(event.editor) || (this._agentGroup === undefined && isAgentEditor(event.editor)))) {
+			// The first agent editor makes its group the agent group
+			if (event.kind === GroupModelChangeKind.EDITOR_OPEN && event.editor && this._agentGroup === undefined && isAgentEditor(event.editor)) {
 				this.adoptAgentGroup(groupId);
 			}
 			if (event.kind === GroupModelChangeKind.EDITOR_OPEN || event.kind === GroupModelChangeKind.EDITOR_CLOSE) {
-				if (groupId === this._agentGroup) {
-					this.updateTabs();
-				}
 				this._onDidChangeSideEditors.fire();
 			}
 		}));
@@ -173,7 +156,7 @@ export class AiCliAgentModeService extends Disposable implements IAiCliAgentMode
 		this._active = true;
 		this.activeContext.set(true);
 		this.storageService.store(WAS_ACTIVE_KEY, true, StorageScope.WORKSPACE, StorageTarget.MACHINE);
-		// The extension opens its panel in the active group: make that the first one.
+		// Agents opened now go to the active group: make that the first one.
 		const first = this.editorGroupsService.mainPart.getGroups(GroupsOrder.GRID_APPEARANCE)[0];
 		if (first) {
 			this.editorGroupsService.activateGroup(first);
@@ -183,7 +166,6 @@ export class AiCliAgentModeService extends Disposable implements IAiCliAgentMode
 			this.adoptAgentGroup(existing);
 		}
 		this._onDidChange.fire(true);
-		await this.notifyExtension(true);
 	}
 
 	async exit(): Promise<void> {
@@ -196,7 +178,6 @@ export class AiCliAgentModeService extends Disposable implements IAiCliAgentMode
 		this.releaseAgentGroup();
 		this._onDidChange.fire(false);
 		this._onDidChangeSideEditors.fire();
-		await this.notifyExtension(false);
 	}
 
 	toggle(): Promise<void> {
@@ -225,7 +206,7 @@ export class AiCliAgentModeService extends Disposable implements IAiCliAgentMode
 	}
 
 	private findAgentPanelGroup(): GroupIdentifier | undefined {
-		return (this.editorGroupsService.groups.find(group => group.editors.some(isAgentPanel)) ?? this.editorGroupsService.groups.find(group => group.editors.some(isAgentEditor)))?.id;
+		return this.editorGroupsService.groups.find(group => group.editors.some(isAgentEditor))?.id;
 	}
 
 	/** Locks the agent editors' group (editors opened later go beside it). */
@@ -244,7 +225,6 @@ export class AiCliAgentModeService extends Disposable implements IAiCliAgentMode
 		this._agentGroup = groupId;
 		this.layout.value = {
 			dispose: () => {
-				this.hiddenTabs.clear();
 				this.editorGroupsService.getGroup(groupId)?.lock(false);
 				this.storageService.remove(LOCKED_GROUP_KEY, StorageScope.WORKSPACE);
 			},
@@ -268,18 +248,6 @@ export class AiCliAgentModeService extends Disposable implements IAiCliAgentMode
 				this.editorGroupsService.removeGroup(other);
 			}
 		}
-		this.updateTabs();
-	}
-
-	/** The extension's panel alone has tabs of its own: then the tab bars are hidden. */
-	private updateTabs(): void {
-		const group = this._agentGroup !== undefined ? this.editorGroupsService.getGroup(this._agentGroup) : undefined;
-		const panelAlone = !!group && group.count === 1 && isAgentPanel(group.editors[0]);
-		if (panelAlone && !this.hiddenTabs.value) {
-			this.hiddenTabs.value = this.editorGroupsService.mainPart.enforcePartOptions({ showTabs: 'none' });
-		} else if (!panelAlone) {
-			this.hiddenTabs.clear();
-		}
 	}
 
 	private releaseAgentGroup(): void {
@@ -287,13 +255,4 @@ export class AiCliAgentModeService extends Disposable implements IAiCliAgentMode
 		this._agentGroup = undefined;
 	}
 
-	private async notifyExtension(active: boolean): Promise<void> {
-		if (CommandsRegistry.getCommand(EXTENSION_ON_DID_CHANGE)) {
-			try {
-				await this.commandService.executeCommand(EXTENSION_ON_DID_CHANGE, active);
-			} catch {
-				// The extension host may be restarting; it asks for the state when it comes back.
-			}
-		}
-	}
 }

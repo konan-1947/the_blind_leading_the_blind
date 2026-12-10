@@ -12,6 +12,7 @@ import { IExtensionService } from '../../../../services/extensions/common/extens
 import { IClaudeSubSessionMail } from '../../../../../platform/aiCli/common/aiCliHost.js';
 import { LEGACY_EXTENSION_ID, readLegacyState } from '../../common/legacyTabs.js';
 import { IAiCliClaudeChats } from '../claudeUi/claudeChats.js';
+import { IAiCliDiffService } from '../diff/aiCliDiffService.js';
 import { IAiCliOmpTabs } from '../omp/ompTabs.js';
 import { IAiCliSessionsService } from '../sessions/aiCliCoreSessions.js';
 
@@ -20,7 +21,8 @@ const IMPORTED_KEY = 'aiCli.legacyTabsImported';
 
 /**
  * Once the AI CLI Diff View extension is gone, its Claude UI and OMP tabs (its workspace state)
- * open again as core editors, once per workspace, and its sub session mailboxes join core's.
+ * open again as core editors, once per workspace, its sub session mailboxes join core's, and
+ * pending files an older version kept itself become core's.
  * Nothing happens while the extension runs: its tabs are still its own.
  */
 export class AiCliLegacyTabsImport extends Disposable implements IWorkbenchContribution {
@@ -33,6 +35,7 @@ export class AiCliLegacyTabsImport extends Disposable implements IWorkbenchContr
 		@IAiCliOmpTabs private readonly ompTabs: IAiCliOmpTabs,
 		@IAiCliSessionsService private readonly sessions: IAiCliSessionsService,
 		@ILogService private readonly logService: ILogService,
+		@IAiCliDiffService private readonly diffService: IAiCliDiffService,
 	) {
 		super();
 		void this.run();
@@ -50,6 +53,9 @@ export class AiCliLegacyTabsImport extends Disposable implements IWorkbenchContr
 		this.storageService.store(IMPORTED_KEY, true, StorageScope.WORKSPACE, StorageTarget.MACHINE);
 		if (!state) {
 			return;
+		}
+		if (state.snapshots || state.attribution) {
+			this.diffService.importLegacyState(state.snapshots ?? {}, state.attribution);
 		}
 		this.logService.info(`[aiCli] opening ${state.tabs.length} tabs of the AI CLI Diff View extension`);
 		if (state.mail) {

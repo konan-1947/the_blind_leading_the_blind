@@ -53,7 +53,6 @@ export interface IAiCliSessionsService {
 	/** Whether the session is a Claude chat (only chats take a result) */
 	isChat(key: string): boolean;
 	/** The `claude` CLIs under process `pid` are tracked by someone else (the extension's chats): not listed here */
-	excludeClaudeProcessesUnder(pid: number): void;
 	/** Sub session mailboxes of an older version (the extension's chats) */
 	importLegacyMail(mail: IClaudeSubSessionMail): Promise<void>;
 }
@@ -205,9 +204,6 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 		return this.links.sendResult(from, to);
 	}
 
-	excludeClaudeProcessesUnder(pid: number): void {
-		this.terminals.exclude(pid);
-	}
 
 	wait(source: string, target: string): boolean {
 		return this.links.wait(source, target);

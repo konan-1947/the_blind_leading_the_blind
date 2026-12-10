@@ -155,14 +155,6 @@ function fromLocalEsbuild(extensionPath: string, esbuildConfigFileName: string):
 	// An entry is a package, a folder inside one, or a single file (e.g. 'mermaid/dist/mermaid.min.js').
 	const packagedDependenciesByExtension: Record<string, string[]> = {
 		'git': ['@vscode/fs-copyfile'],
-		'ai-cli-diff-view': [
-			'@anthropic-ai/claude-agent-sdk',
-			'monaco-editor/min',
-			'@vscode/codicons/dist',
-			'marked/lib/marked.umd.js',
-			'dompurify/dist/purify.min.js',
-			'mermaid/dist/mermaid.min.js',
-		],
 	};
 	const packagedDependencies = packagedDependenciesByExtension[extensionName] ?? [];
 
@@ -598,7 +590,6 @@ export async function esbuildExtensions(taskName: string, isWatch: boolean, scri
 
 // Additional projects to run esbuild on. These typically build code for webviews
 const esbuildMediaScripts: { script: string; tsconfig: string }[] = [
-	{ script: 'ai-cli-diff-view/esbuild.webview.mts', tsconfig: 'ai-cli-diff-view/webview-ui/claude/tsconfig.tsgo.json' },
 	{ script: 'ipynb/esbuild.notebook.mts', tsconfig: 'ipynb/notebook-src/tsconfig.json' },
 	{ script: 'markdown-language-features/esbuild.notebook.mts', tsconfig: 'markdown-language-features/notebook/tsconfig.json' },
 	{ script: 'markdown-language-features/esbuild.webview.mts', tsconfig: 'markdown-language-features/preview-src/tsconfig.json' },

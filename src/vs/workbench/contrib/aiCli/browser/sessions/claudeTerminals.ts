@@ -3,7 +3,6 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { Emitter } from '../../../../../base/common/event.js';
 import { Disposable, DisposableStore, IDisposable } from '../../../../../base/common/lifecycle.js';
 import { Schemas } from '../../../../../base/common/network.js';
 import { basename } from '../../../../../base/common/path.js';
@@ -36,9 +35,6 @@ export class AiCliClaudeTerminals extends Disposable {
 	private readonly keys = new Set<string>();
 	/** Session key to the conversation of the CLI running there */
 	private readonly sessionIds = new Map<string, string>();
-	/** Processes whose `claude` CLIs are tracked by someone else (the extension's chats) */
-	private readonly excluded = new Set<number>();
-	private readonly _onDidChangeRoots = this._register(new Emitter<void>());
 
 	constructor(
 		private readonly monitor: AiCliSessionMonitor,
@@ -55,25 +51,16 @@ export class AiCliClaudeTerminals extends Disposable {
 		return this.sessionIds.get(key);
 	}
 
-	/** The `claude` CLIs under this process are not reported (another part of the app tracks them) */
-	exclude(pid: number): void {
-		if (!this.excluded.has(pid)) {
-			this.excluded.add(pid);
-			this._onDidChangeRoots.fire();
-		}
-	}
-
 	/** Reports the terminals' shells to `host` and follows the CLIs it finds under them. */
 	attach(host: IAiCliHost): IDisposable {
 		const store = new DisposableStore();
 		const sendRoots = () => {
 			const pids = this.terminalService.instances.map(instance => instance.processId).filter((pid): pid is number => typeof pid === 'number');
 			const folders = this.workspaceService.getWorkspace().folders.map(folder => folder.uri).filter(uri => uri.scheme === Schemas.file).map(uri => uri.fsPath);
-			void host.setClaudeProcessRoots(pids, folders, [...this.excluded]).catch(() => { /* host gone */ });
+			void host.setClaudeProcessRoots(pids, folders).catch(() => { /* host gone */ });
 		};
 		store.add(this.terminalService.onAnyInstanceProcessIdReady(sendRoots));
 		store.add(this.workspaceService.onDidChangeWorkspaceFolders(sendRoots));
-		store.add(this._onDidChangeRoots.event(sendRoots));
 		store.add(this.terminalService.onDidDisposeInstance(sendRoots));
 		store.add(host.onClaudeProcessUpdate(update => this.apply(update)));
 		sendRoots();

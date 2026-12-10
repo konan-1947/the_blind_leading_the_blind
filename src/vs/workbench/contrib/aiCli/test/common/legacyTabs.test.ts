@@ -35,12 +35,27 @@ suite('AiCli legacy tabs', () => {
 				{ kind: 'claude', id: 't2', title: '↳ Docs', userTitle: false, resume: 's2', fork: false, parentId: 't1' },
 			],
 			mail: { s1: [{ from: 'Docs', text: 'done', at: 1 }] },
+			snapshots: undefined,
+			attribution: undefined,
+		});
+	});
+
+	test('pending files an older version kept', () => {
+		const raw = JSON.stringify({
+			'ai-cli-diff.snapshots': { '/w/a.ts': { content: 'old', fileExistedBefore: true } },
+			'ai-cli-diff.attribution': { '/w/a.ts': [{ key: 'claude:s1' }] },
+		});
+		assert.deepStrictEqual(readLegacyState(raw), {
+			tabs: [],
+			mail: undefined,
+			snapshots: { '/w/a.ts': { content: 'old', fileExistedBefore: true } },
+			attribution: JSON.stringify({ '/w/a.ts': [{ key: 'claude:s1' }] }),
 		});
 	});
 
 	test('nothing saved, or damaged', () => {
 		assert.strictEqual(readLegacyState(undefined), undefined);
 		assert.strictEqual(readLegacyState('{oops'), undefined);
-		assert.deepStrictEqual(readLegacyState('{}'), { tabs: [], mail: undefined });
+		assert.deepStrictEqual(readLegacyState('{}'), { tabs: [], mail: undefined, snapshots: undefined, attribution: undefined });
 	});
 });
