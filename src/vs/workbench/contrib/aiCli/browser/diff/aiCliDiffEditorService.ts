@@ -12,7 +12,7 @@ export interface IOpenAiCliDiffOptions {
 	readonly preserveFocus?: boolean;
 }
 
-/** Opens, finds and closes AI CLI diff editors (the per-file Monaco diff webview, see `AiCliDiffEditorInput`). */
+/** Opens pending files (their AI changes show in the text editor, see `AiCliChangesController`) and resolves them. */
 export interface IAiCliDiffEditorService {
 	readonly _serviceBrand: undefined;
 

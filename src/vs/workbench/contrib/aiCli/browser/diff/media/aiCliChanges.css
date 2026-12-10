@@ -1,0 +1,126 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* AI changes shown in a normal text editor (AiCliChangesController) */
+
+.monaco-editor .aicli-change-gutter {
+	box-sizing: border-box;
+	margin-left: 3px;
+	width: 3px !important;
+}
+
+.monaco-editor .aicli-change-gutter.added {
+	background-color: var(--vscode-editorGutter-addedBackground);
+}
+
+.monaco-editor .aicli-change-gutter.modified {
+	background-color: var(--vscode-editorGutter-modifiedBackground);
+}
+
+.monaco-editor .aicli-removed-zone-margin {
+	box-sizing: border-box;
+	border-left: 3px solid var(--vscode-editorGutter-deletedBackground);
+	margin-left: 3px;
+}
+
+/* The header above line 1: who changed the file, hunk counter, Mark seen / Accept / Reject, ... */
+.monaco-editor .aicli-changes-header {
+	position: absolute;
+	left: 0;
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	font-size: 12px;
+	color: var(--vscode-foreground);
+	background-color: var(--vscode-editorWidget-background);
+	border-bottom: 1px solid var(--vscode-editorWidget-border, var(--vscode-widget-border, transparent));
+	z-index: 10;
+}
+
+.monaco-editor .aicli-changes-header .aicli-header-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 26px;
+	padding: 0 8px;
+	box-sizing: border-box;
+	white-space: nowrap;
+	overflow: hidden;
+}
+
+.monaco-editor .aicli-changes-header .aicli-header-writers {
+	flex: 1 1 auto;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	opacity: 0.85;
+}
+
+.monaco-editor .aicli-changes-header .aicli-header-counter {
+	font-variant-numeric: tabular-nums;
+	opacity: 0.85;
+}
+
+.monaco-editor .aicli-changes-header .aicli-header-button,
+.monaco-editor .aicli-hunk-actions .aicli-hunk-button {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	padding: 1px 6px;
+	border-radius: 4px;
+	cursor: pointer;
+	color: var(--vscode-foreground);
+	text-decoration: none;
+}
+
+.monaco-editor .aicli-changes-header .aicli-header-button:hover,
+.monaco-editor .aicli-hunk-actions .aicli-hunk-button:hover {
+	background-color: var(--vscode-toolbar-hoverBackground);
+}
+
+.monaco-editor .aicli-changes-header .aicli-header-button.icon-only {
+	padding: 1px 3px;
+}
+
+.monaco-editor .aicli-changes-header .aicli-header-button.primary {
+	color: var(--vscode-button-foreground);
+	background-color: var(--vscode-button-background);
+}
+
+.monaco-editor .aicli-changes-header .aicli-header-button.primary:hover {
+	background-color: var(--vscode-button-hoverBackground);
+}
+
+.monaco-editor .aicli-changes-header .aicli-header-lock {
+	color: var(--vscode-editorWarning-foreground);
+	background-color: var(--vscode-inputValidation-warningBackground, transparent);
+}
+
+/* Review: Accept / Reject above each hunk */
+.monaco-editor .aicli-hunk-actions {
+	position: absolute;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	font-size: 11px;
+	z-index: 5;
+}
+
+.monaco-editor .aicli-hunk-actions .aicli-hunk-button.accept {
+	color: var(--vscode-button-foreground);
+	background-color: var(--vscode-button-background);
+}
+
+.monaco-editor .aicli-hunk-actions .aicli-hunk-button.accept:hover {
+	background-color: var(--vscode-button-hoverBackground);
+}
+
+.monaco-editor .aicli-hunk-actions .aicli-hunk-button.reject {
+	background-color: var(--vscode-button-secondaryBackground);
+	color: var(--vscode-button-secondaryForeground);
+}
+
+.monaco-editor .aicli-hunk-actions .aicli-hunk-button.reject:hover {
+	background-color: var(--vscode-button-secondaryHoverBackground);
+}

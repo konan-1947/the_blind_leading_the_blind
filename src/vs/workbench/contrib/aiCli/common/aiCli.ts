@@ -8,13 +8,17 @@ import { URI } from '../../../../base/common/uri.js';
 import { localize } from '../../../../nls.js';
 import { ContextKeyExpr, RawContextKey } from '../../../../platform/contextkey/common/contextkey.js';
 
+/** Type of the per-file diff page of earlier versions: restored tabs of it come back as text editors. */
 export const AI_CLI_DIFF_EDITOR_INPUT_ID = 'workbench.editors.aiCliDiffEditorInput';
-/** View type of the per-file diff editor (the extension's Monaco diff webview). */
-export const AI_CLI_DIFF_VIEW_TYPE = 'aiCli.diffEditor';
 
-/** The active editor is an AI CLI diff (`activeWebviewPanelId` holds the view type of the active webview editor). */
-export const AiCliDiffEditorActive = ContextKeyExpr.equals('activeWebviewPanelId', AI_CLI_DIFF_VIEW_TYPE);
+/** Set on a code editor (its scoped context) while its file has pending AI changes (`AiCliChangesController`). */
+export const AiCliEditorPending = new RawContextKey<boolean>('aiCli.editorPending', false, localize('aiCli.editorPending', "Whether the editor shows a file with pending AI CLI changes"));
 
+/** `aiCli.agentMode.style` is Review: every hunk gets Accept / Reject (Watch, the default, only shows them). */
+export const AiCliReviewStyle = ContextKeyExpr.equals('config.aiCli.agentMode.style', 'review');
+
+/** The focused text editor shows a pending file in Review style: the hunk keys are on. */
+export const AiCliEditorReview = ContextKeyExpr.and(AiCliEditorPending, AiCliReviewStyle, ContextKeyExpr.has('editorTextFocus'));
 
 export const AiCliHasPending = new RawContextKey<boolean>('aiCli.hasPending', false, localize('aiCli.hasPending', "Whether there are pending AI CLI changes"));
 export const AiCliPendingCount = new RawContextKey<number>('aiCli.pendingCount', 0, localize('aiCli.pendingCount', "Number of files with pending AI CLI changes"));

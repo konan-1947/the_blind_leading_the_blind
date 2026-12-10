@@ -19,9 +19,9 @@ import { registerAiCliConfiguration } from '../common/aiCliConfiguration.js';
 import { AiCliBaselineProvider } from './diff/aiCliBaselineProvider.js';
 import { registerAiCliBridgeCommands } from './diff/aiCliBridge.js';
 import { registerAiCliDiffActions } from './diff/aiCliDiffActions.js';
-import { AiCliDiffEditorInputSerializer } from './diff/aiCliDiffEditorInput.js';
+import './diff/aiCliChangesController.js';
 import { IAiCliDiffEditorService } from './diff/aiCliDiffEditorService.js';
-import { AiCliDiffEditorService } from './diff/aiCliDiffWebviewService.js';
+import { AiCliLegacyDiffEditorSerializer, AiCliNativeDiffEditorService } from './diff/aiCliNativeDiffEditorService.js';
 import { AiCliDiffService, IAiCliDiffService } from './diff/aiCliDiffService.js';
 import { AiCliBesideEditorsStatusBarEntry, registerAgentModeActions } from './agentMode/agentModeActions.js';
 import { AiCliAgentModeService } from './agentMode/agentMode.js';
@@ -80,22 +80,22 @@ registerWorkbenchContribution2(BuiltInFeatureExtensionsContribution.ID, BuiltInF
 
 registerAiCliConfiguration();
 
-// --- Pending state, watchers and the per-file diff page
+// --- Pending state, watchers and the AI changes in the files' text editors
 
 registerSingleton(IAiCliDiffService, AiCliDiffService, InstantiationType.Delayed);
-registerSingleton(IAiCliDiffEditorService, AiCliDiffEditorService, InstantiationType.Eager);
+registerSingleton(IAiCliDiffEditorService, AiCliNativeDiffEditorService, InstantiationType.Eager);
 registerSingleton(IAiCliWorkspaceWatcher, AiCliWorkspaceWatcher, InstantiationType.Eager);
 // Eager: it cleans up what earlier versions of Agent mode left (every window then starts in it, see AiCliAgentModeStartup)
 registerSingleton(IAiCliAgentModeService, AiCliAgentModeService, InstantiationType.Eager);
 // The open Agent pages, to send them files (Watch's file tabs)
 registerSingleton(IAiCliAgentPages, AiCliAgentPages, InstantiationType.Delayed);
 
-// The diff page is a webview editor (shown by the webview editor pane)
-Registry.as<IEditorFactoryRegistry>(EditorExtensions.EditorFactory).registerEditorSerializer(AI_CLI_DIFF_EDITOR_INPUT_ID, AiCliDiffEditorInputSerializer);
+// Tabs of the former per-file diff page come back as text editors
+Registry.as<IEditorFactoryRegistry>(EditorExtensions.EditorFactory).registerEditorSerializer(AI_CLI_DIFF_EDITOR_INPUT_ID, AiCliLegacyDiffEditorSerializer);
 
 /**
- * Creates the diff editor service at startup (it routes pending files opened as
- * text and keeps `aiCli.hasPending` up to date) and starts watching the workspace.
+ * Creates the diff editor service at startup (it keeps `aiCli.hasPending` up to
+ * date) and starts watching the workspace.
  */
 class AiCliDiffEditorServiceStarter implements IWorkbenchContribution {
 	static readonly ID = 'workbench.contrib.aiCli.diffEditorService';
