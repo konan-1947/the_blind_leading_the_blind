@@ -30,6 +30,7 @@ import { AI_CLI_SESSIONS_VIEW_ID, AiCliSessionsView } from '../browser/views/aiC
 import { AI_CLI_VIEW_CONTAINER_ID } from '../browser/views/aiCliChangesView.js';
 import { IClaudeSubSessionMail } from '../../../../platform/aiCli/common/aiCliHost.js';
 import { AiCliOmpTabs, IAiCliOmpTabs } from '../browser/omp/ompTabs.js';
+import { AiCliSoundNotifications } from '../browser/sessions/soundNotifications.js';
 import { AiCliLegacySettingsImport } from '../browser/legacy/legacySettingsImport.js';
 import { AiCliLegacyTabsImport } from '../browser/legacy/legacyTabsImport.js';
 
@@ -86,6 +87,7 @@ registerWorkbenchContribution2(AiCliSessionsContribution.ID, AiCliSessionsContri
 // The extension's chat and OMP tabs, once it is gone
 registerWorkbenchContribution2(AiCliLegacyTabsImport.ID, AiCliLegacyTabsImport, WorkbenchPhase.Eventually);
 registerWorkbenchContribution2(AiCliLegacySettingsImport.ID, AiCliLegacySettingsImport, WorkbenchPhase.Eventually);
+registerWorkbenchContribution2(AiCliSoundNotifications.ID, AiCliSoundNotifications, WorkbenchPhase.Eventually);
 
 const claudeChatCategory = localize2('aiCli.claudeCategory', "Claude");
 

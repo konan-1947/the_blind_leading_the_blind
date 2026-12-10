@@ -28,6 +28,7 @@ export const enum AiCliSetting {
 	ClaudeAllowBypassPermissions = 'aiCli.claude.allowBypassPermissions',
 	SessionsRecap = 'aiCli.sessions.recap',
 	AgentTerminalsRunInShell = 'aiCli.agentTerminals.runInShell',
+	SoundNotifications = 'aiCli.soundNotifications',
 	OmpEnabled = 'aiCli.omp.enabled',
 	OmpCliPath = 'aiCli.omp.cliPath',
 }
@@ -151,6 +152,11 @@ export function registerAiCliConfiguration(): void {
 				scope: ConfigurationScope.MACHINE,
 				description: localize('aiCli.agentTerminals.runInShell', "Run agent CLIs started from the agent group's \"+\" menu or the terminal profiles inside your shell, which stays open when the agent exits. Off: the agent runs on its own and its terminal ends with it."),
 			},
+			[AiCliSetting.SoundNotifications]: {
+				type: 'boolean',
+				default: false,
+				description: localize('aiCli.soundNotifications', "Play a sound when an agent session (a Claude chat, `claude` in a terminal, an OMP tab) finishes its turn or needs your input."),
+			},
 			[AiCliSetting.OmpEnabled]: {
 				type: 'boolean',
 				default: false,
@@ -246,4 +252,5 @@ const RENAMED: readonly [string, AiCliSetting][] = [
 	['ai-cli-diff-view.claudeCliPath', AiCliSetting.ClaudeCliPath],
 	['ai-cli-diff-view.claudeAllowBypassPermissions', AiCliSetting.ClaudeAllowBypassPermissions],
 	['ai-cli-diff-view.ompCliPath', AiCliSetting.OmpCliPath],
+	['ai-cli-diff-view.soundNotificationsEnabled', AiCliSetting.SoundNotifications],
 ];
