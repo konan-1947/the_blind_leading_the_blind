@@ -428,6 +428,13 @@ Mọi thứ cần Node (SDK, `child_process`, `~/.claude`, `/proc`, git, omp) ch
 
 ## Checkpoint 8: Claude UI vào core
 
+### Thứ tự PR của CP8 (chốt 2026-12-10)
+Backend dùng `vscode.*` chỉ ở các service adapter (`services/*Service.ts`) và `handlers.ts` (mở file, diff, dialog, thông báo, URL, clipboard, terminal, selection). Nên làm theo lát dọc, app luôn chạy được:
+1. **8.1a** Chép backend (`src/claude/**` trừ `di/`, `cliLocator.ts`) vào `src/vs/platform/aiCli/node/claude/`, theo style core (tab, header, fs bất đồng bộ), DI của core. Thay `vscode.*` bằng `IAiCliUiBridge` (một interface nhỏ: openFile, revealInExplorer, showMessage, openDiff, openExternal, openSettings, writeClipboard, saveDialog, openDialog, createTerminal, activeSelection, markdownPreview), host thực hiện bằng `RendererRequests` gọi command `_aiCli.ui.*` của renderer. `IAiCliHost.claudeUi`: `receive(tabId, msg)`, event `onClaudeUiMessage`. Chưa có UI dùng: test node cho handlers thuần.
+2. **8.3** `ai-cli-ui/` (app Vue chuyển ra khỏi extension, `package.json` riêng, thêm vào `build/npm/dirs.ts`), Vite ra `out/vs/workbench/contrib/aiCli/browser/media/claude-ui/`; transport đổi sang `acquireVsCodeApi()`; mermaid/tô màu nằm trong bundle.
+3. **8.4** `ClaudeUiEditorInput` + webview editor, bridge tới `IAiCliHost.claudeUi`, serializer, lệnh, nút "+". Lúc này tab chat của core chạy song song với tab cũ của extension.
+4. **8.5** Bỏ Claude UI của extension (relay `claudeUi`, `claudeFrame.js`, `src/claude/**`, `webview-ui/`), nút/lệnh trong panel mở editor của core. Nối hook ghi file của SDK vào `snapshotBefore` qua `RendererRequests` (Task 7.4).
+
 ### Task 8.1: Backend vào aiCliHost
 **Files:** Create `src/vs/platform/aiCli/node/claude/**` (từ `extensions/ai-cli-diff-view/src/claude/services/**`), `src/vs/platform/aiCli/common/claudeProtocol.ts` (từ `src/claude/shared/messages.ts`)
 - [ ] Bỏ DI tự chép (`src/claude/di/*`, 783 dòng) — dùng `vs/platform/instantiation` của core.
