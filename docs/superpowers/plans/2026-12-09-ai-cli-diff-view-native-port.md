@@ -497,10 +497,10 @@ Backend dùng `vscode.*` chỉ ở các service adapter (`services/*Service.ts`)
 - [ ] Dán file từ clipboard của OS (danh sách file) thành đường dẫn: aiCliHost đọc (`wl-paste`, `xclip`, `osascript`, PowerShell) như `readClipboardFiles()`.
 
 ### Task 9.5: Focus
-- [ ] Sau Alt+Tab quay lại, focus lại terminal/chat đang active (core thường đã làm; kiểm, chỉ thêm nếu thiếu).
+- [x] (kiểm 2026-12-10: core đã làm, không thêm gì. Chuyển sang cửa sổ khác rồi quay lại, phần tử active vẫn là textarea của xterm hoặc iframe webview; webview tự chuyển focus vào frame qua `did-focus`/`focus`. Chưa thử Alt+Tab thật trên Wayland, máy test không có công cụ điều khiển cửa sổ) Sau Alt+Tab quay lại, focus lại terminal/chat đang active (core thường đã làm; kiểm, chỉ thêm nếu thiếu).
 
 ### Task 9.6: Bỏ phần không giữ
-- [ ] Bỏ: theme/font riêng của panel (dùng `terminal.integrated.*`; khi chuyển, đọc `ai-cli-diff-view.terminal.settings` cũ và đề nghị áp dụng font/cỡ chữ vào `terminal.integrated.fontFamily/fontSize` một lần), trình cài font, âm thanh Windows (`soundNotifications.ts` — hỏi người dùng có giữ không; nếu giữ, chuyển vào host), `preventAltMenuFocus` (đổi thành tài liệu: người dùng tự đặt `window.customMenuBarAltFocus`).
+- [ ] (một phần, 2026-12-10: chuyển font xong. Khi extension không còn, `AiCliLegacySettingsImport` đọc global state của extension, một lần cho mỗi profile, và đề nghị áp dụng font/cỡ chữ terminal vào `terminal.integrated.fontFamily/fontSize` cùng giao diện Claude UI vào `aiCli.claude.chat.*`; bỏ qua setting người dùng đã đặt. Phần còn lại là xoá code extension ở CP11; âm thanh Windows chờ người dùng trả lời) Bỏ: theme/font riêng của panel (dùng `terminal.integrated.*`; khi chuyển, đọc `ai-cli-diff-view.terminal.settings` cũ và đề nghị áp dụng font/cỡ chữ vào `terminal.integrated.fontFamily/fontSize` một lần), trình cài font, âm thanh Windows (`soundNotifications.ts` — hỏi người dùng có giữ không; nếu giữ, chuyển vào host), `preventAltMenuFocus` (đổi thành tài liệu: người dùng tự đặt `window.customMenuBarAltFocus`).
 - [ ] Xoá trong extension: `src/terminal/**`, `src/runner/**` (runner `startSession` cũ: bỏ, Claude UI thay thế — xác nhận với người dùng), `media/xterm`, `res/webview/{paneLayout,sessionsMenu,monacoColorize}.js`, `media/file-icons`.
 - **Kiểm tra:** mục E của Phụ lục A; claude CLI trong terminal editor vẫn được ghi nhận là session (CP10); `claude` dán ảnh bằng Ctrl+V.
 
