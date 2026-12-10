@@ -29,6 +29,8 @@ interface IClaudeChatState {
 	/** The conversation shown: reopened when the editor is restored. */
 	readonly resume?: string;
 	readonly title?: string;
+	/** The chat this one is a sub session of */
+	readonly parentId?: string;
 }
 
 export interface IClaudeChatOpenOptions {
@@ -39,6 +41,11 @@ export interface IClaudeChatOpenOptions {
 	readonly fork?: boolean;
 	/** First message to send */
 	readonly prompt?: string;
+	/** Id of the chat (one the backend already tracks: a sub session); new when undefined */
+	readonly id?: string;
+	readonly title?: string;
+	/** The chat this one is a sub session of: it opens in the background */
+	readonly parentId?: string;
 }
 
 export const IAiCliClaudeChats = createDecorator<IAiCliClaudeChats>('aiCliClaudeChats');
@@ -85,14 +92,14 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 
 	open(options: IClaudeChatOpenOptions = {}): void {
 		const page = options.page ?? 'chat';
-		const title = page === 'sessions' ? localize('claudeSessions', "Claude Sessions") : page === 'settings' ? localize('claudeSettings', "Claude Settings") : localize('claudeChat', "Claude");
+		const title = options.title ?? (page === 'sessions' ? localize('claudeSessions', "Claude Sessions") : page === 'settings' ? localize('claudeSettings', "Claude Settings") : localize('claudeChat', "Claude"));
 		const input = this.webviewWorkbenchService.openWebview({
 			title,
 			options: { retainContextWhenHidden: true, enableFindWidget: true },
 			contentOptions: { allowScripts: true, localResourceRoots: [this.media] },
 			extension: undefined,
-		}, CLAUDE_CHAT_VIEW_TYPE, title, undefined, { group: ACTIVE_GROUP });
-		this.attach(input, { id: generateUuid(), page, resume: options.fork ? undefined : options.resume }, options);
+		}, CLAUDE_CHAT_VIEW_TYPE, title, undefined, { group: ACTIVE_GROUP, preserveFocus: !!options.parentId });
+		this.attach(input, { id: options.id ?? generateUuid(), page, resume: options.fork ? undefined : options.resume, title: options.title, parentId: options.parentId }, options);
 	}
 
 	private async restore(input: WebviewInput, _token: CancellationToken): Promise<void> {
@@ -114,6 +121,10 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 		this.saveState(chat);
 		if (state.title) {
 			input.setWebviewTitle(state.title);
+		}
+		if (state.title || state.parentId) {
+			// The backend needs them for sub sessions (a restored chat's backend starts empty)
+			void this.hostService.host().then(host => host.updateClaudeUiTab(state.id, { title: state.title, parentId: state.parentId })).catch(() => { /* host gone */ });
 		}
 
 		const store = new DisposableStore();
@@ -178,7 +189,14 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 		const chat = this.chats.get(request.tabId);
 		switch (request.kind) {
 			case 'new':
-				this.open({ resume: request.forkOf, fork: !!request.forkOf, prompt: request.initialPrompt });
+				this.open({
+					resume: request.forkOf,
+					fork: !!request.forkOf,
+					prompt: request.initialPrompt,
+					id: request.newTabId,
+					title: request.parentId && request.title ? `\u21b3 ${request.title}` : request.title,
+					parentId: request.parentId,
+				});
 				break;
 			case 'rename':
 				if (chat && request.title) {

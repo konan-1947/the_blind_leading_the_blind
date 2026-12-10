@@ -91,6 +91,10 @@ export class AiCliHost extends Disposable implements IAiCliHost {
 		this.claudeUiBackend?.releaseTab(tabId);
 	}
 
+	async updateClaudeUiTab(tabId: string, info: { readonly title?: string; readonly parentId?: string }): Promise<void> {
+		this.claudeUi().updateTab(tabId, info);
+	}
+
 	async respondToRenderer(response: IAiCliRendererResponse): Promise<void> {
 		this.renderer.respond(response);
 	}

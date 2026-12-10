@@ -16,6 +16,8 @@ import { FileSystemService } from '../../../node/claude/services/fileSystemServi
 import { IWebViewService } from '../../../node/claude/services/webViewService.js';
 import { createClaudeUiServices } from '../../../node/claude/services/serviceRegistry.js';
 import { ClaudeUiBackend } from '../../../node/claude/claudeUiBackend.js';
+import { ClaudeChatTabs, ClaudeSubSessions } from '../../../node/claude/claudeSubSessions.js';
+import { IAiCliClaudeUiTabRequest } from '../../../common/aiCliHost.js';
 import { IAiCliClaudeUiMessage } from '../../../common/aiCliHost.js';
 
 class TestHost implements IClaudeUiHost {
@@ -104,6 +106,40 @@ suite('AiCli Claude UI backend', () => {
 			process.env.HOME = oldHome;
 			await fs.rm(home, { recursive: true, force: true });
 		}
+	});
+
+	test('a sub session opens its own chat, answers with its first turn, and leaves mail for its parent', async () => {
+		const instantiation = createClaudeUiServices(new TestHost());
+		const webViews = instantiation.invokeFunction(accessor => accessor.get(IWebViewService));
+		const tabs = new ClaudeChatTabs();
+		const requests: IAiCliClaudeUiTabRequest[] = [];
+		const subSessions = new ClaudeSubSessions(tabs, webViews, request => requests.push(request));
+		webViews.receive('parent', { type: 'launch_claude', channelId: 'c1' });
+		tabs.update('parent', { title: 'Main', sessionId: 's-parent' });
+
+		const answer = subSessions.spawn({ channelId: 'c1', title: 'Check tests', prompt: 'Run the tests' });
+		assert.strictEqual(requests.length, 1);
+		const child = requests[0].newTabId!;
+		assert.deepStrictEqual({ ...requests[0], newTabId: undefined }, { kind: 'new', tabId: 'parent', newTabId: undefined, title: 'Check tests', initialPrompt: 'Run the tests', parentId: 'parent' });
+
+		webViews.receive(child, { type: 'launch_claude', channelId: 'c2' });
+		assert.strictEqual(subSessions.isSubSession('c2'), true);
+		assert.strictEqual(subSessions.isSubSession('c1'), false);
+		webViews.postMessage({ type: 'io_message', channelId: 'c2', message: { type: 'assistant', message: { content: [{ type: 'text', text: 'All green' }] } } });
+		webViews.postMessage({ type: 'io_message', channelId: 'c2', message: { type: 'result', subtype: 'success' } });
+		assert.deepStrictEqual(await answer, { text: 'All green', isError: undefined });
+
+		tabs.update(child, { title: '\u21b3 Check tests' });
+		assert.match(subSessions.sendToParent('c2', 'found a flaky one'), /Left for "Main" \(1 unread there\)/);
+		assert.match(subSessions.promptNote('c1')!, /"Check tests" \(1\)/);
+		assert.strictEqual(subSessions.promptNote('c1'), undefined);
+		assert.match(subSessions.readInbox('c1'), /From "Check tests".*\nfound a flaky one/);
+		assert.strictEqual(subSessions.readInbox('c1'), 'No unread messages from sub sessions.');
+
+		tabs.close('parent');
+		assert.throws(() => subSessions.sendToParent('c2', 'x'), /no parent chat/);
+		subSessions.dispose();
+		instantiation.dispose();
 	});
 
 	test('file search lists the folder with the bundled ripgrep and honours files.exclude', async () => {

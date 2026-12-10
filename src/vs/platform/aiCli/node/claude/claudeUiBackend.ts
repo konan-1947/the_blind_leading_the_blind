@@ -10,6 +10,7 @@ import { IInstantiationService } from '../../../instantiation/common/instantiati
 import { IAiCliClaudeUiMessage, IAiCliClaudeUiState, IAiCliClaudeUiTabRequest } from '../../common/aiCliHost.js';
 import { IClaudeAgentService } from './services/claude/ClaudeAgentService.js';
 import { IClaudeSdkService } from './services/claude/ClaudeSdkService.js';
+import { ClaudeChatTabs, ClaudeSubSessions } from './claudeSubSessions.js';
 import { VSCodeTransport } from './services/claude/transport/VSCodeTransport.js';
 import { ClaudeUiLogLevel, IClaudeUiHost, IClaudeUiWorkspaceFolder } from './services/claudeUiHost.js';
 import { createClaudeUiServices } from './services/serviceRegistry.js';
@@ -81,8 +82,12 @@ export class ClaudeUiBackend extends Disposable {
 	private readonly _onMessage = this._register(new Emitter<IAiCliClaudeUiMessage>());
 	readonly onMessage: Event<IAiCliClaudeUiMessage> = this._onMessage.event;
 
-	/** A chat asks for a new tab, or to rename or focus one. */
-	readonly onTabRequest: Event<IAiCliClaudeUiTabRequest>;
+	/** A chat asks for a new tab, or to rename or focus one; a sub session asks for its chat. */
+	private readonly _onTabRequest = this._register(new Emitter<IAiCliClaudeUiTabRequest>());
+	readonly onTabRequest: Event<IAiCliClaudeUiTabRequest> = this._onTabRequest.event;
+
+	private readonly tabs = new ClaudeChatTabs();
+	private readonly subSessions: ClaudeSubSessions;
 
 	private readonly host: ClaudeUiHost;
 	private readonly instantiation: IInstantiationService;
@@ -96,7 +101,14 @@ export class ClaudeUiBackend extends Disposable {
 		this.instantiation = createClaudeUiServices(this.host);
 		this._register(this.instantiation);
 		this.webViews = this.instantiation.invokeFunction(accessor => accessor.get(IWebViewService));
-		this.onTabRequest = this.webViews.onTabRequest;
+		this._register(this.webViews.onTabRequest(request => {
+			if (request.kind === 'rename' && request.title) {
+				this.tabs.update(request.tabId, { title: request.title });
+			}
+			this._onTabRequest.fire(request);
+		}));
+		this._register(this.webViews.onTabSession(({ tabId, sessionId }) => this.tabs.update(tabId, { sessionId })));
+		this.subSessions = this._register(new ClaudeSubSessions(this.tabs, this.webViews, request => this._onTabRequest.fire(request)));
 		this._register(this.webViews.registerSink({ post: (tabId, payload) => this._onMessage.fire({ tabId, payload }) }));
 		this.webViews.setMessageHandler(message => {
 			void this.ensureAgent().fromClient(message);
@@ -116,6 +128,12 @@ export class ClaudeUiBackend extends Disposable {
 	/** The chat `tabId` closed: close the channels it launched. */
 	releaseTab(tabId: string): void {
 		this.webViews.releaseTab(tabId);
+		this.tabs.close(tabId);
+	}
+
+	/** What the window knows of a chat (title, parent). */
+	updateTab(tabId: string, info: { readonly title?: string; readonly parentId?: string }): void {
+		this.tabs.update(tabId, info);
 	}
 
 	private ensureAgent(): IClaudeAgentService {
@@ -127,6 +145,7 @@ export class ClaudeUiBackend extends Disposable {
 			sdk.setAfterFileWrite(filePath => {
 				this.site.callRenderer<void>('_aiCli.notifyContentChanged', [filePath]).catch(() => { /* the window went away */ });
 			});
+			sdk.setSubSessions(this.subSessions);
 			const agent = this.instantiation.invokeFunction(accessor => accessor.get(IClaudeAgentService));
 			agent.setTransport(this.instantiation.createInstance(VSCodeTransport));
 			agent.start();
