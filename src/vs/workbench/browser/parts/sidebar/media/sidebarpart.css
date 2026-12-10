@@ -124,3 +124,8 @@
 .monaco-workbench .sidebar.pane-composite-part > .title.has-composite-bar > .title-actions .monaco-action-bar .action-item {
 	max-width: 150px;
 }
+
+/* Activity Bar on top of the Side Bar: icons centered, as in Cursor */
+.monaco-workbench .part.sidebar > .header-or-footer.header > .composite-bar-container {
+	justify-content: center;
+}
