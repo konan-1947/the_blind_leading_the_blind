@@ -109,6 +109,8 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 	) {
 		super();
 		this._register(this.editorService.onDidActiveEditorChange(() => this._onDidChangeChats.fire()));
+		// A restored chat not shown yet is listed from its editor: closing it changes the list
+		this._register(this.editorService.onDidCloseEditor(() => this._onDidChangeChats.fire()));
 		this._register(this.webviewWorkbenchService.registerResolver({
 			canResolve: input => input.viewType === CLAUDE_CHAT_VIEW_TYPE,
 			resolveWebview: async (input, token) => this.restore(input, token),
@@ -130,12 +132,28 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 	}
 
 	chats(): readonly IClaudeChatInfo[] {
-		return [...this.openChats.values()].map(({ input, state }) => ({ id: state.id, title: state.title ?? input.getName(), parentId: state.parentId }));
+		return this.allChats().map(({ input, state }) => ({ id: state.id, title: state.title ?? input.getName(), parentId: state.parentId }));
 	}
 
 	get activeChatId(): string | undefined {
 		const active = this.editorService.activeEditor;
-		return [...this.openChats.values()].find(chat => chat.input === active)?.state.id;
+		return this.allChats().find(chat => chat.input === active)?.state.id;
+	}
+
+	/** The open chats, and the restored ones whose editor has not been shown yet (their saved state) */
+	private allChats(): IChat[] {
+		const chats = [...this.openChats.values()];
+		const attached = new Set(chats.map(chat => chat.input));
+		for (const editor of this.editorService.editors) {
+			if (editor instanceof WebviewInput && editor.viewType === CLAUDE_CHAT_VIEW_TYPE && !attached.has(editor)) {
+				const state = savedState(editor);
+				if (state && !this.openChats.has(state.id)) {
+					attached.add(editor);
+					chats.push({ input: editor, state });
+				}
+			}
+		}
+		return chats;
 	}
 
 	open(options: IClaudeChatOpenOptions = {}): void {
@@ -155,15 +173,8 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 	}
 
 	private async restore(input: WebviewInput, _token: CancellationToken): Promise<void> {
-		let state: IClaudeChatState | undefined;
-		try {
-			const raw = input.webview.state ? JSON.parse(input.webview.state) : undefined;
-			if (raw && typeof raw.id === 'string') {
-				state = raw;
-			}
-		} catch {
-			// a damaged state: start a new chat in this editor
-		}
+		// A damaged state: start a new chat in this editor
+		const state = savedState(input);
 		this.attach(input, state ?? { id: generateUuid(), page: 'chat' }, { resume: state?.resume });
 	}
 
@@ -266,14 +277,14 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 	}
 
 	reveal(id: string): void {
-		const chat = this.openChats.get(id);
+		const chat = this.allChats().find(chat => chat.state.id === id);
 		if (chat) {
 			this.webviewWorkbenchService.revealWebview(chat.input, chat.input.group ?? ACTIVE_GROUP, false);
 		}
 	}
 
 	close(id: string): void {
-		const chat = this.openChats.get(id);
+		const chat = this.allChats().find(chat => chat.state.id === id);
 		if (chat) {
 			void this.editorService.closeEditors(this.editorService.findEditors(chat.input));
 		}
@@ -325,5 +336,15 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 	<script type="module" nonce="${nonce}" src="${resource('main.js')}"></script>
 </body>
 </html>`;
+	}
+}
+
+/** The state a chat editor saved (undefined when it has none or it is damaged) */
+function savedState(input: WebviewInput): IClaudeChatState | undefined {
+	try {
+		const raw = input.webview.state ? JSON.parse(input.webview.state) : undefined;
+		return raw && typeof raw.id === 'string' ? raw : undefined;
+	} catch {
+		return undefined;
 	}
 }
