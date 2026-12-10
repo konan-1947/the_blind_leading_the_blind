@@ -5,7 +5,7 @@
  * the labels and the order; which modes appear is decided by what the CLI
  * reports: `auto` only when the selected model has `supportsAutoMode`,
  * `bypassPermissions` only when the user enabled it
- * (`ai-cli-diff-view.claudeAllowBypassPermissions`). A mode the CLI reports
+ * (`aiCli.claude.allowBypassPermissions`). A mode the CLI reports
  * that this table does not know (a newer CLI, or `dontAsk` from settings) is
  * still shown, under its raw name, instead of being hidden or reset.
  */

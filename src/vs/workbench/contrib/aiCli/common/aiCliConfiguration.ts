@@ -24,6 +24,7 @@ export const enum AiCliSetting {
 	AgentModeStyle = 'aiCli.agentMode.style',
 	RevealInExplorer = 'aiCli.revealInExplorer',
 	ClaudeCliPath = 'aiCli.claude.cliPath',
+	ClaudeAllowBypassPermissions = 'aiCli.claude.allowBypassPermissions',
 }
 
 export function registerAiCliConfiguration(): void {
@@ -124,6 +125,12 @@ export function registerAiCliConfiguration(): void {
 				scope: ConfigurationScope.MACHINE,
 				description: localize('aiCli.claude.cliPath', "Full path to the `claude` executable used by Claude chats. Leave empty to use the `claude` found on PATH or in a well-known install location."),
 			},
+			[AiCliSetting.ClaudeAllowBypassPermissions]: {
+				type: 'boolean',
+				default: false,
+				scope: ConfigurationScope.MACHINE,
+				markdownDescription: localize('aiCli.claude.allowBypassPermissions', "Offer **Bypass permissions** in the mode picker of Claude chats (Claude runs every tool without asking). Only use it in isolated environments. Takes effect for conversations started after the change."),
+			},
 		},
 	});
 
@@ -167,4 +174,5 @@ const RENAMED: readonly [string, AiCliSetting][] = [
 	['ai-cli-diff-view.agentModeStyle', AiCliSetting.AgentModeStyle],
 	['ai-cli-diff-view.revealInExplorer', AiCliSetting.RevealInExplorer],
 	['ai-cli-diff-view.claudeCliPath', AiCliSetting.ClaudeCliPath],
+	['ai-cli-diff-view.claudeAllowBypassPermissions', AiCliSetting.ClaudeAllowBypassPermissions],
 ];

@@ -38,13 +38,13 @@ import type {
 } from '@anthropic-ai/claude-agent-sdk';
 
 /**
- * `ai-cli-diff-view.claudeAllowBypassPermissions`: offer "Bypass permissions"
+ * `aiCli.claude.allowBypassPermissions` (a core setting): offer "Bypass permissions"
  * in Claude UI tabs (passed to the CLI as allowDangerouslySkipPermissions).
  */
 export function allowBypassPermissions(): boolean {
     return vscode.workspace
-        .getConfiguration('ai-cli-diff-view')
-        .get<boolean>('claudeAllowBypassPermissions', false);
+        .getConfiguration('aiCli.claude')
+        .get<boolean>('allowBypassPermissions', false);
 }
 
 export const IClaudeSdkService = createDecorator<IClaudeSdkService>('claudeSdkService');

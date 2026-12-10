@@ -1,0 +1,130 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+import { Emitter, Event } from '../../../../base/common/event.js';
+import { Disposable } from '../../../../base/common/lifecycle.js';
+import { IProcessEnvironment } from '../../../../base/common/platform.js';
+import { IInstantiationService } from '../../../instantiation/common/instantiation.js';
+import { IAiCliClaudeUiMessage, IAiCliClaudeUiState } from '../../common/aiCliHost.js';
+import { IClaudeAgentService } from './services/claude/ClaudeAgentService.js';
+import { VSCodeTransport } from './services/claude/transport/VSCodeTransport.js';
+import { ClaudeUiLogLevel, IClaudeUiHost, IClaudeUiWorkspaceFolder } from './services/claudeUiHost.js';
+import { createClaudeUiServices } from './services/serviceRegistry.js';
+import { IWebViewService } from './services/webViewService.js';
+
+/** What the backend needs from the AI CLI host process. */
+export interface IClaudeUiBackendSite {
+	/** The environment for CLIs: the user's shell env once the renderer sent it. */
+	getEnv(): IProcessEnvironment;
+	/** The app's `out/` folder. */
+	readonly appOut: string;
+	/** Runs the renderer command `method` and answers its result. */
+	callRenderer<T>(method: string, args: readonly unknown[]): Promise<T>;
+	log(level: ClaudeUiLogLevel, message: string): void;
+}
+
+class ClaudeUiHost implements IClaudeUiHost {
+	declare readonly _serviceBrand: undefined;
+
+	private readonly _onDidChangeWorkspaceFolders = new Emitter<void>();
+	readonly onDidChangeWorkspaceFolders: Event<void> = this._onDidChangeWorkspaceFolders.event;
+
+	workspaceFolders: readonly IClaudeUiWorkspaceFolder[] = [];
+	private settings: Readonly<Record<string, unknown>> = {};
+
+	constructor(private readonly site: IClaudeUiBackendSite) { }
+
+	get env(): IProcessEnvironment {
+		return this.site.getEnv();
+	}
+
+	get appOut(): string {
+		return this.site.appOut;
+	}
+
+	ui<T>(method: string, ...args: unknown[]): Promise<T> {
+		return this.site.callRenderer<T>(`_aiCli.ui.${method}`, args);
+	}
+
+	log(level: ClaudeUiLogLevel, message: string): void {
+		this.site.log(level, message);
+	}
+
+	getSetting<T>(key: string): T | undefined {
+		return this.settings[key] as T | undefined;
+	}
+
+	setState(state: IAiCliClaudeUiState): void {
+		this.settings = state.settings;
+		const changed = JSON.stringify(state.workspaceFolders) !== JSON.stringify(this.workspaceFolders);
+		this.workspaceFolders = state.workspaceFolders;
+		if (changed) {
+			this._onDidChangeWorkspaceFolders.fire();
+		}
+	}
+
+	dispose(): void {
+		this._onDidChangeWorkspaceFolders.dispose();
+	}
+}
+
+/**
+ * The Claude chat backend of one window: routes each chat's protocol messages between the
+ * renderer and the agent service. The agent (and its configuration service, which creates files
+ * under ~/.claude) starts on the first message from a chat, not before.
+ */
+export class ClaudeUiBackend extends Disposable {
+
+	private readonly _onMessage = this._register(new Emitter<IAiCliClaudeUiMessage>());
+	readonly onMessage: Event<IAiCliClaudeUiMessage> = this._onMessage.event;
+
+	private readonly host: ClaudeUiHost;
+	private readonly instantiation: IInstantiationService;
+	private readonly webViews: IWebViewService;
+	private agent: IClaudeAgentService | undefined;
+
+	constructor(site: IClaudeUiBackendSite) {
+		super();
+		this.host = new ClaudeUiHost(site);
+		this._register({ dispose: () => this.host.dispose() });
+		this.instantiation = createClaudeUiServices(this.host);
+		this._register(this.instantiation);
+		this.webViews = this.instantiation.invokeFunction(accessor => accessor.get(IWebViewService));
+		this._register(this.webViews.registerSink({ post: (tabId, payload) => this._onMessage.fire({ tabId, payload }) }));
+		this.webViews.setMessageHandler(message => {
+			void this.ensureAgent().fromClient(message);
+		});
+		this.webViews.setChannelCloser(channelId => this.agent?.closeChannel(channelId, false));
+	}
+
+	setState(state: IAiCliClaudeUiState): void {
+		this.host.setState(state);
+	}
+
+	/** A message from the chat `tabId`. */
+	receive(tabId: string, message: unknown): void {
+		this.webViews.receive(tabId, message);
+	}
+
+	/** The chat `tabId` closed: close the channels it launched. */
+	releaseTab(tabId: string): void {
+		this.webViews.releaseTab(tabId);
+	}
+
+	private ensureAgent(): IClaudeAgentService {
+		if (!this.agent) {
+			const agent = this.instantiation.invokeFunction(accessor => accessor.get(IClaudeAgentService));
+			agent.setTransport(this.instantiation.createInstance(VSCodeTransport));
+			agent.start();
+			this.agent = agent;
+		}
+		return this.agent;
+	}
+
+	override dispose(): void {
+		void this.agent?.shutdown();
+		super.dispose();
+	}
+}

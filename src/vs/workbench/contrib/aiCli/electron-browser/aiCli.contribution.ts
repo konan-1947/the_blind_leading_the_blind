@@ -14,6 +14,7 @@ import { INotificationService } from '../../../../platform/notification/common/n
 import { AiCliSetting } from '../common/aiCliConfiguration.js';
 import { AI_CLI_HOST_READ_COMMIT, IAiCliHostService } from '../common/aiCliHostService.js';
 import { AiCliHostService } from './aiCliHostService.js';
+import '../browser/claudeUi/claudeUiCommands.js';
 
 registerSingleton(IAiCliHostService, AiCliHostService, InstantiationType.Delayed);
 

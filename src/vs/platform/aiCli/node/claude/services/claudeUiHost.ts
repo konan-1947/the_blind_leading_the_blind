@@ -49,6 +49,3 @@ export interface IClaudeUiHost {
 	/** The app's `out/` folder as a path, for resources shipped with it. */
 	readonly appOut: string;
 }
-
-/** Settings the renderer sends to the host for the Claude UI backend. */
-export const CLAUDE_UI_SETTINGS = ['aiCli.claude.cliPath', 'aiCli.claude.allowBypassPermissions', 'search.exclude', 'files.exclude', 'search.useIgnoreFiles', 'search.useGlobalIgnoreFiles', 'search.useParentIgnoreFiles'];

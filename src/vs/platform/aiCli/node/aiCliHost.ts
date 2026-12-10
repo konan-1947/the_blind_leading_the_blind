@@ -3,14 +3,15 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { Emitter } from '../../../base/common/event.js';
+import { Emitter, Event } from '../../../base/common/event.js';
 import { Disposable } from '../../../base/common/lifecycle.js';
 import { IProcessEnvironment } from '../../../base/common/platform.js';
 import { LogLevel } from '../../log/common/log.js';
 import { homedir } from 'os';
 import { FileAccess } from '../../../base/common/network.js';
 import { dirname, join } from '../../../base/common/path.js';
-import { IAiCliCommittedFile, IAiCliHost, IAiCliHostLogMessage, IAiCliHostPong, IClaudeCliLocation } from '../common/aiCliHost.js';
+import { IAiCliClaudeUiMessage, IAiCliClaudeUiState, IAiCliCommittedFile, IAiCliHost, IAiCliHostLogMessage, IAiCliHostPong, IClaudeCliLocation } from '../common/aiCliHost.js';
+import { ClaudeUiBackend } from './claude/claudeUiBackend.js';
 import { locateClaudeCli } from './claudeCliLocator.js';
 import { IAiCliRendererResponse, RendererRequests } from '../common/rendererRequests.js';
 import { readCommit } from './gitCommitReader.js';
@@ -49,6 +50,42 @@ export class AiCliHost extends Disposable implements IAiCliHost {
 		// The app's node_modules: out/ sits next to it, in a checkout and in a package.
 		const nodeModules = join(dirname(FileAccess.asFileUri('').fsPath), 'node_modules');
 		return locateClaudeCli({ configured, env: this.env, home: homedir(), nodeModules });
+	}
+
+	private readonly _onClaudeUiMessage = this._register(new Emitter<IAiCliClaudeUiMessage>());
+	readonly onClaudeUiMessage: Event<IAiCliClaudeUiMessage> = this._onClaudeUiMessage.event;
+	private claudeUiBackend: ClaudeUiBackend | undefined;
+	private claudeUiState: IAiCliClaudeUiState = { workspaceFolders: [], settings: {} };
+
+	/** Created on first use: the Claude chat backend loads the Agent SDK and its services. */
+	private claudeUi(): ClaudeUiBackend {
+		if (!this.claudeUiBackend) {
+			const backend = this._register(new ClaudeUiBackend({
+				getEnv: () => this.env,
+				appOut: FileAccess.asFileUri('').fsPath,
+				// UI calls wait for the user (dialogs, prompts): no timeout
+				callRenderer: (method, args) => this.renderer.request(method, args),
+				// The backend's levels start at Trace = 0, the log service's at Off = 0
+				log: (level, message) => this.log(level + 1, `[claude] ${message}`),
+			}));
+			backend.setState(this.claudeUiState);
+			this._register(backend.onMessage(message => this._onClaudeUiMessage.fire(message)));
+			this.claudeUiBackend = backend;
+		}
+		return this.claudeUiBackend;
+	}
+
+	async setClaudeUiState(state: IAiCliClaudeUiState): Promise<void> {
+		this.claudeUiState = state;
+		this.claudeUiBackend?.setState(state);
+	}
+
+	async sendClaudeUiMessage(tabId: string, message: unknown): Promise<void> {
+		this.claudeUi().receive(tabId, message);
+	}
+
+	async releaseClaudeUiTab(tabId: string): Promise<void> {
+		this.claudeUiBackend?.releaseTab(tabId);
 	}
 
 	async respondToRenderer(response: IAiCliRendererResponse): Promise<void> {
