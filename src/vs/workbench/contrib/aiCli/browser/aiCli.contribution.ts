@@ -23,11 +23,7 @@ import './diff/aiCliChangesController.js';
 import { IAiCliDiffEditorService } from './diff/aiCliDiffEditorService.js';
 import { AiCliLegacyDiffEditorSerializer, AiCliNativeDiffEditorService } from './diff/aiCliNativeDiffEditorService.js';
 import { AiCliDiffService, IAiCliDiffService } from './diff/aiCliDiffService.js';
-import { AiCliBesideEditorsStatusBarEntry, registerAgentModeActions } from './agentMode/agentModeActions.js';
-import { AiCliAgentModeService } from './agentMode/agentMode.js';
-import { AiCliAgentModeRouting } from './agentMode/agentModeRouting.js';
-import { IAiCliAgentModeService } from './agentMode/agentModeService.js';
-import { AiCliAgentPages, IAiCliAgentPages, registerAgentPageCommands } from './agentPage/agentPages.js';
+import { AiCliAgentModeLeftovers } from './legacy/agentModeLeftovers.js';
 import { AiCliMermaidPreviewProvider, registerMermaidPreview } from './preview/aiCliMermaidPreview.js';
 import { AiCliWorkspaceWatcher, IAiCliWorkspaceWatcher } from './watcher/aiCliWorkspaceWatcher.js';
 
@@ -85,10 +81,6 @@ registerAiCliConfiguration();
 registerSingleton(IAiCliDiffService, AiCliDiffService, InstantiationType.Delayed);
 registerSingleton(IAiCliDiffEditorService, AiCliNativeDiffEditorService, InstantiationType.Eager);
 registerSingleton(IAiCliWorkspaceWatcher, AiCliWorkspaceWatcher, InstantiationType.Eager);
-// Eager: it cleans up what earlier versions of Agent mode left (every window then starts in it, see AiCliAgentModeStartup)
-registerSingleton(IAiCliAgentModeService, AiCliAgentModeService, InstantiationType.Eager);
-// The open Agent pages, to send them files (Watch's file tabs)
-registerSingleton(IAiCliAgentPages, AiCliAgentPages, InstantiationType.Delayed);
 
 // Tabs of the former per-file diff page come back as text editors
 Registry.as<IEditorFactoryRegistry>(EditorExtensions.EditorFactory).registerEditorSerializer(AI_CLI_DIFF_EDITOR_INPUT_ID, AiCliLegacyDiffEditorSerializer);
@@ -102,18 +94,15 @@ class AiCliDiffEditorServiceStarter implements IWorkbenchContribution {
 	constructor(
 		@IAiCliDiffEditorService _service: IAiCliDiffEditorService,
 		@IAiCliWorkspaceWatcher _watcher: IAiCliWorkspaceWatcher,
-		@IAiCliAgentModeService _agentMode: IAiCliAgentModeService,
 	) { }
 }
 
 registerWorkbenchContribution2(AiCliDiffEditorServiceStarter.ID, AiCliDiffEditorServiceStarter, WorkbenchPhase.AfterRestored);
 registerWorkbenchContribution2(AiCliBaselineProvider.ID, AiCliBaselineProvider, WorkbenchPhase.BlockStartup);
 registerWorkbenchContribution2(AiCliMermaidPreviewProvider.ID, AiCliMermaidPreviewProvider, WorkbenchPhase.BlockStartup);
-registerWorkbenchContribution2(AiCliBesideEditorsStatusBarEntry.ID, AiCliBesideEditorsStatusBarEntry, WorkbenchPhase.AfterRestored);
-registerWorkbenchContribution2(AiCliAgentModeRouting.ID, AiCliAgentModeRouting, WorkbenchPhase.AfterRestored);
+// What earlier versions of Agent mode left in the settings and the storage
+registerWorkbenchContribution2(AiCliAgentModeLeftovers.ID, AiCliAgentModeLeftovers, WorkbenchPhase.BlockRestore);
 
 registerAiCliBridgeCommands();
 registerAiCliDiffActions();
-registerAgentModeActions();
-registerAgentPageCommands();
 registerMermaidPreview();

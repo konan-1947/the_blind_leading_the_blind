@@ -92,18 +92,18 @@ Port ở CP3–CP11 đã thay giao diện của extension bằng giao diện nat
 - [x] PR 8: diff Monaco từng file như cũ
 - [x] PR 9: tài liệu, smoke, đóng gói
 
+### Checkpoint 14 — Vùng editor native là panel Agent ✅ (2026-12-10)
+Chủ dự án muốn editor của mình có đủ tính năng native (Go to Definition…) và làm mặc định: một hàng tab gồm terminal native, Claude UI, OMP và file; Watch mặc định, Review tuỳ chọn; bỏ trang webview Agent. Kế hoạch: [docs/superpowers/plans/2026-12-10-native-agent-area.md](docs/superpowers/plans/2026-12-10-native-agent-area.md).
+- [x] Kế hoạch
+- [x] A: thanh tab kiểu extension, menu "+", chấm trạng thái, luôn bật (PR #72)
+- [x] B: Claude UI và OMP thành webview editor (PR #71)
+- [x] C: thay đổi của AI trong editor native (Watch, Review từng hunk); bỏ trang diff webview (PR #70)
+- [x] D: popup native (Sessions, Pending, Settings, Introduce) (PR #73)
+- [x] E: bỏ trang Agent webview (`agentPage/`, `agentMode/`, view "AI CLI", PENDING FILES), `ai-cli-ui/agent/` và bước build `media/agent`, API pty của host (CP13 PR 3); tài liệu, smoke. Còn lại: đóng gói và đo RAM (chủ dự án chạy)
+
 ---
 
 ## Nhược điểm đã biết
-
-### Checkpoint 14 — Vùng editor native là panel Agent
-Chủ dự án muốn editor của mình có đủ tính năng native (Go to Definition…) và làm mặc định: một hàng tab gồm terminal native, Claude UI, OMP và file; Watch mặc định, Review tuỳ chọn; bỏ trang webview Agent. Kế hoạch: [docs/superpowers/plans/2026-12-10-native-agent-area.md](docs/superpowers/plans/2026-12-10-native-agent-area.md).
-- [x] Kế hoạch
-- [ ] A: thanh tab kiểu extension, menu "+", chấm trạng thái, luôn bật
-- [ ] B: Claude UI và OMP thành webview editor
-- [ ] C: thay đổi của AI trong editor native (Watch, Review từng hunk)
-- [ ] D: popup native (Sessions, Pending, Settings, Introduce)
-- [ ] E: dọn trang webview cũ, tài liệu, smoke, đóng gói, đo RAM
 
 ### Sub session (`session_spawn`, bản `dev` 6.3.1, `src/sessions/subSessions.ts`)
 So với subagent (tool Agent):
@@ -184,3 +184,4 @@ So với subagent (tool Agent):
 
   **Việc còn mở:** ở N=20 RSS tăng +3.7 GB (CP12: +730 MB), có lẽ vì mỗi file pending mở một file tab/trang Monaco trong panel Agent; ở N=50 quá ngưỡng tự mở nên gần như không tăng. Cần đo theo từng tiến trình và giới hạn số trang mở cùng lúc.
 - 2026-12-10: Chủ dự án không đồng ý việc thay giao diện của extension bằng giao diện native (CP3–CP11). Lập Checkpoint 13: đưa lại nguyên giao diện cũ, chạy trong core; mở app luôn vào Agent mode, kiểu Watch mặc định.
+- 2026-12-10: Xong Checkpoint 14 (PR #70–#73 và PR E): vùng editor là panel Agent, file là editor chữ native (Watch mặc định, Review có Accept/Reject từng hunk), terminal là terminal native, Claude UI/OMP là webview editor, popup native. PR E xoá trang Agent webview cùng mọi thứ chỉ nó dùng (`browser/agentPage`, `browser/agentMode`, view "AI CLI" và PENDING FILES, `aiCli.openLegacyAgentPage`, `_aiCli.openWatchFile`, `ai-cli-ui/agent/` và `media/agent`, `PtySessions` trong host). Script của trang Claude UI (`claudeFrame.js`, mermaid) chuyển sang `ai-cli-ui/frame/`, build ra `media/claude-ui/{frame,vendor}`. Hồ sơ từ CP13: tab terminal trong `aiCli.agentTabs` không mở lại, các khoá cũ bị xoá một lần, thanh bên phải trống (container "AI CLI" cũ) được đóng. **Việc còn mở:** đóng gói `vscode-linux-x64`, smoke trên bản đóng gói (P5), đo lại `bench-diff.mts 20 50`.

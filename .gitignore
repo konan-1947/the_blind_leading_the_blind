@@ -41,5 +41,3 @@ dist
 .agent-validation/
 # Claude chat UI bundle, built from ai-cli-ui/ (npm run compile-ai-cli-ui)
 src/vs/workbench/contrib/aiCli/browser/media/claude-ui/
-# The old extension's Agent UI, built from ai-cli-ui/agent/ (npm run compile-ai-cli-ui)
-src/vs/workbench/contrib/aiCli/browser/media/agent/

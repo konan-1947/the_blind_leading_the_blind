@@ -1,12 +1,11 @@
 /**
  * Mermaid diagrams in chat messages.
  *
- * The library is not bundled: dist/claude-ui is a single chunk inlined into
- * every tab's iframe, and mermaid is ~3 MB. The terminal webview around the
- * iframe already loads it on demand for the Agent mode preview
- * (res/webview/preview/mermaid.js), and the iframe (srcdoc or blob:) is
- * same-origin with it, so diagrams are drawn there and the SVG string comes
- * back. Outside that host (plain Vite dev page) rendering rejects and the
+ * The library is not bundled: media/claude-ui/main.js is a single chunk
+ * inlined into every tab's iframe, and mermaid is ~3 MB. The editor's webview
+ * around the iframe loads it on demand (ai-cli-ui/frame/mermaid.js), and the
+ * iframe (srcdoc or blob:) is same-origin with it, so diagrams are drawn there
+ * and the SVG string comes back. Outside that host (plain Vite dev page) rendering rejects and the
  * caller keeps the code block.
  */
 

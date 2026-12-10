@@ -14,6 +14,7 @@ import { ServicesAccessor } from '../../../../platform/instantiation/common/inst
 import { INotificationService } from '../../../../platform/notification/common/notification.js';
 import { AiCliSetting } from '../common/aiCliConfiguration.js';
 import { AI_CLI_HOST_READ_COMMIT, IAiCliHostService } from '../common/aiCliHostService.js';
+import { AI_CLI_RENDERER_PING } from '../../../../platform/aiCli/common/aiCliHost.js';
 import { AiCliHostService } from './aiCliHostService.js';
 import '../browser/claudeUi/claudeUiCommands.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
@@ -21,14 +22,10 @@ import { AiCliCoreSessions, AiCliSessionsContribution, IAiCliSessionsService } f
 import { AiCliSoundNotifications } from '../browser/sessions/soundNotifications.js';
 import { AiCliLegacySettingsImport } from '../browser/legacy/legacySettingsImport.js';
 import { AiCliLegacyTabsImport } from '../browser/legacy/legacyTabsImport.js';
-import { AiCliAgentTabs, IAiCliAgentTabs } from '../browser/agentPage/agentTabs.js';
-import { AiCliAgentPageViews, registerAgentPageViews } from '../browser/agentPage/agentViews.js';
 import { AI_CLI_NEW_CLAUDE_UI_COMMAND, AiCliClaudeChats, IAiCliClaudeChats } from '../browser/claudeUi/claudeChats.js';
 import { AI_CLI_NEW_OMP_COMMAND, AiCliOmpTabs, IAiCliOmpTabs } from '../browser/omp/ompTabs.js';
 import { AiCliChatTabsMigration } from '../browser/claudeUi/chatTabsMigration.js';
 import { AiCliChatTabStatus } from '../browser/claudeUi/chatTabStatus.js';
-import { AiCliAgentChangesView, registerAgentChangesView } from '../browser/agentPage/agentChangesView.js';
-import { AiCliTerminalViewPlacement } from '../browser/agentPage/agentViewContainer.js';
 import { AiCliAgentAreaStartup, registerAgentAreaButtons, registerAgentAreaLayout, registerAgentAreaPopups } from '../browser/agentArea/agentArea.js';
 import { AiCliAgentPopups, AiCliSessionsBadge, AiCliTerminalColors, IAiCliAgentPopups } from '../browser/agentArea/agentPopups.js';
 import { AiCliIntroduceStartup } from '../browser/agentArea/introducePopup.js';
@@ -46,13 +43,6 @@ class AiCliChatEditorsStartup implements IWorkbenchContribution {
 	) { }
 }
 
-// The old extension's Agent page (CP13): its tabs, and the "AI CLI" view that shows it
-registerSingleton(IAiCliAgentTabs, AiCliAgentTabs, InstantiationType.Delayed);
-registerAgentPageViews();
-registerWorkbenchContribution2(AiCliAgentPageViews.ID, AiCliAgentPageViews, WorkbenchPhase.AfterRestored);
-// Agent mode's PENDING FILES view
-registerAgentChangesView();
-registerWorkbenchContribution2(AiCliAgentChangesView.ID, AiCliAgentChangesView, WorkbenchPhase.AfterRestored);
 // CP14: the editor area is the Agent panel (its tab bar, "+" menu, buttons and session dots), in every window
 registerAgentAreaLayout();
 registerTerminalTabStatus();
@@ -68,8 +58,9 @@ registerSingleton(IAiCliAgentPopups, AiCliAgentPopups, InstantiationType.Delayed
 registerWorkbenchContribution2(AiCliSessionsBadge.ID, AiCliSessionsBadge, WorkbenchPhase.AfterRestored);
 registerWorkbenchContribution2(AiCliTerminalColors.ID, AiCliTerminalColors, WorkbenchPhase.BlockRestore);
 registerWorkbenchContribution2(AiCliIntroduceStartup.ID, AiCliIntroduceStartup, WorkbenchPhase.Eventually);
-// The "AI CLI" view goes to the secondary side bar on the first run
-registerWorkbenchContribution2(AiCliTerminalViewPlacement.ID, AiCliTerminalViewPlacement, WorkbenchPhase.Eventually);
+
+/** Internal: the AI CLI host measures its round trip to the window with it (Developer: Check AI CLI Host Process) */
+CommandsRegistry.registerCommand(AI_CLI_RENDERER_PING, () => true);
 
 /** Internal: what a commit changed in these pending files (see IAiCliHost.readCommit); used by the git HEAD watcher. */
 CommandsRegistry.registerCommand(AI_CLI_HOST_READ_COMMIT, async (accessor, folder: string, sha: string, only: readonly string[]) => {

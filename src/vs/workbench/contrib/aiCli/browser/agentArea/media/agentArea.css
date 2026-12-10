@@ -5,7 +5,7 @@
 
 /*
  * The agent area (CP14): the editor tab bar looks like the AI CLI Diff View extension's tab
- * strip (ai-cli-ui/agent/src/terminal/terminalHtml.ts, `.tab-strip`): a 38px strip with rounded
+ * strip (its terminal/terminalHtml.ts, `.tab-strip`): a 38px strip with rounded
  * 26px pills, a raised active tab, a "+" right after the last tab, and session status dots.
  * The title height comes from `EditorTabsControl.multiTabTitleHeight` (agentArea.ts).
  * `!important` where the Modern UI tab rules (modernUI/browser/media/tabs.css) use it.

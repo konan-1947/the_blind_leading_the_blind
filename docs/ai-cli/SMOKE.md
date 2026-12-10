@@ -5,7 +5,27 @@ Mỗi dòng một tính năng; cột nền tảng ghi ngày chạy và kết qu�
 Chạy trong bản dev (`./scripts/code.sh`) với profile riêng. Trước CP11 chạy với extension AI CLI Diff View
 tắt (`--disable-extension tbltb.ai-cli-diff-view`); từ CP11 extension không còn trong app.
 
-## CP13: giao diện cũ của extension (chạy lại 2026-12-10)
+## CP14: vùng editor native là panel Agent (2026-12-10)
+
+Từ CP14 (PR #70–#73 và PR E) vùng editor là panel Agent: một hàng tab gồm terminal native, Claude UI, OMP và file (editor chữ
+native), nút "+" và các popup native. Trang Agent webview của CP13, view "AI CLI", PENDING FILES và trang diff Monaco đã bỏ;
+bảng C1–C8 bên dưới giữ làm lịch sử. Chạy bằng `./scripts/code.sh` với profile riêng, `aiCli.omp.cliPath` giả, không gửi
+prompt cho Claude.
+
+| # | Bước | Mong đợi | Linux | macOS | Windows |
+|---|---|---|---|---|---|
+| N1 | Mở cửa sổ với profile mới | Hàng tab kiểu extension (cao 38px), một tab terminal native; thanh bên phải đóng; Introduce tự mở lần đầu | ✓ 2026-12-10 | | |
+| N2 | Nút "+" sau tab cuối | Menu Terminal, Claude UI, (OMP nếu bật), "Start an agent" với các CLI tìm thấy, CLI thiếu ghi "(not installed)" | ✓ 2026-12-10 | | |
+| N3 | "+" → Claude UI | Tab Claude Code có chấm trạng thái, màn chào hiện phiên bản `claude` và model; mermaid tải được (`frame/mermaid.js`, `vendor/mermaid`) | ✓ 2026-12-10 | | |
+| N4 | Reload cửa sổ ("Developer: Reload Window") | Tab terminal và Claude Code còn nguyên | ✓ 2026-12-10 | | |
+| N5 | Các nút bên phải: Sessions, Pending Files, Introduce, Agent Settings | Popup mở/đóng; Sessions liệt kê tab Claude Code; Pending trống có ảnh mèo ngủ; Settings đủ các nhóm | ✓ 2026-12-10 | | |
+| N6 | Profile của CP13: storage `aiCli.agentTabs` chỉ có terminal, thanh bên phải mở trên container "AI CLI" cũ | Không lỗi; không tab nào mở lại; `aiCli.agentTabs`, `aiCli.agentMode.wasActive`, `aiCli.terminal.movedToRight` bị xoá; thanh bên phải trống được đóng một lần | ✓ 2026-12-10 | | |
+| N7 | Một shell ngoài sửa file đã theo dõi (Watch), mở bằng "AI CLI: Open Pending File" | Dòng thêm tô xanh, dòng xoá hiện đỏ phía trên; header "Changed by Unknown session", "1 of 1", Mark Seen; Mark Seen bỏ tô và hết pending | ✓ 2026-12-10 | | |
+| N8 | Kiểu Review: Accept/Reject trên từng hunk, Ctrl+Y/N, F7/Shift+F7, Ctrl+Shift+Y/Z, Alt+L/H | File trên đĩa đúng theo lựa chọn | | | |
+| N9 | Go to Definition trong file pending | Kết quả mở thành tab mới trong cùng hàng | | | |
+| N10 | Chia pane, kéo tab giữa các group | Như editor của core; mỗi group có hàng tab và "+" riêng | | | |
+
+## CP13: giao diện cũ của extension (chạy lại 2026-12-10, đã bỏ ở CP14)
 
 Từ CP13 giao diện là trang webview của extension (panel Agent, view "AI CLI", trang diff Monaco). Các dòng S1–S22 bên dưới
 ghi lại giao diện native của CP3–CP12; những dòng nói tới "AI Changes", "Sessions", menu "+", multi-diff hay group agent bị khoá
@@ -57,12 +77,13 @@ không còn áp dụng.
 | P2 | Tài nguyên | `out/vs/workbench/contrib/aiCli/browser/media/claude-ui/{main.js,style.css,chunks}` có trong `resources/app` | ✓ 2026-12-10 | | |
 | P3 | Agent SDK (Q1: đóng gói) | `@anthropic-ai/claude-agent-sdk` trong `node_modules.asar`; tab Claude chat khởi động được | ✓ 2026-12-10 | | |
 | P4 | Sau CP11 | Không còn `ai-cli-diff-view` trong `resources/app/extensions`; P1–P3 vẫn đúng | ✓ 2026-12-10 | | |
+| P5 | Sau CP14 E | `media/claude-ui/{main.js,style.css,frame/*.js,vendor/mermaid/dist/mermaid.min.js,vendor/mermaid/LICENSE}` có trong `resources/app`; không còn `media/agent` | | | |
 
 ## Chưa chạy
 
-- CP13 chưa kiểm tay trong app: menu Sessions, lớp phủ Pending, diff tổng hợp, preview file, Settings của panel, kéo thả
-  và chia pane, OMP thật (bản thử dùng đường dẫn `omp` giả), phím Alt+H/L và Ctrl+Shift+Y/Z khi focus ở trong webview,
-  một lượt Claude thật sửa file (test e2e không gửi prompt cho Claude).
+- N8–N10 chưa chạy lại sau PR E (mỗi PR #70, #72 tự kiểm trên app dev lúc làm).
+- CP14 chưa kiểm trên bản đóng gói (P5) và chưa đo lại RAM (`bench-diff.mts 20 50`, mục tiêu: hết mức +3,7 GB của CP13).
+- OMP thật (bản thử dùng đường dẫn `omp` giả), một lượt Claude thật sửa file (test e2e không gửi prompt cho Claude).
 
 - macOS, Windows: toàn bộ (TSP qua OSC 877, clipboard `osascript`/PowerShell chưa từng chạy).
 - Alt+Tab thật (Wayland không có công cụ điều khiển cửa sổ); đã thử chuyển sang một cửa sổ khác của app rồi quay lại.

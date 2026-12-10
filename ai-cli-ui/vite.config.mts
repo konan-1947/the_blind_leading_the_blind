@@ -1,18 +1,22 @@
 import { defineConfig, type Plugin } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
- * Claude chat UI (the uic Vue app), shown in the Claude UI and OMP tabs of the Agent page.
+ * Claude chat UI (the uic Vue app), shown in the Claude UI and OMP editors of the agent area.
  *
  * Output: src/vs/workbench/contrib/aiCli/browser/media/claude-ui/ (gitignored), which the core
- * build copies to out/ like any other resource. The bundle is not loaded by URL: the Agent page
- * (ai-cli-ui/agent/res/webview/claudeFrame.js) fetches main.js and style.css once and inlines them
- * into each tab's `<iframe srcdoc>`. An about:srcdoc document has no base URL of its own, so the
- * build is a single chunk with every asset (fonts) inlined as a data: URI. Mermaid diagrams are
- * drawn by the page around the iframe (res/webview/preview/mermaid.js).
+ * build copies to out/ like any other resource:
+ * - main.js, style.css: the app. They are not loaded by URL: the editor's page (frame/claudeFrame.js)
+ *   fetches them once and inlines them into each tab's `<iframe srcdoc>`. An about:srcdoc document
+ *   has no base URL of its own, so the build is a single chunk with every asset (fonts) inlined as
+ *   a data: URI.
+ * - frame/: the scripts of the editor's page around the iframe (claudeFrame.js, and libs.js +
+ *   mermaid.js, which draw the chat's Mermaid diagrams), copied from frame/ as they are.
+ * - vendor/mermaid/: the Mermaid library those load on first use, with its license.
  */
 
 /** Keep only the woff2 source of the Material Design Icons font (drops eot/woff/ttf). */
@@ -33,6 +37,24 @@ function mdiWoff2Only(): Plugin {
 }
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const outDir = path.resolve(__dirname, '../src/vs/workbench/contrib/aiCli/browser/media/claude-ui');
+
+/** Copies frame/ and the Mermaid library next to the bundle (see above) */
+function copyFrameAssets(): Plugin {
+  return {
+    name: 'claude-ui-frame-assets',
+    closeBundle() {
+      fs.cpSync(path.join(__dirname, 'frame'), path.join(outDir, 'frame'), { recursive: true });
+      const mermaid = path.join(__dirname, 'node_modules', 'mermaid');
+      const vendor = path.join(outDir, 'vendor', 'mermaid');
+      fs.mkdirSync(path.join(vendor, 'dist'), { recursive: true });
+      fs.copyFileSync(path.join(mermaid, 'dist', 'mermaid.min.js'), path.join(vendor, 'dist', 'mermaid.min.js'));
+      for (const file of fs.readdirSync(mermaid).filter((f) => f.startsWith('LICENSE'))) {
+        fs.copyFileSync(path.join(mermaid, file), path.join(vendor, file));
+      }
+    },
+  };
+}
 
 export default defineConfig({
   root: __dirname,
@@ -40,6 +62,7 @@ export default defineConfig({
     mdiWoff2Only(),
     vue(),
     tailwindcss(),
+    copyFrameAssets(),
   ],
   resolve: {
     alias: {
@@ -55,7 +78,7 @@ export default defineConfig({
   base: '',
   logLevel: 'warn',
   build: {
-    outDir: path.resolve(__dirname, '../src/vs/workbench/contrib/aiCli/browser/media/claude-ui'),
+    outDir,
     emptyOutDir: true,
     assetsDir: '',
     sourcemap: false,

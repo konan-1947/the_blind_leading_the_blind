@@ -113,10 +113,10 @@ export function registerAiCliConfiguration(): void {
 				enum: ['review', 'watch'],
 				enumDescriptions: [
 					localize('aiCli.agentMode.style.review', "Review each change: diffs open as you work and every hunk is accepted or reverted."),
-					localize('aiCli.agentMode.style.watch', "Watch: diffs never open by themselves and have no per-hunk accept. Each change is tied to the session that made it and counts as seen once you send that session a new message, commit the file or mark it seen. Files open as editable tabs in the Agent panel (read only while the session that wrote them is working; your first edit marks the AI's changes to that file seen). The side bar opens on the Sessions list."),
+					localize('aiCli.agentMode.style.watch', "Watch: diffs never open by themselves and have no per-hunk accept. Each change is tied to the session that made it and counts as seen once you send that session a new message, commit the file or mark it seen. Files open as editable tabs in the Agent panel (read only while the session that wrote them is working; your first edit marks the AI's changes to that file seen)."),
 				],
 				default: 'watch',
-				description: localize('aiCli.agentMode.style', "How Agent mode shows the AI's changes. Has no effect outside Agent mode."),
+				description: localize('aiCli.agentMode.style', "How the files' editors show the AI's changes."),
 			},
 			[AiCliSetting.RevealInExplorer]: {
 				type: 'boolean',

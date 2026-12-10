@@ -5,7 +5,7 @@
 
 /*
  * The agent area's popups (agentPopups.ts): the Sessions menu, Pending files, Settings and
- * Introduce of the AI CLI Diff View extension's page (ai-cli-ui/agent/src/terminal/terminalHtml.ts,
+ * Introduce of the AI CLI Diff View extension's page (its terminal/terminalHtml.ts,
  * sessions/sessionRowsHtml.ts, views/pendingTree.ts), same sizes and colours, drawn natively.
  */
 

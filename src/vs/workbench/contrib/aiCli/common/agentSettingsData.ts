@@ -5,8 +5,8 @@
 
 /**
  * What the agent area's Settings popup offers and starts from: the extension's defaults, limits,
- * fonts and terminal colour presets (ai-cli-ui/agent/src/terminal/terminalTypes.ts,
- * terminalThemes.ts and terminalHtml.ts), kept here so core does not need the agentUi.js bundle.
+ * fonts and terminal colour presets (its terminal/terminalTypes.ts, terminalThemes.ts and
+ * terminalHtml.ts).
  */
 
 export type TerminalCursorStyle = 'block' | 'underline' | 'bar';
