@@ -35,6 +35,9 @@ const desktopResourcePatterns = [
 	...commonResourcePatterns,
 	// Claude chat UI, built from ai-cli-ui/ (npm run compile-ai-cli-ui); desktop only, it talks to the AI CLI host
 	'vs/workbench/contrib/aiCli/browser/media/claude-ui/**/*.{js,css}',
+	// The old extension's Agent UI and the libraries its webviews load, built from ai-cli-ui/agent/
+	'vs/workbench/contrib/aiCli/browser/media/agent/**/*.{js,css,png,svg,ttf,json}',
+	'vs/workbench/contrib/aiCli/browser/media/agent/vendor/*/LICENSE*',
 
 	// HTML
 	'vs/code/electron-browser/workbench/workbench.html',
