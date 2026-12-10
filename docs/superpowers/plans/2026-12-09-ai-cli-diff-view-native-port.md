@@ -477,6 +477,7 @@ Backend dùng `vscode.*` chỉ ở các service adapter (`services/*Service.ts`)
 ## Checkpoint 9: Terminal agent trên terminal của core
 
 ### Task 9.1: Terminal trong group "agent"
+(phần lớn xong 2026-12-10: Agent mode coi terminal editor, chat Claude và panel của extension là editor agent; group agent nhận editor agent đầu tiên, gom các agent ở group khác về, khoá group; thanh tab chỉ ẩn khi panel của extension đứng một mình; đóng editor agent cuối cùng thì tắt Agent mode; nút New Chat / New Agent Terminal trên thanh tiêu đề group agent; launcher và chat mở vào group agent. Còn: Agent mode mở chat của core thay panel của extension khi extension bị xoá (CP11))
 - [ ] "+" → Terminal: `ITerminalService.createTerminal({location: {viewColumn: <group agent>}})` (terminal editor, `TerminalLocation.Editor`). Tab terminal, tab Claude UI, tab file nằm chung editor group, chia/kéo thả bằng editor group của core (thay `paneLayout.js` 893 dòng).
 - [ ] Khôi phục sau reload: terminal persistent của core (revive) thay headless mirror + serialize tự viết.
 

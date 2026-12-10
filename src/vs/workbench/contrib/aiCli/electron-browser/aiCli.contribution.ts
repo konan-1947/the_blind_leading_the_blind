@@ -5,7 +5,11 @@
 
 import { localize, localize2 } from '../../../../nls.js';
 import { Categories } from '../../../../platform/action/common/actionCommonCategories.js';
-import { Action2, registerAction2 } from '../../../../platform/actions/common/actions.js';
+import { Action2, MenuId, registerAction2 } from '../../../../platform/actions/common/actions.js';
+import { Codicon } from '../../../../base/common/codicons.js';
+import { ContextKeyExpr } from '../../../../platform/contextkey/common/contextkey.js';
+import { ActiveEditorGroupLockedContext } from '../../../common/contextkeys.js';
+import { AiCliAgentModeActive } from '../common/aiCli.js';
 import { CommandsRegistry } from '../../../../platform/commands/common/commands.js';
 import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
 import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
@@ -71,7 +75,15 @@ const claudeChatCategory = localize2('aiCli.claudeCategory', "Claude");
 
 registerAction2(class NewClaudeChatAction extends Action2 {
 	constructor() {
-		super({ id: 'aiCli.newClaudeChat', title: localize2('aiCli.newClaudeChat', "New Chat"), category: claudeChatCategory, f1: true });
+		super({
+			id: 'aiCli.newClaudeChat',
+			title: localize2('aiCli.newClaudeChat', "New Chat"),
+			category: claudeChatCategory,
+			icon: Codicon.claude,
+			f1: true,
+			// The agent group's title bar
+			menu: { id: MenuId.EditorTitle, group: 'navigation', order: 0, when: ContextKeyExpr.and(AiCliAgentModeActive, ActiveEditorGroupLockedContext) },
+		});
 	}
 	run(accessor: ServicesAccessor): void {
 		accessor.get(IAiCliClaudeChats).open();
