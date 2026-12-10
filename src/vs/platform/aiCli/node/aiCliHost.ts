@@ -84,6 +84,10 @@ export class AiCliHost extends Disposable implements IAiCliHost {
 	private readonly _onClaudeSubSessionMail = this._register(new Emitter<IClaudeSubSessionMail>());
 	readonly onClaudeSubSessionMail: Event<IClaudeSubSessionMail> = this._onClaudeSubSessionMail.event;
 
+	async sendClaudeTabResult(toTabId: string, fromTitle: string, reason: 'send' | 'watch', body: string): Promise<void> {
+		this.claudeUiBackend?.sendTabResult(toTabId, fromTitle, reason, body);
+	}
+
 	/** Mail the window kept, for a backend not created yet (it loads the Agent SDK: not before a chat needs it) */
 	private savedMail: IClaudeSubSessionMail | undefined;
 

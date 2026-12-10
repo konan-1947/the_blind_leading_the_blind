@@ -151,3 +151,16 @@
 .ai-cli-sessions .monaco-list-row.selected .actions {
 	display: block;
 }
+
+/* The sessions a chat waits for (Sessions view: Wait For) */
+.ai-cli-sessions .ai-cli-session .activity .waits {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	margin-right: 6px;
+	color: var(--vscode-notificationsInfoIcon-foreground);
+}
+
+.ai-cli-sessions .ai-cli-session .activity .waits .codicon {
+	font-size: 12px;
+}

@@ -8,8 +8,10 @@ import { $, append, clearNode } from '../../../../../base/browser/dom.js';
 import { ActionBar } from '../../../../../base/browser/ui/actionbar/actionbar.js';
 import { IMouseEvent } from '../../../../../base/browser/mouseEvent.js';
 import { IListVirtualDelegate } from '../../../../../base/browser/ui/list/list.js';
-import { ITreeElement, ITreeNode, ITreeRenderer } from '../../../../../base/browser/ui/tree/tree.js';
-import { Action, Separator } from '../../../../../base/common/actions.js';
+import { ITreeDragAndDrop, ITreeElement, ITreeNode, ITreeRenderer } from '../../../../../base/browser/ui/tree/tree.js';
+import { IDragAndDropData } from '../../../../../base/browser/dnd.js';
+import { ElementsDragAndDropData, ListViewTargetSector } from '../../../../../base/browser/ui/list/listView.js';
+import { Action, Separator, SubmenuAction } from '../../../../../base/common/actions.js';
 import { RunOnceScheduler } from '../../../../../base/common/async.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { fromNow } from '../../../../../base/common/date.js';
@@ -88,6 +90,8 @@ function activityOf(row: ISessionRow): string {
 }
 
 interface ISessionsActions {
+	/** Titles of the sessions this chat waits for */
+	waitsFor(key: string): string[];
 	seen(key: string): void;
 	close(key: string): void;
 	isWatch(): boolean;
@@ -153,6 +157,7 @@ export class AiCliSessionsView extends ViewPane {
 			close: key => this.sessions.close(key),
 			isWatch: () => this.watchStyle(),
 			isActive: key => this.sessions.activeKey === key,
+			waitsFor: key => this.sessions.waitsFor(key).map(source => this.labelOf(source)),
 		};
 		this.tree = this._register(this.instantiationService.createInstance(
 			WorkbenchObjectTree<SessionsElement>,
@@ -172,6 +177,10 @@ export class AiCliSessionsView extends ViewPane {
 				multipleSelectionSupport: false,
 				horizontalScrolling: false,
 				hideTwistiesOfChildlessElements: true,
+				dnd: new SessionsDragAndDrop(
+					key => this.sessions.isChat(key),
+					(source, target, event) => this.showDropMenu(source, target, event),
+				),
 			},
 		));
 		this._register(this.tree.onDidOpen(e => {
@@ -209,10 +218,44 @@ export class AiCliSessionsView extends ViewPane {
 			getAnchor: () => anchor,
 			getActions: () => [
 				new Action('aiCli.session.open', localize('aiCli.session.open', "Open"), undefined, hasTab, () => this.sessions.reveal(row.key)),
+				...this.linkActions(row),
 				new Action('aiCli.session.rename', localize('aiCli.session.rename', "Rename..."), undefined, hasTab, () => this.rename(row)),
 				new Action('aiCli.session.seen', localize('aiCli.session.seen', "Mark Changes as Seen"), undefined, this.watchStyle() && node.files.length > 0, () => { this.diffService.markSeen(this.diffService.pendingFilesOf(row.key)); }),
 				new Separator(),
 				new Action('aiCli.session.close', localize('aiCli.session.close', "Close"), undefined, hasTab, () => this.sessions.close(row.key)),
+			],
+		});
+	}
+
+	private labelOf(key: string): string {
+		return this.sessions.rows().find(row => row.key === key)?.label ?? key;
+	}
+
+	/** Send Result To, Wait For, Stop Waiting For */
+	private linkActions(row: ISessionRow): (Action | SubmenuAction | Separator)[] {
+		const others = this.sessions.rows().filter(other => other.key !== row.key);
+		const chats = others.filter(other => this.sessions.isChat(other.key));
+		const waited = new Set(this.sessions.waitsFor(row.key));
+		const actions: (Action | SubmenuAction | Separator)[] = [new Separator()];
+		actions.push(new SubmenuAction('aiCli.session.sendResultTo', localize('aiCli.session.sendResultTo', "Send Result To"),
+			chats.map(chat => new Action(`aiCli.session.sendResultTo.${chat.key}`, chat.label, undefined, true, () => { this.sessions.sendResult(row.key, chat.key); }))));
+		if (this.sessions.isChat(row.key)) {
+			actions.push(new SubmenuAction('aiCli.session.waitFor', localize('aiCli.session.waitFor', "Wait For"),
+				others.filter(other => !waited.has(other.key)).map(other => new Action(`aiCli.session.waitFor.${other.key}`, other.label, undefined, true, () => { this.sessions.wait(other.key, row.key); }))));
+			for (const source of waited) {
+				actions.push(new Action(`aiCli.session.unwait.${source}`, localize('aiCli.session.unwait', "Stop Waiting For \"{0}\"", this.labelOf(source)), undefined, true, () => this.sessions.unwait(source, row.key)));
+			}
+		}
+		return actions;
+	}
+
+	/** A card dropped on a chat: send its result there now, or have the chat wait for it */
+	private showDropMenu(source: string, target: string, event: DragEvent): void {
+		this.contextMenuService.showContextMenu({
+			getAnchor: () => ({ x: event.clientX, y: event.clientY }),
+			getActions: () => [
+				new Action('aiCli.session.dropSend', localize('aiCli.session.dropSend', "Send Result of \"{0}\" Here", this.labelOf(source)), undefined, true, () => { this.sessions.sendResult(source, target); }),
+				new Action('aiCli.session.dropWait', localize('aiCli.session.dropWait', "Wait for \"{0}\" to Finish", this.labelOf(source)), undefined, true, () => { this.sessions.wait(source, target); }),
 			],
 		});
 	}
@@ -307,7 +350,14 @@ class SessionRenderer implements ITreeRenderer<SessionsElement, void, ISessionTe
 		template.name.textContent = row.label;
 		template.time.textContent = fromNow(row.since, false);
 		const activity = activityOf(row);
-		template.activity.textContent = activity;
+		clearNode(template.activity);
+		const waits = this.actions.waitsFor(row.key);
+		if (waits.length) {
+			const chip = append(template.activity, $('span.waits'));
+			append(chip, $(`span${ThemeIcon.asCSSSelector(Codicon.watch)}`));
+			append(chip, $('span')).textContent = localize('aiCli.waitingFor', "waiting for {0}", waits.join(', '));
+		}
+		append(template.activity, $('span')).textContent = activity;
 		const history = [...row.history, ...row.subagents.map(s => `\u21B3 ${s}`)];
 		template.disposables.add(this.hoverService.setupDelayedHover(template.activity, { content: [activity, ...history.filter(line => line !== activity)].join('\n') }));
 
@@ -367,4 +417,39 @@ class FileRenderer implements ITreeRenderer<SessionsElement, void, IFileTemplate
 	disposeTemplate(template: IFileTemplate): void {
 		template.label.dispose();
 	}
+}
+
+/** A session card dragged onto a Claude chat's card */
+class SessionsDragAndDrop implements ITreeDragAndDrop<SessionsElement> {
+	constructor(
+		private readonly isChat: (key: string) => boolean,
+		private readonly onDropSession: (source: string, target: string, event: DragEvent) => void,
+	) { }
+
+	getDragURI(element: SessionsElement): string | null {
+		return element.kind === 'session' ? `aiCli-session:${element.node.row.key}` : null;
+	}
+
+	getDragLabel(elements: SessionsElement[]): string | undefined {
+		return elements[0]?.kind === 'session' ? elements[0].node.row.label : undefined;
+	}
+
+	onDragOver(data: IDragAndDropData, target: SessionsElement | undefined): boolean {
+		const source = this.source(data);
+		return !!source && target?.kind === 'session' && target.node.row.key !== source && this.isChat(target.node.row.key);
+	}
+
+	drop(data: IDragAndDropData, target: SessionsElement | undefined, _index: number | undefined, _sector: ListViewTargetSector | undefined, event: DragEvent): void {
+		const source = this.source(data);
+		if (source && target?.kind === 'session' && target.node.row.key !== source) {
+			this.onDropSession(source, target.node.row.key, event);
+		}
+	}
+
+	private source(data: IDragAndDropData): string | undefined {
+		const element = data instanceof ElementsDragAndDropData ? (data.elements as SessionsElement[])[0] : undefined;
+		return element?.kind === 'session' ? element.node.row.key : undefined;
+	}
+
+	dispose(): void { }
 }
