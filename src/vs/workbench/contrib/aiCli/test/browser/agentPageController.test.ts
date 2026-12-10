@@ -9,6 +9,9 @@ import { DisposableStore } from '../../../../../base/common/lifecycle.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
+import { IContextKeyService } from '../../../../../platform/contextkey/common/contextkey.js';
+import { MockContextKeyService } from '../../../../../platform/keybinding/test/common/mockKeybindingService.js';
+import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
 import { TestConfigurationService } from '../../../../../platform/configuration/test/common/testConfigurationService.js';
 import { TestInstantiationService } from '../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
 import { ILogService, NullLogService } from '../../../../../platform/log/common/log.js';
@@ -18,6 +21,7 @@ import { IThemeService } from '../../../../../platform/theme/common/themeService
 import { TestThemeService } from '../../../../../platform/theme/test/common/testThemeService.js';
 import { IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
 import { testWorkspace } from '../../../../../platform/workspace/test/common/testWorkspace.js';
+import { IEditorService } from '../../../../services/editor/common/editorService.js';
 import { IHostService } from '../../../../services/host/browser/host.js';
 import { IWorkbenchLayoutService } from '../../../../services/layout/browser/layoutService.js';
 import { TestContextService, TestStorageService } from '../../../../test/common/workbenchTestServices.js';
@@ -25,9 +29,9 @@ import { IWebview, WebviewMessageReceivedEvent } from '../../../webview/browser/
 import { IAiCliHostService } from '../../common/aiCliHostService.js';
 import { IAiCliAgentModeService } from '../../browser/agentMode/agentModeService.js';
 import { AgentPageController } from '../../browser/agentPage/agentPageController.js';
-import { AiCliAgentTabs, IAiCliAgentTabs } from '../../browser/agentPage/agentTabs.js';
+import { IAiCliAgentTabs } from '../../browser/agentPage/agentTabs.js';
 import { IAgentUiModule } from '../../browser/agentPage/agentUi.js';
-import { fakeProfileResolver, FakePtyHost } from './agentTabs.test.js';
+import { createTabs, FakePtyHost } from './agentTabs.test.js';
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
@@ -51,7 +55,7 @@ suite('AiCli agent page controller', () => {
 		const configuration = new TestConfigurationService({ aiCli: { agentMode: { style: 'watch' }, maxFileLines: 20000 } });
 		configuration.updateValue = (key: string, value: unknown) => configuration.setUserConfiguration(key, value);
 		const storage = store.add(new TestStorageService());
-		const tabs = store.add(new AiCliAgentTabs(fake.service, workspace, fakeProfileResolver, new NullLogService()));
+		const tabs = store.add(createTabs(fake, storage));
 		const instantiation = store.add(new TestInstantiationService());
 		instantiation.stub(IAiCliAgentTabs, tabs);
 		instantiation.stub(IAiCliHostService, fake.service);
@@ -64,6 +68,11 @@ suite('AiCli agent page controller', () => {
 		instantiation.stub(IWorkspaceContextService, workspace);
 		instantiation.stub(IThemeService, new TestThemeService());
 		instantiation.stub(ILogService, new NullLogService());
+		const opened: string[] = [];
+		instantiation.stub(IOpenerService, { open: async (uri: URI) => { opened.push(uri.toString()); return true; } } as unknown as IOpenerService);
+		instantiation.stub(IEditorService, { openEditor: async (input: { resource: URI; options?: { selection?: { startLineNumber: number } } }) => { opened.push(`${input.resource.fsPath}:${input.options?.selection?.startLineNumber}`); return undefined; } } as unknown as IEditorService);
+		const contextKeys = store.add(new MockContextKeyService());
+		instantiation.stub(IContextKeyService, contextKeys);
 
 		const posted: { type: string;[key: string]: unknown }[] = [];
 		const onMessage = store.add(new Emitter<WebviewMessageReceivedEvent>());
@@ -76,7 +85,7 @@ suite('AiCli agent page controller', () => {
 		} as unknown as IWebview;
 		const controller = store.add(instantiation.createInstance(AgentPageController, { kind: 'view', webview }, fakeUi));
 		const send = (message: unknown) => onMessage.fire({ message, transfer: undefined });
-		return { fake, tabs, configuration, controller, posted, send, html: () => html, webview };
+		return { fake, tabs, configuration, controller, posted, send, html: () => html, webview, opened, contextKeys };
 	}
 
 	test('a first page gets a terminal, the Agent mode state and the Introduce slides', async () => {
@@ -128,5 +137,30 @@ suite('AiCli agent page controller', () => {
 		const after = posted.at(-1)!.settings as Record<string, unknown>;
 		assert.deepStrictEqual([after.fontSize, after.themePreset, after.maxFileLines], [16, 'dracula', 500]);
 		assert.strictEqual(configuration.getValue('aiCli.agentMode.style'), 'review');
+	});
+
+	test('Claude UI and OMP tabs: the page\'s messages reach the host, and back', async () => {
+		const { fake, tabs, posted, send, opened, contextKeys } = setup();
+		send({ type: 'createSession', kind: 'claude', cols: 80, rows: 24 });
+		const chat = tabs.activeId!;
+		assert.strictEqual(tabs.kindOf(chat), 'claude');
+		send({ type: 'claudeUi', id: chat, message: { type: 'init' } });
+		await flush();
+		fake.onClaudeUiMessage.fire({ tabId: chat, payload: { type: 'from-extension' } });
+		send({ type: 'createSession', kind: 'ompv', cols: 80, rows: 24 });
+		const omp = tabs.activeId!;
+		send({ type: 'resize', id: omp, cols: 100, rows: 30 });
+		send({ type: 'tspEvent', id: omp, event: { t: 'click' } });
+		send({ type: 'ompDropFiles', id: omp, paths: ['/work/proj/a.ts'] });
+		send({ type: 'ompFocus', focused: true });
+		send({ type: 'ompOpen', id: omp, href: 'src/b.ts#L4' });
+		send({ type: 'ompOpen', id: omp, href: 'https://example.com/x' });
+		fake.onOmpEvent.fire({ id: omp, kind: 'tsp', msg: { t: 'ops', ops: [] } });
+		await flush();
+		assert.ok(fake.calls.includes(`claude ${chat} {"type":"init"}`));
+		assert.deepStrictEqual(fake.calls.filter(c => c.includes(omp)), [`startOmp ${omp} 100x30 undefined`, `omp ${omp} tspEvent`, `omp ${omp} dropFiles`]);
+		assert.deepStrictEqual(posted.filter(m => m.type === 'claudeUi' || m.type === 'tsp').map(m => [m.type, m.id]), [['claudeUi', chat], ['tsp', omp]]);
+		assert.strictEqual(contextKeys.getContextKeyValue('aiCli.ompFocused'), true);
+		assert.deepStrictEqual(opened, [URI.file('/work/proj/src/b.ts').fsPath + ':4', 'https://example.com/x']);
 	});
 });

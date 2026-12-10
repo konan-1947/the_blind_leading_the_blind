@@ -4,19 +4,25 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { Disposable } from '../../../../../base/common/lifecycle.js';
+import { isAbsolute, join } from '../../../../../base/common/path.js';
 import { joinPath } from '../../../../../base/common/resources.js';
+import { URI } from '../../../../../base/common/uri.js';
 import { localize } from '../../../../../nls.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
+import { IContextKey, IContextKeyService } from '../../../../../platform/contextkey/common/contextkey.js';
 import { ILogService } from '../../../../../platform/log/common/log.js';
+import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
 import { IQuickInputService } from '../../../../../platform/quickinput/common/quickInput.js';
 import { IStorageService } from '../../../../../platform/storage/common/storage.js';
 import { ColorScheme } from '../../../../../platform/theme/common/theme.js';
 import { IThemeService } from '../../../../../platform/theme/common/themeService.js';
 import { IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
 import { AGENT_CLIS } from '../../../../../platform/aiCli/common/agentClis.js';
+import { IEditorService } from '../../../../services/editor/common/editorService.js';
 import { IHostService } from '../../../../services/host/browser/host.js';
 import { IWorkbenchLayoutService, Parts } from '../../../../services/layout/browser/layoutService.js';
 import { IWebview } from '../../../webview/browser/webview.js';
+import { AiCliOmpFocused } from '../../common/aiCli.js';
 import { IAiCliHostService } from '../../common/aiCliHostService.js';
 import { IAiCliAgentModeService } from '../agentMode/agentModeService.js';
 import { AgentPageSettings } from './agentPageSettings.js';
@@ -59,6 +65,7 @@ export class AgentPageController extends Disposable {
 	private windowBlurredAt = 0;
 	private blurTimer: ReturnType<typeof setTimeout> | undefined;
 	private focusWhenReady = false;
+	private readonly ompFocused: IContextKey<boolean>;
 
 	constructor(
 		private readonly target: IAgentPageTarget,
@@ -74,9 +81,14 @@ export class AgentPageController extends Disposable {
 		@IWorkspaceContextService private readonly workspaceService: IWorkspaceContextService,
 		@IThemeService private readonly themeService: IThemeService,
 		@ILogService private readonly logService: ILogService,
+		@IOpenerService private readonly openerService: IOpenerService,
+		@IEditorService private readonly editorService: IEditorService,
+		@IContextKeyService contextKeyService: IContextKeyService,
 	) {
 		super();
 		this.settings = new AgentPageSettings(ui, storageService, configurationService);
+		this.ompFocused = AiCliOmpFocused.bindTo(contextKeyService);
+		this._register({ dispose: () => this.ompFocused.reset() });
 
 		this._register(tabs.onCreated(e => this.postSession({ type: 'sessionCreated', ...e })));
 		this._register(tabs.onClosed(id => this.postSession({ type: 'sessionClosed', id })));
@@ -85,6 +97,8 @@ export class AgentPageController extends Disposable {
 		this._register(tabs.onError(({ id, message }) => this.postSession({ type: 'error', id, message })));
 		this._register(tabs.onTitle(({ id, title, user }) => this.postSession({ type: 'sessionTitleChanged', id, title, user: user ?? '' })));
 		this._register(tabs.onActivate(id => this.postSession({ type: 'activateSession', id })));
+		this._register(tabs.onClaudeUi(({ id, payload }) => this.postSession({ type: 'claudeUi', id, payload })));
+		this._register(tabs.onTsp(({ id, msg }) => this.postSession({ type: 'tsp', id, msg })));
 		this._register(agentModeService.onDidChange(() => this.postAgentModeState()));
 		this._register(configurationService.onDidChangeConfiguration(e => {
 			if (e.affectsConfiguration('aiCli.agentMode.style')) {
@@ -216,6 +230,23 @@ export class AgentPageController extends Disposable {
 		})().catch(err => this.post({ type: 'installError', primary: font.primary, error: err instanceof Error ? err.message : String(err) }));
 	}
 
+	/** A link in an OMP tab: a web page, or a file (`path#L12`, relative to the workspace) */
+	private async openOmpLink(href: string): Promise<void> {
+		if (!href) {
+			return;
+		}
+		if (/^https?:/i.test(href)) {
+			await this.openerService.open(URI.parse(href), { openExternal: true });
+			return;
+		}
+		const match = /^(.*?)(?:#L(\d+))?$/.exec(href);
+		const target = match?.[1] ?? href;
+		const folder = this.workspaceService.getWorkspace().folders[0];
+		const uri = target.startsWith('file:') ? URI.parse(target) : isAbsolute(target) || !folder ? URI.file(target) : URI.file(join(folder.uri.fsPath, target));
+		const line = match?.[2] ? Number(match[2]) : undefined;
+		await this.editorService.openEditor({ resource: uri, options: { pinned: false, selection: line ? { startLineNumber: line, startColumn: 1 } : undefined } });
+	}
+
 	/** Messages the later parts of the port handle (chats, OMP, files, sessions) */
 	protected onOtherMessage(msg: Msg): void {
 		this.logService.trace(`[aiCli] Agent page: unhandled message ${String(msg.type)}`);
@@ -228,6 +259,7 @@ export class AgentPageController extends Disposable {
 		const msg = raw as Msg;
 		switch (msg.type) {
 			case 'ready':
+				this.tabs.pageReset();
 				void this.restoreSessions();
 				this.postAgentModeState();
 				if (this.focusWhenReady) {
@@ -242,8 +274,12 @@ export class AgentPageController extends Disposable {
 				void this.agentModeService.toggle();
 				return;
 			case 'createSession': {
-				if (msg.kind === 'claude' || msg.kind === 'ompv') {
-					this.onOtherMessage(msg);
+				if (msg.kind === 'claude') {
+					this.tabs.createClaude();
+					return;
+				}
+				if (msg.kind === 'ompv') {
+					this.tabs.createOmp();
 					return;
 				}
 				const agent = AGENT_CLIS.find(cli => cli.id === msg.agent);
@@ -307,6 +343,34 @@ export class AgentPageController extends Disposable {
 				if (this.target.kind === 'view') {
 					this.layoutService.setPartHidden(true, Parts.AUXILIARYBAR_PART);
 				}
+				return;
+			case 'claudeUi':
+				this.tabs.sendClaudeUi(str(msg.id), msg.message);
+				return;
+			case 'tspEvent':
+				if (msg.event && typeof msg.event === 'object') {
+					this.tabs.sendOmp(str(msg.id), { type: 'tspEvent', event: msg.event as Record<string, unknown> });
+				}
+				return;
+			case 'omp2Image':
+				this.tabs.sendOmp(str(msg.id), { type: 'image', mime: str(msg.mime), data: str(msg.data) });
+				return;
+			case 'ompFile':
+				this.tabs.sendOmp(str(msg.id), { type: 'file', name: str(msg.name), data: str(msg.data) });
+				return;
+			case 'ompPasteClipboard':
+				this.tabs.sendOmp(str(msg.id), { type: 'pasteClipboard' });
+				return;
+			case 'ompDropFiles':
+				if (Array.isArray(msg.paths)) {
+					this.tabs.sendOmp(str(msg.id), { type: 'dropFiles', paths: msg.paths.map(String) });
+				}
+				return;
+			case 'ompFocus':
+				this.ompFocused.set(!!msg.focused);
+				return;
+			case 'ompOpen':
+				void this.openOmpLink(str(msg.href));
 				return;
 			case 'sessionTitle':
 				this.target.setTitle?.(str(msg.title).trim() || 'Agent Terminal');
