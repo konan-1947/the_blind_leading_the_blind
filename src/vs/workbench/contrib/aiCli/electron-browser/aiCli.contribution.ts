@@ -21,7 +21,7 @@ import { AiCliHostService } from './aiCliHostService.js';
 import '../browser/claudeUi/claudeUiCommands.js';
 import { AiCliClaudeChats, IAiCliClaudeChats } from '../browser/claudeUi/claudeChats.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
-import { NewAgentTerminalAction } from '../browser/agentTerminals/agentTerminals.js';
+import { AiCliAgentTerminalProfiles, registerAgentTerminalActions } from '../browser/agentTerminals/agentTerminals.js';
 import { AiCliCoreSessions, AiCliSessionsContribution, IAiCliSessionsService } from '../browser/sessions/aiCliCoreSessions.js';
 import { Registry } from '../../../../platform/registry/common/platform.js';
 import { SyncDescriptor } from '../../../../platform/instantiation/common/descriptors.js';
@@ -122,7 +122,8 @@ registerAction2(class ClaudeSettingsAction extends Action2 {
 	}
 });
 
-registerAction2(NewAgentTerminalAction);
+registerAgentTerminalActions();
+registerWorkbenchContribution2(AiCliAgentTerminalProfiles.ID, AiCliAgentTerminalProfiles, WorkbenchPhase.Eventually);
 
 registerAction2(class NewOmpTabAction extends Action2 {
 	constructor() {
