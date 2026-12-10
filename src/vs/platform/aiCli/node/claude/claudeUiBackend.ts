@@ -9,6 +9,7 @@ import { IProcessEnvironment } from '../../../../base/common/platform.js';
 import { IInstantiationService } from '../../../instantiation/common/instantiation.js';
 import { IAiCliClaudeUiMessage, IAiCliClaudeUiState, IAiCliClaudeUiTabRequest } from '../../common/aiCliHost.js';
 import { IClaudeAgentService } from './services/claude/ClaudeAgentService.js';
+import { IClaudeSdkService } from './services/claude/ClaudeSdkService.js';
 import { VSCodeTransport } from './services/claude/transport/VSCodeTransport.js';
 import { ClaudeUiLogLevel, IClaudeUiHost, IClaudeUiWorkspaceFolder } from './services/claudeUiHost.js';
 import { createClaudeUiServices } from './services/serviceRegistry.js';
@@ -88,7 +89,7 @@ export class ClaudeUiBackend extends Disposable {
 	private readonly webViews: IWebViewService;
 	private agent: IClaudeAgentService | undefined;
 
-	constructor(site: IClaudeUiBackendSite) {
+	constructor(private readonly site: IClaudeUiBackendSite) {
 		super();
 		this.host = new ClaudeUiHost(site);
 		this._register({ dispose: () => this.host.dispose() });
@@ -119,6 +120,13 @@ export class ClaudeUiBackend extends Disposable {
 
 	private ensureAgent(): IClaudeAgentService {
 		if (!this.agent) {
+			// Every file Claude edits goes through the window's AI diff tracking: the content before the
+			// write is kept (the review baseline) and attributed to the conversation that wrote it.
+			const sdk = this.instantiation.invokeFunction(accessor => accessor.get(IClaudeSdkService));
+			sdk.setBeforeFileWrite((filePath, { sessionId }) => this.site.callRenderer<void>('_aiCli.snapshotBefore', [filePath, sessionId ? `claude-sid:${sessionId}` : 'unknown', false]));
+			sdk.setAfterFileWrite(filePath => {
+				this.site.callRenderer<void>('_aiCli.notifyContentChanged', [filePath]).catch(() => { /* the window went away */ });
+			});
 			const agent = this.instantiation.invokeFunction(accessor => accessor.get(IClaudeAgentService));
 			agent.setTransport(this.instantiation.createInstance(VSCodeTransport));
 			agent.start();
