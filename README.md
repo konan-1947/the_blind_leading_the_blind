@@ -12,16 +12,20 @@ A code editor built on VS Code (Code - OSS 1.143.1) for working with AI CLI agen
 
 ## AI CLI features
 
-The UI of the old *AI CLI Diff View* extension, built into the app.
+The *AI CLI Diff View* extension, rebuilt natively in the editor (CP14).
 
-- **Agent mode, always on:** every window opens in Agent mode. The *Agent Terminal* panel fills the editor area with tabs for terminals, Claude Code chats and OMP; panes can be split. Files open beside it. Toggle it with *AI CLI: Toggle Agent Mode*.
-- **Watch or Review** (`aiCli.agentMode.style`, default *Watch (view only)*): in Watch, changed files open as file tabs inside the panel; in Review, they open as diffs.
-- **Pending changes:** files that Claude Code, OMP or any other CLI writes become *pending*. They show in *PENDING FILES* and in the panel's Pending overlay. The diff page (Monaco) lets you accept or reject each hunk (Ctrl+Y / Ctrl+N, F7 / Shift+F7) or the whole file (Ctrl+Shift+Y / Ctrl+Shift+Z); Alt+L / Alt+H go to the next or previous file.
-- **Sessions menu:** Claude Code and OMP sessions with their state (working, needs you, done).
-- **Claude chat and OMP tabs:** Claude Code through the bundled Agent SDK; OMP is off by default (`aiCli.omp.enabled`).
+- **The editor area is the Agent panel.** One tab row holds terminals, Claude UI and OMP chats and files, styled like the extension's tab strip; tabs can be dragged and split into panes like any editor. A window that opens with no editor gets a terminal tab.
+- **The "+" after the last tab:** a new terminal, a Claude UI chat, an OMP tab (experimental, `aiCli.omp.enabled`), or *Start an agent* with the CLIs found on `PATH` (Claude Code, Copilot, Codex, ...).
+- **Native terminals:** terminal tabs are VS Code's own terminal editors and come back after a reload. A `claude` running in one becomes that tab's session.
+- **Claude UI and OMP tabs:** Claude Code through the bundled Agent SDK, restored with the window. Each tab shows its session's state as a dot (working, needs you, done, error).
+- **Files are native text editors** (Go to Definition, IntelliSense, errors, Ctrl+S) in both styles (`aiCli.agentMode.style`):
+  - **Watch** (default): the lines an AI added are highlighted, the removed ones shown in red above them; a header names who changed the file, steps through the changes (↑ / ↓) and has *Mark Seen* and *Revert File*; while a session is writing the file it shows "X is changing this file".
+  - **Review:** the same editor with *Accept* / *Reject* on each hunk. Keys: Ctrl+Y / Ctrl+N accept / reject the hunk, F7 / Shift+F7 next / previous hunk, Ctrl+Shift+Y / Ctrl+Shift+Z accept / revert the whole file, Alt+L / Alt+H next / previous pending file. See [docs/ai-cli/keybindings.md](docs/ai-cli/keybindings.md).
+- **Pending changes:** files that Claude Code, OMP or any other CLI writes become *pending*, tied to the session that wrote them.
+- **Buttons right of the tabs:** *Sessions* (with a badge; focus, rename, close, send or wait for a result, mark seen), *Pending Files* (by session in Watch; *Accept All Changes* in Review), *Introduce* (shown once on first run) and *Agent Settings* (terminal font, size, cursor and colours, Claude UI appearance, behaviour, file tracking).
 - **Sounds** when a session needs you or finishes (`aiCli.soundNotifications`).
-- Settings are under `aiCli.*` and in the panel's Settings. Settings, chat tabs and pending files from the old extension are moved over the first time the app starts.
-- **Alt in terminals and chats:** the AI CLIs use Alt shortcuts. To keep a lone Alt press from focusing the menu bar, set `"window.customMenuBarAltFocus": false`.
+- Settings are under `aiCli.*`. Settings, chat tabs and pending files from the old extension, and the chat tabs of the CP13 Agent page, are moved over the first time the app starts.
+- **Alt in terminals and chats:** the AI CLIs use Alt shortcuts. To keep a lone Alt press from focusing the menu bar, set `"window.customMenuBarAltFocus": false` (also in *Agent Settings*).
 
 ## Build and run from source
 
