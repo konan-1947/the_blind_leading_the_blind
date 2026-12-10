@@ -515,7 +515,7 @@ Backend dùng `vscode.*` chỉ ở các service adapter (`services/*Service.ts`)
 **Files:** Create `browser/sessions/{sessionMonitor.ts, tabLinks.ts, subSessions.ts, sessionTitle.ts}`; `node/sessions/{sessionRecap.ts, sessionTitleRunner.ts}`
 - [ ] `SessionMonitor` (519 dòng) ở renderer: nhận hoạt động từ Claude UI (bridge CP8), OMP (CP10.3), terminal (`ClaudeProcessSource` qua host; khớp terminal bằng pid shell của terminal core: `ITerminalInstance.processId`).
 - [ ] `implicitWriter()`, `turnOf`, `onTurnEnd`, `onSeen` nối vào `IAiCliDiffService` (thay `setAttributionResolvers`).
-- [ ] Recap (`claude -p /recap …`) và đặt tên tự động (`claude -p --model haiku …`, ghi dòng `ai-title` vào transcript) chạy trong host, giữ nguyên tham số (Phụ lục C).
+- [x] (xong 2026-12-10: host `node/claude/claudeSessionTitle.ts` (dùng `ai-title` CLI đã ghi, nếu chưa có thì Haiku) + `claudeRecap.ts` (`/recap` fork, model của câu trả lời cuối, thử lại với Code Mode); renderer gọi sau mỗi lượt; tên người dùng đặt không bị thay; recap tắt được bằng `aiCli.sessions.recap`) Recap (`claude -p /recap …`) và đặt tên tự động (`claude -p --model haiku …`, ghi dòng `ai-title` vào transcript) chạy trong host, giữ nguyên tham số (Phụ lục C).
 - [ ] Sub session: MCP `tabs` trong host gọi lên renderer để tạo tab chat con (`ClaudeUiEditorInput` có `parentId`), hộp thư lưu `IStorageService` WORKSPACE `aiCli.subSessionMail` (import dữ liệu cũ).
 - [ ] Tab links (gửi kết quả / chờ): renderer.
 - [ ] Lúc bỏ Claude UI của extension: mở lại một lần các tab chat cũ (`ai-cli-diff-view.chatTabs` trong workspaceState của extension) thành chat của core.

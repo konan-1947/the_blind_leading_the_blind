@@ -26,6 +26,7 @@ export const enum AiCliSetting {
 	RevealInExplorer = 'aiCli.revealInExplorer',
 	ClaudeCliPath = 'aiCli.claude.cliPath',
 	ClaudeAllowBypassPermissions = 'aiCli.claude.allowBypassPermissions',
+	SessionsRecap = 'aiCli.sessions.recap',
 }
 
 /** Prefix of the `IClaudeChatAppearance` settings (`aiCli.claude.chat.fontSize`, ...) */
@@ -134,6 +135,12 @@ export function registerAiCliConfiguration(): void {
 				default: false,
 				scope: ConfigurationScope.MACHINE,
 				markdownDescription: localize('aiCli.claude.allowBypassPermissions', "Offer **Bypass permissions** in the mode picker of Claude chats (Claude runs every tool without asking). Only use it in isolated environments. Takes effect for conversations started after the change."),
+			},
+			[AiCliSetting.SessionsRecap]: {
+				type: 'boolean',
+				default: true,
+				scope: ConfigurationScope.MACHINE,
+				markdownDescription: localize('aiCli.sessions.recap', "After each finished turn of a Claude session, show the CLI's own `/recap` of the conversation (the goal, where it stands, the next step) in the Sessions view instead of its last message. Each recap is one short request on the conversation's warm prompt cache, billed like any other."),
 			},
 			[`${CLAUDE_CHAT_APPEARANCE_SECTION}.fontSize`]: {
 				type: 'number',

@@ -73,6 +73,8 @@ export interface ITracked {
 	narration?: string;
 	toolDescription?: string;
 	turn: number;
+	/** `/recap` of the last finished turn: the idle line, in place of the last text */
+	recap?: string;
 	readonly subagents: Map<string, string>;
 	unseen: boolean;
 	readonly history: string[];
@@ -135,7 +137,7 @@ export class AiCliSessionMonitor extends Disposable {
 				parentKey: tab?.parentId,
 				state: this.stateOf(t),
 				since: t.since,
-				activity: t.needs ?? (t.busy ? this.meaning(t) : t.error ?? t.lastText) ?? '',
+				activity: t.needs ?? (t.busy ? this.meaning(t) : t.error ?? (t.recap || t.lastText)) ?? '',
 				subagents: [...t.subagents.values()],
 				history: [...t.history],
 			};
@@ -148,6 +150,22 @@ export class AiCliSessionMonitor extends Disposable {
 			const t = this.tracked.get(row.key);
 			return { key: row.key, turn: t?.turn ?? 0, busy: t?.busy ?? false, label: row.label };
 		});
+	}
+
+	/** The turn a session just finished, when it is idle without error (what a recap is for) */
+	recapTurn(key: SessionKey): number | undefined {
+		const t = this.tracked.get(key);
+		return t && !t.busy && !t.error && !t.exited ? t.turn : undefined;
+	}
+
+	/** The recap of turn `turn`, kept only if the session is still idle on that turn */
+	setRecap(key: SessionKey, turn: number, text: string): void {
+		const t = this.tracked.get(key);
+		if (!t || this.recapTurn(key) !== turn || !text.trim() || t.recap === text.trim()) {
+			return;
+		}
+		t.recap = text.trim();
+		this.changedSoon.schedule();
 	}
 
 	/** The tab in front, as the tabs report it */
@@ -214,6 +232,7 @@ export class AiCliSessionMonitor extends Disposable {
 		if (wasIdle) {
 			t.turn++;
 			t.since = at;
+			t.recap = undefined;
 			t.activity = '';
 			t.narration = undefined;
 			t.toolDescription = undefined;
@@ -227,6 +246,7 @@ export class AiCliSessionMonitor extends Disposable {
 		if (!t.busy) {
 			t.busy = true;
 			t.turn++;
+			t.recap = undefined;
 			t.since = Date.now();
 			t.unseen = false;
 		}

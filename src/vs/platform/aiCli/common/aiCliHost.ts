@@ -153,6 +153,12 @@ export interface IAiCliHost {
 	 */
 	nameClaudeChat(tabId: string, configuredCli: string): Promise<string | undefined>;
 
+	/**
+	 * The CLI's `/recap` of a conversation (a chat's, or a `sessionId` of a CLI in a terminal), on a
+	 * fork that leaves it untouched. Undefined when its transcript is unknown or no CLI was found.
+	 */
+	recapClaude(target: { readonly tabId?: string; readonly sessionId?: string }, configuredCli: string): Promise<string | undefined>;
+
 	/** The shell pids of the window's terminals: the `claude` CLIs under them are reported. */
 	setClaudeProcessRoots(pids: readonly number[]): Promise<void>;
 	readonly onClaudeProcessUpdate: Event<IClaudeProcessUpdate>;

@@ -20,6 +20,7 @@ import { IAiCliRendererResponse, RendererRequests } from '../common/rendererRequ
 import { readCommit } from './gitCommitReader.js';
 import { ClaudeProcessWatcher } from './claudeProcesses.js';
 import { nameClaudeSession } from './claude/claudeSessionTitle.js';
+import { recapClaudeSession } from './claude/claudeRecap.js';
 
 export class AiCliHost extends Disposable implements IAiCliHost {
 
@@ -68,6 +69,16 @@ export class AiCliHost extends Disposable implements IAiCliHost {
 		}
 		const configDir = this.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
 		return nameClaudeSession(cli.path, configDir, tab.sessionId, this.env, line => this.log(LogLevel.Info, line));
+	}
+
+	async recapClaude(target: { readonly tabId?: string; readonly sessionId?: string }, configuredCli: string): Promise<string | undefined> {
+		const sessionId = target.tabId ? this.claudeUiBackend?.tabInfo(target.tabId)?.sessionId : target.sessionId;
+		const cli = sessionId ? await this.locateClaudeCli(configuredCli) : undefined;
+		if (!sessionId || !cli) {
+			return undefined;
+		}
+		const configDir = this.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
+		return recapClaudeSession(cli.path, configDir, sessionId, this.env, line => this.log(LogLevel.Info, line));
 	}
 
 	private readonly _onClaudeProcessUpdate = this._register(new Emitter<IClaudeProcessUpdate>());

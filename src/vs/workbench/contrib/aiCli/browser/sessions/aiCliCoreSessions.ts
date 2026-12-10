@@ -40,6 +40,8 @@ export interface IAiCliSessionsService {
 
 /** Wait after a turn ends, so the CLI has written the transcript's lines */
 const TITLE_SETTLE_MS = 1500;
+/** Recaps running at once */
+const MAX_RECAPS = 2;
 
 /** `TerminalEditorInput.ID` */
 const TERMINAL_EDITOR_TYPE_ID = 'workbench.editors.terminal';
@@ -60,6 +62,10 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 	/** Chats named (or tried) */
 	private readonly titled = new Set<string>();
 	private readonly titleTimers = new Map<string, ReturnType<typeof setTimeout>>();
+	private readonly recapTimers = new Map<string, ReturnType<typeof setTimeout>>();
+	/** Sessions waiting for a recap slot, one entry each (the newest turn wins) */
+	private readonly recapQueue: string[] = [];
+	private recapsRunning = 0;
 
 	constructor(
 		@IAiCliHostService private readonly hostService: IAiCliHostService,
@@ -105,8 +111,15 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 			}
 		}));
 		this.terminals = this._register(instantiationService.createInstance(AiCliClaudeTerminals, this.monitor));
-		this._register(this.monitor.onTurnEnd(key => this.scheduleTitle(key)));
-		this._register(toDisposable(() => this.titleTimers.forEach(timer => clearTimeout(timer))));
+		this._register(this.monitor.onTurnEnd(key => {
+			this.scheduleTitle(key);
+			this.scheduleRecap(key);
+		}));
+		this._register(toDisposable(() => {
+			this.titleTimers.forEach(timer => clearTimeout(timer));
+			this.recapTimers.forEach(timer => clearTimeout(timer));
+			this.recapQueue.length = 0;
+		}));
 		this._register(this.claudeChats.onDidChangeChats(() => this.chatsChanged()));
 		this._register(editorService.onDidActiveEditorChange(() => this.monitor.tabActivated(this.monitor.tabsActiveId())));
 		this._register(this.hostService.onDidRestart(() => void this.listenToHost()));
@@ -174,6 +187,42 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 				this.logService.warn('[aiCli] naming a chat failed', error);
 			}
 		}, TITLE_SETTLE_MS));
+	}
+
+	/** After each finished turn (once the CLI has written it), the conversation's `/recap` becomes its idle line */
+	private scheduleRecap(key: string): void {
+		if (!this.configurationService.getValue<boolean>(AiCliSetting.SessionsRecap)) {
+			return;
+		}
+		clearTimeout(this.recapTimers.get(key));
+		this.recapTimers.set(key, setTimeout(() => {
+			this.recapTimers.delete(key);
+			if (!this.recapQueue.includes(key)) {
+				this.recapQueue.push(key);
+			}
+			this.pumpRecaps();
+		}, TITLE_SETTLE_MS));
+	}
+
+	private pumpRecaps(): void {
+		while (this.recapsRunning < MAX_RECAPS && this.recapQueue.length) {
+			const key = this.recapQueue.shift()!;
+			// Read now: a turn that started meanwhile has no recap to wait for
+			const turn = this.monitor.recapTurn(key);
+			const target = this.terminalOf(key) ? { sessionId: this.terminals.sessionIdOf(key) } : { tabId: key };
+			if (turn === undefined || !(target.sessionId || target.tabId)) {
+				continue;
+			}
+			this.recapsRunning++;
+			void this.hostService.host()
+				.then(host => host.recapClaude(target, this.configurationService.getValue<string>(AiCliSetting.ClaudeCliPath) ?? ''))
+				.then(text => text && this.monitor.setRecap(key, turn, text))
+				.catch(error => this.logService.warn('[aiCli] recap failed', error))
+				.finally(() => {
+					this.recapsRunning--;
+					this.pumpRecaps();
+				});
+		}
 	}
 
 	private terminalOf(key: string) {

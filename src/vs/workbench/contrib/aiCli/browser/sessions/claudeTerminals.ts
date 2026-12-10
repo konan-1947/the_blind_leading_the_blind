@@ -25,6 +25,8 @@ export function terminalSessionKey(instance: Pick<ITerminalInstance, 'instanceId
 export class AiCliClaudeTerminals extends Disposable {
 	private readonly startedAt = Date.now();
 	private readonly keys = new Set<string>();
+	/** Session key to the conversation of the CLI running there */
+	private readonly sessionIds = new Map<string, string>();
 
 	constructor(
 		private readonly monitor: AiCliSessionMonitor,
@@ -33,6 +35,11 @@ export class AiCliClaudeTerminals extends Disposable {
 	) {
 		super();
 		this._register(this.terminalService.onDidDisposeInstance(instance => this.monitor.forget(terminalSessionKey(instance))));
+	}
+
+	/** The conversation of the CLI running in the terminal of session `key` */
+	sessionIdOf(key: string): string | undefined {
+		return this.sessionIds.get(key);
 	}
 
 	/** Reports the terminals' shells to `host` and follows the CLIs it finds under them. */
@@ -61,6 +68,7 @@ export class AiCliClaudeTerminals extends Disposable {
 			const key = terminalSessionKey(instance);
 			seen.add(key);
 			const t = this.monitor.track(key, 'terminal', '', key);
+			this.sessionIds.set(key, session.sessionId);
 			bySession.set(session.sessionId, t);
 			if (session.status === 'waiting' || session.status === 'blocked') {
 				this.monitor.needs(t, 'Waiting for your answer');
@@ -85,6 +93,7 @@ export class AiCliClaudeTerminals extends Disposable {
 		}
 		for (const key of this.keys) {
 			if (!seen.has(key)) {
+				this.sessionIds.delete(key);
 				this.monitor.forget(key);
 			}
 		}
