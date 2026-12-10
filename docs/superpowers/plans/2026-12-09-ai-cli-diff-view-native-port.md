@@ -52,6 +52,12 @@
 - Q3 (trước CP10). **Giữ OMP không?** OMP đang "experimental", `docs/OMP2_TEST_CHECKLIST.md` 176 mục chưa tick, Windows chưa thử. Đề xuất: giữ, nhưng chuyển cuối cùng và để sau setting `aiCli.omp.enabled` (mặc định tắt).
 - Q4 (trước CP7). **Có cần hỗ trợ Remote (SSH/WSL/container) không?** Nếu không, bỏ Task 7.5 và chỉ chạy aiCliHost local.
 
+### Đã chốt (2026-12-10, người dùng trả lời)
+- Q1 → **đóng gói SDK vào app** (Task 8.2 phương án A; bỏ phương án B).
+- Q2 → **MIT** cho phần code AI CLI đưa vào core (CP11 cập nhật `LICENSE.txt`, `ThirdPartyNotices.txt`, bỏ `AGPL-3.0-only` của extension khi nó bị xoá).
+- Q3 → **giữ OMP, tắt mặc định** sau setting `aiCli.omp.enabled` (chuyển cuối cùng, Task 10.3).
+- Q4 → **chỉ local**: bỏ Task 7.5, aiCliHost không chạy phía server.
+
 ## Việc phải xử lý ngay ở repo extension (trước khi copy)
 
 - **R1. Khoá API bị lộ.** `src/claude/services/claude/ClaudeSdkService.ts:701-702` có `ANTHROPIC_BASE_URL: 'https://anyrouter.top'` và `ANTHROPIC_AUTH_TOKEN: 'sk-…'` trong comment. Chuỗi này nằm trong lịch sử git từ commit `97c2566`. Thu hồi khoá ở nhà cung cấp, xoá dòng đó, không copy sang repo này.
@@ -410,7 +416,7 @@ Mọi thứ cần Node (SDK, `child_process`, `~/.claude`, `/proc`, git, omp) ch
 ### Task 7.4: Đường ghi file từ host
 - [ ] Mọi nguồn ghi chạy trong host (SDK hook, omp) gọi `snapshotBefore` của renderer qua 7.3 và `await`. Đo độ trễ thêm cho mỗi Edit (mục tiêu < 20 ms).
 
-### Task 7.5: Remote (nếu Q4 = có)
+### Task 7.5: Remote (nếu Q4 = có) — BỎ (Q4 = chỉ local)
 **Files:** Modify `src/vs/server/node/serverServices.ts`, Create `src/vs/platform/aiCli/node/remoteAiCliChannel.ts`, `src/vs/workbench/contrib/aiCli/browser/remoteAiCliHost.ts`
 - [ ] Server khởi động aiCliHost như ptyHost (dòng 201–231) và đăng ký channel `remoteAiCli`. Renderer chọn local hay remote theo `IRemoteAgentService.getConnection()`.
 - [ ] Thêm SDK và các file host vào `remote/package.json` và danh sách đóng gói server.
