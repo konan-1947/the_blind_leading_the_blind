@@ -3,13 +3,12 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { Codicon } from '../../../../../base/common/codicons.js';
+import { FileAccess } from '../../../../../base/common/network.js';
 import { Disposable } from '../../../../../base/common/lifecycle.js';
-import { localize, localize2 } from '../../../../../nls.js';
+import { localize2 } from '../../../../../nls.js';
 import { SyncDescriptor } from '../../../../../platform/instantiation/common/descriptors.js';
 import { Registry } from '../../../../../platform/registry/common/platform.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
-import { registerIcon } from '../../../../../platform/theme/common/iconRegistry.js';
 import { ViewPaneContainer } from '../../../../browser/parts/views/viewPaneContainer.js';
 import { IWorkbenchContribution } from '../../../../common/contributions.js';
 import { Extensions as ViewExtensions, IViewContainersRegistry, IViewDescriptorService, ViewContainer, ViewContainerLocation } from '../../../../common/views.js';
@@ -21,7 +20,8 @@ export const AI_CLI_VIEW_CONTAINER_ID = 'workbench.view.aiCli';
 /** Set once the "AI CLI" view was moved to the secondary side bar (the extension's `terminal.movedToRight`) */
 const MOVED_RIGHT_KEY = 'aiCli.terminal.movedToRight';
 
-const aiCliViewIcon = registerIcon('ai-cli-view-icon', Codicon.claude, localize('aiCliViewIcon', "View icon of the AI CLI view."));
+/** The extension's activity bar icon (media/claude-icon.svg: two rounded panes, not the Claude logo) */
+const aiCliViewIcon = FileAccess.asBrowserUri('vs/workbench/contrib/aiCli/browser/media/agent/media/claude-icon.svg');
 
 let container: ViewContainer | undefined;
 
