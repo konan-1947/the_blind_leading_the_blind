@@ -87,7 +87,7 @@ export function normalize(p: string): string {
 }
 
 /** Bundles built by another tool (Vite): its chunks import each other by design */
-const BUNDLED_DIRS = ['vs/workbench/contrib/aiCli/browser/media/claude-ui'];
+const BUNDLED_DIRS = ['vs/workbench/contrib/aiCli/browser/media/claude-ui', 'vs/workbench/contrib/aiCli/browser/media/agent'];
 
 export function collectJsFiles(dir: string): string[] {
 	const results: string[] = [];
