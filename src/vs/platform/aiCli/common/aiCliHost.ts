@@ -93,8 +93,8 @@ export interface IClaudeProcessSession {
 	/** As Claude Code registers it: 'busy', 'idle', 'waiting', 'blocked' */
 	readonly status?: string;
 	readonly name?: string;
-	/** The terminal shell it runs under */
-	readonly rootPid: number;
+	/** The terminal shell it runs under; undefined for a CLI outside the window (in one of its folders) */
+	readonly rootPid?: number;
 }
 
 /** A scan of the `claude` CLIs: those running now, and the transcript lines they wrote since the last scan. */
@@ -173,8 +173,11 @@ export interface IAiCliHost {
 	/** Mailboxes the window kept, added to the ones the host has */
 	restoreClaudeSubSessionMail(mail: IClaudeSubSessionMail): Promise<void>;
 
-	/** The shell pids of the window's terminals: the `claude` CLIs under them are reported. */
-	setClaudeProcessRoots(pids: readonly number[]): Promise<void>;
+	/**
+	 * The shell pids of the window's terminals and its folders: the `claude` CLIs under those shells,
+	 * or running elsewhere in those folders, are reported; not those under `excluded` processes.
+	 */
+	setClaudeProcessRoots(pids: readonly number[], folders?: readonly string[], excluded?: readonly number[]): Promise<void>;
 	readonly onClaudeProcessUpdate: Event<IClaudeProcessUpdate>;
 
 	/** What the chats do: their protocol messages, stream events left out. */

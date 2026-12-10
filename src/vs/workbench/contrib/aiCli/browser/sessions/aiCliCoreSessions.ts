@@ -51,6 +51,8 @@ export interface IAiCliSessionsService {
 	waitsFor(target: string): readonly string[];
 	/** Whether the session is a Claude chat (only chats take a result) */
 	isChat(key: string): boolean;
+	/** The `claude` CLIs under process `pid` are tracked by someone else (the extension's chats): not listed here */
+	excludeClaudeProcessesUnder(pid: number): void;
 	/** Sub session mailboxes of an older version (the extension's chats) */
 	importLegacyMail(mail: IClaudeSubSessionMail): Promise<void>;
 }
@@ -185,6 +187,10 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 		return this.links.sendResult(from, to);
 	}
 
+	excludeClaudeProcessesUnder(pid: number): void {
+		this.terminals.exclude(pid);
+	}
+
 	wait(source: string, target: string): boolean {
 		return this.links.wait(source, target);
 	}
@@ -275,7 +281,8 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 			const key = this.recapQueue.shift()!;
 			// Read now: a turn that started meanwhile has no recap to wait for
 			const turn = this.monitor.recapTurn(key);
-			const target = this.terminalOf(key) ? { sessionId: this.terminals.sessionIdOf(key) } : { tabId: key };
+			// A chat by its tab (the host knows its conversation); a CLI in a terminal or outside by its conversation
+			const target = this.terminals.sessionIdOf(key) ? { sessionId: this.terminals.sessionIdOf(key) } : { tabId: key };
 			if (turn === undefined || !(target.sessionId || target.tabId)) {
 				continue;
 			}

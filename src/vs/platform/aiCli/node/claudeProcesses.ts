@@ -6,7 +6,7 @@
 import { promises as fs, watch, FSWatcher } from 'fs';
 import { RunOnceScheduler } from '../../../base/common/async.js';
 import { Disposable, toDisposable } from '../../../base/common/lifecycle.js';
-import { join } from '../../../base/common/path.js';
+import { join, relative, isAbsolute } from '../../../base/common/path.js';
 import { IClaudeProcessUpdate, IClaudeProcessSession } from '../common/aiCliHost.js';
 
 const SCAN_INTERVAL_MS = 4000;
@@ -26,16 +26,25 @@ interface ITail {
 	offset: number;
 }
 
+function isInside(child: string, parent: string): boolean {
+	const rel = relative(parent, child);
+	return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+}
+
 /**
- * `claude` CLIs running in the window's terminals. Every running Claude Code session
+ * `claude` CLIs running in the window's terminals, and elsewhere (another window, an outside
+ * terminal) in one of its folders. Every running Claude Code session
  * registers itself in `<config>/sessions/<pid>.json` ({ pid, sessionId, cwd, status, name })
  * and writes its transcript to `<config>/projects/<cwd, non-alphanumerics as '-'>/<id>.jsonl`.
  * Both are Claude Code internals, read defensively: a session that cannot be read is left
- * out. A session is the window's when its process descends from a terminal's shell (`roots`,
- * through /proc parent pids: Linux only).
+ * out. A session is in a terminal when its process descends from a terminal's shell (`roots`,
+ * through /proc parent pids: Linux only). The CLIs of core's Claude chats (children of this host)
+ * and of processes the window tracks itself (`excluded`) are left out.
  */
 export class ClaudeProcessWatcher extends Disposable {
 	private roots = new Set<number>();
+	private folders: readonly string[] = [];
+	private excluded = new Set<number>();
 	private readonly tails = new Map<string, ITail>();
 	private readonly scanner = this._register(new RunOnceScheduler(() => void this.scan(), 300));
 	private scanning = false;
@@ -62,9 +71,11 @@ export class ClaudeProcessWatcher extends Disposable {
 		}));
 	}
 
-	/** The shell pids of the window's terminals */
-	setRoots(pids: readonly number[]): void {
+	/** The shell pids of the window's terminals, its folders, and processes whose CLIs it tracks itself */
+	setRoots(pids: readonly number[], folders: readonly string[] = [], excluded: readonly number[] = []): void {
 		this.roots = new Set(pids);
+		this.folders = folders;
+		this.excluded = new Set(excluded);
 		this.scanner.schedule();
 	}
 
@@ -85,17 +96,20 @@ export class ClaudeProcessWatcher extends Disposable {
 	private async scanOnce(): Promise<IClaudeProcessUpdate> {
 		const sessions: IClaudeProcessSession[] = [];
 		const entries: { sessionId: string; entries: unknown[] }[] = [];
-		const registry = this.roots.size ? await readRegistry(this.configDir()) : [];
+		const registry = this.roots.size || this.folders.length ? await readRegistry(this.configDir()) : [];
 		const parents = registry.length ? await readParents() : new Map<number, number>();
 		for (const reg of registry) {
 			let rootPid: number | undefined;
-			for (let pid: number | undefined = reg.pid, hops = 0; pid && pid > 1 && hops < 32; pid = parents.get(pid), hops++) {
-				if (this.roots.has(pid)) {
+			let skip = !parents.has(reg.pid);
+			for (let pid: number | undefined = reg.pid, hops = 0; !skip && pid && pid > 1 && hops < 32; pid = parents.get(pid), hops++) {
+				if ((hops > 0 && pid === process.pid) || this.excluded.has(pid)) {
+					skip = true;
+				} else if (this.roots.has(pid)) {
 					rootPid = pid;
 					break;
 				}
 			}
-			if (rootPid === undefined || !parents.has(reg.pid)) {
+			if (skip || (rootPid === undefined && !this.folders.some(folder => isInside(reg.cwd, folder)))) {
 				continue;
 			}
 			sessions.push({ ...reg, rootPid });
