@@ -6,26 +6,35 @@
 import { ConfigurationTarget, IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
 import { AiCliSetting } from '../../common/aiCliConfiguration.js';
+import {
+	CLAUDE_UI_LIMITS, ClaudeUiLimitKey, DEFAULT_BURST_DETECTION_SETTINGS, DEFAULT_CLAUDE_UI_APPEARANCE, DEFAULT_FILE_LIMIT_SETTINGS, DEFAULT_SETTINGS,
+	IClaudeUiAppearance, ITerminalLookSettings, MAX_AUTO_OPEN_DIFFS_CEILING, MAX_FILE_LINES_CEILING, TERMINAL_THEMES, TerminalCursorStyle,
+} from '../../common/agentSettingsData.js';
 import { LEGACY_EXTENSION_ID } from '../../common/legacyTabs.js';
-import { IAgentUiModule } from './agentUi.js';
 
-/** The Agent page's terminal look (the extension kept it in its global state) */
-const TERMINAL_KEY = 'aiCli.agentTerminal.settings';
+/** The terminal look (the extension kept it in its global state) */
+export const TERMINAL_SETTINGS_KEY = 'aiCli.agentTerminal.settings';
 /** The Claude chats' look, colours included */
 export const CLAUDE_UI_APPEARANCE_KEY = 'aiCli.claudeUi.appearance';
-const CLAUDE_UI_KEY = CLAUDE_UI_APPEARANCE_KEY;
 /** The Introduce slides were shown */
 export const INTRODUCE_SEEN_KEY = 'aiCli.introduce.seen';
 
 /** The extension's keys, read while ours are not set: what the user chose there carries over */
 const LEGACY_KEYS: Record<string, string> = {
-	[TERMINAL_KEY]: 'ai-cli-diff-view.terminal.settings',
-	[CLAUDE_UI_KEY]: 'ai-cli-diff-view.claudeUi.appearance',
+	[TERMINAL_SETTINGS_KEY]: 'ai-cli-diff-view.terminal.settings',
+	[CLAUDE_UI_APPEARANCE_KEY]: 'ai-cli-diff-view.claudeUi.appearance',
 	[INTRODUCE_SEEN_KEY]: 'ai-cli-diff-view.introduce.seen',
 };
 
-const MAX_FILE_LINES_CEILING = 200000;
-const MAX_AUTO_OPEN_DIFFS_CEILING = 1000;
+/** The native terminals' settings the terminal look writes */
+export const enum TerminalLookSetting {
+	FontFamily = 'terminal.integrated.fontFamily',
+	FontSize = 'terminal.integrated.fontSize',
+	CursorStyle = 'terminal.integrated.cursorStyle',
+	CursorBlinking = 'terminal.integrated.cursorBlinking',
+}
+
+const ALT_FOCUS_SETTING = 'window.customMenuBarAltFocus';
 
 type Obj = Record<string, unknown>;
 
@@ -37,15 +46,35 @@ function finite(value: unknown): value is number {
 	return typeof value === 'number' && Number.isFinite(value);
 }
 
+/** What the Settings popup shows and sends back (the extension's `TerminalSettingsPayload`) */
+export interface IAgentSettingsPayload extends ITerminalLookSettings {
+	readonly includedPaths: readonly string[];
+	readonly excludedPaths: readonly string[];
+	readonly respectGitignore: boolean;
+	readonly burstDetectionEnabled: boolean;
+	readonly burstDetectionWindowMs: number;
+	readonly burstDetectionThreshold: number;
+	readonly burstDetectionHoldMs: number;
+	readonly soundNotificationsEnabled: boolean;
+	/** The extension's "prevent Alt from focusing the menu bar": core's `window.customMenuBarAltFocus` turned around */
+	readonly preventAltMenuFocus: boolean;
+	readonly revealInExplorer: boolean;
+	readonly agentModeStyle: 'review' | 'watch';
+	readonly maxFileLines: number;
+	readonly maxAutoOpenDiffs: number;
+	readonly claudeUi: IClaudeUiAppearance;
+}
+
 /**
- * The Settings popover of the Agent page (the extension's `loadSettingsPayload` and `save*`):
- * the terminal and chat look live in storage as they did in the extension's global state, the
- * rest in the `aiCli.*` settings (and `window.customMenuBarAltFocus` for the Alt key).
+ * The agent area's settings (the extension's `loadSettingsPayload` and `save*`): the terminal and
+ * chat look live in profile storage as they did in the extension's global state, the rest in the
+ * `aiCli.*` settings (and `window.customMenuBarAltFocus` for the Alt key). The terminal font, size
+ * and cursor are the native terminals' `terminal.integrated.*` settings once set there; Apply
+ * writes those it changed.
  */
-export class AgentPageSettings {
+export class AgentSettings {
 
 	constructor(
-		private readonly ui: IAgentUiModule,
 		private readonly storageService: IStorageService,
 		private readonly configurationService: IConfigurationService,
 	) { }
@@ -85,76 +114,93 @@ export class AgentPageSettings {
 		return value === undefined || value === null ? fallback : value;
 	}
 
+	/** A setting's value when it is set somewhere (not its default) */
+	private configured<T>(key: string): T | undefined {
+		const inspected = this.configurationService.inspect<T>(key);
+		return inspected.value !== undefined && inspected.value !== null && inspected.value !== inspected.defaultValue ? inspected.value : undefined;
+	}
+
 	private async update(key: string, value: unknown): Promise<void> {
 		await this.configurationService.updateValue(key, value, ConfigurationTarget.USER);
 	}
 
-	// ---- terminal look (storage) ----
+	// ---- terminal look ----
 
 	private normalizePreset(v: unknown, fallback: string): string {
-		const presets = ['vscode', 'custom', ...this.ui.TERMINAL_THEMES.map(t => t.id)];
-		return typeof v === 'string' && presets.includes(v) ? v : fallback;
+		return typeof v === 'string' && (v === 'vscode' || v === 'custom' || TERMINAL_THEMES.some(t => t.id === v)) ? v : fallback;
 	}
 
-	private normalizeCursorStyle(v: unknown, fallback: string): string {
-		return typeof v === 'string' && ['block', 'underline', 'bar'].includes(v) ? v : fallback;
+	private normalizeCursorStyle(v: unknown, fallback: TerminalCursorStyle): TerminalCursorStyle {
+		return v === 'block' || v === 'underline' || v === 'bar' ? v : fallback;
 	}
 
 	private normalizeColor(v: unknown, fallback: string): string {
 		return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : fallback;
 	}
 
-	private terminalSettings(incoming?: unknown): Obj {
-		const d = this.ui.DEFAULT_SETTINGS as Obj;
-		const dColors = obj(d.customColors);
-		const base = incoming === undefined ? undefined : this.terminalSettings();
-		const s = obj(incoming === undefined ? this.stored(TERMINAL_KEY) : incoming);
-		const b = base ?? d;
-		const bColors = obj(b.customColors);
+	/** The look in storage; with `incoming`, that look checked, what is invalid in it kept from storage */
+	storedTerminalSettings(incoming?: unknown): ITerminalLookSettings {
+		const d = DEFAULT_SETTINGS;
+		const b = incoming === undefined ? d : this.storedTerminalSettings();
+		const s = obj(incoming === undefined ? this.stored(TERMINAL_SETTINGS_KEY) : incoming);
 		const colors = obj(s.customColors);
 		return {
 			fontFamily: typeof s.fontFamily === 'string' && s.fontFamily.trim() ? s.fontFamily : b.fontFamily,
 			fontSize: finite(s.fontSize) && s.fontSize >= 6 && s.fontSize <= 32 ? s.fontSize : b.fontSize,
-			themePreset: this.normalizePreset(s.themePreset, String(d.themePreset)),
+			themePreset: this.normalizePreset(s.themePreset, d.themePreset),
 			customColors: {
-				background: this.normalizeColor(colors.background, String(bColors.background ?? dColors.background)),
-				foreground: this.normalizeColor(colors.foreground, String(bColors.foreground ?? dColors.foreground)),
-				cursor: this.normalizeColor(colors.cursor, String(bColors.cursor ?? dColors.cursor)),
+				background: this.normalizeColor(colors.background, b.customColors.background),
+				foreground: this.normalizeColor(colors.foreground, b.customColors.foreground),
+				cursor: this.normalizeColor(colors.cursor, b.customColors.cursor),
 			},
-			cursorStyle: this.normalizeCursorStyle(s.cursorStyle, String(d.cursorStyle)),
+			cursorStyle: this.normalizeCursorStyle(s.cursorStyle, d.cursorStyle),
 			cursorBlink: typeof s.cursorBlink === 'boolean' ? s.cursorBlink : b.cursorBlink,
 		};
 	}
 
-	// ---- Claude chat look (storage) ----
+	/** The look shown: storage, the native terminals' settings over it where they are set */
+	terminalSettings(): ITerminalLookSettings {
+		const stored = this.storedTerminalSettings();
+		const fontFamily = this.configured<string>(TerminalLookSetting.FontFamily);
+		const fontSize = this.configured<number>(TerminalLookSetting.FontSize);
+		const cursorStyle = this.configured<string>(TerminalLookSetting.CursorStyle);
+		const cursorBlink = this.configured<boolean>(TerminalLookSetting.CursorBlinking);
+		return {
+			...stored,
+			fontFamily: typeof fontFamily === 'string' && fontFamily.trim() ? fontFamily : stored.fontFamily,
+			fontSize: finite(fontSize) && fontSize >= 6 && fontSize <= 32 ? fontSize : stored.fontSize,
+			cursorStyle: cursorStyle === 'line' ? 'bar' : this.normalizeCursorStyle(cursorStyle, stored.cursorStyle),
+			cursorBlink: typeof cursorBlink === 'boolean' ? cursorBlink : stored.cursorBlink,
+		};
+	}
 
-	private normalizeClaudeUi(v: unknown, base: Obj): Obj {
+	// ---- Claude chat look ----
+
+	private normalizeClaudeUi(v: unknown, base: IClaudeUiAppearance): IClaudeUiAppearance {
 		const src = obj(v);
-		const limits = this.ui.CLAUDE_UI_LIMITS;
-		const num = (x: unknown, key: string, fallback: unknown, allowZero = false): unknown => {
+		const num = (x: unknown, key: ClaudeUiLimitKey, fallback: number, allowZero = false): number => {
 			if (!finite(x)) {
 				return fallback;
 			}
 			if (allowZero && x === 0) {
 				return 0;
 			}
-			const { min = 0, max } = limits[key];
+			const { min, max } = CLAUDE_UI_LIMITS[key];
 			return Math.round(Math.min(max, Math.max(min, x)));
 		};
-		const str = (x: unknown, fallback: unknown): unknown => (typeof x === 'string' ? x.trim() : fallback);
+		const str = (x: unknown, fallback: string): string => (typeof x === 'string' ? x.trim() : fallback);
 		// Before codeFontFamily existed, fontFamily set the editor font (code and commands)
 		const legacy = !Object.prototype.hasOwnProperty.call(src, 'codeFontFamily') && typeof src.fontFamily === 'string';
-		const baseColors = obj(base.customColors);
 		const colors = obj(src.customColors);
 		return {
 			fontSize: num(src.fontSize, 'fontSize', base.fontSize),
 			fontFamily: legacy ? base.fontFamily : str(src.fontFamily, base.fontFamily),
 			codeFontFamily: legacy ? str(src.fontFamily, base.codeFontFamily) : str(src.codeFontFamily, base.codeFontFamily),
-			themePreset: src.themePreset === undefined ? base.themePreset : this.normalizePreset(src.themePreset, String((this.ui.DEFAULT_SETTINGS as Obj).themePreset)),
+			themePreset: src.themePreset === undefined ? base.themePreset : this.normalizePreset(src.themePreset, DEFAULT_SETTINGS.themePreset),
 			customColors: {
-				background: this.normalizeColor(colors.background, String(baseColors.background)),
-				foreground: this.normalizeColor(colors.foreground, String(baseColors.foreground)),
-				accent: this.normalizeColor(colors.accent, String(baseColors.accent)),
+				background: this.normalizeColor(colors.background, base.customColors.background),
+				foreground: this.normalizeColor(colors.foreground, base.customColors.foreground),
+				accent: this.normalizeColor(colors.accent, base.customColors.accent),
 			},
 			lineHeight: num(src.lineHeight, 'lineHeight', base.lineHeight),
 			rowGap: num(src.rowGap, 'rowGap', base.rowGap),
@@ -162,9 +208,8 @@ export class AgentPageSettings {
 		};
 	}
 
-	claudeUiAppearance(): Obj {
-		const d = this.ui.DEFAULT_CLAUDE_UI_APPEARANCE;
-		return this.normalizeClaudeUi(this.stored(CLAUDE_UI_KEY), { ...d, customColors: { ...obj(d.customColors) } });
+	claudeUiAppearance(): IClaudeUiAppearance {
+		return this.normalizeClaudeUi(this.stored(CLAUDE_UI_APPEARANCE_KEY), DEFAULT_CLAUDE_UI_APPEARANCE);
 	}
 
 	// ---- aiCli.* settings ----
@@ -192,13 +237,13 @@ export class AgentPageSettings {
 		return a.length === b.length && a.every((entry, i) => entry === b[i]);
 	}
 
-	private burst(): Obj {
-		const d = this.ui.DEFAULT_BURST_DETECTION_SETTINGS;
-		const windowMs = this.get<number>(AiCliSetting.BurstDetectionWindowMs, d.burstDetectionWindowMs as number);
-		const threshold = this.get<number>(AiCliSetting.BurstDetectionThreshold, d.burstDetectionThreshold as number);
-		const holdMs = this.get<number>(AiCliSetting.BurstDetectionHoldMs, d.burstDetectionHoldMs as number);
+	private burst() {
+		const d = DEFAULT_BURST_DETECTION_SETTINGS;
+		const windowMs = this.get<number>(AiCliSetting.BurstDetectionWindowMs, d.burstDetectionWindowMs);
+		const threshold = this.get<number>(AiCliSetting.BurstDetectionThreshold, d.burstDetectionThreshold);
+		const holdMs = this.get<number>(AiCliSetting.BurstDetectionHoldMs, d.burstDetectionHoldMs);
 		return {
-			burstDetectionEnabled: this.get<boolean>(AiCliSetting.BurstDetectionEnabled, d.burstDetectionEnabled as boolean),
+			burstDetectionEnabled: this.get<boolean>(AiCliSetting.BurstDetectionEnabled, d.burstDetectionEnabled),
 			burstDetectionWindowMs: finite(windowMs) ? Math.min(5000, Math.max(50, windowMs)) : d.burstDetectionWindowMs,
 			burstDetectionThreshold: finite(threshold) ? Math.min(500, Math.max(2, threshold)) : d.burstDetectionThreshold,
 			burstDetectionHoldMs: finite(holdMs) ? Math.min(10000, Math.max(500, holdMs)) : d.burstDetectionHoldMs,
@@ -206,12 +251,12 @@ export class AgentPageSettings {
 	}
 
 	private fileLimits(): { maxFileLines: number; maxAutoOpenDiffs: number } {
-		const d = this.ui.DEFAULT_FILE_LIMIT_SETTINGS;
-		const lines = this.get<number>(AiCliSetting.MaxFileLines, d.maxFileLines as number);
-		const autoOpen = this.get<number>(AiCliSetting.MaxAutoOpenDiffs, d.maxAutoOpenDiffs as number);
+		const d = DEFAULT_FILE_LIMIT_SETTINGS;
+		const lines = this.get<number>(AiCliSetting.MaxFileLines, d.maxFileLines);
+		const autoOpen = this.get<number>(AiCliSetting.MaxAutoOpenDiffs, d.maxAutoOpenDiffs);
 		return {
-			maxFileLines: finite(lines) ? Math.min(MAX_FILE_LINES_CEILING, Math.max(0, Math.floor(lines))) : d.maxFileLines as number,
-			maxAutoOpenDiffs: finite(autoOpen) ? Math.min(MAX_AUTO_OPEN_DIFFS_CEILING, Math.max(0, Math.floor(autoOpen))) : d.maxAutoOpenDiffs as number,
+			maxFileLines: finite(lines) ? Math.min(MAX_FILE_LINES_CEILING, Math.max(0, Math.floor(lines))) : d.maxFileLines,
+			maxAutoOpenDiffs: finite(autoOpen) ? Math.min(MAX_AUTO_OPEN_DIFFS_CEILING, Math.max(0, Math.floor(autoOpen))) : d.maxAutoOpenDiffs,
 		};
 	}
 
@@ -219,17 +264,16 @@ export class AgentPageSettings {
 		return this.get<string>(AiCliSetting.AgentModeStyle, 'watch') === 'review' ? 'review' : 'watch';
 	}
 
-	private focus(): Obj {
+	private focus() {
 		return {
-			// The extension's "prevent Alt from focusing the menu bar" is core's setting turned around
-			preventAltMenuFocus: this.get<boolean>('window.customMenuBarAltFocus', true) === false,
+			preventAltMenuFocus: this.get<boolean>(ALT_FOCUS_SETTING, true) === false,
 			revealInExplorer: this.get<boolean>(AiCliSetting.RevealInExplorer, false),
 			agentModeStyle: this.agentModeStyle(),
 		};
 	}
 
-	/** What the popover shows (the extension's `TerminalSettingsPayload`) */
-	payload(): Obj {
+	/** What the Settings popup shows */
+	payload(): IAgentSettingsPayload {
 		return {
 			...this.terminalSettings(),
 			includedPaths: this.list(this.get<string[]>(AiCliSetting.IncludedPaths, [])),
@@ -243,15 +287,32 @@ export class AgentPageSettings {
 		};
 	}
 
-	/** Apply in the popover. Settings already at the value are not written (each write rescans baselines). */
+	/** Apply. Settings already at the value are not written (each write rescans baselines). */
 	async save(raw: unknown): Promise<void> {
 		const incoming = obj(raw);
-		this.store(TERMINAL_KEY, this.terminalSettings(incoming));
-		if (incoming.claudeUi) {
-			this.store(CLAUDE_UI_KEY, this.normalizeClaudeUi(incoming.claudeUi, this.claudeUiAppearance()));
+		const writes: Promise<void>[] = [];
+
+		// The terminal look: storage, and the native terminals' settings it changed
+		const shown = this.terminalSettings();
+		const terminal = this.storedTerminalSettings({ ...shown, ...incoming });
+		this.store(TERMINAL_SETTINGS_KEY, terminal);
+		if (terminal.fontFamily !== shown.fontFamily) {
+			writes.push(this.update(TerminalLookSetting.FontFamily, terminal.fontFamily));
+		}
+		if (terminal.fontSize !== shown.fontSize) {
+			writes.push(this.update(TerminalLookSetting.FontSize, terminal.fontSize));
+		}
+		if (terminal.cursorStyle !== shown.cursorStyle) {
+			writes.push(this.update(TerminalLookSetting.CursorStyle, terminal.cursorStyle === 'bar' ? 'line' : terminal.cursorStyle));
+		}
+		if (terminal.cursorBlink !== shown.cursorBlink) {
+			writes.push(this.update(TerminalLookSetting.CursorBlinking, terminal.cursorBlink));
 		}
 
-		const writes: Promise<void>[] = [];
+		if (incoming.claudeUi) {
+			this.store(CLAUDE_UI_APPEARANCE_KEY, this.normalizeClaudeUi(incoming.claudeUi, this.claudeUiAppearance()));
+		}
+
 		const setList = (key: string, value: unknown) => {
 			const next = this.list(value);
 			if (!this.sameList(next, this.list(this.get<string[]>(key, [])))) {
@@ -292,7 +353,7 @@ export class AgentPageSettings {
 
 		const focus = this.focus();
 		if (typeof incoming.preventAltMenuFocus === 'boolean' && incoming.preventAltMenuFocus !== focus.preventAltMenuFocus) {
-			writes.push(this.update('window.customMenuBarAltFocus', !incoming.preventAltMenuFocus));
+			writes.push(this.update(ALT_FOCUS_SETTING, !incoming.preventAltMenuFocus));
 		}
 		if (typeof incoming.revealInExplorer === 'boolean') {
 			setValue(AiCliSetting.RevealInExplorer, incoming.revealInExplorer, focus.revealInExplorer);
@@ -311,5 +372,22 @@ export class AgentPageSettings {
 		floorSet(AiCliSetting.MaxAutoOpenDiffs, incoming.maxAutoOpenDiffs, MAX_AUTO_OPEN_DIFFS_CEILING, limits.maxAutoOpenDiffs);
 
 		await Promise.all(writes);
+	}
+
+	/** What Reset puts in the form: the defaults (Apply writes them) */
+	static defaults(): IAgentSettingsPayload {
+		return {
+			...DEFAULT_SETTINGS,
+			includedPaths: [],
+			excludedPaths: [],
+			respectGitignore: true,
+			...DEFAULT_BURST_DETECTION_SETTINGS,
+			soundNotificationsEnabled: false,
+			preventAltMenuFocus: true,
+			revealInExplorer: false,
+			agentModeStyle: 'watch',
+			...DEFAULT_FILE_LIMIT_SETTINGS,
+			claudeUi: DEFAULT_CLAUDE_UI_APPEARANCE,
+		};
 	}
 }

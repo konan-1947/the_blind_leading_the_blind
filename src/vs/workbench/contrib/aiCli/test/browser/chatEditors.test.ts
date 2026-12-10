@@ -49,12 +49,21 @@ class FakeWebview {
 	state: string | undefined;
 	title: string | undefined;
 	readonly posted: unknown[] = [];
+	/** The Claude UI look posted to the page (kept apart from the chat's messages) */
+	readonly appearances: unknown[] = [];
 	readonly onMessageEmitter = new Emitter<WebviewMessageReceivedEvent>();
 	readonly onMessage = this.onMessageEmitter.event;
 	constructor(readonly init: WebviewInitInfo | undefined) { }
 	setHtml(html: string): void { this.html = html; }
 	setTitle(title: string): void { this.title = title; }
-	async postMessage(message: unknown): Promise<boolean> { this.posted.push(message); return true; }
+	async postMessage(message: unknown): Promise<boolean> {
+		if ((message as { type?: string }).type === 'appearance') {
+			this.appearances.push(message);
+		} else {
+			this.posted.push(message);
+		}
+		return true;
+	}
 	dispose(): void { this.onMessageEmitter.dispose(); }
 	/** A message of the page */
 	send(message: unknown): void { this.onMessageEmitter.fire({ message, transfer: undefined }); }

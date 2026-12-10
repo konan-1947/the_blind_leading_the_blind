@@ -28,6 +28,8 @@ const commonResourcePatterns = [
 	'vs/workbench/contrib/chat/browser/widget/media/chatPet/**/*.{gif,png}',
 	// AI CLI Changes view (loaded with FileAccess)
 	'vs/workbench/contrib/aiCli/browser/views/media/*.png',
+	// AI CLI agent area popups: the cat of Pending files, the Introduce slides (loaded with FileAccess)
+	'vs/workbench/contrib/aiCli/browser/agentArea/media/**/*.png',
 ];
 
 // Resources for desktop target

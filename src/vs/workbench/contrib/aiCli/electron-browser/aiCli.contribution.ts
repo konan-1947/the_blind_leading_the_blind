@@ -29,7 +29,9 @@ import { AiCliChatTabsMigration } from '../browser/claudeUi/chatTabsMigration.js
 import { AiCliChatTabStatus } from '../browser/claudeUi/chatTabStatus.js';
 import { AiCliAgentChangesView, registerAgentChangesView } from '../browser/agentPage/agentChangesView.js';
 import { AiCliTerminalViewPlacement } from '../browser/agentPage/agentViewContainer.js';
-import { AiCliAgentAreaStartup, registerAgentAreaButtons, registerAgentAreaLayout } from '../browser/agentArea/agentArea.js';
+import { AiCliAgentAreaStartup, registerAgentAreaButtons, registerAgentAreaLayout, registerAgentAreaPopups } from '../browser/agentArea/agentArea.js';
+import { AiCliAgentPopups, AiCliSessionsBadge, AiCliTerminalColors, IAiCliAgentPopups } from '../browser/agentArea/agentPopups.js';
+import { AiCliIntroduceStartup } from '../browser/agentArea/introducePopup.js';
 import { AiCliAgentTerminalProfiles, registerAgentAreaAddTabMenu } from '../browser/agentArea/agentTerminals.js';
 import { AiCliTabStatus, AiCliTabStatusContribution, IAiCliTabStatus, registerTerminalTabStatus } from '../browser/agentArea/tabStatus.js';
 
@@ -60,6 +62,12 @@ registerWorkbenchContribution2(AiCliTabStatusContribution.ID, AiCliTabStatusCont
 registerWorkbenchContribution2(AiCliAgentTerminalProfiles.ID, AiCliAgentTerminalProfiles, WorkbenchPhase.AfterRestored);
 registerAgentAreaAddTabMenu();
 registerAgentAreaButtons();
+// Their popups (Sessions with its badge, Pending files, Settings, Introduce), and Settings' terminal colours
+registerAgentAreaPopups();
+registerSingleton(IAiCliAgentPopups, AiCliAgentPopups, InstantiationType.Delayed);
+registerWorkbenchContribution2(AiCliSessionsBadge.ID, AiCliSessionsBadge, WorkbenchPhase.AfterRestored);
+registerWorkbenchContribution2(AiCliTerminalColors.ID, AiCliTerminalColors, WorkbenchPhase.BlockRestore);
+registerWorkbenchContribution2(AiCliIntroduceStartup.ID, AiCliIntroduceStartup, WorkbenchPhase.Eventually);
 // The "AI CLI" view goes to the secondary side bar on the first run
 registerWorkbenchContribution2(AiCliTerminalViewPlacement.ID, AiCliTerminalViewPlacement, WorkbenchPhase.Eventually);
 

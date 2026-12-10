@@ -10,13 +10,12 @@ import { joinPath } from '../../../../../base/common/resources.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { generateUuid } from '../../../../../base/common/uuid.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
-import { ILogService } from '../../../../../platform/log/common/log.js';
 import { IStorageService, StorageScope } from '../../../../../platform/storage/common/storage.js';
-import { IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
 import { asWebviewUri, webviewGenericCspSource } from '../../../webview/common/webview.js';
 import { WebviewIconPath, WebviewInput } from '../../../webviewPanel/browser/webviewEditorInput.js';
-import { AgentPageSettings, CLAUDE_UI_APPEARANCE_KEY } from '../agentPage/agentPageSettings.js';
-import { agentMediaRoot, IAgentUiModule, loadAgentUi } from '../agentPage/agentUi.js';
+import { IClaudeUiAppearance, ITerminalThemeDefinition, TERMINAL_THEMES } from '../../common/agentSettingsData.js';
+import { AgentSettings, CLAUDE_UI_APPEARANCE_KEY } from '../agentArea/agentSettings.js';
+import { agentMediaRoot } from '../agentPage/agentUi.js';
 
 /**
  * The page of a Claude UI or OMP editor: the chat app (media/claude-ui, the bundle the Agent page
@@ -220,11 +219,11 @@ ${script('preview/mermaid.js')}
 
 type Obj = Record<string, unknown>;
 
-interface ITerminalTheme {
-	readonly id: string;
-	readonly group: 'dark' | 'light';
-	readonly colors?: Readonly<Record<string, string>>;
-}
+/** A colour preset, as much of it as the chats use */
+type IChatTheme = Pick<ITerminalThemeDefinition, 'id' | 'group'> & { readonly colors?: Partial<ITerminalThemeDefinition['colors']> };
+
+/** The stored Claude UI look; any of it may be missing or wrong */
+type IStoredChatAppearance = { readonly [K in keyof IClaudeUiAppearance]?: unknown };
 
 function isLightColor(hex: unknown): boolean {
 	const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(typeof hex === 'string' ? hex : '');
@@ -239,18 +238,18 @@ const text = (value: unknown): string => typeof value === 'string' ? value : '';
 const number = (value: unknown, fallback: number): number => typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 
 /** The page's `resolveClaudeAppearance`: the stored Claude UI look as `ClaudeFrame.setAppearance` takes it */
-export function resolveChatAppearance(appearance: Obj, themes: readonly ITerminalTheme[]): IChatAppearance {
+export function resolveChatAppearance(appearance: IStoredChatAppearance, themes: readonly IChatTheme[] = TERMINAL_THEMES): IChatAppearance {
 	let colors: IChatAppearance['colors'] = null;
 	const preset = themes.find(theme => theme.id === appearance.themePreset);
 	if (preset?.colors) {
 		const c = preset.colors;
 		colors = {
 			kind: preset.group === 'light' ? 'light' : 'dark',
-			background: c.background,
-			foreground: c.foreground,
-			accent: c.brightBlue || c.blue,
-			green: c.green, red: c.red, yellow: c.yellow,
-			blue: c.blue, purple: c.magenta, orange: c.brightYellow,
+			background: text(c.background),
+			foreground: text(c.foreground),
+			accent: text(c.brightBlue || c.blue),
+			green: text(c.green), red: text(c.red), yellow: text(c.yellow),
+			blue: text(c.blue), purple: text(c.magenta), orange: text(c.brightYellow),
 		};
 	} else if (appearance.themePreset === 'custom') {
 		const c = (appearance.customColors ?? {}) as Obj;
@@ -268,37 +267,24 @@ export function resolveChatAppearance(appearance: Obj, themes: readonly ITermina
 }
 
 /**
- * The Claude UI look (Agent page → Settings → Claude UI appearance, kept in profile storage), for
- * the Claude UI and OMP editors; it changes live.
+ * The Claude UI look (Settings → Claude UI appearance, kept in profile storage), for the Claude UI
+ * and OMP editors; it changes live.
  */
 export class AiCliChatAppearance extends Disposable {
 
 	private readonly _onDidChange = this._register(new Emitter<void>());
 	readonly onDidChange: Event<void> = this._onDidChange.event;
-	private ui: Promise<IAgentUiModule | undefined> | undefined;
 
 	constructor(
 		@IStorageService private readonly storageService: IStorageService,
 		@IConfigurationService private readonly configurationService: IConfigurationService,
-		@IWorkspaceContextService private readonly workspaceService: IWorkspaceContextService,
-		@ILogService private readonly logService: ILogService,
 	) {
 		super();
 		const store = this._register(new DisposableStore());
 		this._register(this.storageService.onDidChangeValue(StorageScope.PROFILE, CLAUDE_UI_APPEARANCE_KEY, store)(() => this._onDidChange.fire()));
 	}
 
-	/** Undefined when the Agent UI code could not load (the editors then follow the VS Code theme) */
 	async current(): Promise<IChatAppearance | undefined> {
-		this.ui ??= loadAgentUi(this.workspaceService, this.configurationService).catch(error => {
-			this.logService.error('[aiCli] Claude UI appearance not available', error);
-			return undefined;
-		});
-		const ui = await this.ui;
-		if (!ui) {
-			return undefined;
-		}
-		const settings = new AgentPageSettings(ui, this.storageService, this.configurationService);
-		return resolveChatAppearance(settings.claudeUiAppearance(), ui.TERMINAL_THEMES as readonly ITerminalTheme[]);
+		return resolveChatAppearance(new AgentSettings(this.storageService, this.configurationService).claudeUiAppearance());
 	}
 }

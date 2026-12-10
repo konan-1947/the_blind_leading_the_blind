@@ -128,6 +128,21 @@ export class XtermTerminal extends Disposable implements IXtermTerminal, IDetach
 	private readonly _scrollback: number | undefined;
 
 	private static _suggestedRendererType: 'dom' | undefined = undefined;
+	// --- Start tbltb: colours over the theme's (AI CLI agent area settings)
+	private static _themeOverride: Partial<ITheme> | undefined;
+	private static readonly _onDidChangeThemeOverride = new Emitter<void>();
+	/** Colours every terminal draws over the color theme's (fork hook); undefined = the theme's alone */
+	static setThemeOverride(override: Partial<ITheme> | undefined): void {
+		if (equals(override, XtermTerminal._themeOverride)) {
+			return;
+		}
+		XtermTerminal._themeOverride = override ? { ...override } : undefined;
+		XtermTerminal._onDidChangeThemeOverride.fire();
+	}
+	static get themeOverride(): Partial<ITheme> | undefined {
+		return XtermTerminal._themeOverride;
+	}
+	// --- End tbltb
 	private _attached?: { container: HTMLElement; options: IXtermAttachToElementOptions };
 	private _isPhysicalMouseWheel = MouseWheelClassifier.INSTANCE.isPhysicalMouseWheel();
 	private _lastInputEvent: string | undefined;
@@ -313,6 +328,7 @@ export class XtermTerminal extends Disposable implements IXtermTerminal, IDetach
 			}));
 
 			this._register(this._themeService.onDidColorThemeChange(theme => this._updateTheme(theme)));
+			this._register(XtermTerminal._onDidChangeThemeOverride.event(() => this._updateTheme())); // tbltb
 			this._register(this._logService.onDidChangeLogLevel(e => this.raw.options.logLevel = vscodeToXtermLogLevel(e)));
 		}
 
@@ -1114,7 +1130,7 @@ export class XtermTerminal extends Disposable implements IXtermTerminal, IDetach
 		const selectionInactiveBackgroundColor = theme.getColor(TERMINAL_INACTIVE_SELECTION_BACKGROUND_COLOR);
 		const selectionForegroundColor = theme.getColor(TERMINAL_SELECTION_FOREGROUND_COLOR) || undefined;
 
-		return {
+		const xtermTheme: ITheme = {
 			background: backgroundColor?.toString(),
 			foreground: foregroundColor?.toString(),
 			cursor: cursorColor?.toString(),
@@ -1143,6 +1159,8 @@ export class XtermTerminal extends Disposable implements IXtermTerminal, IDetach
 			brightCyan: theme.getColor(ansiColorIdentifiers[14])?.toString(),
 			brightWhite: theme.getColor(ansiColorIdentifiers[15])?.toString()
 		};
+		// tbltb: the AI CLI terminal colours win over the theme's
+		return XtermTerminal._themeOverride ? { ...xtermTheme, ...XtermTerminal._themeOverride } : xtermTheme;
 	}
 
 	private _updateTheme(theme?: IColorTheme): void {
