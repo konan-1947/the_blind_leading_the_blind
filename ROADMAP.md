@@ -78,7 +78,7 @@ Các mục cũ ở đây được thay bằng kế hoạch chi tiết (Checkpoin
 - [x] Terminal agent dùng terminal của core (profile và menu "+" cho Claude Code, OMP…); Claude UI và OMP là editor webview của core; AI CLI host là utility process (`src/vs/platform/aiCli/`), Agent SDK đóng gói trong app
 - [x] Chuyển dữ liệu cũ của extension một lần: tab chat/OMP, hộp thư sub session, pending files, font terminal và giao diện Claude UI
 - [x] **Xoá hẳn extension** khỏi `extensions/` và build (CP11); bỏ các command cầu nối `_aiCli.*`, chỉ giữ hai command host gọi về cửa sổ (`_aiCli.snapshotBefore`, `_aiCli.notifyContentChanged`) cùng các command nội bộ của core. Danh sách chặn bản Open VSX (`builtInFeatureExtensions`) giữ nguyên.
-- [x] Smoke test trên Linux ([docs/ai-cli/SMOKE.md](docs/ai-cli/SMOKE.md)); đóng gói `vscode-linux-x64` chạy được. Còn: chạy lại kiểm tĩnh, bản đóng gói và đo hiệu năng sau khi xoá extension (CP12).
+- [x] Smoke test trên Linux ([docs/ai-cli/SMOKE.md](docs/ai-cli/SMOKE.md)); đóng gói `vscode-linux-x64` chạy được. Kiểm tĩnh, bản đóng gói và đo hiệu năng đã chạy lại sau khi xoá extension (CP12, 2026-12-10).
 
 ---
 
@@ -146,3 +146,11 @@ So với subagent (tool Agent):
 
   Pending như cũ. App lúc đầu nặng hơn khoảng 130–145 MB (Sessions, OMP, Claude UI nay trong core, extension vẫn chạy song song); mức tăng khi sửa N file gần như cũ (+720 MB ở N=20, +815 MB ở N=50). "Ổn định" ở N=20 chậm hơn, đo theo RSS nên dao động; đo lại sau CP11.
 - 2026-12-10: Xong Checkpoint 11: xoá `extensions/ai-cli-diff-view/` khỏi repo và build, bỏ các command cầu nối, panel agent của extension (Agent mode chỉ còn terminal, chat Claude, OMP; "Back to Agent" đưa focus về group agent) và menu/chuỗi trợ giúp chat còn sót của core; trợ giúp trợ năng (Alt+F1) của diff AI CLI liệt kê phím tắt `aiCli.*`. Pending files mà bản extension cũ tự giữ (`ai-cli-diff.snapshots`) nay được core nhận cùng lúc nhận tab cũ. Việc nhận dữ liệu cũ (`importLegacyState`, tab, hộp thư, font) giữ thêm một bản phát hành, xoá sau ngày 2027-03-10.
+- 2026-12-10: Chạy lại CP12 sau khi xoá extension. Kiểm tĩnh sạch, trừ `eslint`/`hygiene` vỡ vì `vscodium/font-size/eslint.config.mjs` (**việc của chủ dự án:** sửa hay loại trừ thư mục đó). Bản đóng gói không còn extension, host và chat Claude chạy. Smoke thêm S18–S22 (sửa trong diff, All AI Changes, xung đột lưu, Back to Agent, Alt+F1). Đo lại (`node scripts/ai-cli/bench-diff.mts 20 50`, nay chờ cửa sổ mở thay vì chờ extension):
+
+  | N | pending sau | ổn định sau | RSS trước | RSS đỉnh | RSS sau |
+  |---|---|---|---|---|---|
+  | 20 | 4.7–6.2 s (trước: 3.0) | 4.2 s (7.6) | 1844 MB (2141) | 2574 MB (2861) | 2574 MB (2861) |
+  | 50 | 6.8 s (5.1) | 6.2 s (6.1) | 1808 MB (2162) | 2661 MB (2977) | 2610 MB (2950) |
+
+  RSS lúc đầu giảm ~300–350 MB khi không còn extension. "Pending sau" cao hơn lần đo trước, nhưng đo xen kẽ bản trước CP11 và bản hiện tại trong cùng điều kiện (máy đang chạy cả VS Code, Chrome của người dùng) thì như nhau: 5.07/5.07 s và 5.06/5.06 s ở N=20; giá trị dồn quanh 5.06 s nên phần lớn là chu kỳ ghi storage mà script đọc, không phải thay đổi của code.
