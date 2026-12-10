@@ -441,6 +441,17 @@ export default defineConfig(
 			'local/code-no-in-operator': 'warn',
 		}
 	},
+	// Claude UI backend ported from the AI CLI extension (CP8): its casts and `in` checks on SDK/CLI JSON are tightened as it is reworked
+	{
+		files: ['src/vs/platform/aiCli/node/claude/**/*.ts'],
+		plugins: {
+			'local': pluginLocal,
+		},
+		rules: {
+			'local/code-no-any-casts': 'off',
+			'local/code-no-in-operator': 'off',
+		}
+	},
 	// Guard the agent host protocol `_meta` bag: no untyped field access or casts.
 	{
 		files: [
@@ -481,6 +492,8 @@ export default defineConfig(
 			'src/**/*.ts',
 		],
 		ignores: [
+			// Claude UI backend ported from the AI CLI extension (CP8): its `any`s are tightened as it is reworked
+			'src/vs/platform/aiCli/node/claude/**',
 			// Extensions
 			'extensions/git/src/commands.ts',
 			'extensions/git/src/decorators.ts',
@@ -1745,6 +1758,18 @@ export default defineConfig(
 						'vs/base/parts/*/~',
 						'vs/platform/*/~',
 						'vs/editor/common/diff/**', // diffing logic used by the agent host
+					]
+				},
+				{
+					// AI CLI host: the Claude Agent SDK, fuse.js (file search for @-mentions) and node-pty (`claude auth login`) run in its node layer
+					'target': 'src/vs/platform/aiCli/~',
+					'restrictions': [
+						'vs/base/~',
+						'vs/base/parts/*/~',
+						'vs/platform/*/~',
+						{ 'when': 'hasNode', 'pattern': '@anthropic-ai/claude-agent-sdk' },
+						{ 'when': 'hasNode', 'pattern': 'fuse.js' },
+						{ 'when': 'hasNode', 'pattern': 'node-pty' },
 					]
 				},
 				{
