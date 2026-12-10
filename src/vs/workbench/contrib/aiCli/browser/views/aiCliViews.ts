@@ -136,6 +136,7 @@ export function registerAiCliViews(): void {
 		ctorDescriptor: new SyncDescriptor(AiCliChangesView),
 		canToggleVisibility: true,
 		canMoveView: true,
+		order: 0,
 		openCommandActionDescriptor: {
 			id: 'workbench.action.aiCli.focusChanges',
 			title: localize2('aiCli.focusChanges', "Focus on AI Changes View"),
