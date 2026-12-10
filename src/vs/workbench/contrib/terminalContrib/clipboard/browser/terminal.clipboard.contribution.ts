@@ -15,7 +15,7 @@ import { Emitter } from '../../../../../base/common/event.js';
 import { BrowserFeatures } from '../../../../../base/browser/canIUse.js';
 import { TerminalCapability, type ITerminalCommand } from '../../../../../platform/terminal/common/capabilities/capabilities.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
-import { TerminalSettingId } from '../../../../../platform/terminal/common/terminal.js';
+import { GeneralShellType, TerminalSettingId, type TerminalShellType } from '../../../../../platform/terminal/common/terminal.js';
 import { isLinux, isMacintosh } from '../../../../../base/common/platform.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
 import { registerActiveInstanceAction, registerActiveXtermAction } from '../../../terminal/browser/terminalActions.js';
@@ -29,6 +29,19 @@ import { terminalStrings } from '../../../terminal/common/terminalStrings.js';
 import { isString } from '../../../../../base/common/types.js';
 
 // #region Terminal Contributions
+
+/** Agent CLIs that paste an image from the clipboard on Ctrl+V. */
+const agentCliShellTypes: ReadonlySet<TerminalShellType> = new Set([
+	GeneralShellType.Claude,
+	GeneralShellType.Codex,
+	GeneralShellType.CommandCode,
+	GeneralShellType.Copilot,
+	GeneralShellType.Gemini,
+]);
+
+export function isAgentCliShellType(shellType: TerminalShellType | undefined): boolean {
+	return shellType !== undefined && agentCliShellTypes.has(shellType);
+}
 
 export class TerminalClipboardContribution extends Disposable implements ITerminalContribution {
 	static readonly ID = 'terminal.clipboard';
@@ -89,6 +102,13 @@ export class TerminalClipboardContribution extends Disposable implements ITermin
 			if (resource?.scheme === Schemas.file) {
 				text = resource.fsPath;
 			}
+		}
+
+		if (!text && this._xterm && isAgentCliShellType((this._ctx.instance as { readonly shellType?: TerminalShellType }).shellType)) {
+			// No text (an image, say): agent CLIs read the clipboard themselves on Ctrl+V
+			this._ctx.instance.focus();
+			this._xterm.raw.input('\x16');
+			return;
 		}
 
 		await this._paste(text);

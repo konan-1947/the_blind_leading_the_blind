@@ -476,7 +476,7 @@ suite('Workbench - TerminalInstance', () => {
 			strictEqual(instance.shellType, PosixShellType.Zsh);
 		});
 
-		test('an agent CLI shows its icon while it runs, unless an icon was set', async () => {
+		test('an agent CLI shows its icon while it runs, unless the user picked one', async () => {
 			const instance = await createTerminalInstance() as TerminalInstance;
 			const onTitleChange = (title: string) => (instance as unknown as Record<string, (value: string) => void>)['_onTitleChange'](title);
 			const shellIcon = instance.icon;
@@ -493,9 +493,10 @@ suite('Workbench - TerminalInstance', () => {
 			onTitleChange('Claude Code');
 			deepStrictEqual(instance.icon, Codicon.heart);
 
-			const launched = await createTerminalInstance(undefined, undefined, { icon: Codicon.robot }) as TerminalInstance;
+			// A profile's icon gives way
+			const launched = await createTerminalInstance(undefined, undefined, { icon: Codicon.terminalBash }) as TerminalInstance;
 			(launched as unknown as Record<string, (value: string) => void>)['_onTitleChange']('Claude Code');
-			deepStrictEqual(launched.icon, Codicon.robot);
+			deepStrictEqual(launched.icon, Codicon.claude);
 		});
 
 		test('should detect Command Code agent shell type from its OSC title', async () => {

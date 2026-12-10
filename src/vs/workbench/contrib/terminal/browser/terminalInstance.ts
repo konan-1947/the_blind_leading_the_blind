@@ -139,8 +139,7 @@ const agentCliTitlePatterns: ReadonlyMap<GeneralShellType, RegExp> = new Map([
 ]);
 
 /**
- * Icons of agent CLIs: the tab shows them while the CLI runs, unless the launch config or the
- * user set an icon.
+ * Icons of agent CLIs: the tab shows them while the CLI runs, unless the user picked an icon.
  */
 const agentCliIcons: ReadonlyMap<GeneralShellType, ThemeIcon> = new Map([
 	[GeneralShellType.Claude, Codicon.claude],
@@ -701,7 +700,8 @@ export class TerminalInstance extends Disposable implements ITerminalInstance {
 	private _iconFromUser = false;
 
 	private _getAgentCliIcon(): TerminalIcon | undefined {
-		if (this._iconFromUser || this._shellLaunchConfig.icon) {
+		// A profile's icon (every terminal opened from a profile has one) gives way, a picked one does not
+		if (this._iconFromUser) {
 			return undefined;
 		}
 		return agentCliIcons.get(this._shellType as GeneralShellType);
@@ -2163,7 +2163,7 @@ export class TerminalInstance extends Disposable implements ITerminalInstance {
 		}
 		this._onDidChangeShellType.fire(shellType);
 		this._labelComputer?.refreshLabel(this);
-		if (!this._iconFromUser && !this._shellLaunchConfig.icon) {
+		if (!this._iconFromUser) {
 			this._onIconChanged.fire({ instance: this, userInitiated: false });
 		}
 	}
