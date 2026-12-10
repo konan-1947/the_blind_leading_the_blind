@@ -80,6 +80,18 @@ Các mục cũ ở đây được thay bằng kế hoạch chi tiết (Checkpoin
 - [x] **Xoá hẳn extension** khỏi `extensions/` và build (CP11); bỏ các command cầu nối `_aiCli.*`, chỉ giữ hai command host gọi về cửa sổ (`_aiCli.snapshotBefore`, `_aiCli.notifyContentChanged`) cùng các command nội bộ của core. Danh sách chặn bản Open VSX (`builtInFeatureExtensions`) giữ nguyên.
 - [x] Smoke test trên Linux ([docs/ai-cli/SMOKE.md](docs/ai-cli/SMOKE.md)); đóng gói `vscode-linux-x64` chạy được. Kiểm tĩnh, bản đóng gói và đo hiệu năng đã chạy lại sau khi xoá extension (CP12, 2026-12-10).
 
+### Checkpoint 13 — Đưa lại nguyên giao diện của extension, chạy trong core
+Port ở CP3–CP11 đã thay giao diện của extension bằng giao diện native; chủ dự án muốn giữ y hệt giao diện cũ. Kế hoạch: [docs/superpowers/plans/2026-12-10-restore-extension-ui.md](docs/superpowers/plans/2026-12-10-restore-extension-ui.md).
+- [x] PR 1: kế hoạch
+- [ ] PR 2: tài nguyên webview cũ (nguyên văn từ `ec7d421`) và đường build/đóng gói
+- [ ] PR 3: pty trong host AI CLI
+- [ ] PR 4: view "AI CLI" (tab terminal, chia pane, Settings, Introduce)
+- [ ] PR 5: tab Claude và OMP trong trang
+- [ ] PR 6: menu Sessions, lớp phủ Pending, file tab của Watch, diff tổng hợp, preview
+- [ ] PR 7: panel Agent cũ, PENDING FILES, luôn vào Agent mode khi mở app, mặc định Watch; xoá UI native
+- [ ] PR 8: diff Monaco từng file như cũ
+- [ ] PR 9: tài liệu, smoke, đóng gói
+
 ---
 
 ## Nhược điểm đã biết
@@ -154,3 +166,4 @@ So với subagent (tool Agent):
   | 50 | 6.8 s (5.1) | 6.2 s (6.1) | 1808 MB (2162) | 2661 MB (2977) | 2610 MB (2950) |
 
   RSS lúc đầu giảm ~300–350 MB khi không còn extension. "Pending sau" cao hơn lần đo trước, nhưng đo xen kẽ bản trước CP11 và bản hiện tại trong cùng điều kiện (máy đang chạy cả VS Code, Chrome của người dùng) thì như nhau: 5.07/5.07 s và 5.06/5.06 s ở N=20; giá trị dồn quanh 5.06 s nên phần lớn là chu kỳ ghi storage mà script đọc, không phải thay đổi của code.
+- 2026-12-10: Chủ dự án không đồng ý việc thay giao diện của extension bằng giao diện native (CP3–CP11). Lập Checkpoint 13: đưa lại nguyên giao diện cũ, chạy trong core; mở app luôn vào Agent mode, kiểu Watch mặc định.

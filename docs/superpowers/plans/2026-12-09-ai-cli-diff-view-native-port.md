@@ -1,5 +1,7 @@
 # Đưa AI CLI Diff View (nhánh `dev`, 6.3.1) vào core: kế hoạch thực hiện
 
+> **2026-12-10, CP13:** các quyết định giao diện của CP4–CP10 trong kế hoạch này (diff native, view AI Changes/Sessions, chat/OMP thành editor riêng, terminal của core với menu "+", Agent mode là group khoá, walkthrough thay Introduce) **bị thay**: chủ dự án muốn giữ y hệt giao diện của extension, chỉ chạy trong core. Xem [kế hoạch CP13](2026-12-10-restore-extension-ui.md). Phần backend (trạng thái, watcher, sessions, host) vẫn dùng như ở đây.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 > Mỗi task có **Files**, các bước, **Kiểm tra** và **Xong khi**. Làm theo thứ tự checkpoint; trong một checkpoint, task nào không ghi phụ thuộc thì làm song song được.
 
