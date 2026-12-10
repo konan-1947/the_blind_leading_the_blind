@@ -33,6 +33,8 @@ const commonResourcePatterns = [
 // Resources for desktop target
 const desktopResourcePatterns = [
 	...commonResourcePatterns,
+	// Claude chat UI, built from ai-cli-ui/ (npm run compile-ai-cli-ui); desktop only, it talks to the AI CLI host
+	'vs/workbench/contrib/aiCli/browser/media/claude-ui/**/*.{js,css}',
 
 	// HTML
 	'vs/code/electron-browser/workbench/workbench.html',
