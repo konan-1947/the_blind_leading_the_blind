@@ -641,7 +641,7 @@ Mỗi mục: tính năng — file nguồn chính — checkpoint đưa vào core.
 - [ ] E3. Menu "+": Terminal, Claude UI, OMP, launcher agent — CP8, CP9, CP10
 - [ ] E4. Theme, font, cỡ chữ, con trỏ; cài font — CP9 (đề xuất bỏ, dùng setting core)
 - [ ] E5. Popover Settings, trang Introduce — CP5/CP6 (Settings của core), CP6 (walkthrough)
-- [ ] E6. Âm thanh khi Claude Stop/Notification (Windows) — CP9 (hỏi giữ hay bỏ)
+- [x] E6. Âm thanh khi Claude Stop/Notification (Windows) — CP9 (người dùng chọn giữ và làm cả Linux, 2026-12-10: `aiCli.soundNotifications` (nhận setting cũ), core phát âm khi một session xong lượt hoặc cần người dùng, mọi nền tảng, không cần hook; hook âm thanh cũ trong `~/.claude/settings.json` (Windows) được gỡ một lần)
 - [ ] E7. `preventAltMenuFocus` — CP9 (bỏ)
 - [ ] E8. Thanh cuộn mảnh — bỏ (theo theme core)
 - [ ] E9. Khôi phục tab chat + bố cục sau reload — CP8

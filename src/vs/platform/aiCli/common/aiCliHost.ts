@@ -181,6 +181,12 @@ export interface IAiCliHost {
 	setClaudeProcessRoots(pids: readonly number[], folders?: readonly string[], excluded?: readonly number[]): Promise<void>;
 	readonly onClaudeProcessUpdate: Event<IClaudeProcessUpdate>;
 
+	/**
+	 * Removes the Notification/Stop sound hooks the AI CLI Diff View extension wrote to Claude's
+	 * settings.json (Windows); whether there were some
+	 */
+	removeLegacySoundHooks(): Promise<boolean>;
+
 	/** Files copied in the OS file manager (absolute paths); empty when there are none */
 	readClipboardFiles(): Promise<string[]>;
 

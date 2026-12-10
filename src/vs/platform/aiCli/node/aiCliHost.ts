@@ -22,6 +22,7 @@ import { ClaudeProcessWatcher } from './claudeProcesses.js';
 import { IAiCliOmpEvent, IAiCliOmpStart, IAiCliOmpUp } from '../common/omp.js';
 import { OmpTabs } from './omp/ompTabs.js';
 import { readClipboardFiles } from './clipboardFiles.js';
+import { removeLegacySoundHooks } from './claude/legacySoundHooks.js';
 import { nameClaudeSession } from './claude/claudeSessionTitle.js';
 import { recapClaudeSession } from './claude/claudeRecap.js';
 
@@ -119,6 +120,10 @@ export class AiCliHost extends Disposable implements IAiCliHost {
 			this._register(this.ompTabs.onEvent(event => this._onOmpEvent.fire(event)));
 		}
 		return this.ompTabs;
+	}
+
+	removeLegacySoundHooks(): Promise<boolean> {
+		return removeLegacySoundHooks(this.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'));
 	}
 
 	readClipboardFiles(): Promise<string[]> {
