@@ -28,7 +28,7 @@ import { AiCliSetting, CLAUDE_CHAT_APPEARANCE_SECTION } from '../../common/aiCli
 import { IAiCliHostService } from '../../common/aiCliHostService.js';
 import { claudeChatAppearanceCss, readClaudeChatAppearance } from '../../common/claudeChatAppearance.js';
 import { IAiCliAgentModeService } from '../agentMode/agentModeService.js';
-import { claudeUiHtml } from '../claudeUi/claudeUiHtml.js';
+import { APPEARANCE_MESSAGE, claudeUiHtml } from '../claudeUi/claudeUiHtml.js';
 
 export const OMP_VIEW_TYPE = 'aiCli.omp';
 const OMP_TITLE = 'OMP';
@@ -120,6 +120,15 @@ export class AiCliOmpTabs extends Disposable implements IAiCliOmpTabs {
 		this._register(this.themeService.onDidColorThemeChange(() => {
 			if (this.open_.size) {
 				void this.hostService.host().then(host => host.setOmpDark(this.dark())).catch(() => { /* host gone */ });
+			}
+		}));
+		// The Claude chats' look (font, size, spacing) applies to the open pages as it changes
+		this._register(this.configurationService.onDidChangeConfiguration(e => {
+			if (e.affectsConfiguration(CLAUDE_CHAT_APPEARANCE_SECTION)) {
+				const css = this.appearanceCss();
+				for (const tab of this.open_.values()) {
+					void tab.input.webview.postMessage({ [APPEARANCE_MESSAGE]: css });
+				}
 			}
 		}));
 		// A restarted host lost its omp processes: the open pages start them again
