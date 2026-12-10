@@ -77,12 +77,12 @@ không còn áp dụng.
 | P2 | Tài nguyên | `out/vs/workbench/contrib/aiCli/browser/media/claude-ui/{main.js,style.css,chunks}` có trong `resources/app` | ✓ 2026-12-10 | | |
 | P3 | Agent SDK (Q1: đóng gói) | `@anthropic-ai/claude-agent-sdk` trong `node_modules.asar`; tab Claude chat khởi động được | ✓ 2026-12-10 | | |
 | P4 | Sau CP11 | Không còn `ai-cli-diff-view` trong `resources/app/extensions`; P1–P3 vẫn đúng | ✓ 2026-12-10 | | |
-| P5 | Sau CP14 E | `media/claude-ui/{main.js,style.css,frame/*.js,vendor/mermaid/dist/mermaid.min.js,vendor/mermaid/LICENSE}` có trong `resources/app`; không còn `media/agent` | | | |
+| P5 | Sau CP14 E | `media/claude-ui/{main.js,style.css,frame/*.js,vendor/mermaid/dist/mermaid.min.js,vendor/mermaid/LICENSE}` có trong `resources/app`; không còn `media/agent` | ✓ 2026-12-10 (hồ sơ mới: tab terminal, Introduce, Watch trên file sửa từ shell) | | |
 
 ## Chưa chạy
 
 - N8–N10 chưa chạy lại sau PR E (mỗi PR #70, #72 tự kiểm trên app dev lúc làm).
-- CP14 chưa kiểm trên bản đóng gói (P5) và chưa đo lại RAM (`bench-diff.mts 20 50`, mục tiêu: hết mức +3,7 GB của CP13).
+- Đo lại RAM sau CP14: hết mức +3,7 GB của CP13 (xem ROADMAP).
 - OMP thật (bản thử dùng đường dẫn `omp` giả), một lượt Claude thật sửa file (test e2e không gửi prompt cho Claude).
 
 - macOS, Windows: toàn bộ (TSP qua OSC 877, clipboard `osascript`/PowerShell chưa từng chạy).
