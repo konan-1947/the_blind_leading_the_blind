@@ -8,6 +8,7 @@ import { createSandbox, spy } from 'sinon';
 import { Dimension } from '../../../../../base/browser/dom.js';
 import { DomScrollableElement } from '../../../../../base/browser/ui/scrollbar/scrollableElement.js';
 import { timeout } from '../../../../../base/common/async.js';
+import { Codicon } from '../../../../../base/common/codicons.js';
 import { Event } from '../../../../../base/common/event.js';
 import { Disposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { Schemas } from '../../../../../base/common/network.js';
@@ -473,6 +474,29 @@ suite('Workbench - TerminalInstance', () => {
 
 			handleShellTypeChange(PosixShellType.Zsh);
 			strictEqual(instance.shellType, PosixShellType.Zsh);
+		});
+
+		test('an agent CLI shows its icon while it runs, unless the user picked one', async () => {
+			const instance = await createTerminalInstance() as TerminalInstance;
+			const onTitleChange = (title: string) => (instance as unknown as Record<string, (value: string) => void>)['_onTitleChange'](title);
+			const shellIcon = instance.icon;
+			let changes = 0;
+			store.add(instance.onIconChanged(() => changes++));
+
+			onTitleChange('Claude Code');
+			deepStrictEqual(instance.icon, Codicon.claude);
+			strictEqual(changes, 1);
+			instance.setShellType(PosixShellType.Bash);
+			deepStrictEqual(instance.icon, shellIcon);
+
+			await instance.changeIcon(Codicon.heart);
+			onTitleChange('Claude Code');
+			deepStrictEqual(instance.icon, Codicon.heart);
+
+			// A profile's icon gives way
+			const launched = await createTerminalInstance(undefined, undefined, { icon: Codicon.terminalBash }) as TerminalInstance;
+			(launched as unknown as Record<string, (value: string) => void>)['_onTitleChange']('Claude Code');
+			deepStrictEqual(launched.icon, Codicon.claude);
 		});
 
 		test('should detect Command Code agent shell type from its OSC title', async () => {

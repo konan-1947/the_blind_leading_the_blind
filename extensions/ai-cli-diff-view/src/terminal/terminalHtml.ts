@@ -61,11 +61,6 @@ const CLAUDE_CODE_FONT_OPTIONS: ReadonlyArray<{ label: string; value: string }> 
   ...FONT_OPTIONS.map((f) => ({ label: f.label, value: f.value })),
 ];
 
-export interface IntroSlide {
-  src: string;
-  caption: string;
-}
-
 export interface BuildTerminalHtmlArgs {
   webview: vscode.Webview;
   extensionUri: vscode.Uri;
@@ -80,11 +75,9 @@ const TAB_ICON_ATTRS = 'viewBox="0 0 24 24" width="16" height="16" fill="none" s
 const TAB_ICON_LIST = `<svg ${TAB_ICON_ATTRS}><path d="M4 6.5h16M4 12h16M4 17.5h9"/></svg>`;
 const TAB_ICON_INFO = `<svg ${TAB_ICON_ATTRS}><circle cx="12" cy="12" r="8.75"/><path d="M12 11v5.5"/><path d="M12 7.5h.01"/></svg>`;
 const TAB_ICON_SESSIONS = `<svg ${TAB_ICON_ATTRS}><circle cx="5.5" cy="6.5" r="1.6"/><circle cx="5.5" cy="12" r="1.6"/><circle cx="5.5" cy="17.5" r="1.6"/><path d="M10 6.5h10M10 12h10M10 17.5h6"/></svg>`;
-const TAB_ICON_FILE = `<svg ${TAB_ICON_ATTRS}><path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z"/><path d="M14 3.5V8h4.5"/></svg>`;
 const TAB_ICON_SETTINGS = `<svg ${TAB_ICON_ATTRS}><path d="M4 8h16M4 16h16"/><circle cx="9" cy="8" r="2.5"/><circle cx="15" cy="16" r="2.5"/></svg>`;
 const TAB_ICON_TABS = `<svg ${TAB_ICON_ATTRS}><rect x="3" y="7.5" width="14" height="12.5" rx="3"/><path d="M7.5 4h10.5a3 3 0 0 1 3 3v9"/></svg>`;
 // Brand marks for chat tabs (copied from the uic app's ClawdIcon.vue / OmpMark.vue), square viewBox so they sit centered in 16px
-const TAB_ICON_BACK = `<svg class="btn-icon icon-back" ${TAB_ICON_ATTRS}><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M7 9l3 3-3 3"/><rect x="12.5" y="12.5" width="4" height="3.5" rx="1" fill="currentColor" stroke="none"/></svg>`;
 
 export function buildTerminalHtml(args: BuildTerminalHtmlArgs): string {
   const { webview, extensionUri } = args;
@@ -98,9 +91,7 @@ export function buildTerminalHtml(args: BuildTerminalHtmlArgs): string {
   const xtermCss = `${xtermBase}/xterm.css`;
   const addonFitJs = `${xtermBase}/addon-fit.js`;
   const monacoBase = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'node_modules', 'monaco-editor', 'min', 'vs'));
-  const aggregateDiffJs = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'aggregateDiff.js'));
   const sessionsMenuJs = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'sessionsMenu.js'));
-  const fileTabJs = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'fileTab.js'));
   const claudeFrameJs = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'claudeFrame.js'));
   const paneLayoutJs = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'paneLayout.js'));
   const monacoColorizeJs = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'monacoColorize.js'));
@@ -108,30 +99,17 @@ export function buildTerminalHtml(args: BuildTerminalHtmlArgs): string {
   const claudeUi = {
     js: webview.asWebviewUri(vscode.Uri.joinPath(claudeUiDir, 'main.js')).toString(),
     css: webview.asWebviewUri(vscode.Uri.joinPath(claudeUiDir, 'style.css')).toString(),  };
-  const previewDir = vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'preview');
-  const previewCss = webview.asWebviewUri(vscode.Uri.joinPath(previewDir, 'preview.css'));
-  const previewScripts = ['libs', 'code', 'zoom', 'mermaid', 'markdown', 'image', 'csv', 'index']
-    .map((name) => webview.asWebviewUri(vscode.Uri.joinPath(previewDir, `${name}.js`)));
+  // marked/DOMPurify/mermaid loaded on demand: chat tabs draw mermaid here, OMP colouring needs Monaco after them.
+  const hostScripts = ['hostLibs', 'hostMermaid']
+    .map((name) => webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', `${name}.js`)));
   const previewLibs = {
     marked: webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'node_modules', 'marked', 'lib', 'marked.umd.js')).toString(),
     dompurify: webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'node_modules', 'dompurify', 'dist', 'purify.min.js')).toString(),
     mermaid: webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'node_modules', 'mermaid', 'dist', 'mermaid.min.js')).toString(),
   };
 
-  const introBase = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'media', 'introduce'));
   const catDiffImg = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'media', 'meo_diff_wide.png')).toString();
   const catIdleImg = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'media', 'meo_ngu_wide.png')).toString();
-  const introSlides: IntroSlide[] = [
-    { src: `${introBase}/sidebar-inline-diff.png`,   caption: 'Welcome to AI CLI Diff — every AI edit becomes a diff you accept or reject block by block.' },
-    { src: `${introBase}/sidebar-pending-files.png`, caption: 'See every changed file in its real folder structure, with +/- line counts.' },
-    { src: `${introBase}/agent-mode.png`,            caption: 'Agent mode: the terminal takes the editor area, with changed files beside it.' },
-    { src: `${introBase}/agent-aggregate-diff.png`,  caption: 'Review all changes on one page, and accept or reject whole files.' },
-    { src: `${introBase}/agent-file-diff.png`,       caption: 'Click a file in the tree to jump straight to its changes.' },
-    { src: `${introBase}/agent-preview-csv.png`,     caption: 'Preview CSV, Markdown, images and code without leaving the terminal.' },
-    { src: `${introBase}/agent-preview-mermaid.png`, caption: 'Mermaid diagrams render right in the panel.' },
-    { src: `${introBase}/sidebar-settings.png`,      caption: 'Choose which files are tracked and customize the terminal from Settings.' },
-  ];
-
   const nonce = randomNonce();
   const csp = [
     `default-src 'none'`,
@@ -151,7 +129,6 @@ export function buildTerminalHtml(args: BuildTerminalHtmlArgs): string {
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <link rel="stylesheet" href="${xtermCss}">
-<link rel="stylesheet" href="${previewCss}">
 <style>
 ${SCROLLBAR_CSS}
   /* html must clip too: body's overflow only clips its own box when html's overflow is not visible
@@ -219,9 +196,6 @@ ${SCROLLBAR_CSS}
   .view-diff-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
   .agent-mode-btn .btn-icon,
   .view-diff-btn .btn-icon { flex: 0 0 auto; height: 16px; width: auto; display: block; }
-  .view-diff-btn .icon-back { width: 16px; }
-  .view-diff-btn:not(.preview-open) .icon-back,
-  .view-diff-btn.preview-open .icon-diff { display: none; }
   /* Narrow sidebar: the labelled buttons turn icon-only one by one (View diff
      first, then Agent mode), so the tab strip keeps room for the tab titles. */
   @container group (max-width: 560px) {
@@ -623,37 +597,6 @@ ${SESSION_LIST_CSS}
     overflow: hidden;
   }
   .term-pane.active { display: block; }
-  /* File tab (Agent mode kiểu Watch, res/webview/fileTab.js). */
-  .term-pane.file-pane { background: var(--vscode-editor-background) !important; }
-  .ft-root { position: absolute; inset: 0; display: flex; flex-direction: column; font-family: var(--vscode-font-family); font-size: 13px; color: var(--vscode-foreground); }
-  .ft-head { position: relative; flex: 0 0 auto; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--vscode-panel-border, rgba(128,128,128,.3)); background: var(--vscode-sideBar-background); }
-  .ft-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-  .ft-sessions { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; opacity: .65; }
-  .ft-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; }
-  .ft-actions button, .ft-menu-item { height: 22px; padding: 0 8px; border-radius: 5px; border: 1px solid transparent; background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; opacity: .8; }
-  .ft-actions button:hover, .ft-menu-item:hover:not(:disabled) { background: var(--vscode-toolbar-hoverBackground, rgba(128,128,128,.18)); opacity: 1; }
-  .ft-actions button[hidden] { display: none; }
-  .ft-mode.active { border-color: var(--vscode-panel-border, rgba(128,128,128,.45)); opacity: 1; }
-  .ft-actions .ft-hunk-nav { height: 22px; margin-left: 0; }
-  .ft-actions .ft-hunk-nav button { height: auto; width: 22px; padding: 0; border: 0; border-radius: 0; opacity: 1; }
-  .ft-seen { border-color: var(--vscode-panel-border, rgba(128,128,128,.45)) !important; }
-  .ft-menu { position: absolute; right: 8px; top: 30px; z-index: 5; display: flex; flex-direction: column; padding: 4px; border-radius: 8px; background: var(--vscode-menu-background, var(--vscode-editorWidget-background)); border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, rgba(128,128,128,.35))); box-shadow: 0 8px 24px rgba(0,0,0,.28); }
-  .ft-menu[hidden] { display: none; }
-  .ft-menu-item { text-align: left; }
-  .ft-menu-item:disabled { opacity: .4; cursor: default; }
-  .ft-bar { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 12px; font-size: 12px; border-bottom: 1px solid var(--vscode-panel-border, rgba(128,128,128,.3)); }
-  .ft-bar[hidden] { display: none; }
-  .ft-lock { color: var(--vscode-descriptionForeground); background: color-mix(in srgb, var(--vscode-foreground) 5%, transparent); }
-  .ft-conflict { color: var(--vscode-editorWarning-foreground, #cca700); background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 10%, transparent); }
-  .ft-bar-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ft-bar-btn { height: 22px; padding: 0 8px; border-radius: 5px; border: 1px solid transparent; background: transparent; color: var(--vscode-foreground); font: inherit; cursor: pointer; }
-  .ft-bar-btn:hover { background: var(--vscode-toolbar-hoverBackground, rgba(128,128,128,.18)); }
-  .ft-bar-btn.primary { border-color: var(--vscode-panel-border, rgba(128,128,128,.45)); }
-  .ft-body { position: relative; flex: 1 1 auto; min-height: 0; }
-  .ft-render { position: absolute; inset: 0; overflow: auto; padding: 12px 20px 24px; user-select: text; }
-  .ft-editor { position: absolute; inset: 0; }
-  .ft-render[hidden], .ft-editor[hidden], .ft-message[hidden] { display: none; }
-  .ft-message { padding: 16px; color: var(--vscode-descriptionForeground); }
   /* Claude UI tab: an iframe running the uic chat app (res/webview/claudeFrame.js). */
   .term-pane.claude { background: var(--vscode-sideBar-background); }
   .claude-frame-host { position: absolute; inset: 0; }
@@ -1087,406 +1030,6 @@ ${SESSION_LIST_CSS}
   #btn-install-font[disabled] { opacity: 0.55; cursor: default; }
   #btn-reload-window { display: none; }
 
-  /* Aggregate diff preview */
-  #diff-preview-overlay {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    background: var(--vscode-editor-background, #1e1e1e);
-    color: var(--vscode-foreground);
-    font-family: var(--vscode-font-family);
-    z-index: 15;
-  }
-  #diff-preview-overlay[hidden] { display: none; }
-  #file-preview-overlay {
-    position: absolute;
-    top: 56px;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    z-index: 16;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: transparent;
-    font-family: var(--vscode-font-family);
-  }
-  #file-preview-overlay[hidden] { display: none; }
-  .file-preview-card {
-    position: relative;
-    width: calc(100% - 16px);
-    max-width: none;
-    height: calc(100% - 16px);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    color: var(--vscode-foreground);
-    background: var(--vscode-editor-background, #1e1e1e);
-    border: 1px solid var(--vscode-focusBorder, #007fd4);
-    border-radius: 6px;
-    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.48);
-  }
-  .file-preview-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 8px 12px;
-    border-bottom: 1px solid var(--vscode-panel-border, rgba(128,128,128,.3));
-    background: var(--vscode-sideBar-background, #1e1e1e);
-    font-size: 12px;
-  }
-  #file-preview-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #file-preview-editor { flex: 1 1 auto; min-height: 0; }
-  .diff-preview-head {
-    flex: 0 0 auto;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 10px 14px;
-    border-bottom: 1px solid var(--vscode-panel-border, rgba(128,128,128,0.3));
-    background: var(--vscode-sideBar-background, #1e1e1e);
-  }
-  .diff-preview-title {
-    min-width: 0;
-    display: flex;
-    align-items: baseline;
-    gap: 9px;
-  }
-  .diff-preview-title strong { font-size: 13px; font-weight: 600; }
-  .diff-preview-title span {
-    color: var(--vscode-descriptionForeground, rgba(128,128,128,0.9));
-    font-size: 11px;
-  }
-  .diff-preview-head-actions { display: flex; align-items: center; gap: 6px; }
-  .diff-preview-head-actions .btn { margin: 0; padding: 4px 9px; font-size: 11px; }
-  #btn-diff-back { display: inline-flex; align-items: center; gap: 5px; }
-  /* Outside Agent mode the header's View diff button already reads "Back to terminal". */
-  body:not(.agent-mode-active) #btn-diff-back { display: none; }
-  .diff-preview-scroll {
-    flex: 1 1 auto;
-    min-height: 0;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    overflow: hidden;
-    position: relative;
-    /* Size container so .aggregate-editor can size itself in cqh. */
-    container-type: size;
-  }
-  .diff-add { color: var(--vscode-gitDecoration-addedResourceForeground, #73c991); }
-  .diff-delete { color: var(--vscode-gitDecoration-deletedResourceForeground, #f14c4c); }
-  .diff-preview-content {
-    /* Rail width; padding and the rail both resolve % against the preview width. */
-    --diff-rail-width: clamp(56px, 11%, 140px);
-    overflow: auto;
-    /* Wide right gutter: room to wheel-scroll the list without landing in a file. */
-    padding: 16px calc(var(--diff-rail-width) + 30px) 28px 18px;
-  }
-  /* Marks that gutter. pointer-events: none so the wheel falls through to the list. */
-  .diff-preview-rail {
-    position: absolute;
-    top: 16px;
-    bottom: 28px;
-    right: 16px;
-    width: clamp(56px, 11%, 140px);
-    padding: 18px 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 18px;
-    box-sizing: border-box;
-    border: 1px dashed rgba(128,128,128,0.4);
-    border-radius: 8px;
-    color: rgba(128,128,128,0.45);
-    pointer-events: none;
-    user-select: none;
-  }
-  .diff-preview-rail svg {
-    flex: 0 1 auto;
-    width: 46%;
-    max-height: 34%;
-    min-height: 0;
-  }
-  .diff-rail-label {
-    font-size: 11px;
-    white-space: nowrap;
-  }
-  .diff-preview-status {
-    padding: 28px 12px;
-    color: var(--vscode-descriptionForeground, rgba(128,128,128,0.9));
-    font-size: 12px;
-    text-align: center;
-  }
-  .aggregate-file-section {
-    margin: 0 0 18px;
-    border: 1px solid var(--vscode-panel-border, rgba(128,128,128,0.28));
-    border-radius: 5px;
-    overflow: hidden;
-    background: var(--vscode-editor-background, #1e1e1e);
-  }
-  .aggregate-file-section.is-active {
-    border-color: var(--vscode-focusBorder, #007fd4);
-  }
-  .aggregate-file-section.is-collapsed .aggregate-file-body { display: none; }
-  .aggregate-file-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 34px;
-    padding: 5px 8px 5px 10px;
-    background: var(--vscode-editorWidget-background, rgba(128,128,128,0.1));
-    border-bottom: 1px solid var(--vscode-panel-border, rgba(128,128,128,0.25));
-    font-family: var(--vscode-editor-font-family, monospace);
-    font-size: 11px;
-  }
-  .aggregate-file-section.is-collapsed .aggregate-file-head { border-bottom: 0; }
-  .aggregate-file-toggle {
-    flex: 0 0 22px;
-    width: 22px;
-    height: 22px;
-    border: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--vscode-icon-foreground, var(--vscode-foreground));
-    background: transparent;
-    cursor: pointer;
-  }
-  .aggregate-file-toggle svg { display: block; }
-  .aggregate-file-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .aggregate-file-stats { margin-left: auto; flex: 0 0 auto; font-family: var(--vscode-font-family); font-size: 10px; }
-  .aggregate-file-actions { display: flex; flex: 0 0 auto; gap: 4px; margin-left: 4px; }
-  .aggregate-hunk-nav {
-    display: inline-flex;
-    flex: 0 0 auto;
-    align-items: stretch;
-    margin-left: 6px;
-    height: 24px;
-    overflow: hidden;
-    border: 1px solid var(--vscode-button-border, rgba(128,128,128,0.4));
-    border-radius: 4px;
-    background: var(--vscode-button-secondaryBackground, transparent);
-    font-family: var(--vscode-font-family);
-    font-size: 10px;
-  }
-  .aggregate-hunk-nav[hidden] { display: none; }
-  .aggregate-hunk-nav button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    padding: 0;
-    border: 0;
-    color: var(--vscode-icon-foreground, var(--vscode-foreground));
-    background: transparent;
-    cursor: pointer;
-  }
-  .aggregate-hunk-nav button svg { display: block; }
-  .aggregate-hunk-nav button:hover:not(:disabled) { background: var(--vscode-toolbar-hoverBackground, rgba(128,128,128,0.22)); }
-  .aggregate-hunk-nav button:active:not(:disabled) { background: var(--vscode-toolbar-activeBackground, rgba(128,128,128,0.32)); }
-  .aggregate-hunk-nav button:disabled { opacity: .35; cursor: default; }
-  .aggregate-hunk-counter {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 42px;
-    padding: 0 6px;
-    border-left: 1px solid var(--vscode-button-border, rgba(128,128,128,0.4));
-    border-right: 1px solid var(--vscode-button-border, rgba(128,128,128,0.4));
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-  .aggregate-file-actions button,
-  .aggregate-hunk-actions button {
-    padding: 0 10px;
-    height: 22px;
-    border: 1px solid var(--vscode-button-border, rgba(128,128,128,0.4));
-    border-radius: 7px;
-    color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
-    background: var(--vscode-button-secondaryBackground, transparent);
-    cursor: pointer;
-    font-family: var(--vscode-font-family);
-    font-size: 11px;
-    transition: background 0.12s, border-color 0.12s;
-  }
-  .aggregate-file-actions button:hover,
-  .aggregate-hunk-actions button:hover { background: var(--vscode-button-secondaryHoverBackground, var(--vscode-toolbar-hoverBackground, rgba(128,128,128,0.18))); }
-  .aggregate-file-actions .accept,
-  .aggregate-hunk-actions .accept { color: var(--vscode-testing-iconPassed, #73c991); background: color-mix(in srgb, var(--vscode-testing-iconPassed, #73c991) 18%, transparent); border-color: transparent; }
-  .aggregate-file-actions .reject,
-  .aggregate-hunk-actions .reject { color: var(--vscode-testing-iconFailed, #f14c4c); background: color-mix(in srgb, var(--vscode-testing-iconFailed, #f14c4c) 18%, transparent); border-color: transparent; }
-  .aggregate-file-body { padding: 0; }
-  .aggregate-file-loading,
-  .aggregate-file-error {
-    padding: 20px 12px;
-    color: var(--vscode-descriptionForeground, rgba(128,128,128,0.9));
-    font-family: var(--vscode-font-family);
-    font-size: 11px;
-  }
-  .aggregate-file-error { color: var(--vscode-errorForeground, #f48771); }
-  .aggregate-hunk-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 5px;
-    padding: 7px 8px;
-    border-bottom: 1px solid var(--vscode-panel-border, rgba(128,128,128,0.2));
-    background: var(--vscode-editor-background, #1e1e1e);
-  }
-  .aggregate-hunk-label {
-    align-self: center;
-    margin-right: 3px;
-    color: var(--vscode-descriptionForeground, rgba(128,128,128,0.9));
-    font-size: 10px;
-  }
-  .aggregate-editor {
-    width: 100%;
-    /* aggregateDiff.js sets the height to the file's content height; long files cap here. */
-    height: 90cqh;
-    max-height: 90cqh;
-    min-height: 40px;
-  }
-  .aggregate-diff-added-line { background-color: rgba(46, 160, 67, 0.18); }
-  .aggregate-diff-added-gutter {
-    width: 3px !important;
-    margin-left: 3px;
-    background-color: rgba(46, 160, 67, 0.55);
-  }
-  .aggregate-diff-removed-zone {
-    background-color: rgba(248, 81, 73, 0.12);
-    color: rgba(248, 81, 73, 0.95);
-    padding: 0;
-    white-space: pre;
-  }
-  .aggregate-diff-removed-line { padding: 0; }
-  .aggregate-hunk-bar {
-    display: inline-flex;
-    gap: 4px;
-    padding: 3px;
-    border: 1px solid var(--vscode-editorWidget-border, rgba(128,128,128,.35));
-    border-radius: 9px;
-    background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
-    box-shadow: 0 2px 8px rgba(0, 0, 0, .25);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity .12s ease;
-  }
-  .aggregate-hunk-bar.visible { opacity: 1; pointer-events: auto; }
-  .aggregate-hunk-bar button {
-    padding: 2px 10px;
-    border: 0;
-    border-radius: 6px;
-    color: #fff;
-    cursor: pointer;
-    font: 11px var(--vscode-font-family);
-    transition: filter 0.12s;
-  }
-  .aggregate-hunk-bar button:hover { filter: brightness(1.12); }
-  .aggregate-hunk-bar .accept { background: var(--vscode-testing-iconPassed, #73c991); }
-  .aggregate-hunk-bar .reject { background: var(--vscode-testing-iconFailed, #f14c4c); }
-  .aggregate-file-section.is-collapsed .aggregate-editor { display: none; }
-  @media (max-width: 600px) {
-    .diff-preview-scroll { grid-template-columns: 1fr; }
-    .diff-preview-files { display: none; }
-    .aggregate-file-head { flex-wrap: wrap; }
-    .aggregate-file-actions { width: 100%; margin-left: 26px; padding-bottom: 3px; }
-  }
-
-  /* Introduce overlay */
-  #introduce-overlay {
-    position: absolute;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.55);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
-    z-index: 20;
-    font-family: var(--vscode-font-family);
-    font-size: 12px;
-  }
-  #introduce-overlay[hidden] { display: none; }
-  .intro-card {
-    background: var(--vscode-sideBar-background, #1e1e1e);
-    color: var(--vscode-foreground);
-    border: 1px solid var(--vscode-panel-border, rgba(128,128,128,0.3));
-    border-radius: 6px;
-    width: 100%;
-    max-width: 520px;
-    max-height: 100%;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    box-shadow: 0 6px 24px rgba(0,0,0,0.35);
-  }
-  .intro-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 10px 12px;
-    border-bottom: 1px solid var(--vscode-panel-border, rgba(128,128,128,0.25));
-  }
-  .intro-head h2 {
-    margin: 0;
-    font-size: 12px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    opacity: 0.85;
-  }
-  #btn-intro-close {
-    background: transparent;
-    color: var(--vscode-icon-foreground, var(--vscode-foreground));
-    border: none;
-    cursor: pointer;
-    line-height: 0;
-    padding: 3px;
-    border-radius: 4px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    transition: background 0.12s, color 0.12s;
-  }
-  #btn-intro-close:hover { background: var(--vscode-toolbar-hoverBackground, rgba(128,128,128,0.18)); }
-  .intro-body {
-    padding: 12px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
-    overflow: auto;
-    flex: 1 1 auto;
-    min-height: 0;
-  }
-  #intro-img {
-    width: 100%;
-    aspect-ratio: 1919 / 1023;
-    height: auto;
-    object-fit: contain;
-    border-radius: 4px;
-    background: var(--vscode-editor-background, #1e1e1e);
-    border: 1px solid var(--vscode-panel-border, rgba(128,128,128,0.2));
-  }
-  #intro-caption {
-    margin: 0;
-    text-align: center;
-    line-height: 1.4;
-    opacity: 0.92;
-  }
-  .intro-footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 10px 12px;
-    border-top: 1px solid var(--vscode-panel-border, rgba(128,128,128,0.25));
-  }
-  #intro-counter { opacity: 0.7; font-size: 11px; }
-  .intro-nav { display: flex; gap: 8px; }
-  #btn-intro-prev[disabled] { opacity: 0.5; cursor: default; }
-
   .actions {
     display: flex;
     justify-content: space-between;
@@ -1527,9 +1070,8 @@ ${SESSION_LIST_CSS}
   <div id="content">
     <div id="layout-root">
       <div id="header-actions">
-        <button id="btn-view-diff" class="view-diff-btn" type="button" title="Preview all pending changes" aria-label="Preview all pending changes" hidden>
+        <button id="btn-view-diff" class="view-diff-btn" type="button" title="View all AI changes" aria-label="View all AI changes" hidden>
           ${viewDiffIcon}
-          ${TAB_ICON_BACK}
           <span class="btn-label">View diff</span>
         </button>
         <button id="btn-sessions" class="header-btn sessions-btn" type="button" title="Sessions" aria-label="Sessions" aria-haspopup="menu" aria-expanded="false">
@@ -1913,75 +1455,6 @@ ${CLAUDE_CODE_FONT_OPTIONS.map((f) => `            <option value="${escapeAttr(f
 
       </div>
     </div>
-    <div id="diff-preview-overlay" hidden>
-      <div class="diff-preview-head">
-        <div class="diff-preview-title">
-          <strong>Preview diff mode</strong>
-          <span id="diff-preview-summary">Loading changes…</span>
-        </div>
-        <div class="diff-preview-head-actions">
-          <button id="btn-diff-toggle-all" class="btn btn-secondary" type="button">Collapse all</button>
-          <button id="btn-diff-back" class="btn btn-secondary" type="button" title="Back to terminal (Esc)" aria-label="Back to terminal">
-            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <line x1="19" y1="12" x2="5" y2="12"/>
-              <polyline points="12 19 5 12 12 5"/>
-            </svg>
-            Back to terminal
-          </button>
-        </div>
-      </div>
-      <div class="diff-preview-scroll">
-        <main id="diff-preview-content" class="diff-preview-content">
-          <div id="diff-preview-status" class="diff-preview-status">Loading pending changes…</div>
-        </main>
-        <div class="diff-preview-rail" aria-hidden="true">
-          <svg viewBox="0 0 40 110" preserveAspectRatio="xMidYMid meet"><path d="M20 2 38 38H27v70H13V38H2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
-          <span class="diff-rail-label">Scroll here</span>
-          <svg viewBox="0 0 40 110" preserveAspectRatio="xMidYMid meet"><path d="M20 108 38 72H27V2H13v70H2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
-        </div>
-      </div>
-    </div>
-    <div id="file-preview-overlay" hidden>
-      <section class="file-preview-card" role="dialog" aria-label="File preview">
-        <header class="file-preview-head">
-          <strong id="file-preview-path">Loading file…</strong>
-          <span class="file-preview-head-right">
-            <span id="file-preview-modes" hidden>
-              <button type="button" data-mode="preview">Preview</button>
-              <button type="button" data-mode="source">Source</button>
-            </span>
-            <button id="file-preview-beside" type="button" hidden title="Open in a side editor with its own viewer (closes this preview)">Open in side</button>
-            <span id="file-preview-hint">Ctrl+S to save</span>
-          </span>
-        </header>
-        <div id="file-preview-render" hidden></div>
-        <div id="file-preview-editor"></div>
-      </section>
-    </div>
-    <div id="introduce-overlay" hidden>
-      <div class="intro-card">
-        <div class="intro-head">
-          <h2>Introduction</h2>
-          <button id="btn-intro-close" type="button" aria-label="Close">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <line x1="18" y1="6" x2="6" y2="18"/>
-              <line x1="6" y1="6" x2="18" y2="18"/>
-            </svg>
-          </button>
-        </div>
-        <div class="intro-body">
-          <img id="intro-img" src="" alt="">
-          <p id="intro-caption"></p>
-        </div>
-        <div class="intro-footer">
-          <span id="intro-counter">1 / 4</span>
-          <div class="intro-nav">
-            <button id="btn-intro-prev" class="btn btn-secondary" type="button">Prev</button>
-            <button id="btn-intro-next" class="btn btn-primary" type="button">Next</button>
-          </div>
-        </div>
-      </div>
-    </div>
   </div>
   <script nonce="${nonce}" src="${xtermJs}"></script>
   <script nonce="${nonce}" src="${addonFitJs}"></script>
@@ -1989,11 +1462,9 @@ ${CLAUDE_CODE_FONT_OPTIONS.map((f) => `            <option value="${escapeAttr(f
     window.__AI_CLI_MONACO_BASE__ = ${JSON.stringify(monacoBase.toString())};
     window.__AI_CLI_PREVIEW_LIBS__ = ${JSON.stringify(previewLibs)};
   </script>
-  <script nonce="${nonce}" src="${aggregateDiffJs}"></script>
   <script nonce="${nonce}">${SESSION_LIST_CLIENT}</script>
   <script nonce="${nonce}" src="${sessionsMenuJs}"></script>
-  <script nonce="${nonce}" src="${fileTabJs}"></script>
-${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>`).join('\n')}
+${hostScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>`).join('\n')}
   <script nonce="${nonce}">
     window.__AI_CLI_CLAUDE_UI__ = ${JSON.stringify({ ...claudeUi, nonce })};
   </script>
@@ -2029,8 +1500,6 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
       let tabsMenuGroup = null;
       const btnAgentMode = document.getElementById('btn-agent-mode');
       const btnViewDiff = document.getElementById('btn-view-diff');
-      const diffPreviewOverlay = document.getElementById('diff-preview-overlay');
-      const filePreviewOverlay = document.getElementById('file-preview-overlay');
       let agentModeActive = false;
       // Sessions menu (res/webview/sessionsMenu.js), created once the header buttons exist.
       let sessionsMenu = null;
@@ -2050,8 +1519,6 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         // Watch has no global accept: changes are marked seen per session (group headers, Sessions).
         const acceptAll = document.getElementById('btn-pending-accept-all');
         if (acceptAll) acceptAll.hidden = watchStyle;
-        // File tabs only exist in Agent mode kiểu Watch.
-        if (!(agentModeActive && agentStyle === 'watch')) closeAllFileTabs();
         document.body.classList.toggle('agent-style-watch', agentModeActive && agentStyle === 'watch');
         document.body.classList.toggle('agent-mode-active', agentModeActive);
         setButtonLabel(btnAgentMode, agentModeActive ? 'Exit Agent mode' : 'Agent mode');
@@ -2059,7 +1526,6 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         btnAgentMode.title = label;
         btnAgentMode.setAttribute('aria-label', label);
         btnViewDiff.hidden = !agentModeActive;
-        if (!agentModeActive) closeActivePreview();
       }
 
       // id -> { id, term, fit, host, tab, dataDisp, exited }
@@ -2124,7 +1590,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         const next = id ? sessions.get(id) : null;
         if (!next) { reportPanelTitle(); return; }
         next.tab.classList.remove('done');
-        if (!isFileTab(id)) vscode.postMessage({ type: 'activeSession', id });
+        vscode.postMessage({ type: 'activeSession', id });
         try { next.tab.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (_) {}
         reportPanelTitle();
         if (o && o.focus) focusActive();
@@ -2304,11 +1770,9 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
       const ICON_CLAWD = ${JSON.stringify(ICON_CLAWD_SVG)};
       const ICON_OMP = ${JSON.stringify(ICON_OMP_SVG)};
 
-      const ICON_FILE = ${JSON.stringify(TAB_ICON_FILE)};
 
-      // Closing a tab: host sessions close through the extension; file tabs are only in this webview.
+      // Closing a tab: sessions close through the extension.
       function requestClose(id) {
-        if (isFileTab(id)) { closeFileTab(id); return; }
         vscode.postMessage({ type: 'closeSession', id });
       }
 
@@ -2364,7 +1828,6 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
       }
       function sessionIconHtml(sess) {
         if (!sess) return ICON_TERMINAL;
-        if (sess.kind === 'file') return ICON_FILE;
         if (sess.kind === 'claude') return ICON_CLAWD;
         if (sess.kind === 'ompv') return ICON_OMP;
         return terminalRunsClaude(sess) ? ICON_CLAWD : ICON_TERMINAL;
@@ -2534,43 +1997,9 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         }
       }
 
-      // ---- File tabs (Agent mode kiểu Watch, res/webview/fileTab.js) ----
-      const FILE_TAB_PREFIX = 'file:';
-      function isFileTab(id) { return typeof id === 'string' && id.startsWith(FILE_TAB_PREFIX); }
-      function fileTabTitle(path) { return String(path).split(/[\\\\/]/).pop() || path; }
-      function openFileTab(path) {
-        const id = FILE_TAB_PREFIX + path;
-        if (sessions.has(id)) { activateTab(id); return; }
-        const host = document.createElement('div');
-        host.className = 'term-pane file-pane';
-        host.dataset.id = id;
-        termHost.appendChild(host);
-        const tab = buildTabDom(id, fileTabTitle(path), ICON_FILE);
-        tab.title = path;
-        const view = window.aiCliFileTabs.mount(host, path, (m) => vscode.postMessage(m));
-        sessions.set(id, { id, kind: 'file', path, host, tab, view, shownTitle: fileTabTitle(path) });
-        layout.addTab(id);
-        activateTab(id);
-        vscode.postMessage({ type: 'fileTabOpen', path });
-      }
-      function closeFileTab(id) {
-        const sess = sessions.get(id);
-        if (!sess || sess.kind !== 'file') return;
-        try { sess.view.dispose(); } catch (_) {}
-        sess.host.remove();
-        sess.tab.remove();
-        sessions.delete(id);
-        layout.removeTab(id);
-        vscode.postMessage({ type: 'fileTabClose', path: sess.path });
-      }
-      function closeAllFileTabs() {
-        Array.from(sessions.keys()).filter(isFileTab).forEach(closeFileTab);
-      }
-
       function onSessionClosed(id) {
         const sess = sessions.get(id);
         if (!sess) return;
-        if (sess.kind === 'file') { closeFileTab(id); return; }
         try { sess.dataDisp && sess.dataDisp.dispose(); } catch (_) {}
         try { sess.titleDisp && sess.titleDisp.dispose(); } catch (_) {}
         clearTimeout(sess.titleTimer);
@@ -3116,33 +2545,18 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
           btnInstallFont.disabled = false;
           btnInstallFont.textContent = 'Retry install';
           setInstallStatus(msg.error || 'Install failed', 'err');
-        } else if (msg.type === 'showIntroduce') {
-          openIntro();
         } else if (msg.type === 'agentModeState') {
           setAgentModeState(msg.active, msg.style);
-        } else if (msg.type === 'openFileTab') {
-          openFileTab(msg.path);
-        } else if (msg.type === 'fileTabData') {
-          const s = sessions.get(FILE_TAB_PREFIX + msg.path);
-          if (s && s.view) s.view.setData(msg);
         } else if (msg.type === 'sessions') {
           sessionsMenu.update(msg.rows, msg.html);
-        } else if (msg.type === 'toggleDiffPreview') {
-          btnViewDiff.click();
-        } else if (msg.type === 'openIntroduce') {
-          openIntro();
         } else if (msg.type === 'openSettings') {
           btnOpen.click();
-        } else if (msg.type === 'showDiffPreview') {
-          openDiffPreview(msg.path);
-        } else if (msg.type === 'showFilePreview') {
-          openFilePreview(msg.path);
         } else if (msg.type === 'focusTerminal') {
           if (msg.onlyIfIdle) {
             const active = document.activeElement;
             const typing = active && active !== document.body
               && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) && !active.closest('.xterm');
-            const overlayOpen = ['diff-preview-overlay', 'file-preview-overlay', 'settings-overlay', 'introduce-overlay']
+            const overlayOpen = ['settings-overlay']
               .some((id) => { const el = document.getElementById(id); return el && !el.hidden; });
             if (typing || overlayOpen) return;
           }
@@ -3164,74 +2578,8 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         vscode.postMessage({ type: 'toggleAgentMode' });
       });
 
-      // Aggregate diff preview stays in this webview so
-      // the terminal sessions remain alive underneath when the preview closes.
-      function openDiffPreview(targetPath) {
-        if (!filePreviewOverlay.hidden) closeFilePreview();
-        diffPreviewOverlay.hidden = false;
-        window.aiCliDiffPreview?.open(targetPath);
-        btnViewDiff.classList.add('preview-open');
-        setButtonLabel(btnViewDiff, 'Back to terminal');
-        btnViewDiff.title = 'Back to terminal';
-        btnViewDiff.setAttribute('aria-label', 'Back to terminal');
-      }
-
-      function closeDiffPreview() {
-        diffPreviewOverlay.hidden = true;
-        window.aiCliDiffPreview?.close();
-        btnViewDiff.classList.remove('preview-open');
-        setButtonLabel(btnViewDiff, 'View diff');
-        btnViewDiff.title = 'Preview all pending changes';
-        btnViewDiff.setAttribute('aria-label', 'Preview all pending changes');
-      }
-
-      function openFilePreview(filePath) {
-        if (!diffPreviewOverlay.hidden) closeDiffPreview();
-        filePreviewOverlay.hidden = false;
-        window.aiCliFilePreview?.open(filePath);
-        btnViewDiff.classList.add('preview-open');
-        setButtonLabel(btnViewDiff, 'Back to terminal');
-        btnViewDiff.title = 'Back to terminal';
-      }
-
-      function closeFilePreview() {
-        filePreviewOverlay.hidden = true;
-        window.aiCliFilePreview?.close();
-        btnViewDiff.classList.remove('preview-open');
-        setButtonLabel(btnViewDiff, 'View diff');
-        btnViewDiff.title = 'Preview all pending changes';
-      }
-
-      document.addEventListener('ai-cli-preview-close-request', () => {
-        if (!filePreviewOverlay.hidden) closeFilePreview();
-      });
-
-      function closeActivePreview() {
-        if (!diffPreviewOverlay.hidden) closeDiffPreview();
-        if (!filePreviewOverlay.hidden) closeFilePreview();
-      }
-
-      document.getElementById('btn-diff-back').addEventListener('click', () => closeDiffPreview());
-      btnViewDiff.addEventListener('click', () => {
-        if (diffPreviewOverlay.hidden && filePreviewOverlay.hidden) openDiffPreview();
-        else closeActivePreview();
-      });
-      document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && (!diffPreviewOverlay.hidden || !filePreviewOverlay.hidden)) closeActivePreview();
-      });
-      // Focus leaving this webview (Explorer/Pending Files click) deliberately
-      // does not close a preview. The host replaces it when the click opens a
-      // file; closing on blur only exposed the terminal until that arrived.
-      filePreviewOverlay.addEventListener('click', (event) => {
-        if (event.target === filePreviewOverlay) closeFilePreview();
-      });
-      document.addEventListener('mousedown', (event) => {
-        if (filePreviewOverlay.hidden) return;
-        const card = filePreviewOverlay.querySelector('.file-preview-card');
-        if (card && event.target instanceof Node && !card.contains(event.target)) {
-          closeFilePreview();
-        }
-      });
+      // "View diff": All AI Changes, a core multi-diff editor beside the agent.
+      btnViewDiff.addEventListener('click', () => vscode.postMessage({ type: 'viewAllChanges' }));
 
       // ---- Pending Files overlay ----
       // Shown over the terminal instead of switching views: hiding the terminal
@@ -3757,55 +3105,9 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
       fClaudeFg.addEventListener('input', () => { fClaudeFgHex.textContent = fClaudeFg.value; });
       fClaudeAccent.addEventListener('input', () => { fClaudeAccentHex.textContent = fClaudeAccent.value; });
 
-      // ---- Introduce overlay ----
-      const INTRO_SLIDES = ${JSON.stringify(introSlides)};
-      const introOverlay = document.getElementById('introduce-overlay');
-      const introImg = document.getElementById('intro-img');
-      const introCaption = document.getElementById('intro-caption');
-      const introCounter = document.getElementById('intro-counter');
-      const btnIntroOpen = document.getElementById('btn-introduce');
-      const btnIntroClose = document.getElementById('btn-intro-close');
-      const btnIntroPrev = document.getElementById('btn-intro-prev');
-      const btnIntroNext = document.getElementById('btn-intro-next');
-      let introIdx = 0;
-      let introSeenSent = false;
-
-      function renderIntro() {
-        const slide = INTRO_SLIDES[introIdx];
-        introImg.src = slide.src;
-        introImg.alt = slide.caption;
-        introCaption.textContent = slide.caption;
-        introCounter.textContent = (introIdx + 1) + ' / ' + INTRO_SLIDES.length;
-        btnIntroPrev.disabled = introIdx === 0;
-        btnIntroNext.textContent = introIdx === INTRO_SLIDES.length - 1 ? 'Done' : 'Next';
-      }
-
-      function openIntro() {
-        introIdx = 0;
-        renderIntro();
-        introOverlay.hidden = false;
-      }
-
-      function closeIntro() {
-        introOverlay.hidden = true;
-        if (!introSeenSent) {
-          introSeenSent = true;
-          vscode.postMessage({ type: 'introduceSeen' });
-        }
-      }
-
-      btnIntroOpen.addEventListener('click', openIntro);
-      btnIntroClose.addEventListener('click', closeIntro);
-      btnIntroPrev.addEventListener('click', () => {
-        if (introIdx > 0) { introIdx--; renderIntro(); }
-      });
-      btnIntroNext.addEventListener('click', () => {
-        if (introIdx < INTRO_SLIDES.length - 1) {
-          introIdx++;
-          renderIntro();
-        } else {
-          closeIntro();
-        }
+      // Introduce: the AI CLI walkthrough of the Welcome page
+      document.getElementById('btn-introduce').addEventListener('click', () => {
+        vscode.postMessage({ type: 'openWalkthrough' });
       });
     })();
   </script>

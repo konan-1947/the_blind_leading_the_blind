@@ -13,7 +13,6 @@ import { basename, dirname } from '../../../../../base/common/resources.js';
 import { SyncDescriptor } from '../../../../../platform/instantiation/common/descriptors.js';
 import { ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
-import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { IDialogService } from '../../../../../platform/dialogs/common/dialogs.js';
 import { ILabelService } from '../../../../../platform/label/common/label.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
@@ -24,8 +23,7 @@ import { ViewPaneContainer } from '../../../../browser/parts/views/viewPaneConta
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../../common/contributions.js';
 import { Extensions as ViewExtensions, IViewContainersRegistry, IViewsRegistry, ViewContainerLocation } from '../../../../common/views.js';
 import { IStatusbarEntryAccessor, IStatusbarService, StatusbarAlignment } from '../../../../services/statusbar/browser/statusbar.js';
-import { AiCliAgentModeActive, AiCliHasPending } from '../../common/aiCli.js';
-import { AiCliSetting } from '../../common/aiCliConfiguration.js';
+import { AiCliHasPending, AiCliNotWatchStyle, AiCliWatchStyle } from '../../common/aiCli.js';
 import { IAiCliDiffEditorService } from '../diff/aiCliDiffEditorService.js';
 import { IAiCliDiffService } from '../diff/aiCliDiffService.js';
 import { ViewAllAiChangesAction } from '../diff/aiCliMultiDiffSource.js';
@@ -34,8 +32,8 @@ import { AI_CLI_CHANGES_VIEW_ID, AI_CLI_VIEW_CONTAINER_ID, AiCliChangesView, ope
 const aiCliViewIcon = registerIcon('ai-cli-view-icon', Codicon.diffMultiple, localize('aiCliViewIcon', "View icon of the AI CLI view."));
 const category = localize2('aiCli', "AI CLI");
 const inChangesView = ContextKeyExpr.equals('view', AI_CLI_CHANGES_VIEW_ID);
-const watchStyle = ContextKeyExpr.and(AiCliAgentModeActive, ContextKeyExpr.equals(`config.${AiCliSetting.AgentModeStyle}`, 'watch'));
-const notWatchStyle = ContextKeyExpr.or(AiCliAgentModeActive.negate(), ContextKeyExpr.notEquals(`config.${AiCliSetting.AgentModeStyle}`, 'watch'));
+const watchStyle = AiCliWatchStyle;
+const notWatchStyle = AiCliNotWatchStyle;
 
 class AcceptAllAction extends Action2 {
 	static readonly ID = 'aiCli.acceptAll';
@@ -118,7 +116,6 @@ class OpenPendingFileAction extends Action2 {
 		const quickInputService = accessor.get(IQuickInputService);
 		const labelService = accessor.get(ILabelService);
 		const contextKeyService = accessor.get(IContextKeyService);
-		const configurationService = accessor.get(IConfigurationService);
 		const commandService = accessor.get(ICommandService);
 		const diffEditorService = accessor.get(IAiCliDiffEditorService);
 		const items: (IQuickPickItem & { file: URI })[] = diffService.files().map(file => ({
@@ -128,8 +125,7 @@ class OpenPendingFileAction extends Action2 {
 		}));
 		const picked = await quickInputService.pick(items, { placeHolder: localize('aiCli.openPendingFilePlaceholder', "Select a file with pending AI changes"), matchOnDescription: true });
 		if (picked) {
-			const watch = !!contextKeyService.getContextKeyValue<boolean>(AiCliAgentModeActive.key)
-				&& configurationService.getValue<string>(AiCliSetting.AgentModeStyle) === 'watch';
+			const watch = contextKeyService.contextMatchesRules(AiCliWatchStyle);
 			openPendingFile(picked.file, false, watch, commandService, diffEditorService);
 		}
 	}
@@ -216,6 +212,7 @@ export function registerAiCliViews(): void {
 		ctorDescriptor: new SyncDescriptor(AiCliChangesView),
 		canToggleVisibility: true,
 		canMoveView: true,
+		order: 0,
 		openCommandActionDescriptor: {
 			id: 'workbench.action.aiCli.focusChanges',
 			title: localize2('aiCli.focusChanges', "Focus on AI Changes View"),

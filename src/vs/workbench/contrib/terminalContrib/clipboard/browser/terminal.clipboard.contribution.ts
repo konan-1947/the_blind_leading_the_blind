@@ -15,7 +15,7 @@ import { Emitter } from '../../../../../base/common/event.js';
 import { BrowserFeatures } from '../../../../../base/browser/canIUse.js';
 import { TerminalCapability, type ITerminalCommand } from '../../../../../platform/terminal/common/capabilities/capabilities.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
-import { TerminalSettingId } from '../../../../../platform/terminal/common/terminal.js';
+import { GeneralShellType, TerminalSettingId, type TerminalShellType } from '../../../../../platform/terminal/common/terminal.js';
 import { isLinux, isMacintosh } from '../../../../../base/common/platform.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
 import { registerActiveInstanceAction, registerActiveXtermAction } from '../../../terminal/browser/terminalActions.js';
@@ -27,8 +27,23 @@ import { KeyCode, KeyMod } from '../../../../../base/common/keyCodes.js';
 import { KeybindingWeight } from '../../../../../platform/keybinding/common/keybindingsRegistry.js';
 import { terminalStrings } from '../../../terminal/common/terminalStrings.js';
 import { isString } from '../../../../../base/common/types.js';
+import { ICommandService } from '../../../../../platform/commands/common/commands.js';
+import { URI } from '../../../../../base/common/uri.js';
 
 // #region Terminal Contributions
+
+/** Agent CLIs that paste an image from the clipboard on Ctrl+V. */
+const agentCliShellTypes: ReadonlySet<TerminalShellType> = new Set([
+	GeneralShellType.Claude,
+	GeneralShellType.Codex,
+	GeneralShellType.CommandCode,
+	GeneralShellType.Copilot,
+	GeneralShellType.Gemini,
+]);
+
+export function isAgentCliShellType(shellType: TerminalShellType | undefined): boolean {
+	return shellType !== undefined && agentCliShellTypes.has(shellType);
+}
 
 export class TerminalClipboardContribution extends Disposable implements ITerminalContribution {
 	static readonly ID = 'terminal.clipboard';
@@ -49,6 +64,7 @@ export class TerminalClipboardContribution extends Disposable implements ITermin
 	constructor(
 		private readonly _ctx: ITerminalContributionContext | IDetachedCompatibleTerminalContributionContext,
 		@IClipboardService private readonly _clipboardService: IClipboardService,
+		@ICommandService private readonly _commandService: ICommandService,
 		@IConfigurationService private readonly _configurationService: IConfigurationService,
 		@IInstantiationService private readonly _instantiationService: IInstantiationService,
 		@INotificationService private readonly _notificationService: INotificationService,
@@ -84,11 +100,27 @@ export class TerminalClipboardContribution extends Disposable implements ITermin
 	async paste(): Promise<void> {
 		let text = await this._clipboardService.readText();
 
+		// Files: copied in the explorer, else in the OS file manager (as file URIs in the text, or read
+		// by the AI CLI host when it runs): their paths, quoted for the shell
+		const lines = text.split(/\r?\n/).filter(line => line.trim());
+		let paths = lines.length && lines.every(line => line.startsWith('file://')) ? lines.map(line => URI.parse(line.trim()).fsPath) : [];
 		if (!text) {
-			const [resource] = await this._clipboardService.readResources();
-			if (resource?.scheme === Schemas.file) {
-				text = resource.fsPath;
+			paths = (await this._clipboardService.readResources()).filter(resource => resource.scheme === Schemas.file).map(resource => resource.fsPath);
+			if (!paths.length) {
+				paths = await this._commandService.executeCommand<string[]>('_aiCli.readClipboardFiles').then(files => Array.isArray(files) ? files : [], () => []);
 			}
+		}
+		if (paths.length) {
+			const instance = this._ctx.instance as Partial<Pick<ITerminalInstance, 'preparePathForShell'>>;
+			const quote = (path: string) => instance.preparePathForShell?.(path) ?? Promise.resolve(/\s/.test(path) ? `"${path}"` : path);
+			text = (await Promise.all(paths.map(quote))).join(' ');
+		}
+
+		if (!text && this._xterm && isAgentCliShellType((this._ctx.instance as { readonly shellType?: TerminalShellType }).shellType)) {
+			// No text (an image, say): agent CLIs read the clipboard themselves on Ctrl+V
+			this._ctx.instance.focus();
+			this._xterm.raw.input('\x16');
+			return;
 		}
 
 		await this._paste(text);

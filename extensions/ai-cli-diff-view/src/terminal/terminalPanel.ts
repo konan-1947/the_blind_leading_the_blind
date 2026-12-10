@@ -2,7 +2,6 @@ import * as path from 'path';
 import { getAgentModeStyle } from '../util/agentModeStyle';
 import type { SessionMonitor } from '../sessions/sessionMonitor';
 import { buildSessionRows } from '../sessions/sessionRows';
-import { toLf } from '../diff/eol';
 import { renderSessionList } from '../sessions/sessionRowsHtml';
 import * as vscode from 'vscode';
 import { TerminalSessionStore, sessionCwd } from './terminalSessions';
@@ -14,8 +13,6 @@ import { buildTerminalHtml } from './terminalHtml';
 import { detectAgents, findAgent } from './agentLauncher';
 import { coalesce } from '../util/coalesce';
 import type { ClaudeUiBackend } from '../claude/claudeUi';
-import { openBeside } from '../preview/openBeside';
-import { getPreviewKind, isBinaryImage } from '../preview/previewKind';
 import { applySoundNotifications } from '../commands/soundNotifications';
 import {
   BurstDetectionSettings,
@@ -48,7 +45,11 @@ import { aiCliConfig, AiCliKey } from '../util/aiCliConfig';
 const SETTINGS_KEY = 'ai-cli-diff-view.terminal.settings';
 const CLAUDE_UI_APPEARANCE_KEY = 'ai-cli-diff-view.claudeUi.appearance';
 const INTRODUCE_SEEN_KEY = 'ai-cli-diff-view.introduce.seen';
-const MAX_IMAGE_PREVIEW_BYTES = 10 * 1024 * 1024;
+
+/** The AI CLI walkthrough of the Welcome page (core, gettingStartedContent.ts). */
+function openWalkthrough(): void {
+  void vscode.commands.executeCommand('workbench.action.openWalkthrough', 'aiCli', false);
+}
 
 export class TerminalPanelProvider implements vscode.WebviewViewProvider {
   public static readonly viewType = 'ai-cli-diff-view.terminal';
@@ -65,16 +66,11 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
   private claudeUiSink?: vscode.Disposable;
 
   private diffDisposable?: vscode.Disposable;
-  private workspaceDiffDisposable?: vscode.Disposable;
-  private themeDisposable?: vscode.Disposable;
   private lastTerminalFocused = false;
   private windowBlurredAt = 0;
   private blurTimer: NodeJS.Timeout | undefined;
   private agentModeActive = false;
   private focusWhenReady = false;
-  private diffPreviewOpen = false;
-  /** Pending list changes come in bursts; resend the preview's file list once per burst. */
-  private readonly previewFilesSoon = coalesce(() => this.postDiffPreviewFiles());
   /** Pending Files overlay drawn over the terminal (side bar); the terminal stays alive underneath. */
   private pendingOverlayOpen = false;
   private pendingGeneration = 0;
@@ -83,19 +79,6 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
   private readonly sessionsSoon = coalesce(() => { void this.postSessions(); }, 200, 1000);
   private readonly sessionSubsExtra: vscode.Disposable[] = [];
   private sessionsGeneration = 0;
-  /** File tabs open in the webview (Agent mode kiểu Watch), and the ones to resend. */
-  private readonly openFileTabs = new Set<string>();
-  private readonly dirtyFileTabs = new Set<string>();
-  private readonly fileTabsSoon = coalesce(() => { void this.flushFileTabs(); }, 200, 800);
-  private pendingFileTabs: string[] = [];
-  private filePreviewOpen = false;
-  private filePreviewPath?: string;
-  private pendingAgentFilePath?: string;
-  private pendingAgentFilePreviewPath?: string;
-  private readonly _onDidChangePreviewActiveFile = new vscode.EventEmitter<string | undefined>();
-  public readonly onDidChangePreviewActiveFile = this._onDidChangePreviewActiveFile.event;
-  private readonly _onDidChangePreviewVisibility = new vscode.EventEmitter<boolean>();
-  public readonly onDidChangePreviewVisibility = this._onDidChangePreviewVisibility.event;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -105,19 +88,9 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
     private readonly sessionMonitor?: SessionMonitor,
     private readonly tabLinks?: TabLinks,
   ) {
-    this.sessionSubsExtra.push(
-      diffManager.onDidChangeDiffs(() => { for (const p of this.openFileTabs) { this.scheduleFileTab(p); } }),
-      vscode.workspace.onDidChangeTextDocument((event) => {
-        if (this.openFileTabs.has(event.document.uri.fsPath)) { this.scheduleFileTab(event.document.uri.fsPath); }
-      }),
-    );
     if (sessionMonitor) {
       this.sessionSubsExtra.push(
-        sessionMonitor.onDidChange(() => {
-          this.sessionsSoon.schedule();
-          // A session starting or finishing locks / unlocks the files it wrote.
-          for (const p of this.openFileTabs) { this.scheduleFileTab(p); }
-        }),
+        sessionMonitor.onDidChange(() => this.sessionsSoon.schedule()),
         sessions.onActiveChanged(() => this.sessionsSoon.schedule()),
         diffManager.onDidChangeAttribution(() => this.sessionsSoon.schedule()),
         diffManager.onDidChangeDiffs(() => this.sessionsSoon.schedule()),
@@ -136,21 +109,8 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
       sessions.onTsp(({ id, msg }) => this.postSession({ type: 'tsp', id, msg })),
     ];
     this.diffDisposable = this.diffManager.onDidChangeDiffs(() => {
-      if (this.diffPreviewOpen) {
-        this.previewFilesSoon.schedule();
-      }
       if (this.pendingOverlayOpen) {
         this.pendingFilesSoon.schedule();
-      }
-    });
-    this.workspaceDiffDisposable = vscode.workspace.onDidChangeTextDocument((event) => {
-      if (this.diffPreviewOpen && this.diffManager.hasPendingDiff(event.document.uri.fsPath)) {
-        void this.postDiffPreviewFile(event.document.uri.fsPath);
-      }
-    });
-    this.themeDisposable = vscode.window.onDidChangeActiveColorTheme(() => {
-      if (this.diffPreviewOpen) {
-        void this.webview?.postMessage({ type: 'diffPreviewTheme', theme: currentMonacoTheme() });
       }
     });
   }
@@ -165,56 +125,37 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
     void this.webview?.postMessage({ type: 'agentModeState', active: this.agentModeActive, style: getAgentModeStyle() });
   }
 
-  toggleDiffPreview(): void {
-    void this.webview?.postMessage({ type: 'toggleDiffPreview' });
+  /** "View diff": All AI Changes, a core multi-diff editor (beside the agent in Agent mode). */
+  viewAllChanges(): void {
+    void vscode.commands.executeCommand('aiCli.viewAllChanges');
   }
 
   showIntroduce(): void {
-    void this.webview?.postMessage({ type: 'openIntroduce' });
+    openWalkthrough();
   }
 
   showSettings(): void {
     void this.webview?.postMessage({ type: 'openSettings' });
   }
 
+  /** Agent mode: a pending file opens beside the agent, as a file tab in Watch and as the AI diff in Review. */
   openPendingFileInAgent(filePath: string): boolean {
     if (!this.agentModeActive || !this.diffManager.hasPendingDiff(filePath)) {
       return false;
     }
-    if (this.isWatch()) { return this.openFileTab(filePath); }
-    // Explorer may spell the path with another case; use the one the pending list shows.
-    const displayPath = this.diffManager.getDisplayPath(filePath);
-    this.filePreviewOpen = false;
-    this.filePreviewPath = undefined;
-    this.diffPreviewOpen = true;
-    this._onDidChangePreviewVisibility.fire(true);
-    this._onDidChangePreviewActiveFile.fire(displayPath);
-    if (this.webview) {
-      void this.webview.postMessage({ type: 'showDiffPreview', path: displayPath });
-    } else {
-      this.pendingAgentFilePath = displayPath;
-    }
-    return true;
+    return this.openFileInAgent(filePath);
   }
 
+  /** Agent mode: core opens every editor beside the locked agent group. */
   openFileInAgent(filePath: string): boolean {
     if (!this.agentModeActive) {
       return false;
     }
     if (this.isWatch()) { return this.openFileTab(filePath); }
     if (this.diffManager.hasPendingDiff(filePath)) {
-      return this.openPendingFileInAgent(filePath);
-    }
-    this.diffPreviewOpen = false;
-    this._onDidChangePreviewVisibility.fire(false);
-    // Not a pending file: clear the pending-files highlight left by the previous file.
-    this._onDidChangePreviewActiveFile.fire(undefined);
-    this.filePreviewOpen = true;
-    this.filePreviewPath = filePath;
-    if (this.webview) {
-      void this.webview.postMessage({ type: 'showFilePreview', path: filePath });
+      void this.diffManager.openDiff(filePath);
     } else {
-      this.pendingAgentFilePreviewPath = filePath;
+      void vscode.window.showTextDocument(vscode.Uri.file(filePath), { preview: false });
     }
     return true;
   }
@@ -643,8 +584,6 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
     this.webview = undefined;
     this.view = undefined;
     this.restoreQueue = undefined;
-    this.diffPreviewOpen = false;
-    this.filePreviewOpen = false;
     this.pendingOverlayOpen = false;
   }
 
@@ -653,22 +592,20 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
     const xtermDir = vscode.Uri.joinPath(this.context.extensionUri, 'media', 'xterm');
     const iconsDir = vscode.Uri.joinPath(this.context.extensionUri, 'media', 'file-icons');
     const appIconsDir = vscode.Uri.joinPath(this.context.extensionUri, 'media', 'icons');
-    const introDir = vscode.Uri.joinPath(this.context.extensionUri, 'media', 'introduce');
     // Pending Files footer cat images; roots must be folders (VS Code only serves files strictly inside one).
     const mediaDir = vscode.Uri.joinPath(this.context.extensionUri, 'media');
     const monacoDir = vscode.Uri.joinPath(this.context.extensionUri, 'node_modules', 'monaco-editor', 'min');
     const webviewDir = vscode.Uri.joinPath(this.context.extensionUri, 'res', 'webview');
     const claudeUiDir = vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'claude-ui');
     const codiconsDir = vscode.Uri.joinPath(this.context.extensionUri, 'node_modules', '@vscode', 'codicons', 'dist');
+    // Chat tabs draw mermaid in this webview (res/webview/hostMermaid.js).
     const previewLibDirs = ['marked', 'dompurify', 'mermaid'].map((name) => (
       vscode.Uri.joinPath(this.context.extensionUri, 'node_modules', name)
     ));
-    // Workspace folders let the preview load relative images of a markdown file and image files.
-    const workspaceDirs = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri);
 
     webview.options = {
       enableScripts: true,
-      localResourceRoots: [xtermDir, iconsDir, appIconsDir, introDir, mediaDir, monacoDir, webviewDir, claudeUiDir, codiconsDir, ...previewLibDirs, ...workspaceDirs],
+      localResourceRoots: [xtermDir, iconsDir, appIconsDir, mediaDir, monacoDir, webviewDir, claudeUiDir, codiconsDir, ...previewLibDirs],
     };
     this.attachClaudeUi(webview);
 
@@ -702,26 +639,14 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
           void this.restoreSessions();
           this.setAgentMode(this.agentModeActive);
           void this.postSessions();
-          this.openFileTabs.clear();
-          for (const p of this.pendingFileTabs.splice(0)) {
-            void this.webview?.postMessage({ type: 'openFileTab', path: p });
-          }
           if (this.focusWhenReady) {
             this.focusWhenReady = false;
             void this.webview?.postMessage({ type: 'focusTerminal' });
           }
-          if (this.pendingAgentFilePath) {
-            const filePath = this.pendingAgentFilePath;
-            this.pendingAgentFilePath = undefined;
-            void this.webview?.postMessage({ type: 'showDiffPreview', path: filePath });
-          }
-          if (this.pendingAgentFilePreviewPath) {
-            const filePath = this.pendingAgentFilePreviewPath;
-            this.pendingAgentFilePreviewPath = undefined;
-            void this.webview?.postMessage({ type: 'showFilePreview', path: filePath });
-          }
+          // First use: the AI CLI walkthrough, once (also skipped for users who saw the old slideshow)
           if (!this.context.globalState.get<boolean>(INTRODUCE_SEEN_KEY)) {
-            void this.webview?.postMessage({ type: 'showIntroduce' });
+            void this.context.globalState.update(INTRODUCE_SEEN_KEY, true);
+            openWalkthrough();
           }
           return;
         case 'createSession': {
@@ -787,27 +712,6 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
           return;
         case 'activeSession':
           this.sessions.activeId = msg.id;
-          return;
-        case 'fileTabOpen':
-          this.openFileTabs.add(msg.path);
-          void this.postFileTab(msg.path);
-          return;
-        case 'fileTabClose':
-          this.openFileTabs.delete(msg.path);
-          return;
-        case 'fileTabSeen':
-          void this.diffManager.markSeen([msg.path]);
-          return;
-        case 'fileTabEdit':
-          void this.saveFileTabEdit(msg.path, msg.content).catch((err: unknown) => {
-            void vscode.window.showErrorMessage(`Could not save ${path.basename(msg.path)}: ${err instanceof Error ? err.message : String(err)}`);
-          });
-          return;
-        case 'fileTabCompare':
-          void this.compareFileTab(msg.path, msg.content);
-          return;
-        case 'fileTabRevert':
-          void this.diffManager.revertFromPreview(msg.path);
           return;
         case 'openFile':
           if (this.agentModeActive) { this.openFileInAgent(msg.path); } else { void this.diffManager.openDiff(msg.path); }
@@ -913,41 +817,8 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
           });
           return;
         }
-        case 'requestDiffPreview':
-          this.diffPreviewOpen = true;
-          this._onDidChangePreviewVisibility.fire(true);
-          this.postDiffPreviewFiles();
-          return;
-        case 'closeDiffPreview':
-          this.diffPreviewOpen = false;
-          this._onDidChangePreviewVisibility.fire(false);
-          this._onDidChangePreviewActiveFile.fire(undefined);
-          return;
-        case 'previewActiveFile':
-          this._onDidChangePreviewActiveFile.fire(msg.path);
-          return;
-        case 'requestFilePreview':
-          this.filePreviewOpen = true;
-          this._onDidChangePreviewVisibility.fire(true);
-          this.filePreviewPath = msg.path;
-          void this.postFilePreview(msg.path).catch((err: unknown) => {
-            this.postFilePreviewError(msg.path, err);
-          });
-          return;
-        case 'closeFilePreview':
-          this.filePreviewOpen = false;
-          this._onDidChangePreviewVisibility.fire(false);
-          this.filePreviewPath = undefined;
-          return;
-        case 'filePreviewEdit':
-          void this.applyFilePreviewEdit(msg.path, msg.content).catch((err: unknown) => {
-            this.postFilePreviewError(msg.path, err);
-          });
-          return;
-        case 'filePreviewSave':
-          void this.saveFilePreview(msg.path).catch((err: unknown) => {
-            this.postFilePreviewError(msg.path, err);
-          });
+        case 'viewAllChanges':
+          this.viewAllChanges();
           return;
         case 'sessionTitle':
           // Only the agent-mode panel has a title of its own; the sidebar view keeps its fixed name.
@@ -955,42 +826,8 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
             this.panel.title = typeof msg.title === 'string' && msg.title.trim() ? msg.title : 'Agent Terminal';
           }
           return;
-        case 'filePreviewOpenBeside':
-          void openBeside(msg.path).catch((err: unknown) => {
-            void vscode.window.showErrorMessage(`Could not open file beside: ${err instanceof Error ? err.message : String(err)}`);
-          });
-          return;
-        case 'requestDiffPreviewFile':
-          void this.postDiffPreviewFile(msg.path);
-          return;
-        case 'previewEditModified':
-          void this.diffManager.applyPreviewEdit(msg.path, msg.newCurrent).catch((err: unknown) => {
-            this.postDiffPreviewError(msg.path, err);
-          });
-          return;
-        case 'previewSaveFile':
-          void this.diffManager.savePreviewFile(msg.path).catch((err: unknown) => {
-            this.postDiffPreviewError(msg.path, err);
-          });
-          return;
-        case 'previewAcceptHunk':
-          void this.diffManager.acceptHunkFromPreview(msg.path, msg.newOriginal, msg.newCurrent)
-            .catch((err: unknown) => this.postDiffPreviewError(msg.path, err));
-          return;
-        case 'previewRejectHunk':
-          void this.diffManager.rejectHunkFromPreview(msg.path, msg.newOriginal, msg.newCurrent)
-            .catch((err: unknown) => this.postDiffPreviewError(msg.path, err));
-          return;
-        case 'previewAcceptFile':
-          void this.diffManager.acceptFromPreview(msg.path)
-            .catch((err: unknown) => this.postDiffPreviewError(msg.path, err));
-          return;
-        case 'previewRejectFile':
-          void this.diffManager.revertFromPreview(msg.path)
-            .catch((err: unknown) => this.postDiffPreviewError(msg.path, err));
-          return;
-        case 'introduceSeen':
-          void this.context.globalState.update(INTRODUCE_SEEN_KEY, true);
+        case 'openWalkthrough':
+          openWalkthrough();
           return;
         case 'terminalFocusState':
           this.onTerminalFocusState(!!msg.focused);
@@ -1059,200 +896,17 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
     this.post({ type: 'pendingFiles', html, count: metadata.length });
   }
 
-  private postDiffPreviewFiles(): void {
-    if (!this.webview || !this.diffPreviewOpen) {
-      return;
-    }
-    const files = this.diffManager.getPendingFiles().map((filePath) => ({
-      path: filePath,
-      label: this.displayPath(filePath),
-    }));
-    void this.webview.postMessage({ type: 'diffPreviewFiles', files });
-  }
-
-  private async postDiffPreviewFile(filePath: string): Promise<void> {
-    if (!this.webview || !this.diffPreviewOpen) {
-      return;
-    }
-    const file = await this.diffManager.getDiffPreviewFile(filePath);
-    if (!this.webview || !this.diffPreviewOpen) {
-      return;
-    }
-    void this.webview.postMessage({
-      type: 'diffPreviewFile',
-      path: filePath,
-      file,
-      theme: currentMonacoTheme(),
-    });
-  }
-
-  private postDiffPreviewError(filePath: string, error: unknown): void {
-    const message = error instanceof Error ? error.message : String(error);
-    void this.webview?.postMessage({ type: 'diffPreviewError', path: filePath, message });
-  }
-
-  private async postFilePreview(filePath: string): Promise<void> {
-    if (!this.webview || !this.filePreviewOpen) { return; }
-    const payload = await this.buildFilePreviewPayload(filePath);
-    if (!this.webview || !this.filePreviewOpen) { return; }
-    void this.webview.postMessage({ type: 'filePreviewData', ...payload });
-  }
-
-  /** What the file preview renderers take (res/webview/preview/): kind, label, content or src. */
-  private async buildFilePreviewPayload(filePath: string): Promise<Record<string, unknown>> {
-    const webview = this.webview;
-    if (!webview) { throw new Error('No webview'); }
-    const uri = vscode.Uri.file(filePath);
-    const kind = getPreviewKind(filePath);
-    const label = this.displayPath(filePath);
-    const theme = currentMonacoTheme();
-
-    if (isBinaryImage(filePath)) {
-      const stat = await vscode.workspace.fs.stat(uri);
-      if (stat.size > MAX_IMAGE_PREVIEW_BYTES) {
-        throw new Error(`Image is too large to preview (${(stat.size / 1048576).toFixed(1)} MB)`);
-      }
-      this.assertInWorkspace(uri);
-      return { kind, path: filePath, label, theme, src: webview.asWebviewUri(uri).toString(), size: stat.size };
-    }
-
-    const openDocument = vscode.workspace.textDocuments.find((document) => document.uri.fsPath === filePath);
-    const document = openDocument ?? await vscode.workspace.openTextDocument(uri);
-    const payload: Record<string, unknown> = {
-      kind,
-      path: filePath,
-      label,
-      content: document.getText(),
-      language: document.languageId,
-      theme,
-    };
-    if (kind === 'image' || kind === 'markdown') {
-      // Webview URIs only resolve inside localResourceRoots; outside the workspace they would 404.
-      const inWorkspace = !!vscode.workspace.getWorkspaceFolder(uri);
-      if (kind === 'image') {
-        this.assertInWorkspace(uri);
-        payload.src = webview.asWebviewUri(uri).toString();
-      } else if (inWorkspace) {
-        const dir = vscode.Uri.file(path.dirname(filePath));
-        payload.baseUri = `${webview.asWebviewUri(dir).toString()}/`;
-      }
-    }
-    return payload;
-  }
-
-  // ---- File tabs (Agent mode kiểu Watch, res/webview/fileTab.js) ----
+  // ---- File tabs (Agent mode kiểu Watch): core editors, see openFileTab ----
 
   private isWatch(): boolean {
     return this.agentModeActive && getAgentModeStyle() === 'watch';
   }
 
-  /** Opens (or focuses) the file's tab in the tab strip. */
+  /** Watch: the file opens as a core editor beside the agent (contrib/aiCli/browser/agentMode/watchFileTabs.ts). */
   openFileTab(filePath: string): boolean {
     if (!this.isWatch()) { return false; }
-    const displayPath = this.diffManager.hasPendingDiff(filePath) ? this.diffManager.getDisplayPath(filePath) : filePath;
-    this._onDidChangePreviewActiveFile.fire(this.diffManager.hasPendingDiff(filePath) ? displayPath : undefined);
-    if (this.webview) {
-      void this.webview.postMessage({ type: 'openFileTab', path: displayPath });
-    } else {
-      this.pendingFileTabs.push(displayPath);
-    }
+    void vscode.commands.executeCommand('_aiCli.openWatchFile', vscode.Uri.file(filePath));
     return true;
-  }
-
-  /**
-   * An edit typed in a file tab. Editing a file counts the AI's changes to it as seen, so the
-   * diff that follows only shows what the AI writes next, never the user's own code.
-   */
-  private async saveFileTabEdit(filePath: string, content: string): Promise<void> {
-    if (this.isWatch() && this.diffManager.hasPendingDiff(filePath)) {
-      await this.diffManager.markSeen([filePath]);
-    }
-    await this.diffManager.applyPreviewEdit(filePath, content);
-    await this.diffManager.savePreviewFile(filePath);
-  }
-
-  /** Conflict bar → Compare: the user's unsaved version beside the file on disk. */
-  private async compareFileTab(filePath: string, content: string): Promise<void> {
-    const mine = await vscode.workspace.openTextDocument({ content, language: (await vscode.workspace.openTextDocument(vscode.Uri.file(filePath))).languageId });
-    await vscode.commands.executeCommand('vscode.diff', vscode.Uri.file(filePath), mine.uri,
-      `${path.basename(filePath)}: on disk ↔ your edits`, { viewColumn: vscode.ViewColumn.Beside });
-  }
-
-  private scheduleFileTab(filePath: string): void {
-    this.dirtyFileTabs.add(filePath);
-    this.fileTabsSoon.schedule();
-  }
-
-  private async flushFileTabs(): Promise<void> {
-    const paths = [...this.dirtyFileTabs];
-    this.dirtyFileTabs.clear();
-    await Promise.all(paths.filter((p) => this.openFileTabs.has(p)).map((p) => this.postFileTab(p)));
-  }
-
-  private async postFileTab(filePath: string): Promise<void> {
-    if (!this.webview) { return; }
-    try {
-      const [preview, diff] = await Promise.all([
-        this.buildFilePreviewPayload(filePath),
-        this.diffManager.getDiffPreviewFile(filePath),
-      ]);
-      const monitorRows = this.sessionMonitor?.rows() ?? [];
-      const labels = new Map(monitorRows.map((row) => [row.key, row.label]));
-      const writers = this.diffManager.sessionsOf(filePath);
-      // A session that wrote this file and is still working (or waiting on you) owns it for now.
-      const busyWriter = monitorRows.find((row) => writers.includes(row.key) && (row.state === 'working' || row.state === 'needs'));
-      const sessions = writers
-        .map((key) => labels.get(key) ?? (key === 'unknown' ? 'Unknown session' : undefined))
-        .filter((label): label is string => !!label);
-      if (!this.openFileTabs.has(filePath)) { return; }
-      this.post({
-        type: 'fileTabData',
-        path: filePath,
-        label: this.displayPath(filePath),
-        theme: currentMonacoTheme(),
-        pending: this.diffManager.hasPendingDiff(filePath),
-        sessions,
-        lockedBy: busyWriter?.label,
-        // Editor text, LF (the host restores the file's EOL on save).
-        content: typeof preview.content === 'string' ? toLf(preview.content) : undefined,
-        preview,
-        diff,
-      });
-    } catch (err) {
-      this.post({ type: 'fileTabData', path: filePath, error: err instanceof Error ? err.message : String(err) });
-    }
-  }
-
-  private assertInWorkspace(uri: vscode.Uri): void {
-    if (!vscode.workspace.getWorkspaceFolder(uri)) {
-      throw new Error('File is outside the workspace, open it from the Explorer instead');
-    }
-  }
-
-  private async applyFilePreviewEdit(filePath: string, content: string): Promise<void> {
-    const document = await vscode.workspace.openTextDocument(vscode.Uri.file(filePath));
-    const edit = new vscode.WorkspaceEdit();
-    edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), content);
-    await vscode.workspace.applyEdit(edit);
-  }
-
-  private async saveFilePreview(filePath: string): Promise<void> {
-    const document = await vscode.workspace.openTextDocument(vscode.Uri.file(filePath));
-    await document.save();
-  }
-
-  private postFilePreviewError(filePath: string, error: unknown): void {
-    const message = error instanceof Error ? error.message : String(error);
-    void this.webview?.postMessage({ type: 'filePreviewError', path: filePath, message });
-  }
-
-  private displayPath(filePath: string): string {
-    const workspaceFolder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(filePath));
-    if (!workspaceFolder) {
-      return path.basename(filePath);
-    }
-    const relative = path.relative(workspaceFolder.uri.fsPath, filePath);
-    return relative || path.basename(filePath);
   }
 
   /** Lets the Claude UI backend reach the iframes of this webview. */
@@ -1309,7 +963,6 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
       d.dispose();
     }
     this.sessionsSoon.dispose();
-    this.fileTabsSoon.dispose();
     for (const d of this.sessionSubs) {
       d.dispose();
     }
@@ -1325,28 +978,7 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
     this.focusWhenReady = false;
     this.diffDisposable?.dispose();
     this.diffDisposable = undefined;
-    this.previewFilesSoon.dispose();
     this.pendingFilesSoon.dispose();
     this.pendingOverlayOpen = false;
-    this.workspaceDiffDisposable?.dispose();
-    this.workspaceDiffDisposable = undefined;
-    this.themeDisposable?.dispose();
-    this.themeDisposable = undefined;
-    this.diffPreviewOpen = false;
-    this.filePreviewOpen = false;
-    this.filePreviewPath = undefined;
-    this.pendingAgentFilePath = undefined;
-    this.pendingAgentFilePreviewPath = undefined;
-    this._onDidChangePreviewActiveFile.dispose();
-    this._onDidChangePreviewVisibility.dispose();
-  }
-}
-
-function currentMonacoTheme(): string {
-  switch (vscode.window.activeColorTheme.kind) {
-    case vscode.ColorThemeKind.Light: return 'vs';
-    case vscode.ColorThemeKind.HighContrast: return 'hc-black';
-    case vscode.ColorThemeKind.HighContrastLight: return 'hc-light';
-    default: return 'vs-dark';
   }
 }

@@ -7,6 +7,7 @@ import { localize } from '../../../../nls.js';
 import { ConfigurationScope, Extensions as ConfigurationExtensions, IConfigurationRegistry } from '../../../../platform/configuration/common/configurationRegistry.js';
 import { Registry } from '../../../../platform/registry/common/platform.js';
 import { Extensions as WorkbenchExtensions, IConfigurationMigrationRegistry } from '../../../common/configuration.js';
+import { CLAUDE_CHAT_APPEARANCE_DEFAULTS, CLAUDE_CHAT_APPEARANCE_LIMITS } from './claudeChatAppearance.js';
 import { LEGACY_INCLUDE_KEYS, legacyToPattern, stringList } from './pathRules.js';
 
 export const enum AiCliSetting {
@@ -23,7 +24,16 @@ export const enum AiCliSetting {
 	BurstDetectionHoldMs = 'aiCli.burstDetection.holdMs',
 	AgentModeStyle = 'aiCli.agentMode.style',
 	RevealInExplorer = 'aiCli.revealInExplorer',
+	ClaudeCliPath = 'aiCli.claude.cliPath',
+	ClaudeAllowBypassPermissions = 'aiCli.claude.allowBypassPermissions',
+	SessionsRecap = 'aiCli.sessions.recap',
+	AgentTerminalsRunInShell = 'aiCli.agentTerminals.runInShell',
+	OmpEnabled = 'aiCli.omp.enabled',
+	OmpCliPath = 'aiCli.omp.cliPath',
 }
+
+/** Prefix of the `IClaudeChatAppearance` settings (`aiCli.claude.chat.fontSize`, ...) */
+export const CLAUDE_CHAT_APPEARANCE_SECTION = 'aiCli.claude.chat';
 
 export function registerAiCliConfiguration(): void {
 	Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).registerConfiguration({
@@ -107,7 +117,7 @@ export function registerAiCliConfiguration(): void {
 				enum: ['review', 'watch'],
 				enumDescriptions: [
 					localize('aiCli.agentMode.style.review', "Review each change: diffs open as you work and every hunk is accepted or reverted."),
-					localize('aiCli.agentMode.style.watch', "Watch: diffs never open by themselves and have no per-hunk accept. Each change is tied to the session that made it and counts as seen once you send that session a new message, commit the file or mark it seen. Files open as editable tabs in the Agent panel (read only while the session that wrote them is working; your first edit marks the AI's changes to that file seen). The side bar opens on the Sessions list."),
+					localize('aiCli.agentMode.style.watch', "Watch: diffs never open by themselves and have no per-hunk accept. Each change is tied to the session that made it and counts as seen once you send that session a new message, commit the file or mark it seen. Files open as editors beside the Agent panel (read only while the session that wrote them is working; your first edit marks the AI's changes to that file seen). The side bar opens on the Sessions list."),
 				],
 				default: 'review',
 				description: localize('aiCli.agentMode.style', "How Agent mode shows the AI's changes. Has no effect outside Agent mode."),
@@ -116,6 +126,80 @@ export function registerAiCliConfiguration(): void {
 				type: 'boolean',
 				default: false,
 				description: localize('aiCli.revealInExplorer', "Agent mode: clicking a pending file also selects it in Explorer. When the AI CLI view shares a side bar with Explorer, this switches the side bar to Explorer."),
+			},
+			[AiCliSetting.ClaudeCliPath]: {
+				type: 'string',
+				default: '',
+				scope: ConfigurationScope.MACHINE,
+				description: localize('aiCli.claude.cliPath', "Full path to the `claude` executable used by Claude chats. Leave empty to use the `claude` found on PATH or in a well-known install location."),
+			},
+			[AiCliSetting.ClaudeAllowBypassPermissions]: {
+				type: 'boolean',
+				default: false,
+				scope: ConfigurationScope.MACHINE,
+				markdownDescription: localize('aiCli.claude.allowBypassPermissions', "Offer **Bypass permissions** in the mode picker of Claude chats (Claude runs every tool without asking). Only use it in isolated environments. Takes effect for conversations started after the change."),
+			},
+			[AiCliSetting.SessionsRecap]: {
+				type: 'boolean',
+				default: true,
+				scope: ConfigurationScope.MACHINE,
+				markdownDescription: localize('aiCli.sessions.recap', "After each finished turn of a Claude session, show the CLI's own `/recap` of the conversation (the goal, where it stands, the next step) in the Sessions view instead of its last message. Each recap is one short request on the conversation's warm prompt cache, billed like any other."),
+			},
+			[AiCliSetting.AgentTerminalsRunInShell]: {
+				type: 'boolean',
+				default: false,
+				scope: ConfigurationScope.MACHINE,
+				description: localize('aiCli.agentTerminals.runInShell', "Run agent CLIs started from the agent group's \"+\" menu or the terminal profiles inside your shell, which stays open when the agent exits. Off: the agent runs on its own and its terminal ends with it."),
+			},
+			[AiCliSetting.OmpEnabled]: {
+				type: 'boolean',
+				default: false,
+				scope: ConfigurationScope.MACHINE,
+				markdownDescription: localize('aiCli.omp.enabled', "Offer **New OMP Tab (Experimental)**: the `omp` coding agent's TUI drawn as a page (its Tern Surface Protocol), its file writes tracked like those of Claude."),
+			},
+			[AiCliSetting.OmpCliPath]: {
+				type: 'string',
+				default: '',
+				scope: ConfigurationScope.MACHINE,
+				description: localize('aiCli.omp.cliPath', "Full path to the `omp` executable used by OMP tabs. Leave empty to use the `omp` found on PATH or in a well-known install location."),
+			},
+			[`${CLAUDE_CHAT_APPEARANCE_SECTION}.fontSize`]: {
+				type: 'number',
+				default: CLAUDE_CHAT_APPEARANCE_DEFAULTS.fontSize,
+				minimum: CLAUDE_CHAT_APPEARANCE_LIMITS.fontSize.min,
+				maximum: CLAUDE_CHAT_APPEARANCE_LIMITS.fontSize.max,
+				description: localize('aiCli.claude.chat.fontSize', "Text size of Claude chats, in pixels. The whole chat is scaled."),
+			},
+			[`${CLAUDE_CHAT_APPEARANCE_SECTION}.fontFamily`]: {
+				type: 'string',
+				default: CLAUDE_CHAT_APPEARANCE_DEFAULTS.fontFamily,
+				description: localize('aiCli.claude.chat.fontFamily', "Font of the text in Claude chats. Leave empty to use the workbench font."),
+			},
+			[`${CLAUDE_CHAT_APPEARANCE_SECTION}.codeFontFamily`]: {
+				type: 'string',
+				default: CLAUDE_CHAT_APPEARANCE_DEFAULTS.codeFontFamily,
+				markdownDescription: localize('aiCli.claude.chat.codeFontFamily', "Font of commands and code in Claude chats. Leave empty to use `#editor.fontFamily#`."),
+			},
+			[`${CLAUDE_CHAT_APPEARANCE_SECTION}.lineHeight`]: {
+				type: 'number',
+				default: CLAUDE_CHAT_APPEARANCE_DEFAULTS.lineHeight,
+				minimum: CLAUDE_CHAT_APPEARANCE_LIMITS.lineHeight.min,
+				maximum: CLAUDE_CHAT_APPEARANCE_LIMITS.lineHeight.max,
+				description: localize('aiCli.claude.chat.lineHeight', "Line height of Claude chats, in pixels."),
+			},
+			[`${CLAUDE_CHAT_APPEARANCE_SECTION}.rowGap`]: {
+				type: 'number',
+				default: CLAUDE_CHAT_APPEARANCE_DEFAULTS.rowGap,
+				minimum: CLAUDE_CHAT_APPEARANCE_LIMITS.rowGap.min,
+				maximum: CLAUDE_CHAT_APPEARANCE_LIMITS.rowGap.max,
+				description: localize('aiCli.claude.chat.rowGap', "Space between the messages of Claude chats, in pixels."),
+			},
+			[`${CLAUDE_CHAT_APPEARANCE_SECTION}.columnMaxWidth`]: {
+				type: 'number',
+				default: CLAUDE_CHAT_APPEARANCE_DEFAULTS.columnMaxWidth,
+				minimum: CLAUDE_CHAT_APPEARANCE_LIMITS.columnMaxWidth.min,
+				maximum: CLAUDE_CHAT_APPEARANCE_LIMITS.columnMaxWidth.max,
+				description: localize('aiCli.claude.chat.columnMaxWidth', "Widest the conversation column of Claude chats gets, in pixels. 0 uses the full width."),
 			},
 		},
 	});
@@ -159,4 +243,7 @@ const RENAMED: readonly [string, AiCliSetting][] = [
 	['ai-cli-diff-view.burstDetectionHoldMs', AiCliSetting.BurstDetectionHoldMs],
 	['ai-cli-diff-view.agentModeStyle', AiCliSetting.AgentModeStyle],
 	['ai-cli-diff-view.revealInExplorer', AiCliSetting.RevealInExplorer],
+	['ai-cli-diff-view.claudeCliPath', AiCliSetting.ClaudeCliPath],
+	['ai-cli-diff-view.claudeAllowBypassPermissions', AiCliSetting.ClaudeAllowBypassPermissions],
+	['ai-cli-diff-view.ompCliPath', AiCliSetting.OmpCliPath],
 ];

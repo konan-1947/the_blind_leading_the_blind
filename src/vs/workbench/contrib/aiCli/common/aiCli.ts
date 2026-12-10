@@ -25,8 +25,15 @@ export const AiCliPendingCount = new RawContextKey<number>('aiCli.pendingCount',
 
 export const AiCliAgentModeActive = new RawContextKey<boolean>('aiCli.agentModeActive', false, localize('aiCli.agentModeActive', "Whether AI CLI Agent mode is on"));
 
-/** Set by the extension while the keyboard focus is in an OMP tab of its terminal panel (OMP owns the keys then). */
-export const AiCliOmpFocused = new RawContextKey<boolean>('ai-cli-diff-view.ompFocused', false);
+/** Agent mode in Watch style (`aiCli.agentMode.style`): pending files are watched and marked seen, not accepted. */
+export const AiCliWatchStyle = ContextKeyExpr.and(AiCliAgentModeActive, ContextKeyExpr.equals('config.aiCli.agentMode.style', 'watch'));
+export const AiCliNotWatchStyle = ContextKeyExpr.or(AiCliAgentModeActive.negate(), ContextKeyExpr.notEquals('config.aiCli.agentMode.style', 'watch'));
+
+/** The active editor shows a file with pending AI CLI changes. */
+export const AiCliActiveEditorPending = new RawContextKey<boolean>('aiCli.activeEditorPending', false, localize('aiCli.activeEditorPending', "Whether the active editor shows a file with pending AI CLI changes"));
+
+/** An OMP tab has the keyboard focus (OMP owns the keys then). */
+export const AiCliOmpFocused = new RawContextKey<boolean>('aiCli.ompFocused', false, localize('aiCli.ompFocused', "Whether an OMP tab has the keyboard focus"));
 
 /**
  * Agent mode with pending files and no text editor focused: Ctrl+Shift+Y / Z accept / revert the reviewed file

@@ -12,6 +12,7 @@ import { Orientation } from '../../../../base/browser/ui/sash/sash.js';
 import { DomScrollableElement } from '../../../../base/browser/ui/scrollbar/scrollableElement.js';
 import { AutoOpenBarrier, Promises, disposableTimeout, timeout } from '../../../../base/common/async.js';
 import { Codicon } from '../../../../base/common/codicons.js';
+import { ThemeIcon } from '../../../../base/common/themables.js';
 import { debounce } from '../../../../base/common/decorators.js';
 import { BugIndicatingError, onUnexpectedError } from '../../../../base/common/errors.js';
 import { Emitter, Event } from '../../../../base/common/event.js';
@@ -135,6 +136,16 @@ const agentCliTitlePatterns: ReadonlyMap<GeneralShellType, RegExp> = new Map([
 	[GeneralShellType.CommandCode, /command\s*code/i],
 	[GeneralShellType.Copilot, /\bcopilot\b/i],
 	[GeneralShellType.Gemini, /\bgemini\b/i],
+]);
+
+/**
+ * Icons of agent CLIs: the tab shows them while the CLI runs, unless the user picked an icon.
+ */
+const agentCliIcons: ReadonlyMap<GeneralShellType, ThemeIcon> = new Map([
+	[GeneralShellType.Claude, Codicon.claude],
+	[GeneralShellType.Codex, Codicon.openai],
+	[GeneralShellType.Copilot, Codicon.copilot],
+	[GeneralShellType.Gemini, Codicon.sparkle],
 ]);
 
 export class TerminalInstance extends Disposable implements ITerminalInstance {
@@ -294,7 +305,7 @@ export class TerminalInstance extends Disposable implements ITerminalInstance {
 	get hasFocus(): boolean { return dom.isAncestorOfActiveElement(this._wrapperElement); }
 	get title(): string { return this._title; }
 	get titleSource(): TitleEventSource { return this._titleSource; }
-	get icon(): TerminalIcon | undefined { return this._getIcon(); }
+	get icon(): TerminalIcon | undefined { return this._getAgentCliIcon() ?? this._getIcon(); }
 	get color(): string | undefined { return this._getColor(); }
 	get processName(): string { return this._processName; }
 	get sequence(): string | undefined { return this._sequence; }
@@ -683,6 +694,17 @@ export class TerminalInstance extends Disposable implements ITerminalInstance {
 	private async _handleOnData(data: string): Promise<void> {
 		await this._processManager.write(data);
 		this._onDidInputData.fire(data);
+	}
+
+	/** Set once the user picked an icon: an agent CLI's icon no longer replaces it. */
+	private _iconFromUser = false;
+
+	private _getAgentCliIcon(): TerminalIcon | undefined {
+		// A profile's icon (every terminal opened from a profile has one) gives way, a picked one does not
+		if (this._iconFromUser) {
+			return undefined;
+		}
+		return agentCliIcons.get(this._shellType as GeneralShellType);
 	}
 
 	private _getIcon(): TerminalIcon | undefined {
@@ -2141,6 +2163,9 @@ export class TerminalInstance extends Disposable implements ITerminalInstance {
 		}
 		this._onDidChangeShellType.fire(shellType);
 		this._labelComputer?.refreshLabel(this);
+		if (!this._iconFromUser) {
+			this._onIconChanged.fire({ instance: this, userInitiated: false });
+		}
 	}
 
 	private _setAriaLabel(xterm: XTermTerminal | undefined, terminalId: number, title: string | undefined): void {
@@ -2474,6 +2499,7 @@ export class TerminalInstance extends Disposable implements ITerminalInstance {
 	async changeIcon(icon?: TerminalIcon): Promise<TerminalIcon | undefined> {
 		if (icon) {
 			this._icon = icon;
+			this._iconFromUser = true;
 			this._onIconChanged.fire({ instance: this, userInitiated: true });
 			return icon;
 		}
@@ -2484,6 +2510,7 @@ export class TerminalInstance extends Disposable implements ITerminalInstance {
 			return undefined;
 		}
 		this._icon = pickedIcon;
+		this._iconFromUser = true;
 		this._onIconChanged.fire({ instance: this, userInitiated: true });
 		return pickedIcon;
 	}

@@ -34,8 +34,10 @@ export const all = Object.freeze<string[]>([
 
 export const unicodeFilter = Object.freeze<string[]>([
 	'**',
-	// AI CLI Diff View: built-in tạm thời, code không theo style/header của core (xoá ở Checkpoint 11)
+	// AI CLI Diff View: built in for now, its code does not follow core's style and headers (removed in Checkpoint 11)
 	'!extensions/ai-cli-diff-view/**',
+	// Claude chat UI (Vue app, its own style and build)
+	'!ai-cli-ui/**',
 
 	'!**/ThirdPartyNotices.txt',
 	'!**/ThirdPartyNotices.cli.txt',
@@ -77,8 +79,10 @@ export const unicodeFilter = Object.freeze<string[]>([
 
 export const indentationFilter = Object.freeze<string[]>([
 	'**',
-	// AI CLI Diff View: built-in tạm thời, code không theo style/header của core (xoá ở Checkpoint 11)
+	// AI CLI Diff View: built in for now, its code does not follow core's style and headers (removed in Checkpoint 11)
 	'!extensions/ai-cli-diff-view/**',
+	// Claude chat UI (Vue app, its own style and build)
+	'!ai-cli-ui/**',
 
 	// except specific files
 	'!**/ThirdPartyNotices.txt',
@@ -162,8 +166,10 @@ export const indentationFilter = Object.freeze<string[]>([
 
 export const copyrightFilter = Object.freeze<string[]>([
 	'**',
-	// AI CLI Diff View: built-in tạm thời, code không theo style/header của core (xoá ở Checkpoint 11)
+	// AI CLI Diff View: built in for now, its code does not follow core's style and headers (removed in Checkpoint 11)
 	'!extensions/ai-cli-diff-view/**',
+	// Claude chat UI (Vue app, its own style and build)
+	'!ai-cli-ui/**',
 	'!**/*.desktop',
 	'!**/*.json',
 	'!**/*.jsonc',
@@ -234,8 +240,10 @@ export const tsFormattingFilter = Object.freeze<string[]>([
 	'!extensions/terminal-suggest/src/shell/zshBuiltinsCache.ts',
 	'!extensions/terminal-suggest/src/shell/fishBuiltinsCache.ts',
 
-	// AI CLI Diff View: built-in tạm thời, code không theo style/header của core (xoá ở Checkpoint 11)
+	// AI CLI Diff View: built in for now, its code does not follow core's style and headers (removed in Checkpoint 11)
 	'!extensions/ai-cli-diff-view/**',
+	// Claude chat UI (Vue app, its own style and build)
+	'!ai-cli-ui/**',
 ]);
 
 export const eslintFilter = Object.freeze<string[]>([
@@ -256,6 +264,8 @@ export const stylelintFilter = Object.freeze<string[]>([
 	'!extensions/**/test/**',
 	'!extensions/**/test-data/**',
 	'!extensions/**/testData/**',
-	// AI CLI Diff View: built-in tạm thời, code không theo style/header của core (xoá ở Checkpoint 11)
+	// AI CLI Diff View: built in for now, its code does not follow core's style and headers (removed in Checkpoint 11)
 	'!extensions/ai-cli-diff-view/**',
+	// Claude chat UI (Vue app, its own style and build)
+	'!ai-cli-ui/**',
 ]);

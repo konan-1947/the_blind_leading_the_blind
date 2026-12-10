@@ -20,7 +20,7 @@ import { IResourceNode, ResourceTree } from '../../../../../base/common/resource
 import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { localize } from '../../../../../nls.js';
-import { CommandsRegistry, ICommandService } from '../../../../../platform/commands/common/commands.js';
+import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { IContextKeyService } from '../../../../../platform/contextkey/common/contextkey.js';
 import { IContextMenuService } from '../../../../../platform/contextview/browser/contextView.js';
@@ -47,13 +47,14 @@ import { IAiCliDiffService, IAiCliDiffStats } from '../diff/aiCliDiffService.js'
 export const AI_CLI_VIEW_CONTAINER_ID = 'workbench.view.aiCli';
 export const AI_CLI_CHANGES_VIEW_ID = 'workbench.aiCli.changes';
 
-/** Watch style: the extension opens a pending file as a file tab of its panel (until Task 6.5). */
-const EXTENSION_OPEN_PENDING_FILE = 'ai-cli-diff-view.openPendingFile';
+/** Watch style: a pending file opens as a file tab (agentMode/watchFileTabs.ts). */
+const OPEN_WATCH_FILE = '_aiCli.openWatchFile';
 
 /** Opens a pending file for review: a file tab of the extension's panel in Watch style, else the AI CLI diff editor (beside the agent in Agent mode). */
 export function openPendingFile(file: URI, preserveFocus: boolean, watchStyle: boolean, commandService: ICommandService, diffEditorService: IAiCliDiffEditorService): void {
-	if (watchStyle && CommandsRegistry.getCommand(EXTENSION_OPEN_PENDING_FILE)) {
-		commandService.executeCommand(EXTENSION_OPEN_PENDING_FILE, file.fsPath);
+	// Watch style: the file itself, beside the agent. Review (and outside Agent mode): its diff.
+	if (watchStyle) {
+		commandService.executeCommand(OPEN_WATCH_FILE, file, preserveFocus);
 		return;
 	}
 	diffEditorService.openDiff(file, { preserveFocus });

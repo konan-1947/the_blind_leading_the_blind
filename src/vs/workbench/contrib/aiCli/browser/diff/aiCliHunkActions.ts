@@ -16,7 +16,7 @@ import { ContextKeyExpr } from '../../../../../platform/contextkey/common/contex
 import { ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
 import { KeybindingWeight } from '../../../../../platform/keybinding/common/keybindingsRegistry.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
-import { AiCliAgentModeReview, AiCliDiffEditorActive, AiCliHasPending, AiCliInBaselineDiff, AiCliMultiDiffItem, AiCliOmpFocused, fromBaselineUri, toBaselineUri } from '../../common/aiCli.js';
+import { AiCliAgentModeReview, AiCliDiffEditorActive, AiCliHasPending, AiCliInBaselineDiff, AiCliMultiDiffItem, AiCliNotWatchStyle, AiCliOmpFocused, fromBaselineUri, toBaselineUri } from '../../common/aiCli.js';
 import { acceptHunk, hunkAtLine, IHunkMapping, rejectHunk } from '../../common/hunks.js';
 import { AiCliDiffEditorInput } from './aiCliDiffEditorInput.js';
 import { IAiCliDiffEditorService } from './aiCliDiffEditorService.js';
@@ -110,7 +110,8 @@ class AcceptHunkAction extends HunkAction {
 				primary: KeyMod.CtrlCmd | KeyCode.KeyY,
 				weight,
 			},
-			menu: { id: MenuId.DiffEditorHunkToolbar, when: AiCliInBaselineDiff, group: 'primary', order: 1 },
+			// Watch style: the changes get seen, not accepted one by one.
+			menu: { id: MenuId.DiffEditorHunkToolbar, when: ContextKeyExpr.and(AiCliInBaselineDiff, AiCliNotWatchStyle), group: 'primary', order: 1 },
 		});
 	}
 
@@ -136,7 +137,8 @@ class RejectHunkAction extends HunkAction {
 				primary: KeyMod.CtrlCmd | KeyCode.KeyN,
 				weight,
 			},
-			menu: { id: MenuId.DiffEditorHunkToolbar, when: AiCliInBaselineDiff, group: 'primary', order: 2 },
+			// Watch style: the changes get seen, not accepted one by one.
+			menu: { id: MenuId.DiffEditorHunkToolbar, when: ContextKeyExpr.and(AiCliInBaselineDiff, AiCliNotWatchStyle), group: 'primary', order: 2 },
 		});
 	}
 

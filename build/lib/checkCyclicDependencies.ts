@@ -86,10 +86,16 @@ export function normalize(p: string): string {
 	return p.replace(/\\/g, '/');
 }
 
+/** Bundles built by another tool (Vite): its chunks import each other by design */
+const BUNDLED_DIRS = ['vs/workbench/contrib/aiCli/browser/media/claude-ui'];
+
 export function collectJsFiles(dir: string): string[] {
 	const results: string[] = [];
 	for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
 		const full = path.join(dir, entry.name);
+		if (entry.isDirectory() && BUNDLED_DIRS.some(bundled => normalize(full).endsWith(bundled))) {
+			continue;
+		}
 		if (entry.isDirectory()) {
 			results.push(...collectJsFiles(full));
 		} else if (entry.isFile() && entry.name.endsWith('.js')) {

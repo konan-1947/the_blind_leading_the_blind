@@ -356,7 +356,7 @@ export class AiCliDiffEditorService extends Disposable implements IAiCliDiffEdit
 		if (!this.diffModel.has(active.resource)) {
 			return;
 		}
-		// Watch style shows pending files as file tabs of the extension's panel (until Task 6.5).
+		// Watch style shows pending files as they are (file tabs), not as diffs.
 		if (this.contextKeyService.getContextKeyValue<boolean>(AiCliAgentModeActive.key)
 			&& this.configurationService.getValue<string>(AiCliSetting.AgentModeStyle) === 'watch') {
 			return;

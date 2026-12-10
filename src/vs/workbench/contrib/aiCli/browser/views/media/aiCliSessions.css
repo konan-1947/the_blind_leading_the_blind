@@ -1,0 +1,166 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+.ai-cli-sessions {
+	display: flex;
+	flex-direction: column;
+}
+
+.ai-cli-sessions .hidden {
+	display: none !important;
+}
+
+.ai-cli-sessions .ai-cli-sessions-tree {
+	flex: 1 1 auto;
+	min-height: 0;
+}
+
+.ai-cli-sessions .ai-cli-sessions-empty {
+	padding: 16px;
+	color: var(--vscode-descriptionForeground);
+	text-align: center;
+}
+
+/* A session: the state icon, then its name (with files and time) over what it is doing */
+.ai-cli-sessions .ai-cli-session {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 44px;
+	padding-right: 8px;
+}
+
+.ai-cli-sessions .ai-cli-session .state {
+	flex: 0 0 auto;
+	align-self: flex-start;
+	margin-top: 4px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.ai-cli-sessions .ai-cli-session.state-working .state {
+	color: var(--vscode-charts-orange);
+}
+
+.ai-cli-sessions .ai-cli-session.state-needs .state {
+	color: var(--vscode-editorWarning-foreground);
+}
+
+.ai-cli-sessions .ai-cli-session.state-doneUnseen .state {
+	color: var(--vscode-notificationsInfoIcon-foreground);
+}
+
+.ai-cli-sessions .ai-cli-session.state-idle .state {
+	color: var(--vscode-testing-iconPassed);
+}
+
+.ai-cli-sessions .ai-cli-session.state-error .state {
+	color: var(--vscode-errorForeground);
+}
+
+.ai-cli-sessions .ai-cli-session .main {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.ai-cli-sessions .ai-cli-session .top {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 22px;
+}
+
+.ai-cli-sessions .ai-cli-session .name {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ai-cli-sessions .ai-cli-session.current .name {
+	font-weight: 600;
+}
+
+.ai-cli-sessions .ai-cli-session .time {
+	flex: 0 0 auto;
+	font-size: 11px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.ai-cli-sessions .ai-cli-session .activity {
+	height: 18px;
+	line-height: 18px;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ai-cli-sessions .ai-cli-session.state-needs .activity {
+	color: var(--vscode-editorWarning-foreground);
+}
+
+.ai-cli-sessions .ai-cli-session.state-error .activity {
+	color: var(--vscode-errorForeground);
+}
+
+.ai-cli-sessions .ai-cli-session-file {
+	display: flex;
+	align-items: center;
+	height: 22px;
+	padding-right: 8px;
+}
+
+.ai-cli-sessions .ai-cli-session-file .monaco-icon-label {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.ai-cli-sessions .stats {
+	flex: 0 0 auto;
+	display: flex;
+	gap: 6px;
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+
+.ai-cli-sessions .stats .added {
+	color: var(--vscode-gitDecoration-addedResourceForeground);
+}
+
+.ai-cli-sessions .stats .removed {
+	color: var(--vscode-gitDecoration-deletedResourceForeground);
+}
+
+.ai-cli-sessions .stats .count {
+	color: var(--vscode-descriptionForeground);
+}
+
+.ai-cli-sessions .ai-cli-session .actions {
+	flex: 0 0 auto;
+	display: none;
+}
+
+.ai-cli-sessions .monaco-list-row:hover .actions,
+.ai-cli-sessions .monaco-list-row.focused .actions,
+.ai-cli-sessions .monaco-list-row.selected .actions {
+	display: block;
+}
+
+/* The sessions a chat waits for (Sessions view: Wait For) */
+.ai-cli-sessions .ai-cli-session .activity .waits {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	margin-right: 6px;
+	color: var(--vscode-notificationsInfoIcon-foreground);
+}
+
+.ai-cli-sessions .ai-cli-session .activity .waits .codicon {
+	font-size: 12px;
+}

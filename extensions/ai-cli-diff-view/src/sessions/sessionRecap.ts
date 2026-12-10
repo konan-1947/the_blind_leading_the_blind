@@ -88,7 +88,7 @@ export class SessionRecaps implements vscode.Disposable {
   }
 
   private async run(target: { sessionId: string; cwd: string; model?: string }, codeMode: boolean): Promise<{ ok: boolean; text: string }> {
-    const cli = await locateClaudeCli(this.extensionPath);
+    const cli = await locateClaudeCli();
     if (!cli) { return { ok: false, text: 'claude CLI not found' }; }
     const args = [
       '-p', '/recap', '--resume', target.sessionId, '--fork-session', '--no-session-persistence',

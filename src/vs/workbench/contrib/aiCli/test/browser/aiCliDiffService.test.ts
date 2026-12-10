@@ -163,6 +163,14 @@ suite('AiCli - AiCliDiffService', () => {
 		assert.deepStrictEqual(service.pendingFilesWrittenBefore('tab2', T + 1000), []);
 	});
 
+	test('each source replaces only its own sessions', () => {
+		service.setSessions([{ key: 'tab1', turn: 1, busy: false }]);
+		service.setSessions([{ key: 'chat1', turn: 2, busy: true, label: 'Chat' }], 'core');
+		assert.deepStrictEqual(service.sessions().map(s => s.key), ['chat1', 'tab1']);
+		service.setSessions([], 'extension');
+		assert.deepStrictEqual(service.sessions().map(s => s.key), ['chat1']);
+	});
+
 	test('markSeen and acceptAll resolve files without writing them', async () => {
 		const a = file('a.ts');
 		const b = file('b.ts');

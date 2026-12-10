@@ -1,0 +1,195 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+import assert from 'assert';
+import { promises as fs } from 'fs';
+import { tmpdir } from 'os';
+import { Event } from '../../../../../base/common/event.js';
+import { DisposableStore } from '../../../../../base/common/lifecycle.js';
+import { join } from '../../../../../base/common/path.js';
+import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
+import { getRandomTestPath } from '../../../../../base/test/node/testUtils.js';
+import { ClaudeUiLogLevel, IClaudeUiHost, IClaudeUiWorkspaceFolder } from '../../../node/claude/services/claudeUiHost.js';
+import { FileSystemService } from '../../../node/claude/services/fileSystemService.js';
+import { IWebViewService } from '../../../node/claude/services/webViewService.js';
+import { createClaudeUiServices } from '../../../node/claude/services/serviceRegistry.js';
+import { ClaudeUiBackend } from '../../../node/claude/claudeUiBackend.js';
+import { ClaudeChatTabs, ClaudeSubSessions } from '../../../node/claude/claudeSubSessions.js';
+import { IAiCliClaudeUiMessage, IAiCliClaudeUiTabRequest } from '../../../common/aiCliHost.js';
+
+class TestHost implements IClaudeUiHost {
+	declare readonly _serviceBrand: undefined;
+	readonly env = {};
+	readonly onDidChangeWorkspaceFolders = Event.None;
+	readonly appOut = '';
+	readonly calls: { method: string; args: unknown[] }[] = [];
+	readonly logs: string[] = [];
+	constructor(public workspaceFolders: IClaudeUiWorkspaceFolder[] = [], private readonly settings: Record<string, unknown> = {}) { }
+	async ui<T>(method: string, ...args: unknown[]): Promise<T> {
+		this.calls.push({ method, args });
+		return undefined as T;
+	}
+	log(_level: ClaudeUiLogLevel, message: string): void {
+		this.logs.push(message);
+	}
+	getSetting<T>(key: string): T | undefined {
+		return this.settings[key] as T | undefined;
+	}
+}
+
+suite('AiCli Claude UI backend', () => {
+	const store = ensureNoDisposablesAreLeakedInTestSuite();
+
+	test('chat messages go to the tab that launched the channel, and a closed tab closes its channels', () => {
+		const instantiation = createClaudeUiServices(new TestHost());
+		const webViews = instantiation.invokeFunction(accessor => accessor.get(IWebViewService));
+		const posted: { tabId: string | undefined; payload: unknown }[] = [];
+		const received: unknown[] = [];
+		const closed: string[] = [];
+		const disposables = store.add(new DisposableStore());
+		disposables.add(webViews.registerSink({ post: (tabId, payload) => posted.push({ tabId, payload }) }));
+		webViews.setMessageHandler(message => received.push(message));
+		webViews.setChannelCloser(channelId => closed.push(channelId));
+
+		webViews.receive('tab-1', { type: 'launch_claude', channelId: 'c1' });
+		assert.deepStrictEqual(received, [{ type: 'launch_claude', channelId: 'c1', webviewId: 'tab-1' }]);
+		assert.strictEqual(webViews.tabOfChannel('c1'), 'tab-1');
+
+		webViews.postMessage({ type: 'io_message', channelId: 'c1', message: { session_id: 's1' } });
+		webViews.postMessage({ type: 'config_changed' });
+		assert.deepStrictEqual(posted.map(p => p.tabId), ['tab-1', undefined]);
+		assert.deepStrictEqual(webViews.sessionOwner('s1'), { tabId: 'tab-1', title: '' });
+
+		webViews.releaseTab('tab-1');
+		assert.deepStrictEqual(closed, ['c1']);
+		assert.strictEqual(webViews.tabOfChannel('c1'), undefined);
+		assert.strictEqual(webViews.sessionOwner('s1'), undefined);
+		instantiation.dispose();
+	});
+
+	test('a chat request is answered through the backend, with the window state the renderer sent', async () => {
+		const home = getRandomTestPath(await fs.realpath(tmpdir()), 'vsctests', 'aicli-claude-home');
+		const workspace = join(home, 'project');
+		await fs.mkdir(workspace, { recursive: true });
+		const oldHome = process.env.HOME;
+		process.env.HOME = home; // the configuration service keeps its files under ~/.claude
+		const calls: string[] = [];
+		try {
+			const backend = store.add(new ClaudeUiBackend({
+				getEnv: () => ({}),
+				appOut: '',
+				callRenderer: async (method: string) => { calls.push(method); return undefined as never; },
+				log: () => { },
+			}));
+			backend.setState({ workspaceFolders: [{ name: 'project', path: workspace, index: 0 }], settings: { 'aiCli.claude.allowBypassPermissions': true } });
+			const answered = new Promise<IAiCliClaudeUiMessage>(resolve => {
+				const listener = backend.onMessage(message => {
+					if ((message.payload as { message?: { type?: string } }).message?.type === 'response') {
+						listener.dispose();
+						resolve(message);
+					}
+				});
+			});
+			backend.receive('tab-1', { type: 'request', requestId: 'r1', request: { type: 'init' } });
+			const { tabId, payload } = await answered;
+			assert.strictEqual(tabId, 'tab-1');
+			const response = (payload as { message: { requestId: string; response: { type: string; state: { defaultCwd: string; allowBypassPermissions: boolean } } } }).message;
+			assert.strictEqual(response.requestId, 'r1');
+			assert.strictEqual(response.response.type, 'init_response');
+			assert.strictEqual(response.response.state.defaultCwd, workspace);
+			assert.strictEqual(response.response.state.allowBypassPermissions, true);
+			assert.deepStrictEqual(calls, []);
+		} finally {
+			process.env.HOME = oldHome;
+			await fs.rm(home, { recursive: true, force: true });
+		}
+	});
+
+	test('a sub session opens its own chat, answers with its first turn, and leaves mail for its parent', async () => {
+		const instantiation = createClaudeUiServices(new TestHost());
+		const webViews = instantiation.invokeFunction(accessor => accessor.get(IWebViewService));
+		const tabs = new ClaudeChatTabs();
+		const requests: IAiCliClaudeUiTabRequest[] = [];
+		const subSessions = new ClaudeSubSessions(tabs, webViews, request => requests.push(request));
+		webViews.receive('parent', { type: 'launch_claude', channelId: 'c1' });
+		tabs.update('parent', { title: 'Main', sessionId: 's-parent' });
+
+		const answer = subSessions.spawn({ channelId: 'c1', title: 'Check tests', prompt: 'Run the tests' });
+		assert.strictEqual(requests.length, 1);
+		const child = requests[0].newTabId!;
+		assert.deepStrictEqual({ ...requests[0], newTabId: undefined }, { kind: 'new', tabId: 'parent', newTabId: undefined, title: 'Check tests', initialPrompt: 'Run the tests', parentId: 'parent' });
+
+		webViews.receive(child, { type: 'launch_claude', channelId: 'c2' });
+		assert.strictEqual(subSessions.isSubSession('c2'), true);
+		assert.strictEqual(subSessions.isSubSession('c1'), false);
+		webViews.postMessage({ type: 'io_message', channelId: 'c2', message: { type: 'assistant', message: { content: [{ type: 'text', text: 'All green' }] } } });
+		webViews.postMessage({ type: 'io_message', channelId: 'c2', message: { type: 'result', subtype: 'success' } });
+		assert.deepStrictEqual(await answer, { text: 'All green', isError: undefined });
+
+		tabs.update(child, { title: '\u21b3 Check tests' });
+		assert.match(subSessions.sendToParent('c2', 'found a flaky one'), /Left for "Main" \(1 unread there\)/);
+		assert.match(subSessions.promptNote('c1')!, /"Check tests" \(1\)/);
+		assert.strictEqual(subSessions.promptNote('c1'), undefined);
+		assert.match(subSessions.readInbox('c1'), /From "Check tests".*\nfound a flaky one/);
+		assert.strictEqual(subSessions.readInbox('c1'), 'No unread messages from sub sessions.');
+
+		tabs.close('parent');
+		assert.throws(() => subSessions.sendToParent('c2', 'x'), /no parent chat/);
+		subSessions.dispose();
+		instantiation.dispose();
+	});
+
+	test('the sub sessions\' mail is kept by the window and comes back after a restart', () => {
+		const instantiation = createClaudeUiServices(new TestHost());
+		const webViews = instantiation.invokeFunction(accessor => accessor.get(IWebViewService));
+		const tabs = new ClaudeChatTabs();
+		let changes = 0;
+		const first = new ClaudeSubSessions(tabs, webViews, () => undefined, () => changes++);
+		webViews.receive('parent', { type: 'launch_claude', channelId: 'c1' });
+		webViews.receive('child', { type: 'launch_claude', channelId: 'c2' });
+		tabs.update('parent', { title: 'Main', sessionId: 's-parent' });
+		tabs.update('child', { title: 'Check', parentId: 'parent' });
+		first.sendToParent('c2', 'one');
+		first.promptNote('c1');
+		assert.strictEqual(changes, 2);
+		const saved = first.mailboxes();
+		assert.deepStrictEqual(Object.keys(saved), ['s-parent']);
+		assert.deepStrictEqual(saved['s-parent'].map(m => [m.from, m.text, m.noted]), [['Check', 'one', true]]);
+
+		// A restarted host: the same mail twice is kept once; a damaged entry is skipped
+		const second = new ClaudeSubSessions(tabs, webViews, () => undefined);
+		second.restoreMail(saved);
+		second.restoreMail({ ...saved, other: [{ from: 1, text: 'x', at: 0 } as never] });
+		assert.deepStrictEqual(second.mailboxes(), saved);
+		assert.match(second.readInbox('c1'), /From "Check".*\none/);
+
+		first.dispose();
+		second.dispose();
+		instantiation.dispose();
+	});
+
+	test('file search lists the folder with the bundled ripgrep and honours files.exclude', async () => {
+		const root = getRandomTestPath(await fs.realpath(tmpdir()), 'vsctests', 'aicli-claude-files');
+		await fs.mkdir(join(root, 'src', 'deep'), { recursive: true });
+		await fs.mkdir(join(root, 'hidden'), { recursive: true });
+		await fs.writeFile(join(root, 'src', 'deep', 'widget.ts'), '');
+		await fs.writeFile(join(root, 'README.md'), '');
+		await fs.writeFile(join(root, 'hidden', 'widget-secret.ts'), '');
+		try {
+			const host = new TestHost([{ name: 'ws', path: root, index: 0 }], { 'files.exclude': { '**/hidden': true, '**/hidden/**': true } });
+			const files = new FileSystemService(host);
+
+			const top = await files.findFiles('', root);
+			assert.deepStrictEqual(top.map(f => `${f.type}:${f.name}`), ['file:README.md', 'directory:src']);
+
+			const found = await files.findFiles('widget', root);
+			assert.deepStrictEqual(found.map(f => f.path), [join('src', 'deep', 'widget.ts')]);
+
+			assert.deepStrictEqual((await files.readDirectory(join(root, 'src'))), [['deep', 'directory']]);
+		} finally {
+			await fs.rm(root, { recursive: true, force: true });
+		}
+	});
+});

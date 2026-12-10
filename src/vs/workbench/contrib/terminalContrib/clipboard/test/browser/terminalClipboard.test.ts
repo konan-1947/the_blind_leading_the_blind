@@ -23,6 +23,7 @@ import { ITerminalConfigurationService, ITerminalInstance, IXtermTerminal } from
 import { ITerminalContributionContext } from '../../../../terminal/browser/terminalExtensions.js';
 import { TerminalClipboardContribution } from '../../browser/terminal.clipboard.contribution.js';
 import { shouldPasteTerminalText } from '../../browser/terminalClipboard.js';
+import { ICommandService } from '../../../../../../platform/commands/common/commands.js';
 
 suite('TerminalClipboard', function () {
 	const store = ensureNoDisposablesAreLeakedInTestSuite();
@@ -111,6 +112,8 @@ suite('TerminalClipboard', function () {
 		let clipboardService: TestClipboardService;
 		let contribution: TerminalClipboardContribution;
 		let pasted: string | undefined;
+		/** Files copied in the OS file manager */
+		let osFiles: string[];
 
 		setup(async () => {
 			instantiationService = store.add(new TestInstantiationService());
@@ -122,6 +125,10 @@ suite('TerminalClipboard', function () {
 			instantiationService.stub(ITerminalConfigurationService, upcastPartial<ITerminalConfigurationService>({}));
 			clipboardService = new TestClipboardService();
 			instantiationService.stub(IClipboardService, clipboardService);
+			osFiles = [];
+			instantiationService.stub(ICommandService, upcastPartial<ICommandService>({
+				executeCommand: async <R>(id: string) => (id === '_aiCli.readClipboardFiles' ? osFiles : undefined) as R,
+			}));
 
 			const ctx = upcastPartial<ITerminalContributionContext>({
 				instance: upcastPartial<ITerminalInstance>({
@@ -153,7 +160,16 @@ suite('TerminalClipboard', function () {
 			await clipboardService.writeResources([URI.file('/foo/bar.png'), URI.file('/foo/baz.png')]);
 
 			await contribution.paste();
-			strictEqual(pasted, URI.file('/foo/bar.png').fsPath);
+			strictEqual(pasted, `${URI.file('/foo/bar.png').fsPath} ${URI.file('/foo/baz.png').fsPath}`);
+		});
+		test('Files copied in the OS file manager: their paths', async () => {
+			osFiles = ['/foo/a b.txt', '/foo/c.txt'];
+			await contribution.paste();
+			strictEqual(pasted, '"/foo/a b.txt" /foo/c.txt');
+
+			await clipboardService.writeText(`${URI.file('/foo/d.txt').toString()}\n${URI.file('/foo/e f').toString()}\n`);
+			await contribution.paste();
+			strictEqual(pasted, `${URI.file('/foo/d.txt').fsPath} "${URI.file('/foo/e f').fsPath}"`);
 		});
 		test('Clipboard resource fallback ignores non-file URIs', async () => {
 			await clipboardService.writeResources([URI.parse('https://example.com/foo/bar')]);
