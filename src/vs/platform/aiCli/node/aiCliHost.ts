@@ -32,6 +32,8 @@ export class AiCliHost extends Disposable implements IAiCliHost {
 
 	async setEnvironment(env: IProcessEnvironment): Promise<void> {
 		this.env = { ...process.env, ...env };
+		// The Claude UI backend and the CLIs it runs read process.env (PATH, CLAUDE_CONFIG_DIR, ...)
+		Object.assign(process.env, env);
 		this.log(LogLevel.Info, `environment set, PATH=${this.env.PATH ?? ''}`);
 	}
 

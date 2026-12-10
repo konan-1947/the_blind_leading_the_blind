@@ -1,0 +1,91 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+import assert from 'assert';
+import { promises as fs } from 'fs';
+import { tmpdir } from 'os';
+import { Event } from '../../../../../base/common/event.js';
+import { DisposableStore } from '../../../../../base/common/lifecycle.js';
+import { join } from '../../../../../base/common/path.js';
+import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
+import { getRandomTestPath } from '../../../../../base/test/node/testUtils.js';
+import { ClaudeUiLogLevel, IClaudeUiHost, IClaudeUiWorkspaceFolder } from '../../../node/claude/services/claudeUiHost.js';
+import { FileSystemService } from '../../../node/claude/services/fileSystemService.js';
+import { IWebViewService } from '../../../node/claude/services/webViewService.js';
+import { createClaudeUiServices } from '../../../node/claude/services/serviceRegistry.js';
+
+class TestHost implements IClaudeUiHost {
+	declare readonly _serviceBrand: undefined;
+	readonly env = {};
+	readonly onDidChangeWorkspaceFolders = Event.None;
+	readonly appOut = '';
+	readonly calls: { method: string; args: unknown[] }[] = [];
+	readonly logs: string[] = [];
+	constructor(public workspaceFolders: IClaudeUiWorkspaceFolder[] = [], private readonly settings: Record<string, unknown> = {}) { }
+	async ui<T>(method: string, ...args: unknown[]): Promise<T> {
+		this.calls.push({ method, args });
+		return undefined as T;
+	}
+	log(_level: ClaudeUiLogLevel, message: string): void {
+		this.logs.push(message);
+	}
+	getSetting<T>(key: string): T | undefined {
+		return this.settings[key] as T | undefined;
+	}
+}
+
+suite('AiCli Claude UI backend', () => {
+	const store = ensureNoDisposablesAreLeakedInTestSuite();
+
+	test('chat messages go to the tab that launched the channel, and a closed tab closes its channels', () => {
+		const instantiation = createClaudeUiServices(new TestHost());
+		const webViews = instantiation.invokeFunction(accessor => accessor.get(IWebViewService));
+		const posted: { tabId: string | undefined; payload: unknown }[] = [];
+		const received: unknown[] = [];
+		const closed: string[] = [];
+		const disposables = store.add(new DisposableStore());
+		disposables.add(webViews.registerSink({ post: (tabId, payload) => posted.push({ tabId, payload }) }));
+		webViews.setMessageHandler(message => received.push(message));
+		webViews.setChannelCloser(channelId => closed.push(channelId));
+
+		webViews.receive('tab-1', { type: 'launch_claude', channelId: 'c1' });
+		assert.deepStrictEqual(received, [{ type: 'launch_claude', channelId: 'c1', webviewId: 'tab-1' }]);
+		assert.strictEqual(webViews.tabOfChannel('c1'), 'tab-1');
+
+		webViews.postMessage({ type: 'io_message', channelId: 'c1', message: { session_id: 's1' } });
+		webViews.postMessage({ type: 'config_changed' });
+		assert.deepStrictEqual(posted.map(p => p.tabId), ['tab-1', undefined]);
+		assert.deepStrictEqual(webViews.sessionOwner('s1'), { tabId: 'tab-1', title: '' });
+
+		webViews.releaseTab('tab-1');
+		assert.deepStrictEqual(closed, ['c1']);
+		assert.strictEqual(webViews.tabOfChannel('c1'), undefined);
+		assert.strictEqual(webViews.sessionOwner('s1'), undefined);
+		instantiation.dispose();
+	});
+
+	test('file search lists the folder with the bundled ripgrep and honours files.exclude', async () => {
+		const root = getRandomTestPath(await fs.realpath(tmpdir()), 'vsctests', 'aicli-claude-files');
+		await fs.mkdir(join(root, 'src', 'deep'), { recursive: true });
+		await fs.mkdir(join(root, 'hidden'), { recursive: true });
+		await fs.writeFile(join(root, 'src', 'deep', 'widget.ts'), '');
+		await fs.writeFile(join(root, 'README.md'), '');
+		await fs.writeFile(join(root, 'hidden', 'widget-secret.ts'), '');
+		try {
+			const host = new TestHost([{ name: 'ws', path: root, index: 0 }], { 'files.exclude': { '**/hidden': true, '**/hidden/**': true } });
+			const files = new FileSystemService(host);
+
+			const top = await files.findFiles('', root);
+			assert.deepStrictEqual(top.map(f => `${f.type}:${f.name}`), ['file:README.md', 'directory:src']);
+
+			const found = await files.findFiles('widget', root);
+			assert.deepStrictEqual(found.map(f => f.path), [join('src', 'deep', 'widget.ts')]);
+
+			assert.deepStrictEqual((await files.readDirectory(join(root, 'src'))), [['deep', 'directory']]);
+		} finally {
+			await fs.rm(root, { recursive: true, force: true });
+		}
+	});
+});
