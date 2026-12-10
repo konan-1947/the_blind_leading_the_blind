@@ -1,0 +1,132 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+import assert from 'assert';
+import { Emitter, Event } from '../../../../../base/common/event.js';
+import { DisposableStore } from '../../../../../base/common/lifecycle.js';
+import { URI } from '../../../../../base/common/uri.js';
+import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
+import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
+import { TestConfigurationService } from '../../../../../platform/configuration/test/common/testConfigurationService.js';
+import { TestInstantiationService } from '../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
+import { ILogService, NullLogService } from '../../../../../platform/log/common/log.js';
+import { IQuickInputService } from '../../../../../platform/quickinput/common/quickInput.js';
+import { IStorageService } from '../../../../../platform/storage/common/storage.js';
+import { IThemeService } from '../../../../../platform/theme/common/themeService.js';
+import { TestThemeService } from '../../../../../platform/theme/test/common/testThemeService.js';
+import { IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
+import { testWorkspace } from '../../../../../platform/workspace/test/common/testWorkspace.js';
+import { IHostService } from '../../../../services/host/browser/host.js';
+import { IWorkbenchLayoutService } from '../../../../services/layout/browser/layoutService.js';
+import { TestContextService, TestStorageService } from '../../../../test/common/workbenchTestServices.js';
+import { IWebview, WebviewMessageReceivedEvent } from '../../../webview/browser/webview.js';
+import { IAiCliHostService } from '../../common/aiCliHostService.js';
+import { IAiCliAgentModeService } from '../../browser/agentMode/agentModeService.js';
+import { AgentPageController } from '../../browser/agentPage/agentPageController.js';
+import { AiCliAgentTabs, IAiCliAgentTabs } from '../../browser/agentPage/agentTabs.js';
+import { IAgentUiModule } from '../../browser/agentPage/agentUi.js';
+import { fakeProfileResolver, FakePtyHost } from './agentTabs.test.js';
+
+const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+
+const fakeUi = {
+	buildTerminalHtml: () => '<!DOCTYPE html>page',
+	findInstallableForPrimary: () => undefined,
+	TERMINAL_THEMES: [{ id: 'dracula', label: 'Dracula', group: 'dark' }],
+	DEFAULT_SETTINGS: { fontFamily: 'Consolas', fontSize: 13, themePreset: 'vscode', customColors: { background: '#000000', foreground: '#ffffff', cursor: '#ffffff' }, cursorStyle: 'block', cursorBlink: true },
+	DEFAULT_BURST_DETECTION_SETTINGS: { burstDetectionEnabled: true, burstDetectionWindowMs: 300, burstDetectionThreshold: 8, burstDetectionHoldMs: 2000 },
+	DEFAULT_FILE_LIMIT_SETTINGS: { maxFileLines: 20000, maxAutoOpenDiffs: 5 },
+	DEFAULT_CLAUDE_UI_APPEARANCE: { fontSize: 14, fontFamily: '', codeFontFamily: '', themePreset: 'vscode', customColors: { background: '#000000', foreground: '#ffffff', accent: '#ff0000' }, lineHeight: 22, rowGap: 14, columnMaxWidth: 840 },
+	CLAUDE_UI_LIMITS: { fontSize: { min: 10, max: 24 }, lineHeight: { min: 14, max: 40 }, rowGap: { min: 0, max: 40 }, columnMaxWidth: { min: 0, max: 4000 } },
+} as unknown as IAgentUiModule;
+
+suite('AiCli agent page controller', () => {
+	const store = ensureNoDisposablesAreLeakedInTestSuite();
+
+	function setup() {
+		const fake = new FakePtyHost(store as DisposableStore);
+		const workspace = new TestContextService(testWorkspace(URI.file('/work/proj')));
+		const configuration = new TestConfigurationService({ aiCli: { agentMode: { style: 'watch' }, maxFileLines: 20000 } });
+		configuration.updateValue = (key: string, value: unknown) => configuration.setUserConfiguration(key, value);
+		const storage = store.add(new TestStorageService());
+		const tabs = store.add(new AiCliAgentTabs(fake.service, workspace, fakeProfileResolver, new NullLogService()));
+		const instantiation = store.add(new TestInstantiationService());
+		instantiation.stub(IAiCliAgentTabs, tabs);
+		instantiation.stub(IAiCliHostService, fake.service);
+		instantiation.stub(IAiCliAgentModeService, { active: false, onDidChange: Event.None, toggle: async () => { } } as unknown as IAiCliAgentModeService);
+		instantiation.stub(IStorageService, storage);
+		instantiation.stub(IConfigurationService, configuration);
+		instantiation.stub(IHostService, { onDidChangeFocus: Event.None, reload: async () => { } } as unknown as IHostService);
+		instantiation.stub(IWorkbenchLayoutService, {} as IWorkbenchLayoutService);
+		instantiation.stub(IQuickInputService, {} as IQuickInputService);
+		instantiation.stub(IWorkspaceContextService, workspace);
+		instantiation.stub(IThemeService, new TestThemeService());
+		instantiation.stub(ILogService, new NullLogService());
+
+		const posted: { type: string;[key: string]: unknown }[] = [];
+		const onMessage = store.add(new Emitter<WebviewMessageReceivedEvent>());
+		let html = '';
+		const webview = {
+			contentOptions: {},
+			setHtml: (value: string) => { html = value; },
+			postMessage: async (message: { type: string }) => { posted.push(message); return true; },
+			onMessage: onMessage.event,
+		} as unknown as IWebview;
+		const controller = store.add(instantiation.createInstance(AgentPageController, { kind: 'view', webview }, fakeUi));
+		const send = (message: unknown) => onMessage.fire({ message, transfer: undefined });
+		return { fake, tabs, configuration, controller, posted, send, html: () => html, webview };
+	}
+
+	test('a first page gets a terminal, the Agent mode state and the Introduce slides', async () => {
+		const { posted, send, html, webview } = setup();
+		assert.strictEqual(html(), '<!DOCTYPE html>page');
+		assert.strictEqual(webview.contentOptions.allowScripts, true);
+		send({ type: 'ready' });
+		await flush();
+		assert.deepStrictEqual(posted.map(m => m.type).filter(t => t !== 'sessionTitleChanged'), ['sessionCreated', 'agentModeState', 'showIntroduce']);
+		assert.deepStrictEqual(posted.find(m => m.type === 'agentModeState'), { type: 'agentModeState', active: false, style: 'watch' });
+
+		send({ type: 'introduceSeen' });
+		posted.length = 0;
+		send({ type: 'ready' });
+		await flush();
+		assert.ok(!posted.some(m => m.type === 'showIntroduce'));
+	});
+
+	test('a rebuilt page is redrawn from the snapshot, output during it follows', async () => {
+		const { fake, tabs, posted, send } = setup();
+		tabs.createTerminal(80, 24);
+		await flush();
+		fake.screens.set('s1', 'old screen');
+		posted.length = 0;
+		send({ type: 'ready' });
+		// Output arriving while the snapshot is read waits behind it
+		fake.onPtyEvent.fire({ type: 'data', id: 's1', data: 'new' });
+		await flush();
+		await flush();
+		const restore = posted.find(m => m.type === 'restoreSessions')!;
+		assert.deepStrictEqual((restore.sessions as { serialized: string }[]).map(s => s.serialized), ['old screen']);
+		assert.ok(posted.indexOf(restore) < posted.findIndex(m => m.type === 'data'));
+
+		send({ type: 'input', id: 's1', data: 'x' });
+		send({ type: 'createSession', kind: 'terminal', cols: 80, rows: 24, agent: 'codex' });
+		await flush();
+		assert.ok(fake.calls.includes('write s1 "x"'));
+		assert.ok(fake.calls.includes('write s2 "codex\\r"'));
+	});
+
+	test('settings: the payload and Apply', async () => {
+		const { posted, send, configuration } = setup();
+		send({ type: 'getSettings' });
+		const settings = posted.at(-1)!.settings as Record<string, unknown>;
+		assert.deepStrictEqual([settings.fontSize, settings.agentModeStyle, settings.maxFileLines, settings.themePreset], [13, 'watch', 20000, 'vscode']);
+
+		send({ type: 'updateSettings', settings: { ...settings, fontSize: 16, themePreset: 'dracula', agentModeStyle: 'review', maxFileLines: 500 } });
+		await flush();
+		const after = posted.at(-1)!.settings as Record<string, unknown>;
+		assert.deepStrictEqual([after.fontSize, after.themePreset, after.maxFileLines], [16, 'dracula', 500]);
+		assert.strictEqual(configuration.getValue('aiCli.agentMode.style'), 'review');
+	});
+});
