@@ -41,6 +41,30 @@ export interface IAiCliCommittedFile {
  * The AI CLI host: a Node process for what needs Node (spawning CLIs, git, `~/.claude`, `/proc`).
  * Every method must be callable over IPC (`ProxyChannel`): arguments and results are plain data.
  */
+/** A protocol message for a Claude chat (`tabId`), or for every chat when `tabId` is undefined. */
+export interface IAiCliClaudeUiMessage {
+	readonly tabId: string | undefined;
+	readonly payload: unknown;
+}
+
+/** Window state the Claude chat backend reads, sent by the renderer when it changes. */
+export interface IAiCliClaudeUiState {
+	readonly workspaceFolders: readonly { readonly name: string; readonly path: string; readonly index: number }[];
+	/** Values of the settings in `CLAUDE_UI_SETTINGS`. */
+	readonly settings: Readonly<Record<string, unknown>>;
+}
+
+/** Settings the renderer sends with `IAiCliClaudeUiState`. */
+export const CLAUDE_UI_SETTINGS: readonly string[] = [
+	'aiCli.claude.cliPath',
+	'aiCli.claude.allowBypassPermissions',
+	'search.exclude',
+	'files.exclude',
+	'search.useIgnoreFiles',
+	'search.useGlobalIgnoreFiles',
+	'search.useParentIgnoreFiles',
+];
+
 export interface IAiCliHost {
 	/** Log lines of the host, written by the renderer to the "AI CLI Host" output. */
 	readonly onLog: Event<IAiCliHostLogMessage>;
@@ -72,4 +96,12 @@ export interface IAiCliHost {
 
 	/** The Claude Code CLI to run; `configured` is the `aiCli.claude.cliPath` setting. */
 	locateClaudeCli(configured: string): Promise<IClaudeCliLocation | undefined>;
+
+	/** Messages from the Claude chat backend to the chats. */
+	readonly onClaudeUiMessage: Event<IAiCliClaudeUiMessage>;
+	setClaudeUiState(state: IAiCliClaudeUiState): Promise<void>;
+	/** A message from the chat `tabId` to the backend. */
+	sendClaudeUiMessage(tabId: string, message: unknown): Promise<void>;
+	/** The chat `tabId` closed: its running sessions stop. */
+	releaseClaudeUiTab(tabId: string): Promise<void>;
 }

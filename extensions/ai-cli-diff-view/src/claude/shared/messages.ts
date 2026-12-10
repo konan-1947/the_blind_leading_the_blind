@@ -151,7 +151,7 @@ export interface InitResponse {
         modelSetting: string;
         platform: string;
         thinkingLevel?: string;        // Thinking level (off | default_on)
-        allowBypassPermissions?: boolean; // ai-cli-diff-view.claudeAllowBypassPermissions
+        allowBypassPermissions?: boolean; // aiCli.claude.allowBypassPermissions
     };
 }
 

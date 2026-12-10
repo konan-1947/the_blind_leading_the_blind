@@ -15,6 +15,8 @@ import { ClaudeUiLogLevel, IClaudeUiHost, IClaudeUiWorkspaceFolder } from '../..
 import { FileSystemService } from '../../../node/claude/services/fileSystemService.js';
 import { IWebViewService } from '../../../node/claude/services/webViewService.js';
 import { createClaudeUiServices } from '../../../node/claude/services/serviceRegistry.js';
+import { ClaudeUiBackend } from '../../../node/claude/claudeUiBackend.js';
+import { IAiCliClaudeUiMessage } from '../../../common/aiCliHost.js';
 
 class TestHost implements IClaudeUiHost {
 	declare readonly _serviceBrand: undefined;
@@ -64,6 +66,44 @@ suite('AiCli Claude UI backend', () => {
 		assert.strictEqual(webViews.tabOfChannel('c1'), undefined);
 		assert.strictEqual(webViews.sessionOwner('s1'), undefined);
 		instantiation.dispose();
+	});
+
+	test('a chat request is answered through the backend, with the window state the renderer sent', async () => {
+		const home = getRandomTestPath(await fs.realpath(tmpdir()), 'vsctests', 'aicli-claude-home');
+		const workspace = join(home, 'project');
+		await fs.mkdir(workspace, { recursive: true });
+		const oldHome = process.env.HOME;
+		process.env.HOME = home; // the configuration service keeps its files under ~/.claude
+		const calls: string[] = [];
+		try {
+			const backend = store.add(new ClaudeUiBackend({
+				getEnv: () => ({}),
+				appOut: '',
+				callRenderer: async (method: string) => { calls.push(method); return undefined as never; },
+				log: () => { },
+			}));
+			backend.setState({ workspaceFolders: [{ name: 'project', path: workspace, index: 0 }], settings: { 'aiCli.claude.allowBypassPermissions': true } });
+			const answered = new Promise<IAiCliClaudeUiMessage>(resolve => {
+				const listener = backend.onMessage(message => {
+					if ((message.payload as { message?: { type?: string } }).message?.type === 'response') {
+						listener.dispose();
+						resolve(message);
+					}
+				});
+			});
+			backend.receive('tab-1', { type: 'request', requestId: 'r1', request: { type: 'init' } });
+			const { tabId, payload } = await answered;
+			assert.strictEqual(tabId, 'tab-1');
+			const response = (payload as { message: { requestId: string; response: { type: string; state: { defaultCwd: string; allowBypassPermissions: boolean } } } }).message;
+			assert.strictEqual(response.requestId, 'r1');
+			assert.strictEqual(response.response.type, 'init_response');
+			assert.strictEqual(response.response.state.defaultCwd, workspace);
+			assert.strictEqual(response.response.state.allowBypassPermissions, true);
+			assert.deepStrictEqual(calls, []);
+		} finally {
+			process.env.HOME = oldHome;
+			await fs.rm(home, { recursive: true, force: true });
+		}
 	});
 
 	test('file search lists the folder with the bundled ripgrep and honours files.exclude', async () => {
