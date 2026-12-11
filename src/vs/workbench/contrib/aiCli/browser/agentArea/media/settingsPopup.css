@@ -1,0 +1,22 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* The info panels' tables of examples (the extension's `.info-examples`) */
+.monaco-workbench .aicli-popup.aicli-settings .info-examples {
+	width: 100%;
+	margin: 6px 0;
+	border-collapse: collapse;
+}
+
+.monaco-workbench .aicli-popup.aicli-settings .info-examples th,
+.monaco-workbench .aicli-popup.aicli-settings .info-examples td {
+	padding: 3px 6px;
+	text-align: left;
+	vertical-align: top;
+	border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.22));
+}
+
+.monaco-workbench .aicli-popup.aicli-settings .info-examples th { font-weight: 600; }
+.monaco-workbench .aicli-popup.aicli-settings .info-examples td:first-child { white-space: nowrap; }

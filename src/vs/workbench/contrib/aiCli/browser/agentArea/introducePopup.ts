@@ -66,13 +66,6 @@ export class IntroducePopup extends Disposable implements IAgentPopupContent {
 			dom.$('.intro-footer', undefined, this.counter, dom.$('.intro-nav', undefined, this.prev, this.next)));
 		this._register(dom.addDisposableListener(this.prev, dom.EventType.CLICK, () => this.go(this.index - 1)));
 		this._register(dom.addDisposableListener(this.next, dom.EventType.CLICK, () => this.index === INTRODUCE_SLIDES.length - 1 ? this._onDidRequestClose.fire() : this.go(this.index + 1)));
-		this._register(dom.addDisposableListener(this.card, dom.EventType.KEY_DOWN, (e: KeyboardEvent) => {
-			if (e.key === 'ArrowLeft') {
-				this.go(this.index - 1);
-			} else if (e.key === 'ArrowRight') {
-				this.go(this.index + 1);
-			}
-		}));
 		// Seen once shown and closed, however it closes
 		this._register(toDisposable(() => new AgentSettings(storageService, configurationService).setIntroduceSeen()));
 		this.go(0);
@@ -86,6 +79,7 @@ export class IntroducePopup extends Disposable implements IAgentPopupContent {
 		this.index = Math.max(0, Math.min(INTRODUCE_SLIDES.length - 1, index));
 		const slide = INTRODUCE_SLIDES[this.index];
 		this.image.src = FileAccess.asBrowserUri(`${SLIDES_DIR}/${slide.image}`).toString(true);
+		this.image.alt = slide.caption;
 		this.caption.textContent = slide.caption;
 		this.counter.textContent = `${this.index + 1} / ${INTRODUCE_SLIDES.length}`;
 		this.prev.disabled = this.index === 0;
