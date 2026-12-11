@@ -7,9 +7,11 @@ import { ResourceMap, ResourceSet } from '../../../../../base/common/map.js';
 import { URI } from '../../../../../base/common/uri.js';
 
 /**
- * Content of every tracked workspace file as it was before the next write, so
- * the watcher can tell what an outside process (an AI CLI) changed. Kept in
- * memory only; rebuilt from disk at startup.
+ * Content of workspace files as they were before the next write, so the
+ * watcher can tell what an outside process (an AI CLI) changed. Kept in
+ * memory only. In git folders it holds only the files that may differ from
+ * the git index (changed at start, saved or written since); every other file
+ * is read from the index when written. Folders outside git hold every file.
  */
 export class BaselineStore {
 
@@ -33,6 +35,16 @@ export class BaselineStore {
 	/** Has a baseline, or was skipped for its size. */
 	hasState(file: URI): boolean {
 		return this.contents.has(file) || this.sizeSkipped.has(file);
+	}
+
+	delete(file: URI): void {
+		this.contents.delete(file);
+		this.sizeSkipped.delete(file);
+	}
+
+	/** Files with a baseline or skipped for their size */
+	files(): URI[] {
+		return [...this.contents.keys(), ...this.sizeSkipped.keys()];
 	}
 
 	markSizeSkipped(file: URI): void {

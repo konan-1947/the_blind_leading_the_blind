@@ -79,15 +79,17 @@ registerAiCliConfiguration();
 // --- Pending state, watchers and the AI changes in the files' text editors
 
 registerSingleton(IAiCliDiffService, AiCliDiffService, InstantiationType.Delayed);
-registerSingleton(IAiCliDiffEditorService, AiCliNativeDiffEditorService, InstantiationType.Eager);
-registerSingleton(IAiCliWorkspaceWatcher, AiCliWorkspaceWatcher, InstantiationType.Eager);
+// Created by AiCliDiffEditorServiceStarter once the window is restored, not with the workbench
+registerSingleton(IAiCliDiffEditorService, AiCliNativeDiffEditorService, InstantiationType.Delayed);
+registerSingleton(IAiCliWorkspaceWatcher, AiCliWorkspaceWatcher, InstantiationType.Delayed);
 
 // Tabs of the former per-file diff page come back as text editors
 Registry.as<IEditorFactoryRegistry>(EditorExtensions.EditorFactory).registerEditorSerializer(AI_CLI_DIFF_EDITOR_INPUT_ID, AiCliLegacyDiffEditorSerializer);
 
 /**
- * Creates the diff editor service at startup (it keeps `aiCli.hasPending` up to
- * date) and starts watching the workspace.
+ * Creates the diff editor service once the window is restored (it keeps
+ * `aiCli.hasPending` up to date) and the workspace watcher, which reads
+ * nothing until AI is in use (see AiCliWorkspaceWatcher).
  */
 class AiCliDiffEditorServiceStarter implements IWorkbenchContribution {
 	static readonly ID = 'workbench.contrib.aiCli.diffEditorService';

@@ -26,6 +26,9 @@ export class AiCliHostService extends Disposable implements IAiCliHostService {
 	private readonly _onDidRestart = this._register(new Emitter<void>());
 	readonly onDidRestart = this._onDidRestart.event;
 
+	private readonly _onDidStart = this._register(new Emitter<IAiCliHost>());
+	readonly onDidStart = this._onDidStart.event;
+
 	private readonly logger: ILogger;
 	private readonly worker = this._register(new MutableDisposable());
 	private current: Promise<IAiCliHost> | undefined;
@@ -66,6 +69,10 @@ export class AiCliHostService extends Disposable implements IAiCliHostService {
 	/** Only to a running host: a new one gets the state when it starts. */
 	private sendClaudeUiState(): void {
 		this.current?.then(host => host.setClaudeUiState(this.claudeUiState())).catch(error => this.logger.error(error));
+	}
+
+	get started(): boolean {
+		return !!this.current;
 	}
 
 	host(): Promise<IAiCliHost> {
@@ -115,6 +122,12 @@ export class AiCliHostService extends Disposable implements IAiCliHostService {
 		await host.setEnvironment(await this.shellEnvironmentService.getShellEnv());
 		await host.setClaudeUiState(this.claudeUiState());
 		this.logger.info(`host process started`);
+		// After `current` resolves: listeners calling `host()` get this one
+		queueMicrotask(() => {
+			if (this.worker.value === worker) {
+				this._onDidStart.fire(host);
+			}
+		});
 		return host;
 	}
 

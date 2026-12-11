@@ -9,7 +9,13 @@ import { Disposable, toDisposable } from '../../../base/common/lifecycle.js';
 import { join, relative, isAbsolute } from '../../../base/common/path.js';
 import { IClaudeProcessUpdate, IClaudeProcessSession } from '../common/aiCliHost.js';
 
-const SCAN_INTERVAL_MS = 4000;
+/**
+ * Safety net only: changes are picked up by watching the registry folder and the live sessions'
+ * transcripts. The interval catches what a watcher may miss (a folder created later, a dropped event).
+ */
+const FALLBACK_SCAN_INTERVAL_MS = 30_000;
+/** Parent chain hops followed from a registered CLI to a terminal's shell */
+const MAX_HOPS = 32;
 /** First read of a transcript only looks at its tail */
 const FIRST_READ_BYTES = 256 * 1024;
 
@@ -40,6 +46,10 @@ function isInside(child: string, parent: string): boolean {
  * out. A session is in a terminal when its process descends from a terminal's shell (`roots`,
  * through /proc parent pids: Linux only). The CLIs of core's Claude chats (children of this host)
  * and of processes the window tracks itself (`excluded`) are left out.
+ *
+ * Event driven: the registry folder and the transcripts of the live sessions are watched, with a
+ * sparse fallback scan. Only the parent chains of the registered CLIs are read from /proc, never
+ * every process of the machine.
  */
 export class ClaudeProcessWatcher extends Disposable {
 	private roots = new Set<number>();
@@ -48,6 +58,9 @@ export class ClaudeProcessWatcher extends Disposable {
 	private readonly tails = new Map<string, ITail>();
 	private readonly scanner = this._register(new RunOnceScheduler(() => void this.scan(), 300));
 	private scanning = false;
+	/** Watchers of the live sessions' transcripts, by file */
+	private readonly transcriptWatchers = new Map<string, FSWatcher>();
+	private registryWatcher: FSWatcher | undefined;
 
 	constructor(
 		private readonly configDir: () => string,
@@ -57,18 +70,73 @@ export class ClaudeProcessWatcher extends Disposable {
 		if (process.platform !== 'linux') {
 			return;
 		}
-		let watcher: FSWatcher | undefined;
-		try {
-			watcher = watch(join(configDir(), 'sessions'), () => this.scanner.schedule());
-			watcher.on('error', () => undefined);
-		} catch {
-			// No sessions folder yet: the interval picks sessions up
-		}
-		const timer = setInterval(() => this.scanner.schedule(), SCAN_INTERVAL_MS);
+		this.watchRegistry();
+		const timer = setInterval(() => {
+			// No sessions folder at first: watch it once Claude Code created it
+			this.watchRegistry();
+			this.requestScan();
+		}, FALLBACK_SCAN_INTERVAL_MS);
 		this._register(toDisposable(() => {
-			watcher?.close();
+			this.registryWatcher?.close();
+			this.registryWatcher = undefined;
+			for (const watcher of this.transcriptWatchers.values()) {
+				watcher.close();
+			}
+			this.transcriptWatchers.clear();
 			clearInterval(timer);
 		}));
+	}
+
+	/** Schedules a scan, without pushing back one already scheduled (a transcript written to all the time) */
+	private requestScan(): void {
+		if (!this.scanner.isScheduled()) {
+			this.scanner.schedule();
+		}
+	}
+
+	private watchRegistry(): void {
+		if (this.registryWatcher) {
+			return;
+		}
+		try {
+			const watcher = watch(join(this.configDir(), 'sessions'), () => this.requestScan());
+			watcher.on('error', () => {
+				watcher.close();
+				if (this.registryWatcher === watcher) {
+					this.registryWatcher = undefined;
+				}
+			});
+			this.registryWatcher = watcher;
+		} catch {
+			// No sessions folder yet: the fallback scan tries again
+		}
+	}
+
+	/** Watches the transcripts of the live sessions (their new lines are read by the next scan) */
+	private watchTranscripts(files: ReadonlySet<string>): void {
+		for (const [file, watcher] of [...this.transcriptWatchers]) {
+			if (!files.has(file)) {
+				watcher.close();
+				this.transcriptWatchers.delete(file);
+			}
+		}
+		for (const file of files) {
+			if (this.transcriptWatchers.has(file)) {
+				continue;
+			}
+			try {
+				const watcher = watch(file, () => this.requestScan());
+				watcher.on('error', () => {
+					watcher.close();
+					if (this.transcriptWatchers.get(file) === watcher) {
+						this.transcriptWatchers.delete(file);
+					}
+				});
+				this.transcriptWatchers.set(file, watcher);
+			} catch {
+				// Not written yet: the registry's next change or the fallback scan picks it up
+			}
+		}
 	}
 
 	/** The shell pids of the window's terminals, its folders, and processes whose CLIs it tracks itself */
@@ -85,7 +153,12 @@ export class ClaudeProcessWatcher extends Disposable {
 		}
 		this.scanning = true;
 		try {
-			this.onUpdate(await this.scanOnce());
+			const update = await this.scanOnce();
+			if (this._store.isDisposed) {
+				return;
+			}
+			this.watchTranscripts(new Set([...this.tails.values()].map(tail => tail.file)));
+			this.onUpdate(update);
 		} catch {
 			// A malformed registry entry or an unreadable /proc must never break the host
 		} finally {
@@ -97,11 +170,11 @@ export class ClaudeProcessWatcher extends Disposable {
 		const sessions: IClaudeProcessSession[] = [];
 		const entries: { sessionId: string; entries: unknown[] }[] = [];
 		const registry = this.roots.size || this.folders.length ? await readRegistry(this.configDir()) : [];
-		const parents = registry.length ? await readParents() : new Map<number, number>();
+		const parents = new ParentCache();
 		for (const reg of registry) {
 			let rootPid: number | undefined;
-			let skip = !parents.has(reg.pid);
-			for (let pid: number | undefined = reg.pid, hops = 0; !skip && pid && pid > 1 && hops < 32; pid = parents.get(pid), hops++) {
+			let skip = await parents.get(reg.pid) === undefined;
+			for (let pid: number | undefined = reg.pid, hops = 0; !skip && pid && pid > 1 && hops < MAX_HOPS; pid = await parents.get(pid), hops++) {
 				if ((hops > 0 && pid === process.pid) || this.excluded.has(pid)) {
 					skip = true;
 				} else if (this.roots.has(pid)) {
@@ -213,24 +286,29 @@ async function readRegistry(configDir: string): Promise<IRegistered[]> {
 	return found;
 }
 
-/** pid to parent pid, from /proc/<pid>/stat */
-async function readParents(): Promise<Map<number, number>> {
-	const parents = new Map<number, number>();
-	let entries: string[];
-	try {
-		entries = await fs.readdir('/proc');
-	} catch {
-		return parents;
-	}
-	await Promise.all(entries.filter(entry => /^\d+$/.test(entry)).map(async pid => {
-		try {
-			const stat = await fs.readFile(`/proc/${pid}/stat`, 'utf8');
-			// "pid (comm) state ppid ...": comm may hold spaces and parentheses
-			const rest = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
-			parents.set(Number(pid), Number(rest[1]));
-		} catch {
-			// Exited meanwhile
+/**
+ * Parent pids read from /proc/<pid>/stat on demand, once per scan: only the chains of the
+ * registered CLIs are walked (a few dozen reads), not every process of the machine.
+ */
+export class ParentCache {
+	private readonly parents = new Map<number, Promise<number | undefined>>();
+
+	constructor(private readonly read: (pid: number) => Promise<string> = pid => fs.readFile(`/proc/${pid}/stat`, 'utf8')) { }
+
+	/** The parent of `pid`; undefined when it is not running (or /proc cannot be read) */
+	get(pid: number): Promise<number | undefined> {
+		let parent = this.parents.get(pid);
+		if (!parent) {
+			parent = this.read(pid).then(parseParentPid, () => undefined);
+			this.parents.set(pid, parent);
 		}
-	}));
-	return parents;
+		return parent;
+	}
+}
+
+/** The ppid of a /proc/<pid>/stat line: "pid (comm) state ppid ...", comm may hold spaces and parentheses */
+export function parseParentPid(stat: string): number | undefined {
+	const rest = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+	const ppid = Number(rest[1]);
+	return Number.isInteger(ppid) ? ppid : undefined;
 }

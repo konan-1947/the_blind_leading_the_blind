@@ -39,7 +39,8 @@ export function registerAiCliBridgeCommands(): void {
 		if (key !== undefined) {
 			diffService.recordWrite(file, key);
 		}
-		const content = watcher.baselineOf(file);
+		// Written already: its baseline, open editor or git index has the content before. Not yet: the disk has it.
+		const content = alreadyWritten ? await watcher.baselineBeforeWrite(file) : watcher.baselineOf(file);
 		if (alreadyWritten && content === undefined) {
 			return;
 		}

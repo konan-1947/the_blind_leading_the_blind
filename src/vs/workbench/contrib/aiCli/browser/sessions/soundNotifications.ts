@@ -3,6 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { Event } from '../../../../../base/common/event.js';
 import { Disposable } from '../../../../../base/common/lifecycle.js';
 import { isWindows } from '../../../../../base/common/platform.js';
 import { AcknowledgeDocCommentsToken, IAccessibilitySignalService, Sound } from '../../../../../platform/accessibilitySignal/browser/accessibilitySignalService.js';
@@ -63,8 +64,13 @@ export class AiCliSoundNotifications extends Disposable implements IWorkbenchCon
 		super();
 		this.states = statesOf(this.sessions.rows());
 		this._register(this.sessions.onDidChange(() => this.update()));
-		if (isWindows) {
-			void this.removeLegacyHooks();
+		// Done in a host started for something else: a fresh profile must not start one for it
+		if (isWindows && !this.storageService.getBoolean(LEGACY_HOOKS_REMOVED_KEY, StorageScope.APPLICATION, false)) {
+			if (this.hostService.started) {
+				void this.removeLegacyHooks();
+			} else {
+				this._register(Event.once(this.hostService.onDidStart)(() => void this.removeLegacyHooks()));
+			}
 		}
 	}
 

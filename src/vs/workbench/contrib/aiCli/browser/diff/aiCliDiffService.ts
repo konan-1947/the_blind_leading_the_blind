@@ -147,7 +147,8 @@ const ATTRIBUTION_KEY = 'aiCli.attribution';
 const IMPORTED_KEY = 'aiCli.legacyImported';
 
 /** First save after a quiet spell runs at once, later ones in a burst are merged (issue #37, HOT-2). */
-const SAVE_DELAY_MS = 500;
+/** Pending snapshots are saved at most this often (and at shutdown) */
+const SAVE_DELAY_MS = 2000;
 
 interface IStoredSnapshot {
 	content: string;
@@ -189,6 +190,11 @@ export class AiCliDiffService extends Disposable implements IAiCliDiffService {
 	private readonly diffsChangedSoon = this._register(new RunOnceScheduler(() => this._onDidChangeDiffs.fire(), 100));
 	private readonly attributionChangedSoon = this._register(new RunOnceScheduler(() => this._onDidChangeAttribution.fire(), 200));
 	private readonly saveSoon = this._register(new RunOnceScheduler(() => this.saveNow(), SAVE_DELAY_MS));
+	/**
+	 * Each snapshot's JSON as last saved, by the snapshot object (they are immutable): a save
+	 * serializes only the snapshots that changed since, not every pending file's whole content.
+	 */
+	private readonly serialized = new WeakMap<IAiCliBaseline, string>();
 	private lastSaveAt = 0;
 
 	constructor(
@@ -302,11 +308,18 @@ export class AiCliDiffService extends Disposable implements IAiCliDiffService {
 		if (this.baselines.size === 0) {
 			this.storageService.remove(SNAPSHOTS_KEY, StorageScope.WORKSPACE);
 		} else {
-			const obj: Record<string, IStoredSnapshot> = {};
+			// The JSON of `Record<uri, IStoredSnapshot>`, from the entries' cached JSON
+			const entries: string[] = [];
 			for (const [file, baseline] of this.baselines) {
-				obj[file.toString()] = { content: baseline.content, fileExistedBefore: baseline.existedBefore };
+				let json = this.serialized.get(baseline);
+				if (json === undefined) {
+					const stored: IStoredSnapshot = { content: baseline.content, fileExistedBefore: baseline.existedBefore };
+					json = JSON.stringify(stored);
+					this.serialized.set(baseline, json);
+				}
+				entries.push(`${JSON.stringify(file.toString())}:${json}`);
 			}
-			this.storageService.store(SNAPSHOTS_KEY, JSON.stringify(obj), StorageScope.WORKSPACE, StorageTarget.MACHINE);
+			this.storageService.store(SNAPSHOTS_KEY, `{${entries.join(',')}}`, StorageScope.WORKSPACE, StorageTarget.MACHINE);
 		}
 		this.ledger.save(this.pendingKeys());
 	}

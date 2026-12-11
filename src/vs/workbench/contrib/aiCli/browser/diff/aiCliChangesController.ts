@@ -109,6 +109,11 @@ export class AiCliChangesController extends Disposable implements IEditorContrib
 	private file: URI | undefined;
 	private original: string[] = [];
 	private _hunks: readonly DetailedLineRangeMapping[] = [];
+	/**
+	 * What `_hunks` were computed from: an update for anything else (a mode, layout, conflict or
+	 * attribution change) reuses them instead of diffing the file again on the main thread.
+	 */
+	private computedFor: { readonly model: ITextModel; readonly versionId: number; readonly baseline: string } | undefined;
 	private blocks: IChangeBlock[] = [];
 	private header: AiCliChangesHeader | undefined;
 	private hunkBar: AiCliHunkBar | undefined;
@@ -243,8 +248,13 @@ export class AiCliChangesController extends Disposable implements IEditorContrib
 			return;
 		}
 		this.file = model.uri;
-		this.original = toLf(baseline.content).split('\n');
-		this._hunks = computeHunks(this.original, model.getLinesContent());
+		const versionId = model.getVersionId();
+		const computed = this.computedFor;
+		if (!computed || computed.model !== model || computed.versionId !== versionId || computed.baseline !== baseline.content) {
+			this.original = toLf(baseline.content).split('\n');
+			this._hunks = computeHunks(this.original, model.getLinesContent());
+			this.computedFor = { model, versionId, baseline: baseline.content };
+		}
 		this.blocks = this.showsDiff() ? changeBlocks(this._hunks, model.getLineCount()) : [];
 		if (this.navIndex >= this.blocks.length) {
 			this.navIndex = -1;
@@ -263,6 +273,7 @@ export class AiCliChangesController extends Disposable implements IEditorContrib
 		this.unlock();
 		this.file = undefined;
 		this._hunks = [];
+		this.computedFor = undefined;
 		this.blocks = [];
 		this.original = [];
 		this.pendingKey.set(false);

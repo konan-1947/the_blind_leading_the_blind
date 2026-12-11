@@ -13,7 +13,11 @@ import { InstantiationType, registerSingleton } from '../../../../platform/insta
 import { ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
 import { INotificationService } from '../../../../platform/notification/common/notification.js';
 import { AiCliSetting } from '../common/aiCliConfiguration.js';
-import { AI_CLI_HOST_READ_COMMIT, IAiCliHostService } from '../common/aiCliHostService.js';
+import { AI_CLI_HOST_GIT_STATUS, AI_CLI_HOST_READ_COMMIT, AI_CLI_HOST_READ_GIT_INDEX, IAiCliHostService } from '../common/aiCliHostService.js';
+import { IAiCliWorkspaceWatcher } from '../browser/watcher/aiCliWorkspaceWatcher.js';
+import { Disposable, DisposableStore } from '../../../../base/common/lifecycle.js';
+import { AGENT_CLIS } from '../../../../platform/aiCli/common/agentClis.js';
+import { ITerminalInstance, ITerminalService } from '../../terminal/browser/terminal.js';
 import { AI_CLI_RENDERER_PING } from '../../../../platform/aiCli/common/aiCliHost.js';
 import { AiCliHostService } from './aiCliHostService.js';
 import '../browser/claudeUi/claudeUiCommands.js';
@@ -62,7 +66,7 @@ registerAgentAreaPopups();
 registerAgentSideViews();
 registerWorkbenchContribution2(AiCliAgentViewBadge.ID, AiCliAgentViewBadge, WorkbenchPhase.AfterRestored);
 registerSingleton(IAiCliAgentPopups, AiCliAgentPopups, InstantiationType.Delayed);
-registerWorkbenchContribution2(AiCliSessionsBadge.ID, AiCliSessionsBadge, WorkbenchPhase.BlockRestore);
+registerWorkbenchContribution2(AiCliSessionsBadge.ID, AiCliSessionsBadge, WorkbenchPhase.AfterRestored);
 registerWorkbenchContribution2(AiCliTerminalColors.ID, AiCliTerminalColors, WorkbenchPhase.BlockRestore);
 registerWorkbenchContribution2(AiCliIntroduceStartup.ID, AiCliIntroduceStartup, WorkbenchPhase.Eventually);
 
@@ -73,6 +77,48 @@ CommandsRegistry.registerCommand(AI_CLI_RENDERER_PING, () => true);
 CommandsRegistry.registerCommand(AI_CLI_HOST_READ_COMMIT, async (accessor, folder: string, sha: string, only: readonly string[]) => {
 	return (await accessor.get(IAiCliHostService).host()).readCommit(folder, sha, only);
 });
+
+/** Internal: the files changed against the git index (see IAiCliHost.gitStatus); used by the workspace watcher when it starts. */
+CommandsRegistry.registerCommand(AI_CLI_HOST_GIT_STATUS, async (accessor, folder: string) => {
+	return (await accessor.get(IAiCliHostService).host()).gitStatus(folder);
+});
+
+/** Internal: files' git index content (see IAiCliHost.readGitIndex); the workspace watcher's content before a write. */
+CommandsRegistry.registerCommand(AI_CLI_HOST_READ_GIT_INDEX, async (accessor, files: readonly string[]) => {
+	return (await accessor.get(IAiCliHostService).host()).readGitIndex(files);
+});
+
+/** An agent CLI's name as a word of a terminal title (the process name, or the title the CLI sets) */
+const AGENT_CLI_TITLE = new RegExp(`(^|[^\\w-])(${AGENT_CLIS.map(agent => agent.command).join('|')})([^\\w-]|$)`, 'i');
+
+/**
+ * AI is in use: the AI CLI host runs, or a terminal runs an agent CLI. The workspace watcher
+ * starts then (if an outside write did not start it already), before the agent writes anything.
+ */
+class AiCliWorkspaceWatcherActivation extends Disposable implements IWorkbenchContribution {
+	static readonly ID = 'workbench.contrib.aiCli.workspaceWatcherActivation';
+	constructor(
+		@IAiCliHostService hostService: IAiCliHostService,
+		@IAiCliWorkspaceWatcher watcher: IAiCliWorkspaceWatcher,
+		@ITerminalService terminalService: ITerminalService,
+	) {
+		super();
+		const runsAgent = (instance: ITerminalInstance) => AGENT_CLI_TITLE.test(instance.title) || AGENT_CLI_TITLE.test(instance.shellLaunchConfig.executable ?? '');
+		if (hostService.started || terminalService.instances.some(runsAgent)) {
+			watcher.activate();
+			return;
+		}
+		const store = this._register(new DisposableStore());
+		const activate = () => {
+			store.dispose();
+			watcher.activate();
+		};
+		store.add(hostService.onDidStart(activate));
+		store.add(terminalService.onAnyInstanceTitleChange(instance => runsAgent(instance) && activate()));
+		store.add(terminalService.onDidCreateInstance(instance => runsAgent(instance) && activate()));
+	}
+}
+registerWorkbenchContribution2(AiCliWorkspaceWatcherActivation.ID, AiCliWorkspaceWatcherActivation, WorkbenchPhase.AfterRestored);
 
 
 registerAction2(class PingAiCliHostAction extends Action2 {

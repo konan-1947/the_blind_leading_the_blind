@@ -26,8 +26,9 @@ const commonResourcePatterns = [
 	'vs/workbench/browser/media/code-icon.svg',
 	'vs/workbench/browser/parts/editor/media/letterpress*.svg',
 	'vs/workbench/contrib/chat/browser/widget/media/chatPet/**/*.{gif,png}',
-	// AI CLI agent area popups: the cat of Pending files, the Introduce slides (loaded with FileAccess)
-	'vs/workbench/contrib/aiCli/browser/agentArea/media/**/*.png',
+	// AI CLI agent area: the cat of Pending files, the Introduce slides and the side bar's Agent
+	// view icon (agent-view.svg), all loaded with FileAccess
+	'vs/workbench/contrib/aiCli/browser/agentArea/media/**/*.{png,svg}',
 ];
 
 // Resources for desktop target
