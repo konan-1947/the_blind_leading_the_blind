@@ -304,5 +304,4 @@ export class LanguageDetectionWorkerClient extends Disposable {
 	}
 }
 
-// For now we use Eager until we handle keeping track of history better.
-registerSingleton(ILanguageDetectionService, LanguageDetectionService, InstantiationType.Eager);
+registerSingleton(ILanguageDetectionService, LanguageDetectionService, InstantiationType.Delayed);
