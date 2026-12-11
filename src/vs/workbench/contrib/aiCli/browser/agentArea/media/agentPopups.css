@@ -606,3 +606,47 @@
 
 .monaco-workbench .aicli-popup.aicli-sessions-menu.aicli-in-view { padding: 0; }
 .monaco-workbench .aicli-popup.aicli-in-view .aicli-popup-head { display: none; }
+
+/* ---- The "+" menu (addTabMenu.ts): the extension's launcher menu (terminalHtml.ts .agent-menu) ---- */
+
+.monaco-workbench .aicli-agent-menu {
+	position: fixed;
+	z-index: 50;
+	min-width: 220px;
+	max-width: calc(100vw - 16px);
+	padding: 6px;
+	box-sizing: border-box;
+	background: var(--vscode-menu-background, var(--vscode-editorWidget-background, var(--vscode-sideBar-background)));
+	color: var(--vscode-menu-foreground, var(--vscode-foreground));
+	border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, rgba(128, 128, 128, 0.35)));
+	border-radius: 10px;
+	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+	font-family: var(--vscode-font-family);
+	font-size: 13px;
+}
+.monaco-workbench .aicli-agent-menu .agent-menu-label { padding: 6px 10px 4px; font-size: 11px; opacity: 0.6; }
+.monaco-workbench .aicli-agent-menu .agent-menu-sep { height: 1px; margin: 6px 4px; background: var(--vscode-menu-separatorBackground, rgba(128, 128, 128, 0.3)); }
+.monaco-workbench .aicli-agent-menu .agent-item {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	padding: 7px 10px;
+	border: none;
+	border-radius: 7px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+.monaco-workbench .aicli-agent-menu .agent-item:hover:not(:disabled),
+.monaco-workbench .aicli-agent-menu .agent-item:focus-visible {
+	background: var(--vscode-menu-selectionBackground, var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.2)));
+	color: var(--vscode-menu-selectionForeground, inherit);
+	outline: none;
+}
+.monaco-workbench .aicli-agent-menu .agent-item:disabled { opacity: 0.45; cursor: default; }
+.monaco-workbench .aicli-agent-menu .agent-item .agent-icon { flex: 0 0 18px; display: inline-flex; align-items: center; justify-content: center; }
+.monaco-workbench .aicli-agent-menu .agent-item .agent-name { flex: 1 1 auto; }
+.monaco-workbench .aicli-agent-menu .agent-item .agent-hint { flex: 0 0 auto; font-size: 12px; opacity: 0.6; }

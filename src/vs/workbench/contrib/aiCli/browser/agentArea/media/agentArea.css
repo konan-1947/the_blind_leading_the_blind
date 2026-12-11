@@ -137,12 +137,16 @@
 
 /* "+" right after the last tab */
 .monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tabs-bar-add-tab {
-	position: static !important;
+	/* Right after the last tab; when the tabs overflow, it stays at the right end of the strip */
+	position: sticky !important;
+	right: 0;
+	z-index: 2;
 	align-self: center !important;
 	height: 26px !important;
 	min-height: 26px !important;
 	margin: 0 !important;
-	background: transparent !important;
+	padding-left: 2px;
+	background: var(--vscode-sideBar-background) !important;
 }
 
 .monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .tabs-container > .tabs-bar-add-tab::before,

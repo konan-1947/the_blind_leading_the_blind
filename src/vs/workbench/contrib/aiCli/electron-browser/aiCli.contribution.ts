@@ -31,6 +31,7 @@ import { AiCliAgentPopups, AiCliSessionsBadge, AiCliTerminalColors, IAiCliAgentP
 import { AiCliAgentViewBadge, registerAgentSideViews } from '../browser/agentArea/agentSideViews.js';
 import { AiCliIntroduceStartup } from '../browser/agentArea/introducePopup.js';
 import { AiCliAgentTerminalProfiles, registerAgentAreaAddTabMenu } from '../browser/agentArea/agentTerminals.js';
+import { registerAgentAreaAddTabMenuRenderer } from '../browser/agentArea/addTabMenu.js';
 import { AiCliTabStatus, AiCliTabStatusContribution, IAiCliTabStatus, registerTerminalTabStatus } from '../browser/agentArea/tabStatus.js';
 
 registerSingleton(IAiCliHostService, AiCliHostService, InstantiationType.Delayed);
@@ -52,6 +53,8 @@ registerSingleton(IAiCliTabStatus, AiCliTabStatus, InstantiationType.Delayed);
 registerWorkbenchContribution2(AiCliTabStatusContribution.ID, AiCliTabStatusContribution, WorkbenchPhase.AfterRestored);
 registerWorkbenchContribution2(AiCliAgentTerminalProfiles.ID, AiCliAgentTerminalProfiles, WorkbenchPhase.AfterRestored);
 registerAgentAreaAddTabMenu();
+// Drawn as the extension's launcher menu
+registerAgentAreaAddTabMenuRenderer();
 registerAgentAreaButtons();
 // Their popups (Sessions with its badge, Pending files, Settings, Introduce), and Settings' terminal colours
 registerAgentAreaPopups();

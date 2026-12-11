@@ -26,6 +26,7 @@ prompt cho Claude.
 | N10 | Chia pane, kéo tab giữa các group | Như editor của core; mỗi group có hàng tab và "+" riêng | | | |
 | N11 | Icon "Agent" trên activity bar | View Sessions và Pending Files ở thanh bên, cùng nội dung với popup; bấm session thì tab của nó lên trước, bấm file thì mở file; badge đếm file pending, cập nhật ngay | ✓ 2026-12-11 | | |
 | N12 | Hai group, reload, rồi bấm vào group bên trái | Các nút Sessions, Pending, Introduce, Settings vẫn ở group trên cùng bên phải và bấm được | ✓ 2026-12-11 | | |
+| N13 | Nút "+": menu, phím 1–9, mũi tên, Esc, bấm "+" lần nữa; nhiều tab tràn hàng | Menu giống extension (icon terminal/Clawd, ô chữ màu của agent, số 1–9, "not installed" mờ bên phải); phím số mở agent; "+" luôn ở mép phải khi tab tràn | ✓ 2026-12-11 | | |
 
 ## CP13: giao diện cũ của extension (chạy lại 2026-12-10, đã bỏ ở CP14)
 
