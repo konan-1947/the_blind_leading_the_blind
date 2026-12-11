@@ -42,11 +42,13 @@ export interface IExternalBatchTarget {
  * `gitdir:` for worktrees and submodules).
  *
  * - HEAD content changes (branch switch, checkout of another ref): the pending
- *   baselines belong to the old branch, so everything pending is cleared and
- *   the watcher rebuilds its baselines. HEAD is stored per folder, so a switch
+ *   baselines belong to the old branch, so everything pending is cleared, and
+ *   for a few seconds the files git writes only refresh their own baselines
+ *   (never a rescan of the workspace). HEAD is stored per folder, so a switch
  *   made while the window was closed is noticed at startup.
  * - Reflog says pull / merge / rebase / reset: a git batch on the same branch;
- *   the watcher drops burst-held writes and rebuilds, pending files stay.
+ *   the watcher drops burst-held writes and the files git writes only refresh
+ *   their baselines, pending files stay.
  * - Reflog says commit, in Agent mode's Watch style: committed content
  *   becomes the baseline of the committed files.
  *

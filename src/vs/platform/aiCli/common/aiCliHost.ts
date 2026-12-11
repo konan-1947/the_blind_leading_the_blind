@@ -43,6 +43,16 @@ export interface IAiCliCommittedFile {
 	readonly content: string | null;
 }
 
+/** What `git status` says of a repository (and those nested in it): see `IAiCliHost.gitStatus`. */
+export interface IAiCliGitStatus {
+	/** The repository's top folder */
+	readonly root: string;
+	/** Files whose working tree content differs from the index: modified, untracked (absolute paths) */
+	readonly changed: readonly string[];
+	/** Tracked files missing from the working tree (absolute paths) */
+	readonly deleted: readonly string[];
+}
+
 /**
  * The AI CLI host: a Node process for what needs Node (spawning CLIs, git, `~/.claude`, `/proc`).
  * Every method must be callable over IPC (`ProxyChannel`): arguments and results are plain data.
@@ -143,6 +153,18 @@ export interface IAiCliHost {
 	 * `folder`, with their content at that commit. Rejects when git fails.
 	 */
 	readCommit(folder: string, sha: string, only: readonly string[]): Promise<IAiCliCommittedFile[]>;
+
+	/**
+	 * The files of the repository holding `folder` (and those nested in it) whose working tree
+	 * differs from the index; undefined when it is not a git repository or git fails.
+	 */
+	gitStatus(folder: string): Promise<IAiCliGitStatus | undefined>;
+
+	/**
+	 * Each file's content in the index of its repository as git checks it out (absolute paths);
+	 * null for a file not in an index.
+	 */
+	readGitIndex(files: readonly string[]): Promise<(string | null)[]>;
 
 	/** The Claude Code CLI to run; `configured` is the `aiCli.claude.cliPath` setting. */
 	locateClaudeCli(configured: string): Promise<IClaudeCliLocation | undefined>;

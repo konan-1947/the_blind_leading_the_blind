@@ -9,6 +9,10 @@ import { IAiCliHost, IAiCliHostPong } from '../../../../platform/aiCli/common/ai
 
 /** Command `(folder, sha, only: string[]) => IAiCliCommittedFile[]`, registered only where the host runs (desktop). */
 export const AI_CLI_HOST_READ_COMMIT = '_aiCli.host.readCommit';
+/** Command `(folder) => IAiCliGitStatus | undefined`, registered only where the host runs (desktop): see IAiCliHost.gitStatus. */
+export const AI_CLI_HOST_GIT_STATUS = '_aiCli.host.gitStatus';
+/** Command `(files: string[]) => (string | null)[]`, registered only where the host runs (desktop): see IAiCliHost.readGitIndex. */
+export const AI_CLI_HOST_READ_GIT_INDEX = '_aiCli.host.readGitIndex';
 
 export const IAiCliHostService = createDecorator<IAiCliHostService>('aiCliHostService');
 

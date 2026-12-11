@@ -13,11 +13,12 @@ import { LogLevel } from '../../log/common/log.js';
 import { homedir } from 'os';
 import { FileAccess } from '../../../base/common/network.js';
 import { dirname, join } from '../../../base/common/path.js';
-import { AI_CLI_RENDERER_PING, IAiCliClaudeUiMessage, IAiCliClaudeUiState, IAiCliClaudeUiTabActivity, IAiCliClaudeUiTabRequest, IAiCliCommittedFile, IAiCliHost, IAiCliHostLogMessage, IAiCliHostPong, IClaudeCliLocation, IClaudeProcessUpdate, IClaudeSubSessionMail } from '../common/aiCliHost.js';
+import { AI_CLI_RENDERER_PING, IAiCliClaudeUiMessage, IAiCliClaudeUiState, IAiCliClaudeUiTabActivity, IAiCliClaudeUiTabRequest, IAiCliCommittedFile, IAiCliGitStatus, IAiCliHost, IAiCliHostLogMessage, IAiCliHostPong, IClaudeCliLocation, IClaudeProcessUpdate, IClaudeSubSessionMail } from '../common/aiCliHost.js';
 import { ClaudeUiBackend } from './claude/claudeUiBackend.js';
 import { locateClaudeCli } from './claudeCliLocator.js';
 import { IAiCliRendererResponse, RendererRequests } from '../common/rendererRequests.js';
 import { readCommit } from './gitCommitReader.js';
+import { gitStatus, readGitIndex } from './gitBaselines.js';
 import { ClaudeProcessWatcher } from './claudeProcesses.js';
 import { IAiCliOmpEvent, IAiCliOmpStart, IAiCliOmpUp } from '../common/omp.js';
 import { OmpTabs } from './omp/ompTabs.js';
@@ -56,6 +57,14 @@ export class AiCliHost extends Disposable implements IAiCliHost {
 
 	readCommit(folder: string, sha: string, only: readonly string[]): Promise<IAiCliCommittedFile[]> {
 		return readCommit(this.env, folder, sha, only);
+	}
+
+	gitStatus(folder: string): Promise<IAiCliGitStatus | undefined> {
+		return gitStatus(this.env, folder);
+	}
+
+	readGitIndex(files: readonly string[]): Promise<(string | null)[]> {
+		return readGitIndex(this.env, files);
 	}
 
 	async locateClaudeCli(configured: string): Promise<IClaudeCliLocation | undefined> {
