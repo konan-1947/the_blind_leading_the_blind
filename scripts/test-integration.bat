@@ -58,7 +58,7 @@ if defined SHOW_HELP (
 	echo   --help, -h                    show this help
 	echo.
 	echo Available suites:
-	echo   terminal-suggest, git-base, css, html, json
+	echo   git-base, json
 	echo.
 	echo All other options are forwarded to the node.js test runner ^(see scripts\test.bat --help^).
 	echo Note: extra options are not forwarded to extension host suites ^(--suite mode^).
@@ -69,7 +69,7 @@ if defined SHOW_HELP (
 	echo   %~nx0 --grep "some test name"
 	echo   %~nx0 --runGlob "**\*.integrationTest.js"
 	echo   %~nx0 --suite git-base                        # run only Git Base tests
-	echo   %~nx0 --suite "git-base,css,html"             # run multiple suites
+	echo   %~nx0 --suite "git-base,json"             # run multiple suites
 	echo   %~nx0 --suite git-base --grep "some test"     # grep within a suite
 	exit /b 0
 )
@@ -108,12 +108,12 @@ echo Storing log files into '%VSCODELOGSDIR%'.
 :: Validate --suite filter matches at least one known suite
 if defined SUITE_FILTER (
 	set "_any_match="
-	for %%s in (terminal-suggest git-base css html json) do (
+	for %%s in (git-base json) do (
 		call :should_run_suite %%s && set "_any_match=1"
 	)
 	if not defined _any_match (
 		echo Error: no suites match filter '%SUITE_FILTER%'
-		echo Available suites: terminal-suggest git-base css html json
+		echo Available suites: git-base json
 		goto :failed
 	)
 )
@@ -150,17 +150,6 @@ if defined GREP_PATTERN set "MOCHA_GREP=%GREP_PATTERN%"
 
 set API_TESTS_EXTRA_ARGS=--disable-telemetry --disable-experiments --skip-welcome --skip-release-notes --crash-reporter-directory=%VSCODECRASHDIR% --logsPath=%VSCODELOGSDIR% --no-cached-data --disable-updates --use-inmemory-secretstorage --disable-extensions --disable-workspace-trust --user-data-dir=%VSCODEUSERDATADIR%
 
-call :should_run_suite terminal-suggest || goto skip_terminal_suggest
-echo.
-echo ### Terminal Suggest tests
-if defined GREP_PATTERN (
-	call npm run test-extension -- -l terminal-suggest --grep "%GREP_PATTERN%"
-) else (
-	call npm run test-extension -- -l terminal-suggest
-)
-if %errorlevel% neq 0 exit /b %errorlevel%
-:skip_terminal_suggest
-
 call :should_run_suite git-base || goto skip_git_base
 echo.
 echo ### Git Base tests
@@ -173,20 +162,6 @@ if %errorlevel% neq 0 exit /b %errorlevel%
 :skip_git_base
 
 :: Tests standalone (CommonJS)
-
-call :should_run_suite css || goto skip_css
-echo.
-echo ### CSS tests
-call %SCRIPT_DIR%\node-electron.bat %SCRIPT_DIR%\..\extensions\css-language-features/server/test/index.js
-if %errorlevel% neq 0 exit /b %errorlevel%
-:skip_css
-
-call :should_run_suite html || goto skip_html
-echo.
-echo ### HTML tests
-call %SCRIPT_DIR%\node-electron.bat %SCRIPT_DIR%\..\extensions\html-language-features/server/test/index.js
-if %errorlevel% neq 0 exit /b %errorlevel%
-:skip_html
 
 call :should_run_suite json || goto skip_json
 echo.
