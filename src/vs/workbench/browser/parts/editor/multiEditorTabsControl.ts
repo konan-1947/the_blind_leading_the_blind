@@ -35,7 +35,7 @@ import { INotificationService } from '../../../../platform/notification/common/n
 import { MergeGroupMode, IMergeGroupOptions } from '../../../services/editor/common/editorGroupsService.js';
 import { addDisposableListener, EventType, EventHelper, Dimension, scheduleAtNextAnimationFrame, findParentWithClass, clearNode, DragAndDropObserver, isMouseEvent, getWindow, ModifierKeyEmitter, $, isHTMLElement, getTotalWidth, getContentWidth } from '../../../../base/browser/dom.js';
 import { localize } from '../../../../nls.js';
-import { alwaysShownEditorActionIds, CONNECTED_EDITOR_TABS_SELECTOR, IEditorGroupMenuIds, IEditorGroupsView, EditorServiceImpl, IEditorGroupView, IInternalEditorOpenOptions, IEditorPartsView, prepareMoveCopyEditors } from './editor.js';
+import { alwaysShownEditorActionIds, CONNECTED_EDITOR_TABS_SELECTOR, editorTabsHook, IEditorTabsBarDecoration, IEditorGroupMenuIds, IEditorGroupsView, EditorServiceImpl, IEditorGroupView, IInternalEditorOpenOptions, IEditorPartsView, prepareMoveCopyEditors } from './editor.js';
 import { CloseEditorTabAction, CloseOtherEditorTabsInGroupAction, UnpinEditorAction } from './editorActions.js';
 import { assertReturnsAllDefined, assertReturnsDefined } from '../../../../base/common/types.js';
 import { IEditorService } from '../../../services/editor/common/editorService.js';
@@ -108,6 +108,8 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 	private static readonly MOUSE_WHEEL_DISTANCE_THRESHOLD = 1.5;
 
 	private titleContainer: HTMLElement | undefined;
+	/** Fork hook: what `editorTabsHook.decorateTabsBar` added to the tab bar */
+	private tabsBarDecoration: IEditorTabsBarDecoration | undefined;
 	private tabsAndActionsContainer: HTMLElement | undefined;
 	private editorToolbarsContainer: HTMLElement | undefined;
 	private stickyTabsBackground: HTMLElement | undefined;
@@ -299,6 +301,12 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 		this.tabsAndActionsContainer.appendChild(this.editorToolbarsContainer);
 		this.createEditorActionsToolBar(this.editorToolbarsContainer, ['editor-actions']);
 
+		// Fork hook: a product's additions to the tab bar (the AI CLI agent area's narrow "Tabs" button)
+		this.tabsBarDecoration = editorTabsHook?.decorateTabsBar?.(this.groupView, parent, this.tabsAndActionsContainer);
+		if (this.tabsBarDecoration) {
+			this._register(this.tabsBarDecoration);
+		}
+
 		// Set tabs control visibility
 		this.updateTabsControlVisibility();
 
@@ -440,6 +448,11 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 					if ((<GestureEvent>e).initialTarget !== tabsContainer) {
 						return; // ignore if target is not tabs container
 					}
+				}
+
+				// Fork hook: no new untitled file (the AI CLI agent area)
+				if (editorTabsHook?.plainMouse) {
+					return;
 				}
 
 				EventHelper.stop(e);
@@ -1184,6 +1197,11 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 			if (e.button === 1 /* Middle Button*/) {
 				EventHelper.stop(e, true /* for https://github.com/microsoft/vscode/issues/56715 */);
 
+				// Fork hook: middle click closes no tab (the AI CLI agent area)
+				if (editorTabsHook?.plainMouse) {
+					return;
+				}
+
 				const editor = this.tabsModel.getEditorByIndex(tabIndex);
 				if (editor) {
 					if (editor.hasCapability(EditorInputCapabilities.CannotClose) || preventEditorClose(this.tabsModel, editor, EditorCloseMethod.MOUSE, this.groupsView.partOptions)) {
@@ -1260,6 +1278,11 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 					EventHelper.stop(e);
 				} else if ((<GestureEvent>e).tapCount !== 2) {
 					return; // ignore single taps
+				}
+
+				// Fork hook: double click pins and maximizes nothing (the AI CLI agent area)
+				if (editorTabsHook?.plainMouse) {
+					return;
 				}
 
 				const editor = this.tabsModel.getEditorByIndex(tabIndex);
@@ -1854,20 +1877,29 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 			tabContainer.setAttribute('aria-description', '');
 		}
 
+		// Fork hook: a product's own name, hover, icon and classes (the AI CLI agent area)
+		const override = editorTabsHook?.tabLabel?.(editor);
+		if (override?.name !== undefined) {
+			name = override.name;
+		}
+		if (override?.description !== undefined) {
+			description = override.description;
+		}
+
 		// Label
 		const resource = EditorResourceAccessor.getOriginalUri(editor, { supportSideBySide: SideBySideEditor.PRIMARY });
 		tabLabelWidget.setResource(
 			{ name, description, resource: EditorResourceAccessor.getOriginalUri(editor, { supportSideBySide: SideBySideEditor.BOTH }) },
 			{
-				title: this.getHoverTitle(editor),
-				extraClasses: coalesce(['tab-label', fileDecorationBadges ? 'tab-label-has-badge' : undefined].concat(editor.getLabelExtraClasses())),
+				title: override?.title ?? this.getHoverTitle(editor),
+				extraClasses: coalesce(['tab-label', fileDecorationBadges ? 'tab-label-has-badge' : undefined].concat(editor.getLabelExtraClasses(), override?.extraClasses ?? [])),
 				italic: !this.tabsModel.isPinned(editor),
 				forceLabel,
 				fileDecorations: {
 					colors: fileDecorationColors,
 					badges: fileDecorationBadges
 				},
-				icon: editor.getIcon(),
+				icon: override?.icon ?? editor.getIcon(),
 				hideIcon: options.showIcons === false,
 				namePrefix,
 			}
@@ -2029,6 +2061,9 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 
 		// Remember dimensions that we get
 		Object.assign(this.dimensions, dimensions);
+
+		// Fork hook: a product's additions to the tab bar follow the group's width
+		this.tabsBarDecoration?.layout?.(dimensions.container.width);
 
 		if (this.visible) {
 			if (!this.layoutScheduler.value) {

@@ -78,6 +78,11 @@ class TerminalTabStatusClasses implements ITerminalEditorLabelClassProvider {
 
 const terminalTabStatus = new TerminalTabStatusClasses();
 
+/** Terminal editors draw their tab labels again (their names and icons in the agent area changed, tabStrip.ts) */
+export function refreshTerminalTabLabels(): void {
+	terminalTabStatus.changed();
+}
+
 /** Lets terminal editors show the status of the session in them. Called before the editors restore. */
 export function registerTerminalTabStatus(): void {
 	TerminalEditorInput.extraLabelClassProvider = terminalTabStatus;
