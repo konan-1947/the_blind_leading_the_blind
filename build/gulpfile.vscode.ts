@@ -41,8 +41,16 @@ const rcedit = promisify(rceditCallback);
 const root = path.dirname(import.meta.dirname);
 const commit = getVersion(root);
 
-const isCI = !!process.env['CI'] || !!process.env['BUILD_ARTIFACTSTAGINGDIRECTORY'] || !!process.env['GITHUB_WORKSPACE'];
-const stripSourceMapsInPackagingTasks = isCI;
+// Source maps are not needed at runtime and account for well over 100MB of the
+// packaged app (the workbench bundle map alone is ~50MB). Always strip them from
+// packaging tasks; set `TBLTB_KEEP_SOURCEMAPS=1` to keep them for debugging a
+// packaged build.
+const stripSourceMapsInPackagingTasks = process.env['TBLTB_KEEP_SOURCEMAPS'] !== '1';
+
+// Chromium UI locales shipped in `locales/*.pak` (Linux/Windows). Chromium falls
+// back to en-US when the system locale has no pak, so only ship what we need.
+// en-US is mandatory: Chromium refuses to start without it.
+const keptChromiumLocales = new Set(['en-US', 'vi']);
 
 task.task(task.define('core-ci', task.series(
 	checkApiProposalNamesTask,
@@ -129,7 +137,7 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
 		const extensions = gulp.src(['.build/extensions/**', ...platformSpecificBuiltInExtensionsExclusions], { base: '.build', dot: true });
 
 		const sourceFilterPattern = stripSourceMapsInPackagingTasks
-			? ['**', '!**/*.{js,css}.map']
+			? ['**', '!**/*.map']
 			: ['**'];
 		const sources = es.merge(src, extensions)
 			.pipe(filter(sourceFilterPattern, { dot: true }));
@@ -184,7 +192,7 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
 
 		const depFilterPattern = ['**', `!**/${config.version}/**`, '!**/bin/darwin-arm64-87/**', '!**/package-lock.json', '!**/yarn.lock'];
 		if (stripSourceMapsInPackagingTasks) {
-			depFilterPattern.push('!**/*.{js,css}.map');
+			depFilterPattern.push('!**/*.map');
 		}
 
 		const cleanedDeps = gulp.src(dependenciesSrc, { base: '.', dot: true })
@@ -303,7 +311,14 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
 				'!version',
 				...(platform === 'darwin' ? ['!**/Contents/Applications', '!**/Contents/Applications/**'] : []),
 				...(platform === 'win32' ? ['!**/electron_proxy.exe'] : []),
-			], { dot: true }));
+			], { dot: true }))
+			.pipe(filter(file => {
+				if (platform === 'darwin') {
+					return true;
+				}
+				const match = /^locales[\\/]([^\\/]+)\.pak$/.exec(file.relative);
+				return !match || keptChromiumLocales.has(match[1]);
+			}));
 
 		if (platform === 'linux') {
 			result = es.merge(result, gulp.src('resources/completions/bash/code', { base: '.' })

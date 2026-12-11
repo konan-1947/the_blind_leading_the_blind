@@ -77,7 +77,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 # Known suite names (used for help text and validation)
-KNOWN_SUITES="terminal-suggest git-base css html json"
+KNOWN_SUITES="git-base json"
 
 if $HELP; then
 	echo "Usage: $0 [options]"
@@ -115,7 +115,7 @@ if $HELP; then
 	echo "  $0 --grep 'some test name'"
 	echo "  $0 --runGlob '**/editor/**/*.integrationTest.js'"
 	echo "  $0 --suite git-base                        # run only Git Base tests"
-	echo "  $0 --suite 'git-base,css,html'             # run multiple suites"
+	echo "  $0 --suite 'git-base,json'             # run multiple suites"
 	echo "  $0 --suite git-base --grep 'some test'     # grep within a suite"
 	exit 0
 fi
@@ -126,7 +126,7 @@ if [[ -n "$RUN_FILE" || -n "$RUN_GLOB" ]]; then
 fi
 
 # Check whether a given suite name matches the --suite filter.
-# Supports comma-separated patterns with shell globbing (e.g. "git*,css").
+# Supports comma-separated patterns with shell globbing (e.g. "git*,json").
 should_run_suite() {
 	if [[ -z "$SUITE_FILTER" ]]; then
 		return 0
@@ -227,12 +227,6 @@ else
 	kill_app() { killall $INTEGRATION_TEST_APP_NAME || true; }
 fi
 
-if should_run_suite terminal-suggest; then
-start_suite "Terminal Suggest tests"
-npm run test-extension -- -l terminal-suggest "${GREP_ARGS[@]}"
-kill_app
-fi
-
 if should_run_suite git-base; then
 start_suite "Git Base tests"
 npm run test-extension -- -l git-base "${GREP_ARGS[@]}"
@@ -240,16 +234,6 @@ kill_app
 fi
 
 # Tests standalone (CommonJS)
-
-if should_run_suite css; then
-start_suite "CSS tests"
-cd "$ROOT/extensions/css-language-features/server" && "$ROOT/scripts/node-electron.sh" test/index.js
-fi
-
-if should_run_suite html; then
-start_suite "HTML tests"
-cd "$ROOT/extensions/html-language-features/server" && "$ROOT/scripts/node-electron.sh" test/index.js
-fi
 
 if should_run_suite json; then
 start_suite "JSON tests"
