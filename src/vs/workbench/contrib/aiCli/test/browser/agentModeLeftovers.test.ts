@@ -9,6 +9,7 @@ import { DisposableStore } from '../../../../../base/common/lifecycle.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { ConfigurationTarget, IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { ILogService, NullLogService } from '../../../../../platform/log/common/log.js';
+import { INotificationService } from '../../../../../platform/notification/common/notification.js';
 import { InMemoryStorageService, IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
 import { TestInstantiationService } from '../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
 import { IWorkspaceContextService, WorkbenchState } from '../../../../../platform/workspace/common/workspace.js';
@@ -21,7 +22,7 @@ import { IAiCliOmpTabs } from '../../browser/omp/ompTabs.js';
 suite('AiCli Agent mode leftovers', () => {
 	const store = ensureNoDisposablesAreLeakedInTestSuite();
 
-	function setup(fill?: (storage: InMemoryStorageService) => void) {
+	function setup(fill?: (storage: InMemoryStorageService) => void, showTabs: { userLocalValue?: string; workspaceValue?: string } = {}) {
 		const disposables = store.add(new DisposableStore());
 		const storage = disposables.add(new InMemoryStorageService());
 		fill?.(storage);
@@ -29,6 +30,7 @@ suite('AiCli Agent mode leftovers', () => {
 		const config = {
 			onDidChangeConfiguration: Event.None,
 			getValue: () => undefined,
+			inspect: () => showTabs,
 			updateValue: async (key: string, value: unknown, target?: ConfigurationTarget) => { updates.push([key, value, target]); },
 		};
 		const unlocked: number[] = [];
@@ -42,7 +44,9 @@ suite('AiCli Agent mode leftovers', () => {
 		instantiation.stub(IEditorGroupsService, groups as unknown as IEditorGroupsService);
 		instantiation.stub(IWorkspaceContextService, { getWorkbenchState: () => WorkbenchState.FOLDER } as unknown as IWorkspaceContextService);
 		instantiation.stub(ILogService, new NullLogService());
-		return { instantiation, storage, updates, unlocked, disposables };
+		const notices: string[] = [];
+		instantiation.stub(INotificationService, { info: (message: string) => notices.push(message) } as unknown as INotificationService);
+		return { instantiation, storage, updates, unlocked, notices, disposables };
 	}
 
 	test('cleans up what earlier versions left: the extension\'s hidden tabs, the remembered state, the locked group, the moved view', async () => {
@@ -68,10 +72,29 @@ suite('AiCli Agent mode leftovers', () => {
 	});
 
 	test('nothing to clean up: no setting is written', async () => {
-		const { instantiation, updates, unlocked, disposables } = setup();
+		const { instantiation, updates, unlocked, notices, disposables } = setup(undefined, { userLocalValue: 'single', workspaceValue: 'multiple' });
 		await disposables.add(instantiation.createInstance(AiCliAgentModeLeftovers)).done;
 		assert.deepStrictEqual(updates, []);
 		assert.deepStrictEqual(unlocked, []);
+		assert.deepStrictEqual(notices, []);
+	});
+
+	test('showTabs none with no saved value (a workspace\'s settings file) is removed, with a notice', async () => {
+		const { instantiation, updates, notices, disposables } = setup(undefined, { workspaceValue: 'none' });
+		await disposables.add(instantiation.createInstance(AiCliAgentModeLeftovers)).done;
+		assert.deepStrictEqual(updates, [['workbench.editor.showTabs', undefined, ConfigurationTarget.WORKSPACE]]);
+		assert.strictEqual(notices.length, 1);
+		assert.ok(notices[0].includes('workspace'));
+	});
+
+	test('showTabs none in both user and workspace settings is removed from both', async () => {
+		const { instantiation, updates, notices, disposables } = setup(undefined, { userLocalValue: 'none', workspaceValue: 'none' });
+		await disposables.add(instantiation.createInstance(AiCliAgentModeLeftovers)).done;
+		assert.deepStrictEqual(updates, [
+			['workbench.editor.showTabs', undefined, ConfigurationTarget.USER_LOCAL],
+			['workbench.editor.showTabs', undefined, ConfigurationTarget.WORKSPACE],
+		]);
+		assert.ok(notices[0].includes('user and workspace'));
 	});
 
 	test('the CP13 Agent page\'s terminal tabs are dropped: nothing opens, the key is removed once', () => {
