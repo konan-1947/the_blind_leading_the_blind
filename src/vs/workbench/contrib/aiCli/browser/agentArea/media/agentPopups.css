@@ -589,3 +589,20 @@
 .monaco-workbench.aicli-terminal-colors .pane-body.integrated-terminal .terminal-outer-container {
 	background-color: var(--aicli-terminal-background) !important;
 }
+
+/* ---- The same lists in the side bar (agentSideViews.ts) ---- */
+
+.monaco-workbench .aicli-popup.aicli-in-view {
+	position: static;
+	z-index: auto;
+	max-width: none;
+	max-height: none;
+	border: none;
+	border-radius: 0;
+	box-shadow: none;
+	background: transparent;
+	color: var(--vscode-sideBar-foreground, var(--vscode-foreground));
+}
+
+.monaco-workbench .aicli-popup.aicli-sessions-menu.aicli-in-view { padding: 0; }
+.monaco-workbench .aicli-popup.aicli-in-view .aicli-popup-head { display: none; }

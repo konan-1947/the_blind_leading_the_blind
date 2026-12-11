@@ -176,7 +176,7 @@ export class AiCliAgentPopups extends Disposable implements IAiCliAgentPopups {
 
 	private popupHasFocus(): boolean {
 		const active = dom.getActiveElement();
-		return !!active && !!active.closest?.('.aicli-popup');
+		return !!active && !!active.closest?.('.aicli-popup:not(.aicli-in-view)');
 	}
 
 	/** The popup's button in the tab bar of the window, when shown */
