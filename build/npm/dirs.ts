@@ -23,7 +23,6 @@ export const dirs = [
 	'extensions/markdown-language-features',
 	'extensions/media-preview',
 	'extensions/merge-conflict',
-	'extensions/mermaid-markdown-features',
 	'extensions/references-view',
 	'extensions/search-result',
 	'extensions/simple-browser',
