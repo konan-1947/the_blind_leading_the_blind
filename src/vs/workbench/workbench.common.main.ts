@@ -287,9 +287,6 @@ import './contrib/tasks/browser/task.contribution.js';
 import './contrib/remote/common/remote.contribution.js';
 import './contrib/remote/browser/remote.contribution.js';
 
-// Emmet
-import './contrib/emmet/browser/emmet.contribution.js';
-
 // CodeEditor Contributions
 import './contrib/codeEditor/browser/codeEditor.contribution.js';
 
