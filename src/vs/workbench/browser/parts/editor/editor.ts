@@ -21,6 +21,9 @@ import { BooleanVerifier, EnumVerifier, NumberVerifier, ObjectVerifier, SetVerif
 import { IAuxiliaryWindowOpenOptions } from '../../../services/auxiliaryWindow/browser/auxiliaryWindowService.js';
 import { ContextKeyValue, IContextKey, RawContextKey } from '../../../../platform/contextkey/common/contextkey.js';
 import { coalesce } from '../../../../base/common/arrays.js';
+import { ThemeIcon } from '../../../../base/common/themables.js';
+import { URI } from '../../../../base/common/uri.js';
+import { StandardMouseEvent } from '../../../../base/browser/mouseEvent.js';
 
 export interface IEditorPartCreationOptions {
 	readonly restorePreviousState: boolean;
@@ -37,6 +40,44 @@ export const CONNECTED_EDITOR_TABS_SELECTOR = `.${CONNECTED_EDITOR_TABS_CLASS}`;
  * unless `workbench.editor.alwaysShowEditorActions` is on). The AI CLI's tab bar buttons use it.
  */
 export const alwaysShownEditorActionIds = new Set<string>();
+
+/** Fork hook: what {@link IEditorTabsHook.tabLabel} changes of a tab's label (undefined fields keep core's) */
+export interface IEditorTabLabelOverride {
+	readonly name?: string;
+	readonly description?: string;
+	/** The hover of the tab */
+	readonly title?: string;
+	readonly icon?: ThemeIcon | URI;
+	readonly extraClasses?: readonly string[];
+}
+
+/**
+ * Fork hook: a product that turns the multi-tab bar into its own tab strip (the AI CLI agent area)
+ * changes how its tabs look and behave. Unset (the default) keeps core's tab bar unchanged.
+ */
+export interface IEditorTabsHook {
+	/** Overrides of a tab's label; undefined keeps core's */
+	tabLabel?(editor: EditorInput): IEditorTabLabelOverride | undefined;
+	/** Shows the context menu of a tab instead of core's; returns false to show core's */
+	showTabContextMenu?(group: IEditorGroupView, editor: EditorInput, anchor: HTMLElement | StandardMouseEvent): boolean;
+	/** Middle click closes no tab, double clicks open no untitled file and pin or maximize nothing */
+	readonly plainMouse?: boolean;
+	/** Adds to the multi-tab bar of `group` (created with it, disposed with it) */
+	decorateTabsBar?(group: IEditorGroupView, titleContainer: HTMLElement, tabsAndActionsContainer: HTMLElement): IEditorTabsBarDecoration;
+}
+
+/** Fork hook: what {@link IEditorTabsHook.decorateTabsBar} added to a tab bar */
+export interface IEditorTabsBarDecoration extends IDisposable {
+	/** The tab bar was laid out `width` px wide (the width of its editor group) */
+	layout?(width: number): void;
+}
+
+export let editorTabsHook: IEditorTabsHook | undefined;
+
+/** Fork hook, see {@link IEditorTabsHook}. Set before the editor part is created. */
+export function setEditorTabsHook(hook: IEditorTabsHook | undefined): void {
+	editorTabsHook = hook;
+}
 
 export const DEFAULT_EDITOR_PART_OPTIONS: IEditorPartOptions = {
 	showTabs: 'multiple',

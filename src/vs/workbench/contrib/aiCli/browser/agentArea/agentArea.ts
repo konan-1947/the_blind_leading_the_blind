@@ -29,6 +29,7 @@ import { PendingPopup } from './pendingPopup.js';
 import { SessionsPopup } from './sessionsPopup.js';
 import { SettingsPopup } from './settingsPopup.js';
 import { alwaysShownEditorActionIds } from '../../../../browser/parts/editor/editor.js';
+import { registerAgentAreaTabStrip, setTabStripTerminalService } from './tabStrip.js';
 
 /** On every workbench container: the editor area is the Agent panel, its tab bar styled as the extension's (agentArea.css) */
 export const AGENT_AREA_CLASS = 'aicli-agent-area';
@@ -39,6 +40,8 @@ const TAB_STRIP_HEIGHT = 38;
 /** Sizes the editor tab bars as the agent area's tab strip. Called before the editor part is created. */
 export function registerAgentAreaLayout(): void {
 	EditorTabsControl.multiTabTitleHeight = TAB_STRIP_HEIGHT;
+	// The extension's tab icons, titles, menus and mouse behaviour (tabStrip.ts)
+	registerAgentAreaTabStrip();
 }
 
 /**
@@ -73,6 +76,9 @@ export class AiCliAgentAreaStartup extends Disposable implements IWorkbenchContr
 				container.classList.remove(AGENT_AREA_CLASS);
 			}
 		}));
+		// The terminal tabs' names and icons follow their terminals
+		setTabStripTerminalService(terminalService);
+		this._register(toDisposable(() => setTabStripTerminalService(undefined)));
 		void editorGroupsService.mainPart.whenRestored.then(() => this.openTerminalWhenEmpty());
 		// Once every view is known (extensions contribute some)
 		void Promise.all([layoutService.whenRestored, extensionService.whenInstalledExtensionsRegistered()]).then(() => this.closeEmptyAuxiliaryBar());
@@ -150,7 +156,6 @@ export function registerAgentAreaButtons(): void {
 				category,
 				icon: sessionsIcon,
 				f1: true,
-				menu: { id: MenuId.EditorTitle, group: 'navigation', order: 1000, when: tabBarButtons },
 			});
 		}
 		run(accessor: ServicesAccessor): void {

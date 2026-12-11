@@ -22,6 +22,7 @@ import { ITerminalService } from '../../../terminal/browser/terminal.js';
 import { ITerminalProfileService } from '../../../terminal/common/terminal.js';
 import { AiCliSetting } from '../../common/aiCliConfiguration.js';
 import { IAiCliHostService } from '../../common/aiCliHostService.js';
+import { rememberLaunchedAgent } from './tabStrip.js';
 
 const category = localize2('aiCli', "AI CLI");
 
@@ -33,12 +34,9 @@ export const NEW_CLAUDE_UI_COMMAND_ID = 'aiCli.claudeUi.new';
 export const NEW_OMP_COMMAND_ID = 'aiCli.omp.new';
 export const START_AGENT_COMMAND_PREFIX = 'aiCli.agentArea.startAgent.';
 
+/** As the extension: only Claude has a mark, the other agent CLIs show the terminal icon (the agent area's tabs draw the coloured Clawd mark, tabStrip.ts) */
 const AGENT_CLI_ICONS: Record<string, ThemeIcon> = {
 	claude: Codicon.claude,
-	codex: Codicon.openai,
-	copilot: Codicon.copilot,
-	opencode: Codicon.terminal,
-	pi: Codicon.robot,
 };
 
 export function agentCliIcon(id: string): ThemeIcon {
@@ -120,6 +118,8 @@ async function createAgentTerminal(services: IAgentTerminalServices, agent: IAge
 		// A terminal's viewColumn is a column, not a group id
 		location: location ?? (group ? { viewColumn: editorGroupToColumn(editorGroupsService, group) } : TerminalLocation.Editor),
 	});
+	// Its tab shows the Clawd mark before Claude Code sets its first title (tabStrip.ts)
+	rememberLaunchedAgent(instance, agent.id);
 	terminalService.setActiveInstance(instance);
 	// In the panel (a terminal profile picked there), the panel opens
 	await terminalService.revealTerminal(instance);
