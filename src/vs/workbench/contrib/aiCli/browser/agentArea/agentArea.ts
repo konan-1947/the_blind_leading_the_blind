@@ -28,6 +28,7 @@ import { IntroducePopup } from './introducePopup.js';
 import { PendingPopup } from './pendingPopup.js';
 import { SessionsPopup } from './sessionsPopup.js';
 import { SettingsPopup } from './settingsPopup.js';
+import { alwaysShownEditorActionIds } from '../../../../browser/parts/editor/editor.js';
 
 /** On every workbench container: the editor area is the Agent panel, its tab bar styled as the extension's (agentArea.css) */
 export const AGENT_AREA_CLASS = 'aicli-agent-area';
@@ -137,6 +138,10 @@ export function registerAgentAreaPopups(): void {
 }
 
 export function registerAgentAreaButtons(): void {
+	// The buttons stay when another group is active: the top right group carries them for the whole tab bar
+	for (const id of [AGENT_AREA_SESSIONS_COMMAND_ID, AGENT_AREA_PENDING_COMMAND_ID, AGENT_AREA_INTRODUCE_COMMAND_ID, AGENT_AREA_SETTINGS_COMMAND_ID]) {
+		alwaysShownEditorActionIds.add(id);
+	}
 	registerAction2(class extends Action2 {
 		constructor() {
 			super({

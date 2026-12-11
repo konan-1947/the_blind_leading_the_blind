@@ -25,6 +25,7 @@ prompt cho Claude.
 | N9 | Go to Definition trong file pending | Kết quả mở thành tab mới trong cùng hàng | | | |
 | N10 | Chia pane, kéo tab giữa các group | Như editor của core; mỗi group có hàng tab và "+" riêng | | | |
 | N11 | Icon "Agent" trên activity bar | View Sessions và Pending Files ở thanh bên, cùng nội dung với popup; bấm session thì tab của nó lên trước, bấm file thì mở file; badge đếm file pending, cập nhật ngay | ✓ 2026-12-11 | | |
+| N12 | Hai group, reload, rồi bấm vào group bên trái | Các nút Sessions, Pending, Introduce, Settings vẫn ở group trên cùng bên phải và bấm được | ✓ 2026-12-11 | | |
 
 ## CP13: giao diện cũ của extension (chạy lại 2026-12-10, đã bỏ ở CP14)
 
