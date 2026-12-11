@@ -5,6 +5,7 @@
 
 import './media/agentArea.css';
 import { Codicon } from '../../../../../base/common/codicons.js';
+import { Event } from '../../../../../base/common/event.js';
 import { Disposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { localize, localize2 } from '../../../../../nls.js';
 import { Action2, MenuId, registerAction2 } from '../../../../../platform/actions/common/actions.js';
@@ -18,6 +19,8 @@ import { IsTopRightEditorGroupContext } from '../../../../common/contextkeys.js'
 import { IViewDescriptorService, ViewContainerLocation } from '../../../../common/views.js';
 import { IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
 import { IExtensionService } from '../../../../services/extensions/common/extensions.js';
+import { IHostService } from '../../../../services/host/browser/host.js';
+import { ILifecycleService, LifecyclePhase } from '../../../../services/lifecycle/common/lifecycle.js';
 import { IWorkbenchLayoutService, Parts } from '../../../../services/layout/browser/layoutService.js';
 import { IPaneCompositePartService } from '../../../../services/panecomposite/browser/panecomposite.js';
 import { ITerminalService } from '../../../terminal/browser/terminal.js';
@@ -47,7 +50,7 @@ export function registerAgentAreaLayout(): void {
 /**
  * Every window starts with the agent area: the class on its containers (and on those of the
  * windows opened later), `aiCli.agentModeActive` on, and a terminal tab when no editor came back
- * from last time. Created before the editors are restored (BlockRestore), so the tab bar never
+ * from last time (opened once the window is idle and focused, not during startup). Created before the editors are restored (BlockRestore), so the tab bar never
  * shows its old look. A secondary side bar left with nothing to show (the CP13 "AI CLI" view it
  * held is gone) is closed.
  */
@@ -63,6 +66,8 @@ export class AiCliAgentAreaStartup extends Disposable implements IWorkbenchContr
 		@IViewDescriptorService private readonly viewDescriptorService: IViewDescriptorService,
 		@IExtensionService extensionService: IExtensionService,
 		@ILogService private readonly logService: ILogService,
+		@ILifecycleService private readonly lifecycleService: ILifecycleService,
+		@IHostService private readonly hostService: IHostService,
 	) {
 		super();
 		// The editor area is always the Agent panel (Watch, the keys and the buttons check it)
@@ -103,8 +108,19 @@ export class AiCliAgentAreaStartup extends Disposable implements IWorkbenchContr
 		}
 	}
 
-	/** The area is never empty at startup: a terminal tab when no editor was restored */
+	/**
+	 * The area is not left empty: a terminal tab when no editor was restored. Its shell (and the
+	 * pty host) start once startup is over and the window has focus, so they do not compete with
+	 * startup, and a window opened in the background starts none until it is used.
+	 */
 	private async openTerminalWhenEmpty(): Promise<void> {
+		if (this._store.isDisposed || this.editorGroupsService.groups.some(group => !group.isEmpty)) {
+			return;
+		}
+		await this.lifecycleService.when(LifecyclePhase.Eventually);
+		if (!this.hostService.hasFocus) {
+			await Event.toPromise(Event.filter(this.hostService.onDidChangeFocus, focused => focused), this._store);
+		}
 		if (this._store.isDisposed || this.editorGroupsService.groups.some(group => !group.isEmpty)) {
 			return;
 		}
