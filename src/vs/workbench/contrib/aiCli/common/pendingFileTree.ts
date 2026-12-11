@@ -10,6 +10,8 @@
  * `a/b/c` row.
  */
 
+import { localize } from '../../../../nls.js';
+
 export interface IPendingFolderNode<F> {
 	readonly type: 'folder';
 	/** Its path from the root (`a/b`), unique in the tree */
@@ -89,12 +91,23 @@ function compactFolder<F>(folder: IPendingFolderNode<F>): void {
 	}
 }
 
-/** The Sessions button's badge: how many sessions need the user, else whether one finished unseen */
-export function sessionsBadge(rows: readonly { readonly state: string }[]): { readonly needs: number; readonly unseen: boolean } {
+/** The Sessions button's badge: how many sessions need the user, else how many finished unseen */
+export function sessionsBadge(rows: readonly { readonly state: string }[]): { readonly needs: number; readonly unseen: number } {
 	return {
 		needs: rows.filter(row => row.state === 'needs').length,
-		unseen: rows.some(row => row.state === 'doneUnseen'),
+		unseen: rows.filter(row => row.state === 'doneUnseen').length,
 	};
+}
+
+/** The Sessions button's tooltip and accessible name, as the extension's (terminalHtml.ts) */
+export function sessionsButtonLabel(needs: number, unseen: number): string {
+	if (needs > 0) {
+		return localize('aiCli.sessions.buttonNeeds', "Sessions: {0} need you", needs);
+	}
+	if (unseen > 0) {
+		return localize('aiCli.sessions.buttonUnseen', "Sessions: {0} done, not seen", unseen);
+	}
+	return localize('aiCli.sessions.button', "Sessions");
 }
 
 /** The time in a state as the Sessions rows show it (`12s`, `5m`, `3h`, `2d`) */

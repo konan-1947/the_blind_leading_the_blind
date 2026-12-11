@@ -7,7 +7,7 @@ import * as dom from '../../../../../base/browser/dom.js';
 import { IAction, Separator, SubmenuAction, toAction } from '../../../../../base/common/actions.js';
 import { RunOnceScheduler } from '../../../../../base/common/async.js';
 import { Emitter } from '../../../../../base/common/event.js';
-import { Disposable } from '../../../../../base/common/lifecycle.js';
+import { Disposable, DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { FileAccess } from '../../../../../base/common/network.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { ILanguageService } from '../../../../../editor/common/languages/language.js';
@@ -86,7 +86,9 @@ function toolLine(parent: HTMLElement, text: string): void {
  * The Sessions menu (the extension's `sessionsMenu.js` + `sessionRowsHtml.ts`): a card per session
  * in tab order, sub sessions under their parent; click brings its tab to front, its files open
  * from the "n files" block (Mark seen in Watch), right click: Open tab, Rename…, send its result,
- * Close tab. Live while open.
+ * Close tab; a card dragged onto a Claude UI card sends it its result (now or when it finishes).
+ * Lines in the gutter join a waiting card to the cards it waits for; hovering a card dims the cards
+ * outside its family. Live while open (a redraw waits while the mouse button is held).
  */
 export class SessionsPopup extends Disposable implements IAgentPopupContent {
 	readonly placement = 'anchor';
@@ -104,6 +106,34 @@ export class SessionsPopup extends Disposable implements IAgentPopupContent {
 	private rows: IPageSessionRow[] = [];
 	private generation = 0;
 	private readonly renderSoon = this._register(new RunOnceScheduler(() => void this.render(), 50));
+	/** What the list was last drawn from: an unchanged redraw is skipped */
+	private drawn: string | undefined;
+	/**
+	 * The mouse button is held over the list: replacing a card between a press and its release loses
+	 * the click, so a redraw that comes meanwhile waits for the release (`held`) and runs after the click.
+	 */
+	private pressed = false;
+	private held: IPageSessionRow[] | undefined;
+	private readonly pressStore = this._register(new DisposableStore());
+	private readonly releaseSoon = this._register(new RunOnceScheduler(() => {
+		if (!this.pressed && this.held) {
+			this.renderRows(this.held);
+		}
+	}, 0));
+	/** The hovered card and its family (the tab it belongs to), kept across redraws */
+	private hoverKey: string | undefined;
+	private hoverFamily: string | undefined;
+	/** A card held by the pointer: past a few pixels it is dragged (`ghost` follows the pointer) */
+	private drag: { readonly row: HTMLElement; readonly key: string; readonly x: number; readonly y: number; readonly pointerId: number; ghost?: HTMLElement } | undefined;
+	/** The click that follows a drop is part of the drag */
+	private swallowClick = false;
+	/** The dashed arrow from the dragged card to the card under the pointer (or where it was dropped) */
+	private preview: { readonly from: string; readonly to: string | undefined } | undefined;
+	/** The menu shown where a card was dropped */
+	private ctx: HTMLElement | undefined;
+	private readonly ctxStore = this._register(new DisposableStore());
+	/** The card's context menu is shown (a native one can take the window's focus) */
+	private contextMenuShown = false;
 
 	constructor(
 		@IAiCliSessionsService private readonly sessionsService: IAiCliSessionsService,
@@ -132,8 +162,29 @@ export class SessionsPopup extends Disposable implements IAgentPopupContent {
 		this._register(dom.addDisposableListener(this.list, dom.EventType.CLICK, e => this.onClick(e)));
 		this._register(dom.addDisposableListener(this.list, dom.EventType.CONTEXT_MENU, e => this.onContextMenu(e)));
 		this._register(dom.addDisposableListener(this.list, dom.EventType.KEY_DOWN, e => this.onKeyDown(e)));
+		this._register(dom.addDisposableListener(this.list, dom.EventType.POINTER_DOWN, e => this.onPointerDown(e), true));
+		// The click that ends a drag is not a click on a card
+		this._register(dom.addDisposableListener(this.list, dom.EventType.CLICK, e => {
+			if (this.swallowClick) {
+				e.stopImmediatePropagation();
+				e.preventDefault();
+				this.swallowClick = false;
+			}
+		}, true));
+		this._register(dom.addDisposableListener(this.list, dom.EventType.MOUSE_OVER, e => this.relate(this.rowOf(e.target))));
+		this._register(dom.addDisposableListener(this.list, dom.EventType.MOUSE_LEAVE, () => this.relate(undefined)));
+		// The lines follow the cards (a list opened, the popup or the view laid out)
+		if (typeof ResizeObserver !== 'undefined') {
+			const observer = new ResizeObserver(() => this.drawLinks());
+			observer.observe(this.list);
+			this._register(toDisposable(() => observer.disconnect()));
+		}
+		this._register(toDisposable(() => {
+			this.closeCtx();
+			this.endDrag();
+		}));
 		// The time in each state
-		this._register(dom.disposableWindowInterval(dom.getWindow(this.element), () => this.refreshTimes(), 1000));
+		this._register(dom.disposableWindowInterval(dom.getWindow(this.element), () => this.refreshTimes(), 5000));
 		this.renderRows(this.sessionsService.rows().map(row => ({ ...row, subagents: [...row.subagents], history: [...row.history] })));
 		void this.render();
 	}
@@ -141,6 +192,12 @@ export class SessionsPopup extends Disposable implements IAgentPopupContent {
 	focus(): void {
 		// eslint-disable-next-line no-restricted-syntax
 		(this.list.querySelector<HTMLElement>('.ss-row[data-focus-tab]') ?? this.element).focus();
+		this.drawLinks();
+	}
+
+	/** The anchored menu stays open when the window loses focus to the card's (native) context menu */
+	keepOpenOnBlur(): boolean {
+		return this.contextMenuShown;
 	}
 
 	/** The rows with the pending files each session wrote */
@@ -155,6 +212,18 @@ export class SessionsPopup extends Disposable implements IAgentPopupContent {
 	}
 
 	private renderRows(rows: IPageSessionRow[]): void {
+		if (this.pressed) {
+			this.held = rows;
+			return;
+		}
+		this.held = undefined;
+		const watch = isWatch(this.configurationService);
+		const active = this.sessionsService.activeKey;
+		const drawn = JSON.stringify([rows, watch, active]);
+		if (drawn === this.drawn) {
+			return;
+		}
+		this.drawn = drawn;
 		this.rows = rows;
 		const focused = dom.getActiveElement()?.closest?.('.ss-row')?.getAttribute('data-key');
 		const scrollTop = this.element.scrollTop;
@@ -167,17 +236,18 @@ export class SessionsPopup extends Disposable implements IAgentPopupContent {
 		}
 		if (rows.length === 0) {
 			dom.reset(this.list, head, dom.$('.ss-note', undefined, localize('aiCli.sessions.none', "No agent sessions yet. Open Claude UI, OMP or run claude in a terminal tab.")));
+			this.relateNow();
 			return;
 		}
 		const labels = new Map(rows.map(row => [row.key, sessionRowName(row)]));
-		const watch = isWatch(this.configurationService);
-		const active = this.sessionsService.activeKey;
 		dom.reset(this.list, head, ...rows.map((row, i) => this.renderRow(row, i, !!row.parentKey && rows[i + 1]?.parentKey !== row.parentKey, labels, watch, active)));
 		this.element.scrollTop = scrollTop;
 		if (focused) {
 			// eslint-disable-next-line no-restricted-syntax
 			this.list.querySelector<HTMLElement>(`.ss-row[data-key="${CSS.escape(focused)}"]`)?.focus();
 		}
+		this.drawLinks();
+		this.relateNow();
 	}
 
 	private renderRow(row: IPageSessionRow, index: number, lastChild: boolean, labels: Map<string, string>, watch: boolean, active: string | undefined): HTMLElement {
@@ -199,6 +269,13 @@ export class SessionsPopup extends Disposable implements IAgentPopupContent {
 		if (row.tabId) {
 			el.setAttribute('data-focus-tab', row.tabId);
 		}
+		if (row.parentKey) {
+			el.setAttribute('data-parent', row.parentKey);
+		}
+		if (row.waitsFor?.length) {
+			el.setAttribute('data-waits', row.waitsFor.join(' '));
+		}
+		el.setAttribute('data-label', name);
 
 		// Mascot, name and what it is doing, time in this state, tools toggle
 		const icon = dom.$('.ss-icon');
@@ -350,11 +427,13 @@ export class SessionsPopup extends Disposable implements IAgentPopupContent {
 				this.filesOpen = this.filesOpen === key ? undefined : key;
 				// eslint-disable-next-line no-restricted-syntax
 				this.list.querySelectorAll('.ss-row').forEach(other => other.classList.toggle('files-open', other.getAttribute('data-key') === this.filesOpen));
+				this.drawLinks();
 			} else if (button.hasAttribute('data-open-tools')) {
 				if (!this.toolsOpen.delete(key)) {
 					this.toolsOpen.add(key);
 				}
 				row.classList.toggle('tools-open', this.toolsOpen.has(key));
+				this.drawLinks();
 			} else if (button.hasAttribute('data-toggle-dir')) {
 				const dir = button.closest('.ss-dir')!;
 				const id = `${key}\n${dir.getAttribute('data-dir')}`;
@@ -362,6 +441,7 @@ export class SessionsPopup extends Disposable implements IAgentPopupContent {
 					this.foldedDirs.add(id);
 				}
 				dir.classList.toggle('collapsed', this.foldedDirs.has(id));
+				this.drawLinks();
 			} else if (button.hasAttribute('data-path')) {
 				this.openFile(URI.file(button.getAttribute('data-path')!));
 			}
@@ -402,6 +482,8 @@ export class SessionsPopup extends Disposable implements IAgentPopupContent {
 		}
 		e.preventDefault();
 		e.stopPropagation();
+		// The menu can take the release of the button
+		this.release();
 		this.showRowMenu(row.getAttribute('data-key')!, { x: e.clientX, y: e.clientY });
 	}
 
@@ -455,7 +537,9 @@ export class SessionsPopup extends Disposable implements IAgentPopupContent {
 	private showRowMenu(key: string, anchor: { x: number; y: number }): void {
 		const actions = this.rowActions(key);
 		if (actions.length) {
-			this.contextMenuService.showContextMenu({ getAnchor: () => anchor, getActions: () => actions });
+			this.closeCtx();
+			this.contextMenuShown = true;
+			this.contextMenuService.showContextMenu({ getAnchor: () => anchor, getActions: () => actions, onHide: () => this.contextMenuShown = false });
 		}
 	}
 
@@ -465,12 +549,310 @@ export class SessionsPopup extends Disposable implements IAgentPopupContent {
 			return;
 		}
 		this._onDidRequestClose.fire();
+		// The tab's title (the user's own name when they gave one)
 		const title = await this.quickInputService.input({
-			value: sessionRowName(row),
-			prompt: localize('aiCli.sessions.renamePrompt', "Tab name (empty to go back to the automatic name)"),
+			title: localize('aiCli.sessions.renameTitle', "Rename tab"),
+			value: row.label || sessionRowName(row),
+			prompt: localize('aiCli.sessions.renamePrompt', "Leave empty to go back to the automatic name"),
 		});
 		if (title !== undefined) {
 			this.sessionsService.rename(key, title);
+		}
+	}
+
+	// ---- Press, drag and drop (the extension's SESSION_LIST_CLIENT)
+
+	/**
+	 * A press on the list holds the redraws until its release; a press on a card of this window (not
+	 * on its buttons, chips or open lists) may become a drag: pointer events, as the extension's.
+	 */
+	private onPointerDown(e: PointerEvent): void {
+		const targetWindow = dom.getWindow(this.element);
+		this.pressed = true;
+		this.pressStore.clear();
+		this.pressStore.add(dom.addDisposableListener(targetWindow.document, dom.EventType.POINTER_MOVE, (ev: PointerEvent) => this.onDragMove(ev)));
+		this.pressStore.add(dom.addDisposableListener(targetWindow.document, dom.EventType.POINTER_UP, (ev: PointerEvent) => {
+			this.onDragEnd(ev);
+			this.release();
+		}, true));
+		this.pressStore.add(dom.addDisposableListener(targetWindow.document, 'pointercancel', () => {
+			this.endDrag();
+			this.clearDrop();
+			this.release();
+		}, true));
+		this.pressStore.add(dom.addDisposableListener(targetWindow.document, dom.EventType.KEY_DOWN, (ev: KeyboardEvent) => {
+			if (ev.key === 'Escape' && this.drag) {
+				this.endDrag();
+				this.clearDrop();
+			}
+		}));
+		this.pressStore.add(dom.addDisposableListener(targetWindow, dom.EventType.BLUR, () => {
+			this.endDrag();
+			this.release();
+		}));
+		if (e.button !== 0) {
+			return;
+		}
+		const target = e.target as Element | null;
+		const row = target?.closest?.<HTMLElement>('.ss-row[data-focus-tab]');
+		if (!row || target!.closest('button, .ss-flist, .ss-tools, .ss-wait')) {
+			return;
+		}
+		this.drag = { row, key: row.getAttribute('data-key')!, x: e.clientX, y: e.clientY, pointerId: e.pointerId };
+	}
+
+	/** The button is up: a redraw that waited runs after the click it ends */
+	private release(): void {
+		if (!this.pressed) {
+			return;
+		}
+		this.pressed = false;
+		this.pressStore.clear();
+		if (this.held) {
+			this.releaseSoon.schedule();
+		}
+	}
+
+	/** Where the drop menu, the label under the pointer and the drag cursor go: over the workbench */
+	private overlayHost(): HTMLElement {
+		return this.element.closest<HTMLElement>('.monaco-workbench') ?? dom.getWindow(this.element).document.body;
+	}
+
+	/** The Claude UI card under the pointer, other than the dragged one */
+	private dropRowAt(x: number, y: number): HTMLElement | undefined {
+		const el = dom.getWindow(this.element).document.elementFromPoint(x, y);
+		const row = el && this.list.contains(el) ? el.closest<HTMLElement>('.ss-row[data-focus-tab]') : null;
+		return row && this.drag && row.getAttribute('data-key') !== this.drag.key && row.getAttribute('data-kind') === 'claude' ? row : undefined;
+	}
+
+	private onDragMove(e: PointerEvent): void {
+		const drag = this.drag;
+		if (!drag || e.pointerId !== drag.pointerId) {
+			return;
+		}
+		if (!drag.ghost) {
+			if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) < 6) {
+				return;
+			}
+			this.closeCtx();
+			drag.ghost = dom.append(this.overlayHost(), dom.$('.ss-ghost', undefined, drag.row.getAttribute('data-label') || 'tab'));
+			drag.row.classList.add('dragging');
+			this.overlayHost().classList.add('ss-dragging');
+		}
+		e.preventDefault();
+		drag.ghost.style.left = `${e.clientX + 12}px`;
+		drag.ghost.style.top = `${e.clientY + 8}px`;
+		const to = this.dropRowAt(e.clientX, e.clientY)?.getAttribute('data-key') ?? undefined;
+		if (!this.preview || this.preview.to !== to) {
+			this.preview = { from: drag.key, to };
+			this.drawLinks();
+		}
+	}
+
+	/** Released over a Claude UI card: the menu (read the result now, or when it finishes) */
+	private onDragEnd(e: PointerEvent): void {
+		const drag = this.drag;
+		if (!drag || e.pointerId !== drag.pointerId) {
+			return;
+		}
+		const moved = !!drag.ghost;
+		const from = drag.key;
+		const row = moved ? this.dropRowAt(e.clientX, e.clientY) : undefined;
+		this.endDrag();
+		if (!moved) {
+			return;
+		}
+		// Where the source sits from the target, for the menu's heading
+		// eslint-disable-next-line no-restricted-syntax
+		const rows = [...this.list.querySelectorAll<HTMLElement>('.ss-row')];
+		const srcAbove = row ? rows.findIndex(r => r.getAttribute('data-key') === from) < rows.indexOf(row) : true;
+		// The click that follows the release is part of the drag, not a click on the card
+		this.swallowClick = true;
+		dom.getWindow(this.element).setTimeout(() => this.swallowClick = false, 0);
+		if (!row) {
+			this.clearDrop();
+			return;
+		}
+		const to = row.getAttribute('data-key')!;
+		const name = drag.row.getAttribute('data-label') || 'tab';
+		// The dashed arrow stays while the menu is open: source (dashed outline) → this card
+		this.preview = { from, to };
+		this.drawLinks();
+		this.openDropMenu(localize('aiCli.sessions.dropTitle', "{0} {1}  \u2192  {2} (this card)", srcAbove ? '\u2191' : '\u2193', name, row.getAttribute('data-label') || 'tab'), [
+			{ label: localize('aiCli.sessions.readNow', "Read its result now"), run: () => { this.clearDrop(); this.sessionsService.sendResult(from, to); } },
+			{ label: localize('aiCli.sessions.readWhenDone', "Read its result when it finishes"), run: () => { this.clearDrop(); this.sessionsService.wait(from, to); } },
+		], e.clientX, e.clientY);
+	}
+
+	private endDrag(): void {
+		const drag = this.drag;
+		if (!drag) {
+			return;
+		}
+		this.drag = undefined;
+		drag.ghost?.remove();
+		drag.row.classList.remove('dragging');
+		this.overlayHost().classList.remove('ss-dragging');
+	}
+
+	private clearDrop(): void {
+		this.preview = undefined;
+		this.drawLinks();
+	}
+
+	/** The menu where a card was dropped, drawn as the extension's (`.ss-ctx`): a heading and its items */
+	private openDropMenu(title: string, items: { label: string; run: () => void }[], x: number, y: number): void {
+		this.closeCtx();
+		const targetWindow = dom.getWindow(this.element);
+		const ctx = this.ctx = dom.append(this.overlayHost(), dom.$('.ss-ctx', { role: 'menu', tabindex: -1 }));
+		ctx.append(dom.$('.ss-ctx-title', undefined, title));
+		for (const item of items) {
+			const button = dom.append(ctx, dom.$<HTMLButtonElement>('button', { type: 'button', role: 'menuitem' }, item.label));
+			this.ctxStore.add(dom.addDisposableListener(button, dom.EventType.CLICK, e => {
+				e.stopPropagation();
+				this.closeCtx();
+				item.run();
+			}));
+		}
+		this.ctxStore.add(dom.addDisposableListener(ctx, dom.EventType.KEY_DOWN, (e: KeyboardEvent) => {
+			// eslint-disable-next-line no-restricted-syntax
+			const buttons = [...ctx.querySelectorAll<HTMLElement>('button:not([disabled])')];
+			const at = buttons.indexOf(dom.getActiveElement() as HTMLElement);
+			if (e.key === 'Escape') {
+				e.preventDefault();
+				e.stopPropagation();
+				this.closeCtx();
+				this.clearDrop();
+			} else if (e.key === 'ArrowDown' && buttons.length) {
+				e.preventDefault();
+				buttons[(at + 1) % buttons.length].focus();
+			} else if (e.key === 'ArrowUp' && buttons.length) {
+				e.preventDefault();
+				buttons[(at - 1 + buttons.length) % buttons.length].focus();
+			}
+		}));
+		this.ctxStore.add(dom.addDisposableListener(targetWindow.document, dom.EventType.MOUSE_DOWN, (e: MouseEvent) => {
+			if (!ctx.contains(e.target as Node)) {
+				this.closeCtx();
+				this.clearDrop();
+			}
+		}, true));
+		this.ctxStore.add(dom.addDisposableListener(targetWindow, dom.EventType.BLUR, () => {
+			this.closeCtx();
+			this.clearDrop();
+		}));
+		this.ctxStore.add(dom.addDisposableListener(targetWindow, dom.EventType.RESIZE, () => {
+			this.closeCtx();
+			this.clearDrop();
+		}));
+		// eslint-disable-next-line no-restricted-syntax
+		ctx.querySelector<HTMLElement>('button:not([disabled])')?.focus();
+		const width = ctx.offsetWidth, height = ctx.offsetHeight;
+		ctx.style.left = `${Math.max(4, Math.min(x, targetWindow.innerWidth - width - 4))}px`;
+		ctx.style.top = `${Math.max(4, Math.min(y, targetWindow.innerHeight - height - 4))}px`;
+	}
+
+	private closeCtx(): void {
+		this.ctxStore.clear();
+		this.ctx?.remove();
+		this.ctx = undefined;
+	}
+
+	// ---- Relations: hover dims the cards outside the family, lines join the waits
+
+	/** Hovering a card of a family (a tab and its sub sessions) dims the cards outside it */
+	private relate(row: HTMLElement | undefined): void {
+		this.hoverKey = row?.getAttribute('data-key') ?? undefined;
+		this.hoverFamily = row ? (row.getAttribute('data-parent') ?? this.hoverKey) : undefined;
+		this.relateNow();
+	}
+
+	private relateNow(): void {
+		const family = this.hoverFamily;
+		const hovered = this.hoverKey;
+		// eslint-disable-next-line no-restricted-syntax
+		const rows = [...this.list.querySelectorAll<HTMLElement>('.ss-row')];
+		const hoveredRow = rows.find(r => r.getAttribute('data-key') === hovered);
+		const hoveredWaits = (hoveredRow?.getAttribute('data-waits') ?? '').split(' ');
+		// A family: the tab and its sub sessions, plus the tabs linked to the hovered one by a wait
+		const members = family ? rows.filter(r => {
+			const key = r.getAttribute('data-key')!;
+			if (key === family || r.getAttribute('data-parent') === family) {
+				return true;
+			}
+			const waits = (r.getAttribute('data-waits') ?? '').split(' ');
+			return (!!hovered && waits.includes(hovered)) || hoveredWaits.includes(key);
+		}) : [];
+		// eslint-disable-next-line no-restricted-syntax
+		this.list.querySelectorAll('.ss-links path').forEach(path => {
+			path.classList.toggle('related', !!hovered && (path.getAttribute('data-source') === hovered || path.getAttribute('data-target') === hovered));
+		});
+		this.list.classList.toggle('relating', members.length > 1);
+		rows.forEach(r => r.classList.toggle('related', members.length > 1 && members.includes(r)));
+	}
+
+	/**
+	 * Lines in the gutter: from a card waited for to the card waiting (its chips), arrowhead at the
+	 * waiting card, coloured by the state of the card waited for, two lanes at most; plus, while a
+	 * card is dragged onto another or the drop menu is open, a dashed arrow from the dragged card
+	 * (the source) to the target, so the direction is clear even when both tabs have the same name.
+	 */
+	private drawLinks(): void {
+		const list = this.list;
+		// eslint-disable-next-line no-restricted-syntax
+		list.querySelector('.ss-links')?.remove();
+		// eslint-disable-next-line no-restricted-syntax
+		list.querySelectorAll('.drag-source, .drop-target').forEach(row => row.classList.remove('drag-source', 'drop-target'));
+		// eslint-disable-next-line no-restricted-syntax
+		const rowByKey = (key: string) => list.querySelector<HTMLElement>(`.ss-row[data-key="${CSS.escape(key)}"]`) ?? undefined;
+		const pairs: [HTMLElement, HTMLElement][] = [];
+		// eslint-disable-next-line no-restricted-syntax
+		list.querySelectorAll<HTMLElement>('.ss-row[data-waits]').forEach(target => {
+			for (const key of (target.getAttribute('data-waits') ?? '').split(' ').filter(Boolean)) {
+				const source = rowByKey(key);
+				if (source) {
+					pairs.push([source, target]);
+				}
+			}
+		});
+		const ps = this.preview && rowByKey(this.preview.from);
+		const pt = this.preview?.to !== undefined ? rowByKey(this.preview.to) : undefined;
+		ps?.classList.add('drag-source');
+		pt?.classList.add('drop-target');
+		const base = list.getBoundingClientRect();
+		// Not laid out yet (the popup is not shown, the view is hidden): drawn when it is
+		if ((!pairs.length && !(ps && pt)) || base.width === 0) {
+			return;
+		}
+		const links = svg('svg', { class: 'ss-links' });
+		const targetWindow = dom.getWindow(list);
+		pairs.slice(0, 2).forEach(([source, target], lane) => {
+			const glow = targetWindow.getComputedStyle(source).getPropertyValue('--glow').trim();
+			this.linkPath(links, base, source, target, lane, glow || 'var(--ss-fg-36)');
+		});
+		if (ps && pt) {
+			this.linkPath(links, base, ps, pt, Math.min(pairs.length, 2), 'var(--vscode-focusBorder, #007fd4)', 'preview');
+		}
+		list.insertBefore(links, list.firstChild);
+		this.relateNow();
+	}
+
+	private linkPath(links: SVGElement, base: DOMRect, source: HTMLElement, target: HTMLElement, lane: number, color: string, cls?: string): void {
+		const s = source.getBoundingClientRect(), t = target.getBoundingClientRect();
+		const x = 2.5 + lane * 3;
+		const y1 = s.top - base.top + 16, y2 = t.top - base.top + 16;
+		const sx = s.left - base.left, tx = t.left - base.left;
+		const dir = y2 > y1 ? 1 : -1;
+		const r = Math.min(4, Math.abs(y2 - y1) / 2);
+		const line = `M${sx} ${y1} H${x + r} Q${x} ${y1} ${x} ${y1 + dir * r} V${y2 - dir * r} Q${x} ${y2} ${x + r} ${y2} H${tx - 1}`;
+		const head = `M${tx - 4} ${y2 - 3} L${tx - 1} ${y2} L${tx - 4} ${y2 + 3}`;
+		for (const d of [line, head]) {
+			// Inline style, not the stroke attribute: the colour can be a var()
+			const attributes: Record<string, string> = { d, style: `stroke: ${color}`, 'data-source': source.getAttribute('data-key')!, 'data-target': target.getAttribute('data-key')! };
+			if (cls) {
+				attributes.class = cls;
+			}
+			links.append(svg('path', attributes));
 		}
 	}
 }

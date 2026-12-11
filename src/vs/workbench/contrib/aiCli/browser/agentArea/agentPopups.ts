@@ -6,16 +6,21 @@
 import './media/agentPopups.css';
 import * as dom from '../../../../../base/browser/dom.js';
 import { Emitter, Event } from '../../../../../base/common/event.js';
-import { Disposable, DisposableStore, IDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { Disposable, DisposableStore, IDisposable, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { ThemeIcon } from '../../../../../base/common/themables.js';
+import { isIMenuItem, MenuId, MenuRegistry } from '../../../../../platform/actions/common/actions.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
+import { ContextKeyExpr } from '../../../../../platform/contextkey/common/contextkey.js';
 import { createDecorator, IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { IStorageService, StorageScope } from '../../../../../platform/storage/common/storage.js';
 import { IWorkbenchContribution } from '../../../../common/contributions.js';
+import { IsTopRightEditorGroupContext } from '../../../../common/contextkeys.js';
 import { IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
 import { IWorkbenchLayoutService, Parts } from '../../../../services/layout/browser/layoutService.js';
 import { XtermTerminal } from '../../../terminal/browser/xterm/xtermTerminal.js';
-import { sessionsBadge } from '../../common/pendingFileTree.js';
+import { AiCliAgentModeActive } from '../../common/aiCli.js';
+import { sessionsBadge, sessionsButtonLabel } from '../../common/pendingFileTree.js';
 import { terminalThemeOverride } from '../../common/agentSettingsData.js';
 import { IAiCliSessionsService } from '../sessions/aiCliCoreSessions.js';
 import { AgentSettings, TERMINAL_SETTINGS_KEY } from './agentSettings.js';
@@ -39,6 +44,8 @@ export interface IAgentPopupContent extends IDisposable {
 	readonly onDidRequestClose: Event<void>;
 	/** After it is shown */
 	focus(): void;
+	/** An anchored popup closes when the window loses focus, unless this says it opened what took it */
+	keepOpenOnBlur?(): boolean;
 }
 
 /** The codicon class of each popup's tab bar button (agentArea.ts) */
@@ -74,7 +81,7 @@ export function registerAgentPopup(kind: AgentPopupKind, factory: AgentPopupFact
 }
 
 /** Elements outside a popup whose clicks do not close it: menus, hovers and inputs it opened */
-const KEEP_OPEN_SELECTOR = '.context-view, .monaco-menu-container, .quick-input-widget, .monaco-hover, .workbench-hover-container';
+const KEEP_OPEN_SELECTOR = '.context-view, .monaco-menu-container, .quick-input-widget, .monaco-hover, .workbench-hover-container, .ss-ctx';
 
 export class AiCliAgentPopups extends Disposable implements IAiCliAgentPopups {
 	declare readonly _serviceBrand: undefined;
@@ -149,6 +156,12 @@ export class AiCliAgentPopups extends Disposable implements IAiCliAgentPopups {
 				}
 				this.close(false);
 			}, true));
+			// As the extension's menu: the window losing focus closes it
+			store.add(dom.addDisposableListener(targetWindow, dom.EventType.BLUR, () => {
+				if (!content.keepOpenOnBlur?.()) {
+					this.close(false);
+				}
+			}));
 		} else if (content.placement === 'area') {
 			// Another tab picked (or a file opened from the popup): the editor shows again
 			store.add(this.editorService.onDidActiveEditorChange(() => this.close(false)));
@@ -208,10 +221,16 @@ export class AiCliAgentPopups extends Disposable implements IAiCliAgentPopups {
 	}
 }
 
+/** `AGENT_AREA_SESSIONS_COMMAND_ID` and the icon of agentArea.ts (not imported: it imports this file) */
+const SESSIONS_COMMAND_ID = 'aiCli.agentArea.sessions';
+const SESSIONS_ICON = ThemeIcon.fromId('aicli-tab-sessions');
+
 /**
  * The Sessions button's badge, as the extension's: an orange count of the sessions that need the
  * user, else a green dot while one finished unseen. Drawn by agentPopups.css from classes (and the
  * count) on the window containers, so it needs no view item of its own.
+ * Its tooltip and accessible name say the same ("Sessions: 2 need you"): the button's menu item is
+ * registered here with that title, unless the Sessions action still brings its own (agentArea.ts).
  */
 export class AiCliSessionsBadge extends Disposable implements IWorkbenchContribution {
 	static readonly ID = 'workbench.contrib.aiCli.sessionsBadge';
@@ -231,17 +250,40 @@ export class AiCliSessionsBadge extends Disposable implements IWorkbenchContribu
 		this.update();
 	}
 
-	private badge = { needs: 0, unseen: false };
+	private badge = { needs: 0, unseen: 0 };
+	private readonly menuItem = this._register(new MutableDisposable());
+	private label: string | undefined;
 
 	private update(): void {
 		this.badge = sessionsBadge(this.sessionsService.rows());
 		for (const container of this.layoutService.containers) {
 			this.apply(container);
 		}
+		this.updateMenuItem();
 	}
 
 	private apply(container: HTMLElement): void {
-		applySessionsBadge(container, this.badge.needs, this.badge.unseen);
+		applySessionsBadge(container, this.badge.needs, this.badge.unseen > 0);
+	}
+
+	/** The button with the badge's words as its tooltip (a new title re-renders the button) */
+	private updateMenuItem(): void {
+		const label = sessionsButtonLabel(this.badge.needs, this.badge.unseen);
+		if (label === this.label) {
+			return;
+		}
+		this.label = label;
+		this.menuItem.clear();
+		if (MenuRegistry.getMenuItems(MenuId.EditorTitle).some(item => isIMenuItem(item) && item.command.id === SESSIONS_COMMAND_ID)) {
+			// The action still has its own menu item: keep it (no second button)
+			return;
+		}
+		this.menuItem.value = MenuRegistry.appendMenuItem(MenuId.EditorTitle, {
+			command: { id: SESSIONS_COMMAND_ID, title: label, icon: SESSIONS_ICON },
+			group: 'navigation',
+			order: 1000,
+			when: ContextKeyExpr.and(AiCliAgentModeActive, IsTopRightEditorGroupContext),
+		});
 	}
 }
 
