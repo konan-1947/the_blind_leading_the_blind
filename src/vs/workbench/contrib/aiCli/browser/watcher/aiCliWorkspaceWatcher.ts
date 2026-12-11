@@ -411,7 +411,7 @@ export class AiCliWorkspaceWatcher extends Disposable implements IAiCliWorkspace
 		const extUri = this.uriIdentityService.extUri;
 		const inFolder = (path: string) => {
 			const file = URI.file(path);
-			return extUri.isEqualOrParent(file, folder) && this.workspaceService.getWorkspaceFolder(file)?.uri.toString() === folder.toString() ? file : undefined;
+			return extUri.isEqual(this.workspaceService.getWorkspaceFolder(file)?.uri, folder) ? file : undefined;
 		};
 		for (const path of status.deleted) {
 			const file = inFolder(path);
@@ -462,9 +462,8 @@ export class AiCliWorkspaceWatcher extends Disposable implements IAiCliWorkspace
 			for (const path of [...status.changed, ...status.deleted]) {
 				changed.add(URI.file(path));
 			}
-			const clean = (file: URI) => !changed.has(file)
-				&& extUri.isEqualOrParent(file, folder)
-				&& this.workspaceService.getWorkspaceFolder(file)?.uri.toString() === folder.toString();
+			// The innermost workspace folder of the file is this one
+			const clean = (file: URI) => !changed.has(file) && extUri.isEqual(this.workspaceService.getWorkspaceFolder(file)?.uri, folder);
 			const busy = (file: URI) => now - (this.lastProcessed.get(file) ?? 0) < RECENT_WRITE_MS
 				|| this.trailing.has(file) || this.queuedWhileScanning.has(file) || this.held.has(file) || this.captured.has(file);
 			for (const file of this.baselines.files()) {
