@@ -32,6 +32,12 @@ export const DEFAULT_EDITOR_MAX_DIMENSIONS = new Dimension(Number.POSITIVE_INFIN
 export const CONNECTED_EDITOR_TABS_CLASS = 'modern-ui-connected-editor-tabs';
 export const CONNECTED_EDITOR_TABS_SELECTOR = `.${CONNECTED_EDITOR_TABS_CLASS}`;
 
+/**
+ * Fork hook: ids of editor title actions shown in inactive groups too (core shows only Unlock there
+ * unless `workbench.editor.alwaysShowEditorActions` is on). The AI CLI's tab bar buttons use it.
+ */
+export const alwaysShownEditorActionIds = new Set<string>();
+
 export const DEFAULT_EDITOR_PART_OPTIONS: IEditorPartOptions = {
 	showTabs: 'multiple',
 	highlightModifiedTabs: false,
