@@ -3,6 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import './media/settingsPopup.css';
 import * as dom from '../../../../../base/browser/dom.js';
 import { Emitter } from '../../../../../base/common/event.js';
 import { Disposable, DisposableStore, IDisposable } from '../../../../../base/common/lifecycle.js';
@@ -20,18 +21,50 @@ import { IAgentPopupContent } from './agentPopups.js';
 import { AgentSettings, IAgentSettingsPayload } from './agentSettings.js';
 import { closeButton, svg } from './popupParts.js';
 
-/** Text with `code` spans (backticks), as the extension's help lines */
+/** Text with `code` spans (backticks), **strong** and __em__ spans, as the extension's help lines */
 function richText(parent: HTMLElement, text: string): HTMLElement {
 	text.split('`').forEach((part, i) => {
-		if (part) {
-			parent.append(i % 2 ? dom.$('code', undefined, part) : part);
+		if (i % 2) {
+			parent.append(dom.$('code', undefined, part));
+			return;
+		}
+		for (const piece of part.split(/(\*\*[^*]+\*\*|__[^_]+__)/)) {
+			if (piece.startsWith('**') && piece.endsWith('**') && piece.length > 4) {
+				parent.append(dom.$('strong', undefined, piece.slice(2, -2)));
+			} else if (piece.startsWith('__') && piece.endsWith('__') && piece.length > 4) {
+				parent.append(dom.$('em', undefined, piece.slice(2, -2)));
+			} else if (piece) {
+				parent.append(piece);
+			}
 		}
 	});
 	return parent;
 }
 
-function help(text: string): HTMLElement {
-	return richText(dom.$('.setting-help'), text);
+/** Paragraphs of rich text, a blank line between them (the extension's `<br><br>`) */
+function paragraphs(parent: HTMLElement, texts: readonly (string | HTMLElement)[]): HTMLElement {
+	texts.forEach((text, i) => {
+		if (i > 0 && typeof text === 'string' && typeof texts[i - 1] === 'string') {
+			parent.append(dom.$('br'), dom.$('br'));
+		}
+		if (typeof text === 'string') {
+			richText(parent, text);
+		} else {
+			parent.append(text);
+		}
+	});
+	return parent;
+}
+
+function help(...texts: string[]): HTMLElement {
+	return paragraphs(dom.$('.setting-help'), texts);
+}
+
+/** The info panel's two column table of examples */
+function examples(head: readonly [string, string], rows: readonly (readonly [string, string])[]): HTMLElement {
+	return dom.$('table.info-examples', undefined,
+		dom.$('tr', undefined, dom.$('th', undefined, head[0]), dom.$('th', undefined, head[1])),
+		...rows.map(([pattern, meaning]) => dom.$('tr', undefined, richText(dom.$('td'), pattern), richText(dom.$('td'), meaning))));
 }
 
 /** The font's first family is installed: it draws another width than the fallback */
@@ -50,40 +83,61 @@ function isFontInstalled(family: string, doc: Document): boolean {
 	return measure(`"${primary}", monospace`) !== measure('monospace');
 }
 
+/** The patterns in a text: comma or line separated, trimmed, each once (the extension's `parsePatterns`) */
+function parsePatterns(text: string): string[] {
+	return [...new Set(text.split(/[,\n]/).map(v => v.trim()).filter(Boolean))];
+}
+
 /**
  * A pattern list (Included files, Excluded paths): rows, the last one to type in (Enter adds, commas
- * split), double click edits a row, Delete removes the selected one; New… / Edit… / Delete.
+ * split), double click edits a row, Delete removes the selected one; New… / Edit… / Delete, the last
+ * two only with a row selected.
  */
 class PatternList extends Disposable {
 	readonly element: HTMLElement;
 	private readonly rows: HTMLElement;
 	private readonly addInput: HTMLInputElement;
+	private readonly editButton: HTMLButtonElement;
+	private readonly deleteButton: HTMLButtonElement;
 	private values: string[] = [];
 	private selected = -1;
 	private editing = -1;
 
-	constructor(label: string) {
+	constructor(label: string, placeholder: string) {
 		super();
 		this.element = dom.$('.list-wrap');
 		const box = dom.append(this.element, dom.$('.list-box', { role: 'listbox', 'aria-label': label, tabindex: 0 }));
 		box.append(dom.$('.list-head', undefined, localize('aiCli.settings.pattern', "Pattern")));
 		this.rows = dom.append(box, dom.$('.list-rows'));
-		this.addInput = dom.$<HTMLInputElement>('input.list-input', { type: 'text', placeholder: localize('aiCli.settings.addPattern', "Add a pattern…"), 'aria-label': localize('aiCli.settings.addPattern', "Add a pattern…") });
+		this.addInput = dom.$<HTMLInputElement>('input.list-input', { type: 'text', spellcheck: 'false', placeholder, 'aria-label': placeholder });
 		box.append(dom.$('.list-add', undefined, this.addInput));
 		const button = (text: string, run: () => void) => {
 			const b = dom.$<HTMLButtonElement>('button.btn.btn-secondary', { type: 'button' }, text);
 			this._register(dom.addDisposableListener(b, dom.EventType.CLICK, run));
 			return b;
 		};
+		this.editButton = button(localize('aiCli.settings.edit', "Edit..."), () => this.edit(this.selected));
+		this.deleteButton = button(localize('aiCli.settings.delete', "Delete"), () => this.remove(this.selected));
 		this.element.append(dom.$('.list-actions', undefined,
 			button(localize('aiCli.settings.new', "New..."), () => this.addInput.focus()),
-			button(localize('aiCli.settings.edit', "Edit..."), () => this.edit(this.selected)),
-			button(localize('aiCli.settings.delete', "Delete"), () => this.remove(this.selected))));
+			this.editButton,
+			this.deleteButton));
 		this._register(dom.addDisposableListener(this.addInput, dom.EventType.KEY_DOWN, (e: KeyboardEvent) => {
 			if (e.key === 'Enter') {
 				e.preventDefault();
+				e.stopPropagation();
 				this.add(this.addInput.value);
+			} else if (e.key === 'Escape') {
+				e.preventDefault();
+				e.stopPropagation();
 				this.addInput.value = '';
+			}
+		}));
+		// Leaving the add row adds what was typed; leaving it empty changes nothing, so the click
+		// that took the focus (on another row) is not lost to a re-render
+		this._register(dom.addDisposableListener(this.addInput, dom.EventType.BLUR, () => {
+			if (this.addInput.value.trim()) {
+				this.add(this.addInput.value);
 			}
 		}));
 		this._register(dom.addDisposableListener(box, dom.EventType.KEY_DOWN, (e: KeyboardEvent) => {
@@ -102,7 +156,7 @@ class PatternList extends Disposable {
 		}));
 		this._register(dom.addDisposableListener(this.rows, dom.EventType.DBLCLICK, e => {
 			const row = (e.target as Element | null)?.closest?.('.list-row');
-			if (row) {
+			if (row && !row.classList.contains('editing')) {
 				this.edit(Number(row.getAttribute('data-index')));
 			}
 		}));
@@ -110,24 +164,33 @@ class PatternList extends Disposable {
 
 	get value(): string[] {
 		// Text typed in the last row and not added yet counts too
-		const pending = this.addInput.value.split(',').map(v => v.trim()).filter(Boolean);
+		const pending = parsePatterns(this.addInput.value);
 		return [...this.values, ...pending.filter(v => !this.values.includes(v))];
 	}
 
 	set value(values: readonly string[]) {
-		this.values = [...values];
-		this.selected = -1;
+		const selected = this.values[this.selected];
+		this.values = parsePatterns(values.join('\n'));
+		// The selected row stays selected, else the first one is
+		this.selected = selected !== undefined && this.values.includes(selected) ? this.values.indexOf(selected) : (this.values.length ? 0 : -1);
 		this.editing = -1;
 		this.addInput.value = '';
 		this.render();
 	}
 
+	/** Adds the patterns typed and selects the last of them */
 	private add(text: string): void {
-		for (const value of text.split(',').map(v => v.trim()).filter(Boolean)) {
+		this.addInput.value = '';
+		const additions = parsePatterns(text);
+		if (!additions.length) {
+			return;
+		}
+		for (const value of additions) {
 			if (!this.values.includes(value)) {
 				this.values.push(value);
 			}
 		}
+		this.selected = this.values.indexOf(additions[additions.length - 1]);
 		this.render();
 	}
 
@@ -144,8 +207,21 @@ class PatternList extends Disposable {
 		if (index < 0 || index >= this.values.length) {
 			return;
 		}
+		this.selected = index;
 		this.editing = index;
 		this.render();
+	}
+
+	/** An edited row takes the first pattern typed; nothing typed keeps the row as it was */
+	private applyEdit(index: number, text: string): void {
+		const next = parsePatterns(text)[0];
+		if (!next) {
+			return;
+		}
+		const previous = this.values[index];
+		this.values = this.values.filter(v => v !== previous && v !== next);
+		this.values.splice(Math.min(index, this.values.length), 0, next);
+		this.selected = this.values.indexOf(next);
 	}
 
 	private render(): void {
@@ -156,7 +232,7 @@ class PatternList extends Disposable {
 				row.setAttribute('aria-selected', String(index === this.selected));
 				return row;
 			}
-			const input = dom.$<HTMLInputElement>('input.list-input', { type: 'text', value, 'aria-label': value });
+			const input = dom.$<HTMLInputElement>('input.list-input', { type: 'text', spellcheck: 'false', value, 'aria-label': value });
 			const row = dom.$('.list-row.editing', { 'data-index': index }, input);
 			let done = false;
 			const finish = (save: boolean) => {
@@ -164,16 +240,16 @@ class PatternList extends Disposable {
 					return;
 				}
 				done = true;
-				const next = input.value.split(',').map(v => v.trim()).filter(Boolean);
 				this.editing = -1;
 				if (save) {
-					this.values.splice(index, 1, ...next.filter(v => !this.values.includes(v) || v === value));
+					this.applyEdit(index, input.value);
 				}
 				this.render();
 			};
 			input.addEventListener('keydown', e => {
 				if (e.key === 'Enter') {
 					e.preventDefault();
+					e.stopPropagation();
 					finish(true);
 				} else if (e.key === 'Escape') {
 					e.preventDefault();
@@ -182,9 +258,15 @@ class PatternList extends Disposable {
 				}
 			});
 			input.addEventListener('blur', () => finish(true));
-			setTimeout(() => input.focus());
+			setTimeout(() => {
+				input.focus();
+				input.select();
+			});
 			return row;
 		}));
+		const hasSelection = this.selected >= 0 && this.selected < this.values.length;
+		this.editButton.disabled = !hasSelection;
+		this.deleteButton.disabled = !hasSelection;
 	}
 }
 
@@ -277,6 +359,7 @@ export class SettingsPopup extends Disposable implements IAgentPopupContent {
 		// ---- Terminal appearance
 		const terminal = this.card(cards, localize('aiCli.settings.terminal', "Terminal appearance"), 'span-2');
 		this.fontFamily = this.select('f-font-family', FONT_OPTIONS.map(f => ({ ...f, installable: !!findInstallableFont(f.primary) })));
+		this.annotateFonts();
 		terminal.append(this.field(localize('aiCli.settings.fontFamily', "Font family"), this.fontFamily));
 		this.installButton = dom.$<HTMLButtonElement>('button.btn.btn-secondary', { type: 'button' }, localize('aiCli.settings.installFont', "Install font"));
 		this.reloadButton = dom.$<HTMLButtonElement>('button.btn.btn-secondary', { type: 'button' }, localize('aiCli.settings.reloadWindow', "Reload window"));
@@ -307,7 +390,6 @@ export class SettingsPopup extends Disposable implements IAgentPopupContent {
 			this.customTerminalRows.push(row);
 			terminal.append(row);
 		}
-		terminal.append(help(localize('aiCli.settings.terminalHelp', "Font, size and cursor are the terminals' own settings (`terminal.integrated.*`); the theme colours every terminal.")));
 
 		// ---- Claude UI appearance
 		const claude = this.card(cards, localize('aiCli.settings.claudeUi', "Claude UI appearance"));
@@ -352,33 +434,55 @@ export class SettingsPopup extends Disposable implements IAgentPopupContent {
 		]);
 		behavior.append(
 			this.field(localize('aiCli.settings.sound', "Sound notifications"), this.sound, { check: true }),
-			help(localize('aiCli.settings.soundHelp', "Plays a sound when an agent session (a Claude chat, `claude` in a terminal, an OMP tab) finishes its turn or needs your input.")),
+			help(localize('aiCli.settings.soundHelp', "Plays a sound when Claude finishes a turn or needs input.")),
 			this.field(localize('aiCli.settings.altFocus', "Keep terminal focus on Alt"), this.altFocus, { check: true }),
 			help(localize('aiCli.settings.altFocusHelp', "Stops Alt (e.g. Alt+Tab back to VS Code) from moving focus to the menu bar. Sets VS Code's `window.customMenuBarAltFocus` to off.")),
 			this.field(localize('aiCli.settings.reveal', "Reveal file in Explorer"), this.reveal, { check: true }),
-			help(localize('aiCli.settings.revealHelp', "Clicking a pending file also selects it in Explorer (the side bar switches to Explorer).")),
+			help(localize('aiCli.settings.revealHelp', "Agent mode: clicking a pending file also selects it in Explorer. If the side bar shows another view, it switches to Explorer.")),
 			this.field(localize('aiCli.settings.style', "Agent mode style"), this.style),
-			help(localize('aiCli.settings.styleHelp', "Review: each change the AI makes gets Accept / Reject buttons in the file. Watch: changes are only shown; each one is tied to its session and counts as seen once you send that session a new message, commit the file or mark it seen.")));
+			help(localize('aiCli.settings.styleHelp', "Review: diffs open as the AI edits and each change is accepted or reverted. Watch: diffs never open by themselves; each change is tied to its session and counts as seen once you send that session a new message, commit the file or mark it seen. Files open as editable tabs here (read only while the session that wrote them is working; your first edit marks the AI's changes to that file seen).")));
 
 		// ---- File tracking
 		const tracking = this.card(cards, localize('aiCli.settings.tracking', "File tracking"));
-		this.included = this._register(new PatternList(localize('aiCli.settings.included', "Included files")));
-		this.excluded = this._register(new PatternList(localize('aiCli.settings.excluded', "Excluded paths")));
+		const included = localize('aiCli.settings.included', "Included files");
+		const excluded = localize('aiCli.settings.excluded', "Excluded paths");
+		this.included = this._register(new PatternList(included, localize('aiCli.settings.includedPlaceholder', "e.g. *.prisma, Jenkinsfile or templates/**/*.tpl — press Enter")));
+		this.excluded = this._register(new PatternList(excluded, localize('aiCli.settings.excludedPlaceholder', "e.g. *.log, generated/ or /docs — press Enter")));
+		const pattern = localize('aiCli.settings.pattern', "Pattern");
+		const typeIn = localize('aiCli.settings.listHowTo', "Type in the last row and press Enter; separate several with commas. Double-click a row to edit it, select it and press Delete to remove it.");
 		tracking.append(dom.$('.track-grid', undefined,
-			this.listField(localize('aiCli.settings.included', "Included files"), this.included, [
-				localize('aiCli.settings.includedInfo', "Extra files to track for AI edits, on top of the built-in list (`.ts`, `.py`, `.md`, `Dockerfile`, …). Uses `.gitignore` syntax, the reverse of Excluded paths, matched relative to each workspace folder's root. Applies to every repo you open."),
-				localize('aiCli.settings.includedExamples', "Examples: `*.prisma` (every .prisma file), `Jenkinsfile` (every file named so), `templates/**/*.tpl` (only inside templates), `/scripts/*` (scripts at the repo root), `!*.lock` (stop tracking .lock files)."),
-				localize('aiCli.settings.includedNote', "Excluded paths and `.gitignore` always win. Binary files are skipped even if a pattern matches them. Type in the last row and press Enter; separate several with commas. Double-click a row to edit it, select it and press Delete to remove it."),
+			this.listField(included, localize('aiCli.settings.aboutIncluded', "About included files"), this.included, [
+				localize('aiCli.settings.includedInfo', "Extra files to track for AI edits — a baseline is kept and edits open a diff — on top of the built-in list (`.ts`, `.py`, `.md`, `Dockerfile`, …). Add one when edits to a file you care about never open a diff. Uses `.gitignore` syntax, the reverse of Excluded paths below, matched relative to each workspace folder's root. Applies to every repo you open."),
+				examples([pattern, localize('aiCli.settings.tracks', "Tracks")], [
+					['`*.prisma`', localize('aiCli.settings.inc1', "every `.prisma` file, at any depth")],
+					['`Jenkinsfile`', localize('aiCli.settings.inc2', "every file named exactly `Jenkinsfile` — no extension needed")],
+					['`config.*.local`', localize('aiCli.settings.inc3', "`config.dev.local`, `config.prod.local`; `*` = any characters, `?` = exactly one")],
+					['`templates/**/*.tpl`', localize('aiCli.settings.inc4', "`.tpl` files only inside `templates`; `*` stays within one folder, `**` spans folders")],
+					['`/scripts/*`', localize('aiCli.settings.inc5', "files directly in `scripts` at the repo root — `src/scripts` is not affected")],
+					['`!*.lock`', localize('aiCli.settings.inc6', "stop tracking `.lock` files, even though they are on the built-in list")],
+				]),
+				localize('aiCli.settings.includedWatchOut', "Watch out: `.prisma` on its own only matches a file named exactly `.prisma`. To track all Prisma files, use `*.prisma`."),
+				localize('aiCli.settings.includedNote', "Excluded paths and `.gitignore` always win: a file that is both included and excluded is not tracked. Binary files (images, `.dll`, …) are skipped even if a pattern matches them."),
+				typeIn,
 			]),
-			this.listField(localize('aiCli.settings.excluded', "Excluded paths"), this.excluded, [
-				localize('aiCli.settings.excludedInfo', "Paths that are never tracked: no baseline, no diff. Uses `.gitignore` syntax, matched relative to each workspace folder's root. Applies to every repo you open."),
-				localize('aiCli.settings.excludedExamples', "Examples: `*.html` (every .html file), `.omx` (anything named .omx), `generated/` (every generated folder), `/docs` (docs at the repo root only), `*.log` + `!keep.log`."),
-				localize('aiCli.settings.excludedNote', "Adds to the built-in list (`node_modules`, `.git`, `build`, `dist`, `out`, …), which cannot be re-included. Type in the last row and press Enter; separate several with commas. Double-click a row to edit it, select it and press Delete to remove it."),
+			this.listField(excluded, localize('aiCli.settings.aboutExcluded', "About excluded paths"), this.excluded, [
+				localize('aiCli.settings.excludedInfo', "Paths that are never tracked — no baseline, no diff. Uses `.gitignore` syntax, matched relative to each workspace folder's root, so it never matches folders outside the repo. Applies to every repo you open."),
+				examples([pattern, localize('aiCli.settings.excludes', "Excludes")], [
+					['`*.html`', localize('aiCli.settings.exc1', "every `.html` file, at any depth")],
+					['`.omx`', localize('aiCli.settings.exc2', "anything named exactly `.omx` (e.g. the `.omx/` folder), at any depth")],
+					['`generated/`', localize('aiCli.settings.exc3', "every folder named `generated` and everything inside")],
+					['`/docs`', localize('aiCli.settings.exc4', "only `docs` at the repo root — `src/docs` is still tracked")],
+					['`src/gen/**`', localize('aiCli.settings.exc5', "everything under `src/gen`; `*` stays within one folder, `**` spans folders")],
+					['`*.log` + `!keep.log`', localize('aiCli.settings.exc6', "every `.log` file except `keep.log`")],
+				]),
+				localize('aiCli.settings.excludedWatchOut', "Watch out: `.html` on its own only matches something named exactly `.html`. To exclude all HTML files, use `*.html`."),
+				localize('aiCli.settings.excludedNote', "Adds to the built-in list (`node_modules`, `.git`, `build`, `dist`, `out`, …), which cannot be re-included. Diffs already open for a newly excluded file stay until you Accept or Reject them."),
+				typeIn,
 			])));
 		this.gitignore = this.checkbox('f-respect-gitignore');
 		tracking.append(
 			this.field(localize('aiCli.settings.gitignore', "Respect .gitignore"), this.gitignore, { check: true }),
-			help(localize('aiCli.settings.gitignoreHelp', "Files ignored by the repo's `.gitignore` (any folder level, nested repos included) or `.git/info/exclude` are never tracked. Turn off to review AI edits to ignored files such as `.env.local`.")));
+			help(localize('aiCli.settings.gitignoreHelp', "Files ignored by the repo's `.gitignore` (any folder level, nested repos included) or `.git/info/exclude` are never tracked — no diff. Turn off to review AI edits to ignored files such as `.env.local`.")));
 
 		// ---- Burst detection
 		const burst = this.card(cards, localize('aiCli.settings.burst', "Advanced · Burst detection"), 'danger span-1');
@@ -392,7 +496,7 @@ export class SettingsPopup extends Disposable implements IAgentPopupContent {
 				this.field(localize('aiCli.settings.burstWindow', "Window (ms)"), this.burstWindow),
 				this.field(localize('aiCli.settings.burstThreshold', "Threshold (files)"), this.burstThreshold),
 				this.field(localize('aiCli.settings.burstHold', "Hold (ms)"), this.burstHold)),
-			help(localize('aiCli.settings.burstHelp', "When this many files change within the window, files beyond the threshold are held for \"Hold\" ms, shown only if no git branch change is confirmed in time, so a real git checkout never flashes changes.")));
+			help(localize('aiCli.settings.burstHelp', "When this many files change within the window, files beyond the threshold are held for \"Burst hold\" ms — opened as a diff only if no git branch change is confirmed in time, so a real git checkout never flashes a diff tab.")));
 
 		// ---- Limits
 		const limits = this.card(cards, localize('aiCli.settings.limits', "Advanced · Limits"), 'danger span-2');
@@ -400,9 +504,12 @@ export class SettingsPopup extends Disposable implements IAgentPopupContent {
 		this.maxFileLines = this.number('f-max-file-lines', 0, MAX_FILE_LINES_CEILING, 500);
 		limits.append(
 			this.field(localize('aiCli.settings.maxAutoOpen', "Max auto-opened diffs"), this.maxAutoOpen, { check: true }),
-			help(localize('aiCli.settings.maxAutoOpenHelp', "Once this many diffs are open, further files the AI changes only appear in Pending files. 0 turns the limit off.")),
+			help(localize('aiCli.settings.maxAutoOpenHelp', "Once this many diff tabs are open, further files the AI changes only appear in Pending Files — open them from there or with Alt+H / Alt+L. A notification says how many were left out. **0 turns the limit off.**")),
 			this.field(localize('aiCli.settings.maxFileLines', "Max file lines"), this.maxFileLines, { check: true }),
-			help(localize('aiCli.settings.maxFileLinesHelp', "Files longer than this are ignored completely: no baseline is kept and no change is shown for them. 0 turns the limit off. Diff cost grows with the square of the lines that differ, and files that big are almost always generated code, bundles or lock files.")));
+			help(
+				localize('aiCli.settings.maxFileLinesHelp', "Files longer than this are ignored completely — no baseline is kept and no diff tab ever opens for them. **0 turns the limit off.**"),
+				localize('aiCli.settings.maxFileLinesWhy', "Why there is a limit: diff cost grows with the __square__ of how many lines differ, so a large file that gets largely rewritten can block VS Code for seconds. Files that big are also almost always generated code, bundles or lock files rather than something you review hunk by hunk."),
+				localize('aiCli.settings.maxFileLinesWhy5000', "Why 5000: measured across microsoft/vscode, 99.8% of source files are under it (median ~112 lines, p99 ~1980). Raise it if you genuinely review very large hand-written files — the TypeScript compiler's `checker.ts` is 54,433 lines — and accept that opening such a diff may stall the editor.")));
 
 		this.populate(this.settings.payload());
 	}
@@ -436,10 +543,9 @@ export class SettingsPopup extends Disposable implements IAgentPopupContent {
 		return field;
 	}
 
-	private listField(label: string, list: PatternList, info: readonly string[]): HTMLElement {
+	private listField(label: string, about: string, list: PatternList, info: readonly (string | HTMLElement)[]): HTMLElement {
 		const infoId = `aicli-info-${label.replace(/\W+/g, '-').toLowerCase()}`;
-		const infoBox = dom.$('.setting-info', { id: infoId, hidden: '' }, ...info.map(text => richText(dom.$('p'), text)));
-		const about = localize('aiCli.settings.about', "About {0}", label);
+		const infoBox = paragraphs(dom.$('.setting-info', { id: infoId, hidden: '' }), info);
 		const infoButton = dom.$<HTMLButtonElement>('button.info-btn', { type: 'button', title: about, 'aria-label': about, 'aria-expanded': 'false', 'aria-controls': infoId });
 		infoButton.append(svg('svg', { viewBox: '0 0 16 16', width: 14, height: 14, fill: 'currentColor', 'aria-hidden': 'true' },
 			svg('path', { d: 'M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm0 1.2a5.8 5.8 0 1 1 0 11.6A5.8 5.8 0 0 1 8 2.2zM7.4 7h1.2v4.5H7.4zm.6-2.4a.8.8 0 1 1 0 1.6.8.8 0 0 1 0-1.6z' })));
@@ -494,16 +600,38 @@ export class SettingsPopup extends Disposable implements IAgentPopupContent {
 
 	// ---- the form
 
+	/** The terminal fonts of the list that are not installed: " — not installed", dimmed */
+	private annotateFonts(): void {
+		for (const option of this.fontFamily.options) {
+			if (!option.value || option.getAttribute('data-extra') === '1') {
+				continue;
+			}
+			const installed = isFontInstalled(option.value, this.element.ownerDocument);
+			option.setAttribute('data-installed', installed ? '1' : '0');
+			if (!installed) {
+				option.textContent = localize('aiCli.settings.fontNotInstalled', "{0} — not installed", option.textContent ?? '');
+				option.style.opacity = '0.55';
+			}
+		}
+	}
+
 	/** A select's value, adding it as an option when it is not one (a font set elsewhere) */
-	private setSelect(select: HTMLSelectElement, value: string): void {
+	private setSelect(select: HTMLSelectElement, value: string, reuseExtra = false): void {
 		if (![...select.options].some(option => option.value === value)) {
-			select.append(dom.$<HTMLOptionElement>('option', { value, 'data-extra': '1' }, value));
+			const label = localize('aiCli.settings.customFont', "Custom: {0}", (value.split(',')[0] || value).replace(/"/g, '').trim());
+			const extra = reuseExtra ? [...select.options].find(option => option.getAttribute('data-extra') === '1') : undefined;
+			if (extra) {
+				extra.value = value;
+				extra.textContent = label;
+			} else {
+				select.append(dom.$<HTMLOptionElement>('option', { value, 'data-extra': '1' }, label));
+			}
 		}
 		select.value = value;
 	}
 
 	populate(s: IAgentSettingsPayload): void {
-		this.setSelect(this.fontFamily, s.fontFamily);
+		this.setSelect(this.fontFamily, s.fontFamily, true);
 		this.fontSize.value = String(s.fontSize);
 		this.cursorStyle.value = s.cursorStyle;
 		this.cursorBlink.checked = s.cursorBlink;
@@ -597,7 +725,7 @@ export class SettingsPopup extends Disposable implements IAgentPopupContent {
 	/** "Install font" for a font of the list that can be downloaded and is not installed */
 	private updateInstallRow(): void {
 		const option = this.fontFamily.selectedOptions[0];
-		const installable = option?.getAttribute('data-installable') === '1' && !isFontInstalled(option.value, this.element.ownerDocument);
+		const installable = option?.getAttribute('data-installable') === '1' && option.getAttribute('data-installed') !== '1';
 		this.installRow.hidden = !installable;
 		if (installable) {
 			this.installButton.disabled = false;
