@@ -16,9 +16,22 @@ import { getFlatActionBarActions } from '../../../../platform/actions/browser/me
 import { WorkbenchToolBar } from '../../../../platform/actions/browser/toolbar.js';
 import { IMenuService, MenuId } from '../../../../platform/actions/common/actions.js';
 import { IContextKeyService } from '../../../../platform/contextkey/common/contextkey.js';
+import { IContextMenuDelegate } from '../../../../base/browser/contextmenu.js';
 import { IContextMenuService } from '../../../../platform/contextview/browser/contextView.js';
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
 import { IKeybindingService } from '../../../../platform/keybinding/common/keybinding.js';
+
+/**
+ * Fork hook: shows the "+" dropdown in place of the context menu. Returns false to let the context
+ * menu show it. The AI CLI's agent area draws the extension's launcher menu with it.
+ */
+export type EditorAddTabMenuRenderer = (delegate: IContextMenuDelegate) => boolean;
+
+let addTabMenuRenderer: EditorAddTabMenuRenderer | undefined;
+
+export function setEditorAddTabMenuRenderer(renderer: EditorAddTabMenuRenderer | undefined): void {
+	addTabMenuRenderer = renderer;
+}
 
 export interface IEditorAddTabControlOptions {
 
@@ -76,7 +89,17 @@ export class EditorAddTabControl extends Disposable {
 			class: ThemeIcon.asClassName(Codicon.add),
 			run: () => { }
 		});
-		const dropdown = this._register(new DropdownMenuActionViewItem(addTabAction, { getActions }, contextMenuService, {
+		const menuProvider: IContextMenuService = {
+			_serviceBrand: undefined,
+			onDidShowContextMenu: contextMenuService.onDidShowContextMenu,
+			onDidHideContextMenu: contextMenuService.onDidHideContextMenu,
+			showContextMenu: delegate => {
+				if (!delegate.getActions || !addTabMenuRenderer?.(delegate as IContextMenuDelegate)) {
+					contextMenuService.showContextMenu(delegate);
+				}
+			},
+		};
+		const dropdown = this._register(new DropdownMenuActionViewItem(addTabAction, { getActions }, menuProvider, {
 			classNames: ThemeIcon.asClassNameArray(Codicon.add),
 			keybindingProvider: options?.keybindingProvider ?? (action => keybindingService.lookupKeybinding(action.id, contextKeyService))
 		}));
