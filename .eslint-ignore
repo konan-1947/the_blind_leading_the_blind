@@ -7,9 +7,6 @@
 **/extensions/markdown-language-features/media/**
 **/extensions/markdown-language-features/markdown-editor-out/**
 **/extensions/markdown-language-features/notebook-out/**
-**/extensions/mermaid-markdown-features/chat-webview-out/**
-**/extensions/mermaid-markdown-features/markdown-preview-out/**
-**/extensions/mermaid-markdown-features/notebook-out/**
 **/extensions/simple-browser/media/index.js
 **/extensions/typescript-language-features/package-manager/node-maintainer/**
 **/fixtures/**
