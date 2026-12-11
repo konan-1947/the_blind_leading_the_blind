@@ -58,7 +58,6 @@ import './services/encryption/electron-browser/encryptionService.js';
 import './services/imageResize/electron-browser/imageResizeService.js';
 import './services/secrets/electron-browser/secretStorageService.js';
 import './services/localization/electron-browser/languagePackService.js';
-import './services/telemetry/electron-browser/telemetryService.js';
 import './services/extensions/electron-browser/extensionHostStarter.js';
 import '../platform/extensionResourceLoader/common/extensionResourceLoaderService.js';
 import './services/localization/electron-browser/localeService.js';
@@ -89,11 +88,16 @@ import '../platform/webContentExtractor/electron-browser/webContentExtractorServ
 import './services/process/electron-browser/processService.js';
 import './services/power/electron-browser/powerService.js';
 
-import { registerSingleton } from '../platform/instantiation/common/extensions.js';
+import { InstantiationType, registerSingleton } from '../platform/instantiation/common/extensions.js';
 import { IUserDataInitializationService, UserDataInitializationService } from './services/userData/browser/userDataInit.js';
 import { SyncDescriptor } from '../platform/instantiation/common/descriptors.js';
+import { ITelemetryService } from '../platform/telemetry/common/telemetry.js';
+import { NullTelemetryServiceShape } from '../platform/telemetry/common/telemetryUtils.js';
 
 registerSingleton(IUserDataInitializationService, new SyncDescriptor(UserDataInitializationService, [[]], true));
+
+// Telemetry is hard disabled in this build (see TELEMETRY_HARD_DISABLED)
+registerSingleton(ITelemetryService, NullTelemetryServiceShape, InstantiationType.Delayed);
 
 
 //#endregion
