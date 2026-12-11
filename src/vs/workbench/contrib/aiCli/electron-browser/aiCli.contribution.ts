@@ -28,6 +28,7 @@ import { AiCliChatTabsMigration } from '../browser/claudeUi/chatTabsMigration.js
 import { AiCliChatTabStatus } from '../browser/claudeUi/chatTabStatus.js';
 import { AiCliAgentAreaStartup, registerAgentAreaButtons, registerAgentAreaLayout, registerAgentAreaPopups } from '../browser/agentArea/agentArea.js';
 import { AiCliAgentPopups, AiCliSessionsBadge, AiCliTerminalColors, IAiCliAgentPopups } from '../browser/agentArea/agentPopups.js';
+import { AiCliAgentViewBadge, registerAgentSideViews } from '../browser/agentArea/agentSideViews.js';
 import { AiCliIntroduceStartup } from '../browser/agentArea/introducePopup.js';
 import { AiCliAgentTerminalProfiles, registerAgentAreaAddTabMenu } from '../browser/agentArea/agentTerminals.js';
 import { AiCliTabStatus, AiCliTabStatusContribution, IAiCliTabStatus, registerTerminalTabStatus } from '../browser/agentArea/tabStatus.js';
@@ -54,6 +55,9 @@ registerAgentAreaAddTabMenu();
 registerAgentAreaButtons();
 // Their popups (Sessions with its badge, Pending files, Settings, Introduce), and Settings' terminal colours
 registerAgentAreaPopups();
+// The Sessions and Pending Files lists in the side bar too ("Agent" in the activity bar)
+registerAgentSideViews();
+registerWorkbenchContribution2(AiCliAgentViewBadge.ID, AiCliAgentViewBadge, WorkbenchPhase.AfterRestored);
 registerSingleton(IAiCliAgentPopups, AiCliAgentPopups, InstantiationType.Delayed);
 registerWorkbenchContribution2(AiCliSessionsBadge.ID, AiCliSessionsBadge, WorkbenchPhase.AfterRestored);
 registerWorkbenchContribution2(AiCliTerminalColors.ID, AiCliTerminalColors, WorkbenchPhase.BlockRestore);
