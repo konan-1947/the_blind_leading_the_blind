@@ -394,7 +394,6 @@ export default defineConfig(
 			'src/vs/workbench/contrib/editSessions/browser/editSessionsStorageService.ts',
 			'src/vs/workbench/contrib/editTelemetry/browser/helpers/documentWithAnnotatedEdits.ts',
 			'src/vs/workbench/contrib/extensions/common/extensionQuery.ts',
-			'src/vs/workbench/contrib/interactive/browser/interactiveEditorInput.ts',
 			'src/vs/workbench/contrib/markers/browser/markersView.ts',
 			'src/vs/workbench/contrib/mcp/browser/mcpElicitationService.ts',
 			'src/vs/workbench/contrib/mcp/common/mcpLanguageModelToolContribution.ts',

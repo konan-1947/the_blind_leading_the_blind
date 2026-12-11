@@ -172,14 +172,8 @@ import './contrib/preferences/browser/preferencesSearch.js';
 // Performance
 import './contrib/performance/browser/performance.contribution.js';
 
-// Notebook
-import './contrib/notebook/browser/notebook.contribution.js';
-
-// Interactive
-import './contrib/interactive/browser/interactive.contribution.js';
-
-// repl
-import './contrib/replNotebook/browser/repl.contribution.js';
+// Notebook services (the notebook editor itself is not part of the workbench)
+import './contrib/notebook/browser/notebookServices.contribution.js';
 
 // Testing
 import './contrib/testing/browser/testing.contribution.js';
