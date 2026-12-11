@@ -55,17 +55,11 @@ export const unicodeFilter = Object.freeze<string[]>([
 	'!build/win32/**',
 	'!extensions/markdown-language-features/notebook-out/*.js',
 	'!extensions/markdown-language-features/markdown-editor-out/*.js',
-	'!extensions/markdown-math/notebook-out/**',
 	'!extensions/mermaid-markdown-features/chat-webview-out/**',
-	'!extensions/ipynb/notebook-out/**',
-	'!extensions/notebook-renderers/renderer-out/**',
-	'!extensions/php-language-features/src/features/phpGlobalFunctions.ts',
-	'!extensions/terminal-suggest/src/completions/upstream/**',
 	'!extensions/**/dist/**',
 	'!extensions/**/out/**',
 	'!extensions/**/snippets/**',
 	'!extensions/**/colorize-fixtures/**',
-	'!extensions/terminal-suggest/src/shell/fishBuiltinsCache.ts',
 
 
 	'!src/vs/base/browser/dompurify/**',
@@ -107,13 +101,8 @@ export const indentationFilter = Object.freeze<string[]>([
 	'!src/vs/platform/endpoint/common/licenseAgreement.ts',
 
 	// except specific folders
-	'!extensions/terminal-suggest/src/shell/zshBuiltinsCache.ts',
-	'!extensions/terminal-suggest/src/shell/fishBuiltinsCache.ts',
-	'!extensions/terminal-suggest/src/completions/upstream/**',
 	'!extensions/typescript-language-features/resources/walkthroughs/**',
 	'!extensions/typescript-language-features/package-manager/node-maintainer/**',
-	'!extensions/markdown-math/notebook-out/**',
-	'!extensions/ipynb/notebook-out/**',
 	'!build/monaco/**',
 	'!build/win32/**',
 	'!build/checker/**',
@@ -156,9 +145,6 @@ export const indentationFilter = Object.freeze<string[]>([
 	'!extensions/markdown-language-features/media/*.js',
 	'!extensions/markdown-language-features/markdown-editor-out/*.js',
 	'!extensions/markdown-language-features/notebook-out/*.js',
-	'!extensions/markdown-math/notebook-out/*.js',
-	'!extensions/ipynb/notebook-out/**',
-	'!extensions/notebook-renderers/renderer-out/*.js',
 	'!extensions/simple-browser/media/*.js',
 ]);
 
@@ -203,12 +189,8 @@ export const copyrightFilter = Object.freeze<string[]>([
 	'!resources/completions/**',
 	'!extensions/configuration-editing/build/inline-allOf.ts',
 	'!extensions/markdown-language-features/media/highlight.css',
-	'!extensions/markdown-math/notebook-out/**',
-	'!extensions/ipynb/notebook-out/**',
 	'!extensions/simple-browser/media/codicon.css',
-	'!extensions/terminal-suggest/src/completions/upstream/**',
 	'!extensions/typescript-language-features/node-maintainer/**',
-	'!extensions/html-language-features/server/src/modes/typescript/*',
 	'!extensions/*/server/bin/*',
 	'!src/vs/workbench/contrib/terminal/common/scripts/psreadline/**',
 	'!extensions/mermaid-markdown-features/chat-webview-out/**',
@@ -233,9 +215,6 @@ export const tsFormattingFilter = Object.freeze<string[]>([
 	'!**/node_modules/**',
 	'!extensions/**/colorize-fixtures/**',
 	'!extensions/**/*.test.ts',
-	'!extensions/html-language-features/server/lib/jquery.d.ts',
-	'!extensions/terminal-suggest/src/shell/zshBuiltinsCache.ts',
-	'!extensions/terminal-suggest/src/shell/fishBuiltinsCache.ts',
 
 	// AI CLI Diff View: built in for now, its code does not follow core's style and headers (removed in Checkpoint 11)
 	// Claude chat UI (Vue app, its own style and build)

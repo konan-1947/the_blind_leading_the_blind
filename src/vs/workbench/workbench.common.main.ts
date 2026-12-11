@@ -277,9 +277,6 @@ import './contrib/modernUI/browser/modernUI.contribution.js';
 // Tasks
 import './contrib/tasks/browser/task.contribution.js';
 
-// Emmet
-import './contrib/emmet/browser/emmet.contribution.js';
-
 // CodeEditor Contributions
 import './contrib/codeEditor/browser/codeEditor.contribution.js';
 

@@ -176,7 +176,6 @@ Additional Markdown features in vscode are split across several built-in extensi
 
 - [`markdown-basics`](../markdown-basics) — Markdown language basics: the TextMate grammar, language configuration, and snippets. Change this for syntax highlighting and tokenization.
 
-- [`markdown-math`](../markdown-math) — KaTeX math rendering in the preview.
 
 - [`mermaid-markdown-features`](../mermaid-markdown-features) — Mermaid diagram rendering in the preview.
 
