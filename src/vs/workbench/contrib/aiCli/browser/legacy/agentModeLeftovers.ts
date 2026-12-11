@@ -5,7 +5,9 @@
 
 import { Disposable } from '../../../../../base/common/lifecycle.js';
 import { ConfigurationTarget, IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
+import { localize } from '../../../../../nls.js';
 import { ILogService } from '../../../../../platform/log/common/log.js';
+import { INotificationService } from '../../../../../platform/notification/common/notification.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
 import { IWorkspaceContextService, WorkbenchState } from '../../../../../platform/workspace/common/workspace.js';
 import { IWorkbenchContribution } from '../../../../common/contributions.js';
@@ -40,6 +42,7 @@ export class AiCliAgentModeLeftovers extends Disposable implements IWorkbenchCon
 		@IEditorGroupsService private readonly editorGroupsService: IEditorGroupsService,
 		@IWorkspaceContextService private readonly workspaceService: IWorkspaceContextService,
 		@ILogService private readonly logService: ILogService,
+		@INotificationService private readonly notificationService: INotificationService,
 	) {
 		super();
 		this.done = this.cleanUp();
@@ -49,6 +52,7 @@ export class AiCliAgentModeLeftovers extends Disposable implements IWorkbenchCon
 		this.storageService.remove(WAS_ACTIVE_KEY, StorageScope.WORKSPACE);
 		this.storageService.remove(MOVED_RIGHT_KEY, StorageScope.PROFILE);
 		await this.restoreLegacyEditorTabs();
+		await this.showHiddenEditorTabs();
 		await this.editorGroupsService.mainPart.whenReady;
 		this.unlockLeftoverGroup();
 	}
@@ -61,6 +65,35 @@ export class AiCliAgentModeLeftovers extends Disposable implements IWorkbenchCon
 		}
 		this.storageService.remove(LOCKED_GROUP_KEY, StorageScope.WORKSPACE);
 		this.editorGroupsService.getGroup(id)?.lock(false);
+	}
+
+	/**
+	 * The agent area's tab row is the editor tab row (CP14), so `showTabs: none` hides every agent tab.
+	 * The extension's Agent mode left `none` in settings it did not save a value for (e.g. a workspace's
+	 * `.vscode/settings.json`); removes it from the user and workspace settings and says so.
+	 */
+	private async showHiddenEditorTabs(): Promise<void> {
+		const inspected = this.configurationService.inspect<string>(SHOW_TABS);
+		const targets: ConfigurationTarget[] = [];
+		if (inspected.userLocalValue === 'none') {
+			targets.push(ConfigurationTarget.USER_LOCAL);
+		}
+		if (inspected.workspaceValue === 'none') {
+			targets.push(ConfigurationTarget.WORKSPACE);
+		}
+		if (!targets.length) {
+			return;
+		}
+		try {
+			for (const target of targets) {
+				await this.configurationService.updateValue(SHOW_TABS, undefined, target);
+			}
+			this.logService.info('[aiCli] removed workbench.editor.showTabs: none, it hid the agent tabs');
+			this.notificationService.info(localize('aiCli.showTabsRemoved', "Removed \"workbench.editor.showTabs\": \"none\" from your {0} settings: it hid the agent tabs.",
+				targets.map(target => target === ConfigurationTarget.WORKSPACE ? localize('aiCli.workspaceSettings', "workspace") : localize('aiCli.userSettings', "user")).join(localize('aiCli.and', " and "))));
+		} catch (error) {
+			this.logService.error('[aiCli] could not remove workbench.editor.showTabs: none', error);
+		}
 	}
 
 	/**
