@@ -30,9 +30,9 @@ suite('AiCli - sessionGroups', () => {
 		]);
 	});
 
-	test('groups without files are left out; a session without a label shows its key', () => {
+	test('groups without files are left out; a session without a label has an empty name', () => {
 		assert.deepStrictEqual(group([{ key: 'tab3', label: 'Idle' }, { key: 'tab2' }]), [
-			['tab2', 'a.ts,b.ts'],
+			['', 'a.ts,b.ts'],
 			['Unknown session', 'c.ts,d.ts,e.ts'],
 		]);
 	});

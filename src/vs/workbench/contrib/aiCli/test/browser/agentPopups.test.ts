@@ -19,7 +19,7 @@ import { IContextMenuService } from '../../../../../platform/contextview/browser
 import { TestInstantiationService } from '../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
 import { ILabelService } from '../../../../../platform/label/common/label.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
-import { IQuickInputService } from '../../../../../platform/quickinput/common/quickInput.js';
+import { IInputOptions, IQuickInputService } from '../../../../../platform/quickinput/common/quickInput.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
 import { IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
 import { testWorkspace } from '../../../../../platform/workspace/test/common/testWorkspace.js';
@@ -38,7 +38,7 @@ import { IAiCliDiffService, IAiCliDiffStats } from '../../browser/diff/aiCliDiff
 import { IAiCliSessionsService } from '../../browser/sessions/aiCliCoreSessions.js';
 import { ISessionRow } from '../../browser/sessions/sessionMonitor.js';
 import { TERMINAL_THEMES, terminalThemeOverride } from '../../common/agentSettingsData.js';
-import { ago, pendingFileTree, sessionsBadge, toolSteps } from '../../common/pendingFileTree.js';
+import { ago, pendingFileTree, sessionsBadge, sessionsButtonLabel, toolSteps } from '../../common/pendingFileTree.js';
 import { LEGACY_EXTENSION_ID } from '../../common/legacyTabs.js';
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -186,8 +186,11 @@ suite('AiCli agent area popups', () => {
 	// ---- Sessions
 
 	test('sessions badge and row helpers', () => {
-		assert.deepStrictEqual(sessionsBadge([{ state: 'needs' }, { state: 'needs' }, { state: 'doneUnseen' }]), { needs: 2, unseen: true });
-		assert.deepStrictEqual(sessionsBadge([{ state: 'idle' }]), { needs: 0, unseen: false });
+		assert.deepStrictEqual(sessionsBadge([{ state: 'needs' }, { state: 'needs' }, { state: 'doneUnseen' }]), { needs: 2, unseen: 1 });
+		assert.deepStrictEqual(sessionsBadge([{ state: 'idle' }]), { needs: 0, unseen: 0 });
+		// The button's tooltip, as the extension's
+		assert.deepStrictEqual([sessionsButtonLabel(2, 1), sessionsButtonLabel(1, 0), sessionsButtonLabel(0, 3), sessionsButtonLabel(0, 0)],
+			['Sessions: 2 need you', 'Sessions: 1 need you', 'Sessions: 3 done, not seen', 'Sessions']);
 		const container = mainWindow.document.createElement('div');
 		applySessionsBadge(container, 3, true);
 		assert.ok(container.classList.contains('aicli-sessions-needs') && container.classList.contains('aicli-sessions-unseen'));
@@ -232,14 +235,15 @@ suite('AiCli agent area popups', () => {
 		instantiation.stub(ICommandService, { executeCommand: async () => undefined } as unknown as ICommandService);
 		let menu: IAction[] = [];
 		instantiation.stub(IContextMenuService, { showContextMenu: (delegate: IContextMenuDelegate) => { menu = delegate.getActions() as IAction[]; } } as unknown as IContextMenuService);
-		instantiation.stub(IQuickInputService, { input: async () => 'New name' } as unknown as IQuickInputService);
+		const inputs: IInputOptions[] = [];
+		instantiation.stub(IQuickInputService, { input: async (options: IInputOptions) => (inputs.push(options), 'New name') } as unknown as IQuickInputService);
 		instantiation.stub(ILabelService, { getUriLabel: (uri: URI) => uri.path.replace(/^\/work\/proj\//, '') } as unknown as ILabelService);
 		instantiation.stub(IModelService, { getModel: () => null } as unknown as IModelService);
 		instantiation.stub(ILanguageService, { guessLanguageIdByFilepathOrFirstLine: () => null, getLanguageIdByMimeType: () => null } as unknown as ILanguageService);
 		instantiation.stub(INotificationService, { info: () => undefined } as unknown as INotificationService);
 		instantiation.stub(IWorkspaceContextService, new TestContextService(testWorkspace(URI.file('/work/proj'))));
 		instantiation.stub(IStorageService, store.add(new TestStorageService()));
-		return { instantiation, calls, menu: () => menu, onDidChange };
+		return { instantiation, calls, menu: () => menu, onDidChange, inputs };
 	}
 
 	const row = (key: string, state: ISessionRow['state'], extra: Partial<ISessionRow> = {}): ISessionRow =>
@@ -247,7 +251,7 @@ suite('AiCli agent area popups', () => {
 
 	test('sessions popup: the cards, and what clicks on them do', async () => {
 		const files = [{ file: URI.file('/work/proj/src/a.ts'), additions: 3, deletions: 1, hunks: 1 }, { file: URI.file('/work/proj/src/b.ts'), additions: 1, deletions: 0, hunks: 1 }];
-		const { instantiation, calls, menu } = sessionsSetup([
+		const { instantiation, calls, menu, inputs } = sessionsSetup([
 			row('chat-a', 'working', { history: ['Read(x)', 'Edit(a.ts)'], activity: 'Edit(a.ts)' }),
 			row('chat-b', 'needs'),
 			row('terminal:4', 'idle', { kind: 'terminal', tabId: 'terminal:4' }),
@@ -295,6 +299,27 @@ suite('AiCli agent area popups', () => {
 		await menu()[1].run();
 		await flush();
 		assert.deepStrictEqual(calls.slice(3), ['send terminal:4 chat-b', 'wait terminal:4 chat-a', 'close terminal:4', 'rename terminal:4 New name']);
+		// Rename starts from the tab's title, as the extension's
+		assert.deepStrictEqual(inputs.map(o => [o.title, o.value, o.prompt]), [['Rename tab', 'terminal:4', 'Leave empty to go back to the automatic name']]);
+	});
+
+	test('sessions popup: hovering a card dims the cards outside its family', async () => {
+		const { instantiation } = sessionsSetup([
+			row('chat-a', 'working'),
+			row('chat-sub', 'working', { parentKey: 'chat-a' }),
+			row('chat-b', 'idle'),
+		], []);
+		const popup = store.add(instantiation.createInstance(SessionsPopup));
+		await flush();
+		await flush();
+		const list = popup.element.querySelector<HTMLElement>('.ss-list')!;
+		const cards = [...list.querySelectorAll<HTMLElement>('.ss-row')];
+		assert.strictEqual(cards[1].getAttribute('data-parent'), 'chat-a');
+		cards[1].dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+		assert.ok(list.classList.contains('relating'));
+		assert.deepStrictEqual(cards.map(card => card.classList.contains('related')), [true, true, false]);
+		list.dispatchEvent(new MouseEvent('mouseleave'));
+		assert.ok(!list.classList.contains('relating'));
 	});
 
 	test('sessions popup: Mark seen only in Watch, empty list note', async () => {
