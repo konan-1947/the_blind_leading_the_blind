@@ -24,7 +24,7 @@ import { IAiCliDiffEditorService } from './diff/aiCliDiffEditorService.js';
 import { AiCliLegacyDiffEditorSerializer, AiCliNativeDiffEditorService } from './diff/aiCliNativeDiffEditorService.js';
 import { AiCliDiffService, IAiCliDiffService } from './diff/aiCliDiffService.js';
 import { AiCliAgentModeLeftovers } from './legacy/agentModeLeftovers.js';
-import { AiCliMermaidPreviewProvider, registerMermaidPreview } from './preview/aiCliMermaidPreview.js';
+import { AiCliMermaidPreviews, AiCliMermaidPreviewsStartup, IAiCliMermaidPreviews, registerMermaidPreview } from './preview/aiCliMermaidPreview.js';
 import { AiCliWorkspaceWatcher, IAiCliWorkspaceWatcher } from './watcher/aiCliWorkspaceWatcher.js';
 
 /**
@@ -101,7 +101,9 @@ class AiCliDiffEditorServiceStarter implements IWorkbenchContribution {
 
 registerWorkbenchContribution2(AiCliDiffEditorServiceStarter.ID, AiCliDiffEditorServiceStarter, WorkbenchPhase.AfterRestored);
 registerWorkbenchContribution2(AiCliBaselineProvider.ID, AiCliBaselineProvider, WorkbenchPhase.BlockStartup);
-registerWorkbenchContribution2(AiCliMermaidPreviewProvider.ID, AiCliMermaidPreviewProvider, WorkbenchPhase.BlockStartup);
+registerSingleton(IAiCliMermaidPreviews, AiCliMermaidPreviews, InstantiationType.Delayed);
+// Mermaid previews come back with the editors: their resolver must be there first
+registerWorkbenchContribution2(AiCliMermaidPreviewsStartup.ID, AiCliMermaidPreviewsStartup, WorkbenchPhase.BlockRestore);
 // What earlier versions of Agent mode left in the settings and the storage
 registerWorkbenchContribution2(AiCliAgentModeLeftovers.ID, AiCliAgentModeLeftovers, WorkbenchPhase.BlockRestore);
 
