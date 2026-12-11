@@ -3,7 +3,9 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { Event } from '../../../../../base/common/event.js';
 import { URI } from '../../../../../base/common/uri.js';
+import { ICodeEditor } from '../../../../../editor/browser/editorBrowser.js';
 import { createDecorator } from '../../../../../platform/instantiation/common/instantiation.js';
 
 export const IAiCliDiffEditorService = createDecorator<IAiCliDiffEditorService>('aiCliDiffEditorService');
@@ -64,4 +66,24 @@ export interface IAiCliDiffEditorService {
 	clearAll(): Promise<void>;
 	/** Remembers the active editor before diffs open automatically for a burst of writes. */
 	markActiveEditorBeforeAutoOpen(): void;
+
+	// --- The header of a pending file's editor (`AiCliChangesController`)
+
+	/** The file's path as the header shows it (relative to the workspace). */
+	fileLabel(file: URI): string;
+	/** Whether the file has a rendered view in core (markdown preview, image preview): the header's Preview / Source / Diff. */
+	canPreview(file: URI): boolean;
+	/** Opens the file's rendered view (markdown preview, image preview). */
+	openPreview(file: URI): Promise<void>;
+	/** "Open in editor": the file in another editor beside the active one. */
+	openBeside(file: URI): Promise<ICodeEditor | undefined>;
+
+	/** Fires when the file on disk changed under unsaved edits, or that conflict is resolved. */
+	readonly onDidChangeConflict: Event<URI>;
+	/** The text on disk when the file changed under unsaved edits (the extension's conflict bar), else undefined. */
+	conflictOf(file: URI): string | undefined;
+	/** Compare: the file on disk beside your unsaved edits. */
+	compareConflict(file: URI): Promise<void>;
+	/** Keep mine (save your edits over the file on disk) or take the AI's (drop your unsaved edits). */
+	resolveConflict(file: URI, keepMine: boolean): Promise<void>;
 }
