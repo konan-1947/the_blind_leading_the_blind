@@ -129,9 +129,6 @@ import './contrib/extensions/electron-browser/devtoolsExtensionHost.contribution
 // Process Explorer
 import './contrib/processExplorer/electron-browser/processExplorer.contribution.js';
 
-// Remote
-import './contrib/remote/electron-browser/remote.contribution.js';
-
 // Terminal
 import './contrib/terminal/electron-browser/terminal.contribution.js';
 

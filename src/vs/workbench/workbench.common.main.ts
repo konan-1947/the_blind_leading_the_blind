@@ -277,10 +277,6 @@ import './contrib/modernUI/browser/modernUI.contribution.js';
 // Tasks
 import './contrib/tasks/browser/task.contribution.js';
 
-// Remote
-import './contrib/remote/common/remote.contribution.js';
-import './contrib/remote/browser/remote.contribution.js';
-
 // Emmet
 import './contrib/emmet/browser/emmet.contribution.js';
 
