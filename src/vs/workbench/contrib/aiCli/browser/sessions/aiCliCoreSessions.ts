@@ -26,6 +26,7 @@ import { IAiCliClaudeChats } from '../claudeUi/claudeChats.js';
 import { IAiCliOmpTabs } from '../omp/ompTabs.js';
 import { IAiCliDiffService } from '../diff/aiCliDiffService.js';
 import { AiCliSessionMonitor, ISessionRow } from './sessionMonitor.js';
+import { AiCliClaudeSessionsTrigger } from './claudeSessionsTrigger.js';
 
 export const IAiCliSessionsService = createDecorator<IAiCliSessionsService>('aiCliSessionsService');
 
@@ -187,9 +188,20 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 		this._register(editorService.onDidActiveEditorChange(() => this.monitor.tabActivated(this.monitor.tabsActiveId())));
 		// A chat renamed or opened in the background (the active tab may not have changed)
 		this._register(Event.any(this.claudeChats.onDidChangeChats, this.ompTabs.onDidChange)(() => this.monitor.tabActivated(this.monitor.tabsActiveId())));
-		this._register(this.hostService.onDidRestart(() => void this.listenToHost()));
+		// Never starts the host itself: a window that does not use AI does not run it. It follows a
+		// host started for something else (a Claude UI / OMP tab, the "+" menu, a recap), and starts
+		// one when a `claude` CLI registers itself (see AiCliClaudeSessionsTrigger).
+		this._register(this.hostService.onDidStart(() => void this.listenToHost()));
 		this.chatsChanged();
-		void this.listenToHost();
+		if (this.hostService.started) {
+			void this.listenToHost();
+		} else {
+			const trigger = this._register(instantiationService.createInstance(AiCliClaudeSessionsTrigger, () => {
+				trigger.dispose();
+				void this.hostService.host().catch(error => this.logService.error('[aiCli] sessions: no AI CLI host', error));
+			}));
+			this._register(this.hostService.onDidStart(() => trigger.dispose()));
+		}
 	}
 
 	rows(): readonly ISessionRow[] {

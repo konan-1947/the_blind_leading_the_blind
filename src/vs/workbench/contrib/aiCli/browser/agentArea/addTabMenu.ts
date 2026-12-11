@@ -11,7 +11,7 @@ import { FileAccess } from '../../../../../base/common/network.js';
 import { localize } from '../../../../../nls.js';
 import { AGENT_CLIS } from '../../../../../platform/aiCli/common/agentClis.js';
 import { setEditorAddTabMenuRenderer } from '../../../../browser/parts/editor/editorAddTabControl.js';
-import { NEW_CLAUDE_UI_COMMAND_ID, NEW_OMP_COMMAND_ID, NEW_TERMINAL_COMMAND_ID, START_AGENT_COMMAND_PREFIX } from './agentTerminals.js';
+import { NEW_CLAUDE_UI_COMMAND_ID, NEW_OMP_COMMAND_ID, NEW_TERMINAL_COMMAND_ID, notifyAgentMenuWillShow, START_AGENT_COMMAND_PREFIX } from './agentTerminals.js';
 import { svg } from './popupParts.js';
 
 /**
@@ -88,6 +88,8 @@ function showMenu(delegate: IContextMenuDelegate): boolean {
 	if (!menu) {
 		return false;
 	}
+	// Agent CLIs installed or removed since the last look show from the next time
+	notifyAgentMenuWillShow();
 	current?.dispose();
 	const anchor = delegate.getAnchor();
 	const anchorElement = dom.isHTMLElement(anchor) ? anchor : undefined;

@@ -62,7 +62,7 @@ registerAgentAreaPopups();
 registerAgentSideViews();
 registerWorkbenchContribution2(AiCliAgentViewBadge.ID, AiCliAgentViewBadge, WorkbenchPhase.AfterRestored);
 registerSingleton(IAiCliAgentPopups, AiCliAgentPopups, InstantiationType.Delayed);
-registerWorkbenchContribution2(AiCliSessionsBadge.ID, AiCliSessionsBadge, WorkbenchPhase.BlockRestore);
+registerWorkbenchContribution2(AiCliSessionsBadge.ID, AiCliSessionsBadge, WorkbenchPhase.AfterRestored);
 registerWorkbenchContribution2(AiCliTerminalColors.ID, AiCliTerminalColors, WorkbenchPhase.BlockRestore);
 registerWorkbenchContribution2(AiCliIntroduceStartup.ID, AiCliIntroduceStartup, WorkbenchPhase.Eventually);
 

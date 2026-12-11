@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { Codicon } from '../../../../../base/common/codicons.js';
+import { Emitter } from '../../../../../base/common/event.js';
 import { Disposable, DisposableStore, IDisposable } from '../../../../../base/common/lifecycle.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { localize, localize2 } from '../../../../../nls.js';
@@ -13,11 +14,13 @@ import { IConfigurationService } from '../../../../../platform/configuration/com
 import { ContextKeyExpr, IContextKeyService, RawContextKey } from '../../../../../platform/contextkey/common/contextkey.js';
 import { IInstantiationService, ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
+import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
 import { ICreateContributedTerminalProfileOptions, TerminalLocation } from '../../../../../platform/terminal/common/terminal.js';
 import { IWorkbenchContribution } from '../../../../common/contributions.js';
 import { IEditorCommandsContext } from '../../../../common/editor.js';
 import { editorGroupToColumn } from '../../../../services/editor/common/editorGroupColumn.js';
 import { IEditorGroup, IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
+import { ILifecycleService, LifecyclePhase } from '../../../../services/lifecycle/common/lifecycle.js';
 import { ITerminalService } from '../../../terminal/browser/terminal.js';
 import { ITerminalProfileService } from '../../../terminal/common/terminal.js';
 import { AiCliSetting } from '../../common/aiCliConfiguration.js';
@@ -186,14 +189,29 @@ export function registerAgentAreaAddTabMenu(): IDisposable {
 	return store;
 }
 
+/** Where the agent CLIs were found last time (application storage): the "+" menu is right at startup without the host */
+const AGENT_LOOKUP_KEY = 'aiCli.agentCliLookup';
+/** The "+" menu opening looks again, at most this often */
+const MENU_REFRESH_MS = 60_000;
+
+const onWillShowAgentMenuEmitter = new Emitter<void>();
+/** The agent area's "+" menu is about to show (addTabMenu.ts) */
+export function notifyAgentMenuWillShow(): void {
+	onWillShowAgentMenuEmitter.fire();
+}
+
 /**
- * Finds the agent CLIs once the window is up: those found are enabled in the "+" menu and are
- * terminal profiles (the terminal panel's "+" dropdown).
+ * The agent CLIs found: those are enabled in the "+" menu and are terminal profiles (the terminal
+ * panel's "+" dropdown). Looking needs the AI CLI host, which a window that does not use AI should
+ * not start: the last result is kept in storage and used at startup; it is looked up again when the
+ * host runs anyway, when the "+" menu opens, and once (when idle) on a profile with nothing stored.
  */
 export class AiCliAgentTerminalProfiles extends Disposable implements IWorkbenchContribution {
 	static readonly ID = 'workbench.contrib.aiCli.agentTerminalProfiles';
 
 	private readonly profiles = this._register(new DisposableStore());
+	private running: Promise<void> | undefined;
+	private lastLookupAt = 0;
 
 	constructor(
 		@IAiCliHostService private readonly hostService: IAiCliHostService,
@@ -201,19 +219,53 @@ export class AiCliAgentTerminalProfiles extends Disposable implements IWorkbench
 		@ITerminalProfileService private readonly terminalProfileService: ITerminalProfileService,
 		@IContextKeyService private readonly contextKeyService: IContextKeyService,
 		@IInstantiationService private readonly instantiationService: IInstantiationService,
+		@IStorageService private readonly storageService: IStorageService,
+		@ILifecycleService lifecycleService: ILifecycleService,
 	) {
 		super();
-		void this.update();
+		const stored = this.stored();
+		if (stored) {
+			this.apply(stored);
+		}
+		if (this.hostService.started) {
+			void this.update();
+		} else if (!stored) {
+			void lifecycleService.when(LifecyclePhase.Eventually).then(() => this._store.isDisposed || this.lastLookupAt ? undefined : this.update());
+		}
 		this._register(this.configurationService.onDidChangeConfiguration(e => {
 			if (e.affectsConfiguration(AiCliSetting.ClaudeCliPath)) {
 				void this.update();
 			}
 		}));
-		// The host's PATH comes from the user's shell: look again once a restarted host has it
-		this._register(this.hostService.onDidRestart(() => void this.update()));
+		// The host's PATH comes from the user's shell: look again once a (restarted) host has it
+		this._register(this.hostService.onDidStart(() => void this.update()));
+		this._register(onWillShowAgentMenuEmitter.event(() => {
+			if (Date.now() - this.lastLookupAt > MENU_REFRESH_MS) {
+				void this.update();
+			}
+		}));
 	}
 
-	private async update(): Promise<void> {
+	private stored(): IAgentLookup | undefined {
+		try {
+			const raw = JSON.parse(this.storageService.get(AGENT_LOOKUP_KEY, StorageScope.APPLICATION) ?? 'null');
+			if (raw && typeof raw.found === 'object' && raw.found) {
+				const found = new Map<string, string>(Object.entries(raw.found).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+				return { found, path: typeof raw.path === 'string' ? raw.path : undefined };
+			}
+		} catch {
+			// Damaged: looked up again
+		}
+		return undefined;
+	}
+
+	private update(): Promise<void> {
+		this.running ??= this.lookup().finally(() => this.running = undefined);
+		return this.running;
+	}
+
+	private async lookup(): Promise<void> {
+		this.lastLookupAt = Date.now();
 		let lookup: IAgentLookup;
 		try {
 			lookup = await lookupAgents(this.hostService, this.configurationService);
@@ -223,6 +275,11 @@ export class AiCliAgentTerminalProfiles extends Disposable implements IWorkbench
 		if (this._store.isDisposed) {
 			return;
 		}
+		this.storageService.store(AGENT_LOOKUP_KEY, JSON.stringify({ found: Object.fromEntries(lookup.found), path: lookup.path }), StorageScope.APPLICATION, StorageTarget.MACHINE);
+		this.apply(lookup);
+	}
+
+	private apply(lookup: IAgentLookup): void {
 		this.profiles.clear();
 		for (const agent of AGENT_CLIS) {
 			const found = lookup.found.has(agent.id);

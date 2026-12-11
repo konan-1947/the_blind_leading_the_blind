@@ -40,6 +40,8 @@ export class FakeAiCliHost {
 	readonly service: IAiCliHostService = {
 		_serviceBrand: undefined,
 		onDidRestart: listener => this.onRestart.event(listener),
+		onDidStart: () => ({ dispose() { } }),
+		started: true,
 		host: async () => this.host,
 		ping: async () => ({ pid: 1, path: undefined }),
 	};
