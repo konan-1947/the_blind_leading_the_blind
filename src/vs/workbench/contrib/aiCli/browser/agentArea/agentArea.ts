@@ -4,9 +4,11 @@
  *--------------------------------------------------------------------------------------------*/
 
 import './media/agentArea.css';
+import * as dom from '../../../../../base/browser/dom.js';
+import { mainWindow } from '../../../../../base/browser/window.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { Event } from '../../../../../base/common/event.js';
-import { Disposable, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { Disposable, DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { localize, localize2 } from '../../../../../nls.js';
 import { Action2, MenuId, registerAction2 } from '../../../../../platform/actions/common/actions.js';
 import { ContextKeyExpr, IContextKeyService } from '../../../../../platform/contextkey/common/contextkey.js';
@@ -109,6 +111,25 @@ export class AiCliAgentAreaStartup extends Disposable implements IWorkbenchContr
 	}
 
 	/**
+	 * Resolves once the window is focused or used. The window's own focus event is not enough:
+	 * after a reload (a folder opened in it) the page can start without focus while the OS
+	 * window keeps it, so no focus event comes and a click only focuses the page.
+	 */
+	private whenUsed(): Promise<void> {
+		return new Promise<void>(resolve => {
+			const store = this._register(new DisposableStore());
+			const done = () => {
+				this._store.delete(store);
+				resolve();
+			};
+			store.add(Event.filter(this.hostService.onDidChangeFocus, focused => focused)(done));
+			store.add(dom.addDisposableListener(mainWindow, dom.EventType.FOCUS, done));
+			store.add(dom.addDisposableListener(mainWindow, dom.EventType.POINTER_DOWN, done, true));
+			store.add(dom.addDisposableListener(mainWindow, dom.EventType.KEY_DOWN, done, true));
+		});
+	}
+
+	/**
 	 * The area is not left empty: a terminal tab when no editor was restored. Its shell (and the
 	 * pty host) start once startup is over and the window has focus, so they do not compete with
 	 * startup, and a window opened in the background starts none until it is used.
@@ -119,7 +140,7 @@ export class AiCliAgentAreaStartup extends Disposable implements IWorkbenchContr
 		}
 		await this.lifecycleService.when(LifecyclePhase.Eventually);
 		if (!this.hostService.hasFocus) {
-			await Event.toPromise(Event.filter(this.hostService.onDidChangeFocus, focused => focused), this._store);
+			await this.whenUsed();
 		}
 		if (this._store.isDisposed || this.editorGroupsService.groups.some(group => !group.isEmpty)) {
 			return;
