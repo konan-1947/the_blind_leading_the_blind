@@ -7,7 +7,7 @@ import { RunOnceScheduler } from '../../../../../base/common/async.js';
 import { Schemas } from '../../../../../base/common/network.js';
 import { Disposable, DisposableMap, DisposableStore } from '../../../../../base/common/lifecycle.js';
 import { isAbsolute } from '../../../../../base/common/path.js';
-import { joinPath } from '../../../../../base/common/resources.js';
+import { basename, joinPath } from '../../../../../base/common/resources.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { localize } from '../../../../../nls.js';
 import { CommandsRegistry, ICommandService } from '../../../../../platform/commands/common/commands.js';
@@ -49,6 +49,7 @@ export interface IExternalBatchTarget {
  * - Reflog says pull / merge / rebase / reset: a git batch on the same branch;
  *   the watcher drops burst-held writes and the files git writes only refresh
  *   their baselines, pending files stay.
+ * - The stash's reflog changes (`git stash`, `stash pop`): a git batch too.
  * - Reflog says commit, in Agent mode's Watch style: committed content
  *   becomes the baseline of the committed files.
  *
@@ -140,6 +141,18 @@ export class AiCliGitHeadWatcher extends Disposable {
 			const reflogChanged = store.add(new RunOnceScheduler(() => this.onReflogChanged(folder, reflog), DEBOUNCE_MS));
 			const logsWatcher = store.add(this.fileService.createWatcher(logsDir, { recursive: false, excludes: [] }));
 			store.add(logsWatcher.onDidChange(() => reflogChanged.schedule()));
+		}
+
+		// `git stash` (push, pop, drop) moves no HEAD and logs nothing in HEAD's reflog, but
+		// rewrites files: its own reflog changes as it does, so the writes are git's.
+		const refLogsDir = joinPath(logsDir, 'refs');
+		if (await this.fileService.exists(refLogsDir)) {
+			const refLogsWatcher = store.add(this.fileService.createWatcher(refLogsDir, { recursive: false, excludes: [] }));
+			store.add(refLogsWatcher.onDidChange(e => {
+				if (e.rawAdded.concat(e.rawUpdated, e.rawDeleted).some(file => basename(file) === 'stash')) {
+					this.workspaceWatcher.notifyExternalBatch();
+				}
+			}));
 		}
 	}
 
