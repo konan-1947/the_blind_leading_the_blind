@@ -25,7 +25,8 @@
 	align-items: center;
 	padding: 0 8px !important;
 	font-size: 12px;
-	background-color: var(--vscode-sideBar-background);
+	/* Over the Modern UI connected strip colour: the "+" and the strip share one background */
+	background-color: var(--vscode-sideBar-background) !important;
 }
 
 .monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title.tabs > .tabs-and-actions-container > .monaco-scrollable-element {
