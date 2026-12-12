@@ -16,6 +16,7 @@ import { localize } from '../../../../../nls.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { IContextMenuService } from '../../../../../platform/contextview/browser/contextView.js';
+import { IDialogService } from '../../../../../platform/dialogs/common/dialogs.js';
 import { ILabelService } from '../../../../../platform/label/common/label.js';
 import { IQuickInputService } from '../../../../../platform/quickinput/common/quickInput.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
@@ -147,6 +148,7 @@ export class SessionsPopup extends Disposable implements IAgentPopupContent {
 		@ILabelService private readonly labelService: ILabelService,
 		@IModelService private readonly modelService: IModelService,
 		@ILanguageService private readonly languageService: ILanguageService,
+		@IDialogService private readonly dialogService: IDialogService,
 	) {
 		super();
 		this.element = dom.$('.aicli-sessions-menu.show-file-icons', { role: 'menu', 'aria-label': localize('aiCli.sessions.menu', "Sessions") });
@@ -487,9 +489,16 @@ export class SessionsPopup extends Disposable implements IAgentPopupContent {
 		this.showRowMenu(row.getAttribute('data-key')!, { x: e.clientX, y: e.clientY });
 	}
 
-	/** Brings the session's tab to front; the menu closes */
+	/** Brings the session's tab to front; the menu closes. A session outside this window has no tab: a dialog says where it is. */
 	focusTab(key: string): void {
 		const row = this.rows.find(r => r.key === key);
+		if (row?.kind === 'external') {
+			void this.dialogService.info(
+				localize('aiCli.sessions.openElsewhere', "\"{0}\" is open somewhere else", sessionRowName(row)),
+				localize('aiCli.sessions.openElsewhereDetail', "This Claude Code session runs outside this window (another window, another editor or a terminal). Switch to it there to see it."),
+			);
+			return;
+		}
 		if (!row?.tabId) {
 			return;
 		}
