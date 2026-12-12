@@ -42,6 +42,10 @@ export class Server extends IPCServer {
 			const onDidClientReconnect = new Emitter<void>();
 			const reconnectDisposable = toDisposable(() => {
 				onDidClientReconnect.fire();
+				// Dispose only after firing: disposing from inside a listener (the `once` below)
+				// would stop the IPCServer listener that disposes this client's ChannelServer,
+				// leaving the old connection serving every request of the reloaded renderer again.
+				onDidClientReconnect.dispose();
 			});
 			Server.Clients.set(id, reconnectDisposable);
 
@@ -51,8 +55,6 @@ export class Server extends IPCServer {
 				if (Server.Clients.get(id) === reconnectDisposable) {
 					Server.Clients.delete(id);
 				}
-
-				onDidClientReconnect.dispose();
 			});
 			const protocol = new ElectronProtocol(webContents, onMessage);
 
