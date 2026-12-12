@@ -4,10 +4,10 @@
  *--------------------------------------------------------------------------------------------*/
 
 import assert from 'assert';
-import { Event } from '../../../../../base/common/event.js';
+import { Emitter } from '../../../../../base/common/event.js';
 import { DisposableStore } from '../../../../../base/common/lifecycle.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
-import { ConfigurationTarget, IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
+import { ConfigurationTarget, IConfigurationChangeEvent, IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { ILogService, NullLogService } from '../../../../../platform/log/common/log.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
 import { InMemoryStorageService, IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
@@ -27,11 +27,16 @@ suite('AiCli Agent mode leftovers', () => {
 		const storage = disposables.add(new InMemoryStorageService());
 		fill?.(storage);
 		const updates: [string, unknown, ConfigurationTarget | undefined][] = [];
+		const onDidChangeConfiguration = disposables.add(new Emitter<IConfigurationChangeEvent>());
 		const config = {
-			onDidChangeConfiguration: Event.None,
+			onDidChangeConfiguration: onDidChangeConfiguration.event,
 			getValue: () => undefined,
 			inspect: () => showTabs,
-			updateValue: async (key: string, value: unknown, target?: ConfigurationTarget) => { updates.push([key, value, target]); },
+			updateValue: async (key: string, value: unknown, target?: ConfigurationTarget) => {
+				updates.push([key, value, target]);
+				if (target === ConfigurationTarget.USER_LOCAL) { showTabs.userLocalValue = undefined; }
+				if (target === ConfigurationTarget.WORKSPACE) { showTabs.workspaceValue = undefined; }
+			},
 		};
 		const unlocked: number[] = [];
 		const groups = {
@@ -46,7 +51,11 @@ suite('AiCli Agent mode leftovers', () => {
 		instantiation.stub(ILogService, new NullLogService());
 		const notices: string[] = [];
 		instantiation.stub(INotificationService, { info: (message: string) => notices.push(message) } as unknown as INotificationService);
-		return { instantiation, storage, updates, unlocked, notices, disposables };
+		const changeShowTabs = (values: { userLocalValue?: string; workspaceValue?: string }) => {
+			Object.assign(showTabs, values);
+			onDidChangeConfiguration.fire({ affectsConfiguration: (key: string) => key === 'workbench.editor.showTabs' } as unknown as IConfigurationChangeEvent);
+		};
+		return { instantiation, storage, updates, unlocked, notices, disposables, changeShowTabs };
 	}
 
 	test('cleans up what earlier versions left: the extension\'s hidden tabs, the remembered state, the locked group, the moved view', async () => {
@@ -95,6 +104,21 @@ suite('AiCli Agent mode leftovers', () => {
 			['workbench.editor.showTabs', undefined, ConfigurationTarget.WORKSPACE],
 		]);
 		assert.ok(notices[0].includes('user and workspace'));
+	});
+
+	test('showTabs none that comes back later (a branch switch restores a committed settings file) is removed again', async () => {
+		const { instantiation, updates, notices, disposables, changeShowTabs } = setup();
+		const leftovers = disposables.add(instantiation.createInstance(AiCliAgentModeLeftovers));
+		await leftovers.done;
+		assert.deepStrictEqual(updates, []);
+		changeShowTabs({ workspaceValue: 'none' });
+		changeShowTabs({ workspaceValue: 'none' });
+		await leftovers.done;
+		assert.deepStrictEqual(updates, [['workbench.editor.showTabs', undefined, ConfigurationTarget.WORKSPACE]]);
+		assert.strictEqual(notices.length, 1);
+		changeShowTabs({ workspaceValue: 'single' });
+		await leftovers.done;
+		assert.strictEqual(updates.length, 1);
 	});
 
 	test('the CP13 Agent page\'s terminal tabs are dropped: nothing opens, the key is removed once', () => {

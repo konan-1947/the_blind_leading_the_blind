@@ -1,5 +1,4 @@
 {
-	"workbench.editor.showTabs": "none",
 	// --- Chat ---
 	"inlineChat.affordance": "editor",
 	"chat.tools.terminal.autoApprove": {
