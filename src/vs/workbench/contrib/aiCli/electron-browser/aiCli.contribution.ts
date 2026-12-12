@@ -18,6 +18,7 @@ import { IAiCliWorkspaceWatcher } from '../browser/watcher/aiCliWorkspaceWatcher
 import { Disposable, DisposableStore } from '../../../../base/common/lifecycle.js';
 import { AGENT_CLIS } from '../../../../platform/aiCli/common/agentClis.js';
 import { ITerminalInstance, ITerminalService } from '../../terminal/browser/terminal.js';
+import { TerminalCapability } from '../../../../platform/terminal/common/capabilities/capabilities.js';
 import { AI_CLI_RENDERER_PING } from '../../../../platform/aiCli/common/aiCliHost.js';
 import { AiCliHostService } from './aiCliHostService.js';
 import '../browser/claudeUi/claudeUiCommands.js';
@@ -91,9 +92,14 @@ CommandsRegistry.registerCommand(AI_CLI_HOST_READ_GIT_INDEX, async (accessor, fi
 /** An agent CLI's name as a word of a terminal title (the process name, or the title the CLI sets) */
 const AGENT_CLI_TITLE = new RegExp(`(^|[^\\w-])(${AGENT_CLIS.map(agent => agent.command).join('|')})([^\\w-]|$)`, 'i');
 
+/** A command line that runs an agent CLI (its first word, a path or not) */
+const AGENT_CLI_COMMAND = new RegExp(`^\\s*(\\S*/)?(${AGENT_CLIS.map(agent => agent.command).join('|')})(\\s|$)`, 'i');
+
 /**
- * AI is in use: the AI CLI host runs, or a terminal runs an agent CLI. The workspace watcher
- * starts then (if an outside write did not start it already), before the agent writes anything.
+ * AI is in use: the AI CLI host runs, or a terminal runs an agent CLI (its title says so, or shell
+ * integration saw its command line: a title stays the shell's when the shell sets it). The
+ * workspace watcher starts then, before the agent writes anything. An earliest start only: writes
+ * before it are not lost (see AiCliWorkspaceWatcher).
  */
 class AiCliWorkspaceWatcherActivation extends Disposable implements IWorkbenchContribution {
 	static readonly ID = 'workbench.contrib.aiCli.workspaceWatcherActivation';
@@ -116,6 +122,8 @@ class AiCliWorkspaceWatcherActivation extends Disposable implements IWorkbenchCo
 		store.add(hostService.onDidStart(activate));
 		store.add(terminalService.onAnyInstanceTitleChange(instance => runsAgent(instance) && activate()));
 		store.add(terminalService.onDidCreateInstance(instance => runsAgent(instance) && activate()));
+		const commands = store.add(terminalService.createOnInstanceCapabilityEvent(TerminalCapability.CommandDetection, capability => capability.onCommandExecuted));
+		store.add(commands.event(({ data }) => AGENT_CLI_COMMAND.test(data.command) && activate()));
 	}
 }
 registerWorkbenchContribution2(AiCliWorkspaceWatcherActivation.ID, AiCliWorkspaceWatcherActivation, WorkbenchPhase.AfterRestored);
