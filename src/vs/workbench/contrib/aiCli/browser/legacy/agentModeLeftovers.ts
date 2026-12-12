@@ -33,8 +33,8 @@ const LEGACY_TABS_STATE_KEY = 'ai-cli-diff-view.agentMode.editorTabsState';
 export class AiCliAgentModeLeftovers extends Disposable implements IWorkbenchContribution {
 	static readonly ID = 'workbench.contrib.aiCli.agentModeLeftovers';
 
-	/** Done (for tests) */
-	readonly done: Promise<void>;
+	/** Done (for tests): the startup clean-up, then any `showTabs: none` removal since */
+	done: Promise<void>;
 
 	constructor(
 		@IConfigurationService private readonly configurationService: IConfigurationService,
@@ -46,6 +46,12 @@ export class AiCliAgentModeLeftovers extends Disposable implements IWorkbenchCon
 	) {
 		super();
 		this.done = this.cleanUp();
+		// `none` can come back later: a branch switch or a pull restores a committed `.vscode/settings.json`
+		this._register(this.configurationService.onDidChangeConfiguration(e => {
+			if (e.affectsConfiguration(SHOW_TABS)) {
+				this.done = this.done.then(() => this.showHiddenEditorTabs());
+			}
+		}));
 	}
 
 	private async cleanUp(): Promise<void> {
@@ -70,7 +76,8 @@ export class AiCliAgentModeLeftovers extends Disposable implements IWorkbenchCon
 	/**
 	 * The agent area's tab row is the editor tab row (CP14), so `showTabs: none` hides every agent tab.
 	 * The extension's Agent mode left `none` in settings it did not save a value for (e.g. a workspace's
-	 * `.vscode/settings.json`); removes it from the user and workspace settings and says so.
+	 * `.vscode/settings.json`); removes it from the user and workspace settings and says so, at startup
+	 * and whenever it comes back.
 	 */
 	private async showHiddenEditorTabs(): Promise<void> {
 		const inspected = this.configurationService.inspect<string>(SHOW_TABS);
