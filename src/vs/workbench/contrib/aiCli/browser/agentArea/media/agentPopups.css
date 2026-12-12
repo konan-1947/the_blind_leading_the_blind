@@ -191,7 +191,8 @@
 .monaco-workbench .aicli-popup .ss-row:hover { --ring: color-mix(in srgb, var(--ss-fg) 8%, var(--ss-bg, var(--vscode-sideBar-background))); background: var(--ss-fg-8); }
 .monaco-workbench .aicli-popup .ss-row.current { --ring: color-mix(in srgb, var(--ss-fg) 12%, var(--ss-bg, var(--vscode-sideBar-background))); background: var(--ss-fg-12); }
 .monaco-workbench .aicli-popup .ss-row:focus-visible { outline: 1px solid var(--vscode-focusBorder, #007fd4); outline-offset: -1px; }
-.monaco-workbench .aicli-popup .ss-row.outside { cursor: default; }
+/* A session outside this window has no tab to show (its click explains where it is) */
+.monaco-workbench .aicli-popup .ss-row.outside:not([data-kind="external"]) { cursor: default; }
 
 /* Sub sessions: one step in, tied to their parent by a tree line in the gutter */
 .monaco-workbench .aicli-popup .ss-row.child { margin-left: 22px; }
