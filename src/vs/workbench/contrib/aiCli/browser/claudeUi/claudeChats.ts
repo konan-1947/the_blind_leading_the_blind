@@ -225,7 +225,8 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 		const webview = this.webviewService.createWebviewOverlay({
 			title,
 			options: { retainContextWhenHidden: true, enableFindWidget: true },
-			contentOptions: { allowScripts: true, localResourceRoots: chatEditorMediaRoots() },
+			// claudeFrame.js re-dispatches the inner iframe's shortcuts (Ctrl+-, Ctrl+P…) as synthetic, untrusted keydowns
+			contentOptions: { allowScripts: true, localResourceRoots: chatEditorMediaRoots(), forwardUntrustedKeypressEvents: true },
 			extension: undefined,
 		});
 		const input = this.instantiationService.createInstance(WebviewInput, { viewType: CLAUDE_CHAT_VIEW_TYPE, name: title, providedId: undefined, iconPath: chatEditorIcon('chat') }, webview);

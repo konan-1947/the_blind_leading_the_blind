@@ -225,7 +225,8 @@ export class AiCliOmpTabs extends Disposable implements IAiCliOmpTabs {
 		const webview = this.webviewService.createWebviewOverlay({
 			title,
 			options: { retainContextWhenHidden: true },
-			contentOptions: { allowScripts: true, localResourceRoots: chatEditorMediaRoots() },
+			// claudeFrame.js re-dispatches the inner iframe's shortcuts (Ctrl+-, Ctrl+P…) as synthetic, untrusted keydowns
+			contentOptions: { allowScripts: true, localResourceRoots: chatEditorMediaRoots(), forwardUntrustedKeypressEvents: true },
 			extension: undefined,
 		});
 		const input = this.instantiationService.createInstance(WebviewInput, { viewType: OMP_VIEW_TYPE, name: title, providedId: undefined, iconPath: chatEditorIcon('omp') }, webview);
