@@ -81,21 +81,27 @@ interface IHeldWrite {
  * any tool) and makes them pending with the content they had before as
  * baseline, opening their diff.
  *
- * Baselines are lazy: nothing is read at startup. The watcher starts
- * (`activate`) when AI is in use (the AI CLI host started) or at the first
- * outside write. Starting asks git (through the host) which files differ
- * from the index, and reads only those. From then on the content a file had
- * before a write is, in this order: the in-memory baseline (files read at
- * start, saved by VS Code, or written since), the text of its open editor
- * (taken when the write is noticed, before the editor reloads), its git
- * index content (a tracked file not changed since the start has it on disk),
- * nothing for a file git does not know (a new file). Folders outside git
- * (and windows without the host) are scanned as before, when the watcher starts.
+ * Baselines are lazy: nothing is read at startup, but writes are listened to
+ * from the start. The watcher starts (`activate`) when AI is in use (the AI
+ * CLI host started, an agent CLI runs in a terminal) or at the first outside
+ * write. Starting asks git (through the host) which files differ from the
+ * index, and reads only those. The content a file had before a write is, in
+ * this order: the in-memory baseline (files read at start, saved by VS Code,
+ * or written since), the text of its open editor (taken when the write is
+ * noticed, before the editor reloads), its git index content (a tracked file
+ * not changed since it was last saved or read has it on disk), nothing for a
+ * file git does not know that was created (also in a folder just created).
+ * Writes seen before the start are handled once it is done, the same way: the
+ * index still has their content before, so they are not lost. Folders outside
+ * git (and windows without the host) are scanned as before, when the watcher starts.
  *
- * Limits: the very first outside write that starts the watcher is not shown
- * (its before is gone) unless its file is open; neither is the first write of
- * an untracked file over the start-up read limit, of a git-ignored file when
- * `aiCli.respectGitignore` is off, or of an unmerged file.
+ * Limits: a file changed against the index before the window opened (and not
+ * saved in it) and written before the watcher started compares with its index
+ * content (it shows those earlier changes too); the first write of an
+ * untracked file that existed before is not shown when it comes before the
+ * start or past the start-up read limit, nor that of a git-ignored file when
+ * `aiCli.respectGitignore` is off, or of an unmerged file. In a folder outside
+ * git a write before the start is not shown unless its file is open.
  *
  * A write is handled in this order: count it for burst detection, drop
  * excluded paths and VS Code's own saves, debounce per file (500 ms, plus one
@@ -153,7 +159,7 @@ export class AiCliWorkspaceWatcher extends Disposable implements IAiCliWorkspace
 	private scansInProgress = 0;
 	private state: 'idle' | 'starting' | 'started' = 'idle';
 	private readonly folderModes: ResourceMap<FolderMode>;
-	/** Changed at start but not read (over the limit, unreadable, or written meanwhile) */
+	/** Changed at start but not read (over the limit, or unreadable) */
 	private readonly unknownAtStart: ResourceSet;
 	/** Tracked files missing at start: a write creates them */
 	private readonly absentAtStart: ResourceSet;
@@ -232,10 +238,7 @@ export class AiCliWorkspaceWatcher extends Disposable implements IAiCliWorkspace
 		// VS Code's own saves: refresh the baseline, and the write event that follows is not "outside".
 		this._register(textFileService.files.onDidSave(({ model }) => {
 			this.savedByVsCode.set(model.resource, Date.now());
-			// Before the start, git tells which files differ from the index: nothing to keep
-			if (this.state === 'idle') {
-				return;
-			}
+			// Kept before the start too: a write before the start compares with it, not with the index
 			const text = model.textEditorModel?.getValue();
 			if (text === undefined) {
 				return;
@@ -387,10 +390,23 @@ export class AiCliWorkspaceWatcher extends Disposable implements IAiCliWorkspace
 			return;
 		}
 		if (this.isSuppressed()) {
-			this.idleQueue.clear();
+			this.forgetGitWrites([...this.idleQueue.keys()]);
 			return;
 		}
 		this.activate();
+	}
+
+	/**
+	 * Before the start, git wrote these files: their content is the index's again, which a later
+	 * write compares with (a baseline from an earlier save would be stale).
+	 */
+	private forgetGitWrites(files: readonly URI[]): void {
+		for (const file of files) {
+			this.idleQueue.delete(file);
+			if (this.modeOf(file) !== 'scan') {
+				this.baselines.delete(file);
+			}
+		}
 	}
 
 	/**
@@ -425,8 +441,12 @@ export class AiCliWorkspaceWatcher extends Disposable implements IAiCliWorkspace
 			if (!file || this.baselines.hasState(file) || !this.filter.isTextFile(file)) {
 				continue;
 			}
-			if (this.queuedWhileScanning.has(file) || toRead.length >= SEED_MAX_FILES) {
-				// Written already (its content before is gone), or past the limit
+			if (this.queuedWhileScanning.has(file)) {
+				// Written since the window opened: what is on disk is the write. Its content before is
+				// its open editor's text (captured) or its index content, which the write did not change.
+				continue;
+			}
+			if (toRead.length >= SEED_MAX_FILES) {
 				this.unknownAtStart.add(file);
 			} else {
 				toRead.push(file);
@@ -733,6 +753,10 @@ export class AiCliWorkspaceWatcher extends Disposable implements IAiCliWorkspace
 			return;
 		}
 		if (this.state === 'idle') {
+			if (this.isSuppressed()) {
+				this.forgetGitWrites([file]);
+				return;
+			}
 			// An outside write starts the watcher (unless git made it), and is handled once it started
 			this.idleQueue.set(file, { burstHold, readDelayMs });
 			if (!this.idleStart.isScheduled()) {
@@ -787,7 +811,8 @@ export class AiCliWorkspaceWatcher extends Disposable implements IAiCliWorkspace
 		if (await this.filter.isExcluded(file)) {
 			return;
 		}
-		const created = this.created.delete(file);
+		const created = this.wasCreated(file);
+		this.created.delete(file);
 		const captured = this.captured.get(file)?.content;
 		this.captured.delete(file);
 		const suppressed = this.isSuppressed();
@@ -847,6 +872,24 @@ export class AiCliWorkspaceWatcher extends Disposable implements IAiCliWorkspace
 		} catch {
 			// locked, unreadable or deleted meanwhile
 		}
+	}
+
+	/**
+	 * Reported created, or inside a folder reported created lately: the watcher may report a file
+	 * written right after its folder was made as changed (it was not watching the folder yet).
+	 */
+	private wasCreated(file: URI): boolean {
+		if (this.created.has(file)) {
+			return true;
+		}
+		const extUri = this.uriIdentityService.extUri;
+		const folder = this.workspaceService.getWorkspaceFolder(file)?.uri;
+		for (let dir = extUri.dirname(file); folder && extUri.isEqualOrParent(dir, folder) && !extUri.isEqual(dir, folder); dir = extUri.dirname(dir)) {
+			if (this.created.has(dir)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private forgetStartState(file: URI): void {

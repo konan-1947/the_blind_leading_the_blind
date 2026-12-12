@@ -6,6 +6,7 @@
 import assert from 'assert';
 import { timeout } from '../../../../../base/common/async.js';
 import { VSBuffer } from '../../../../../base/common/buffer.js';
+import { Event } from '../../../../../base/common/event.js';
 import { DisposableStore } from '../../../../../base/common/lifecycle.js';
 import { Schemas } from '../../../../../base/common/network.js';
 import { joinPath } from '../../../../../base/common/resources.js';
@@ -15,11 +16,12 @@ import { IAiCliGitStatus } from '../../../../../platform/aiCli/common/aiCliHost.
 import { CommandsRegistry, ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IContextKeyService } from '../../../../../platform/contextkey/common/contextkey.js';
 import { TestCommandService } from '../../../../../editor/test/browser/editorTestServices.js';
-import { IFileService } from '../../../../../platform/files/common/files.js';
+import { FileChangeType, IFileChange, IFileService } from '../../../../../platform/files/common/files.js';
 import { FileService } from '../../../../../platform/files/common/fileService.js';
 import { InMemoryFileSystemProvider } from '../../../../../platform/files/common/inMemoryFilesystemProvider.js';
 import { NullLogService } from '../../../../../platform/log/common/log.js';
 import { IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
+import { ITextFileService } from '../../../../services/textfile/common/textfiles.js';
 import { workbenchInstantiationService } from '../../../../test/browser/workbenchTestServices.js';
 import { AiCliAgentModeActive } from '../../common/aiCli.js';
 import { AI_CLI_HOST_GIT_STATUS, AI_CLI_HOST_READ_GIT_INDEX } from '../../common/aiCliHostService.js';
@@ -29,6 +31,8 @@ import { AiCliWorkspaceWatcher } from '../../browser/watcher/aiCliWorkspaceWatch
 
 /** Debounce (500 ms) + read delay (200 ms) and some slack. */
 const SETTLE_MS = 900;
+/** A write this soon after the editor saved is the save's */
+const SAVED_BY_VSCODE_MS = 2100;
 
 suite('AiCli - AiCliWorkspaceWatcher', function () {
 
@@ -41,17 +45,30 @@ suite('AiCli - AiCliWorkspaceWatcher', function () {
 	let diffService: AiCliDiffService;
 	let watcher: AiCliWorkspaceWatcher;
 	let contextKeyService: IContextKeyService;
+	let textFileService: ITextFileService;
 	let root: URI;
 	let opened: URI[];
 
 	const write = (uri: URI, content: string) => fileService.writeFile(uri, VSBuffer.fromString(content));
 
-	async function until(condition: () => boolean, what: string): Promise<void> {
-		for (let i = 0; i < 100 && !condition(); i++) {
+	async function until(condition: () => boolean, what: string, ms = 2000): Promise<void> {
+		for (let i = 0; i < ms / 20 && !condition(); i++) {
 			await timeout(20);
 		}
 		assert.ok(condition(), what);
 	}
+
+	/** Reports the creation of `.ts` files as a change, as a watcher does when it did not watch their new folder yet */
+	class LateFolderWatchProvider extends InMemoryFileSystemProvider {
+		addedAsUpdated = false;
+		constructor() {
+			super();
+			const events = this.onDidChangeFile;
+			(this as { onDidChangeFile: Event<readonly IFileChange[]> }).onDidChangeFile = Event.map(events, changes => !this.addedAsUpdated ? changes : changes.map(change =>
+				change.type === FileChangeType.ADDED && change.resource.path.endsWith('.ts') ? { type: FileChangeType.UPDATED, resource: change.resource } : change));
+		}
+	}
+	let provider: LateFolderWatchProvider;
 
 	/** A fake git, through the host's commands: index content by fs path, and what status says */
 	interface IFakeGit {
@@ -80,13 +97,15 @@ suite('AiCli - AiCliWorkspaceWatcher', function () {
 		const instantiationService = workbenchInstantiationService({
 			fileService: () => {
 				const service = store.add(new FileService(new NullLogService()));
-				store.add(service.registerProvider(Schemas.file, store.add(new InMemoryFileSystemProvider())));
+				provider = store.add(new LateFolderWatchProvider());
+				store.add(service.registerProvider(Schemas.file, provider));
 				return service;
 			},
 		}, store);
 		fileService = instantiationService.get(IFileService);
 		instantiationService.stub(ICommandService, new TestCommandService(instantiationService));
 		contextKeyService = instantiationService.get(IContextKeyService);
+		textFileService = instantiationService.get(ITextFileService);
 		root = instantiationService.get(IWorkspaceContextService).getWorkspace().folders[0].uri;
 		await fileService.createFolder(root);
 		for (const [name, content] of Object.entries(files)) {
@@ -283,7 +302,8 @@ suite('AiCli - AiCliWorkspaceWatcher', function () {
 			this.timeout(15_000);
 			const git = (await start({ 'a.ts': 'a\n' }, () => { }))!;
 			const a = joinPath(root, 'a.ts');
-			watcher.notifyExternalBatch();
+			// Git's writes (in its window) are not outside writes
+			watcher.notifyExternalBatch(1000);
 			await write(a, 'branch\n');
 			git.index.set(a.fsPath, 'branch\n');
 			await timeout(3000);
@@ -291,16 +311,71 @@ suite('AiCli - AiCliWorkspaceWatcher', function () {
 
 			await write(a, 'outside\n');
 			git.status.changed = [a.fsPath];
-			for (let i = 0; i < 200 && git.statusCalls === 0; i++) {
-				await timeout(20);
+			await until(() => git.statusCalls > 0, 'started', 5000);
+			assert.strictEqual(git.statusCalls, 1, 'started once');
+			// The write that started it is shown too: the index has the content before
+			await until(() => diffService.has(a), 'pending', 3000);
+			assert.deepStrictEqual(diffService.get(a), { content: 'branch\n', existedBefore: true });
+			assert.strictEqual(watcher.baselineOf(a), 'outside\n');
+		});
+
+		test('a single outside write before anything started is pending against the index, and stays so', async function () {
+			this.timeout(15_000);
+			const git = (await start({ 'a.ts': 'head\n', 'b.ts': 'b\n' }, () => { }))!;
+			const a = joinPath(root, 'a.ts');
+			await write(a, 'round 1\n');
+			git.status.changed = [a.fsPath];
+			await until(() => diffService.has(a), 'pending', 6000);
+			assert.deepStrictEqual(diffService.get(a), { content: 'head\n', existedBefore: true });
+			assert.strictEqual(git.statusCalls, 1);
+			// A second write keeps the first one's baseline: the diff is against the index, not round 1
+			await timeout(SETTLE_MS);
+			await write(a, 'round 2\n');
+			await until(() => watcher.baselineOf(a) === 'round 2\n', 'second write read');
+			assert.deepStrictEqual(diffService.get(a), { content: 'head\n', existedBefore: true });
+		});
+
+		test('a burst of writes before the start is all pending', async function () {
+			this.timeout(20_000);
+			const files: Record<string, string> = {};
+			for (let i = 0; i < 50; i++) {
+				files[`f${i}.ts`] = `file ${i}\n`;
 			}
-			assert.strictEqual(git.statusCalls, 1, 'started');
-			// Its content before is gone: not shown, but the next write is
-			await until(() => watcher.baselineOf(a) === 'outside\n', 'baseline taken');
-			assert.ok(!diffService.has(a));
-			await write(a, 'again\n');
-			await until(() => diffService.has(a), 'pending');
-			assert.deepStrictEqual(diffService.get(a), { content: 'outside\n', existedBefore: true });
+			const git = (await start(files, () => { }))!;
+			const uris = Object.keys(files).map(name => joinPath(root, name));
+			await Promise.all(uris.map((uri, i) => write(uri, `file ${i} edited\n`)));
+			git.status.changed = uris.map(uri => uri.fsPath);
+			await until(() => uris.every(uri => diffService.has(uri)), 'all 50 pending', 10_000);
+			uris.forEach((uri, i) => assert.deepStrictEqual(diffService.get(uri), { content: `file ${i}\n`, existedBefore: true }));
+		});
+
+		test('a file saved in the editor before the start compares with what was saved, not the index', async function () {
+			this.timeout(15_000);
+			const git = (await start({ 'a.ts': 'head\n' }, () => { }))!;
+			const a = joinPath(root, 'a.ts');
+			// Saved in the editor: the file differs from the index from now on
+			const model = store.add(await textFileService.files.resolve(a));
+			model.textEditorModel!.setValue('saved\n');
+			await model.save();
+			await timeout(SAVED_BY_VSCODE_MS);
+			git.status.changed = [a.fsPath];
+			await write(a, 'ai\n');
+			await until(() => watcher.baselineOf(a) === 'ai\n', 'written', 6000);
+			await until(() => diffService.has(a), 'pending', 3000);
+			assert.deepStrictEqual(diffService.get(a), { content: 'saved\n', existedBefore: true });
+		});
+
+		test('a new file in a new folder is created, even when its creation is reported as a change', async () => {
+			const git = (await start({ 'a.ts': 'a\n' }, () => { }))!;
+			await activate(git);
+			const dir = joinPath(root, 'newfeature');
+			await fileService.createFolder(dir);
+			await timeout(SETTLE_MS);
+			provider.addedAsUpdated = true;
+			const added = joinPath(dir, 'added.ts');
+			await write(added, 'export const added = 1;\n');
+			await until(() => diffService.has(added), 'pending');
+			assert.deepStrictEqual(diffService.get(added), { content: '', existedBefore: false });
 		});
 	});
 });
