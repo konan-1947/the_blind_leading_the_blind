@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Bản đồ việc · The Blind Leading the Blind</title>
+<style>
+  :root{--ink:#1f2937;--mute:#6b7280;--line:#e5e7eb;--done:#16a34a;--run:#2563eb;--wait:#dc2626;--warn:#d97706;--unk:#a16207;--draft:#7c3aed}
+  *{box-sizing:border-box}
+  body{margin:0;font:13.5px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:#eceae6;display:flex;height:100vh}
+  .side{width:430px;height:100vh;overflow-y:auto;overflow-x:hidden;background:#fff;border-right:1px solid #d6d3cd}
+  .main{flex:1;display:flex;align-items:center;justify-content:center;color:#8a857c;padding:40px;text-align:center}
+  .main div{max-width:460px;line-height:1.6}
+  .sec{padding:12px 16px;border-bottom:1px solid var(--line)}
+  .cap{font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--mute);text-transform:uppercase;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+  .goal{font-size:13px;color:#374151}
+  .box{border-radius:10px;padding:10px 12px}
+  .since{background:#eff6ff;border:1px solid #bfdbfe}
+  .need{background:#fef2f2;border:1px solid #fecaca}
+  .box ul{margin:4px 0 0;padding-left:18px}
+  .box li{margin:3px 0}
+  .box .h{font-weight:650}
+  .since .h{color:#1d4ed8}.need .h{color:#b91c1c}
+  .mini{font-size:11.5px;color:var(--mute)}
+  button.l{border:none;background:none;color:#2563eb;cursor:pointer;font-size:11.5px;padding:0}
+  .ms{border:2px dashed var(--draft);border-radius:12px;padding:10px 12px;background:#faf5ff}
+  .ms .t{font-weight:700;font-size:14.5px}
+  .badge{display:inline-block;font-size:10.5px;font-weight:700;border-radius:8px;padding:1px 7px;vertical-align:2px}
+  .b-draft{background:var(--draft);color:#fff}
+  .until{margin:8px 0 2px;font-size:12.5px}
+  .until div{display:flex;gap:6px;margin:3px 0}
+  .q{color:var(--draft);font-weight:700}
+  .br{margin-top:10px;border:1px solid var(--line);border-radius:10px;background:#fff;overflow:hidden}
+  .br>.hd{display:flex;gap:8px;align-items:flex-start;padding:9px 10px;cursor:pointer}
+  .br>.hd:hover{background:#f9fafb}
+  .dot{flex:none;width:11px;height:11px;border-radius:50%;margin-top:4px}
+  .s-done{background:var(--done)}.s-run{background:var(--run)}.s-wait{background:var(--wait)}.s-unk{background:#facc15;border:1px solid #ca8a04}.s-warn{background:var(--warn)}
+  .hd .nm{font-weight:650}
+  .hd .st{font-size:12px;color:var(--mute)}
+  .hd .arr{margin-left:auto;color:#9ca3af;font-size:11px;flex:none;margin-top:2px}
+  .body{display:none;padding:0 10px 10px 29px;font-size:12.5px}
+  .br.open .body{display:block}
+  .body .row{display:flex;gap:6px;margin:4px 0;align-items:flex-start}
+  .body .row .dot{width:8px;height:8px;margin-top:5px}
+  .pr{color:var(--mute);font-size:11.5px;white-space:nowrap}
+  .dec{margin-top:7px;border-left:3px solid var(--draft);padding:3px 8px;background:#f5f3ff;border-radius:0 6px 6px 0}
+  .dec b{color:#5b21b6}
+  .wn{margin-top:7px;border-left:3px solid var(--warn);padding:3px 8px;background:#fffbeb;border-radius:0 6px 6px 0}
+  .new{display:inline-block;width:7px;height:7px;border-radius:50%;background:#2563eb;margin-left:5px;vertical-align:2px}
+  .out li{margin:4px 0}
+  .past div{display:flex;gap:8px;font-size:12.5px;margin:3px 0}
+  .past .d{color:var(--mute);width:56px;flex:none;white-space:nowrap}
+  .legend{display:flex;gap:10px;flex-wrap:wrap;font-size:11.5px;color:var(--mute);margin-top:6px}
+  .legend span{display:inline-flex;align-items:center;gap:4px}
+  .legend .dot{margin:0;width:9px;height:9px}
+</style>
+</head>
+<body>
+<div class="side" id="side"></div>
+<div class="main"><div>
+  <b>Đây là phần còn lại của màn hình (editor, app…).</b><br><br>
+  Sidebar bên trái xếp theo <b>vấn đề</b>, không theo thời gian.<br>
+  Mốc <span style="color:#7c3aed;font-weight:700">CP15</span> là <b>nháp của mình</b>, suy ra từ 19 PR #76–#94 sau CP14 (chưa có trong ROADMAP). Bạn sửa tên mốc và điều kiện "Xong khi" rồi mới tính là chốt.<br><br>
+  Dữ liệu lấy từ ROADMAP.md, mô tả PR trên GitHub và danh sách nhánh/worktree. Kiểm lúc 18/12. Chưa đối chiếu với code.
+</div></div>
+
+<script>
+// ===== dữ liệu (nhập tay từ ROADMAP + PR #76–#94, 18/12) =====
+const DEFAULT_SEEN = '2026-12-12T12:00';   // lần đầu mở: coi như bạn rời đi trưa 12/12
+const GOAL = 'App riêng "The Blind Leading the Blind": fork VS Code sạch, tính năng AI duy nhất là AI CLI Diff View, nằm hẳn trong core.';
+
+const MILESTONE = {
+  name: 'CP15: Dùng hằng ngày thay hẳn cho extension',
+  until: [
+    ['Giao diện', 'giống extension ở mọi màn hình trong một danh sách so sánh', '(chưa có danh sách)'],
+    ['Nhẹ', 'RAM lúc rảnh ≤ ? MB, mở app ≤ ? s trên bản đóng gói', '(bạn điền số)'],
+    ['Ổn định', 'kịch bản bản đóng gói (SMOKE) chạy sạch, không lỗi quay lại', ''],
+  ],
+};
+
+// s: done | run | wait | unk | warn ; t: lúc đổi gần nhất
+const BRANCHES = [
+  { nm:'Giống hệt extension', s:'unk', st:'10 PR xong · chưa biết còn thiếu gì vì chưa có danh sách so sánh', t:'2026-12-12T22:38',
+    items:[
+      ['done','Thanh tab: thu gọn khi hẹp, nút Tabs có số đếm','#83','2026-12-12T00:21'],
+      ['done','Thanh tab không bị ẩn bởi cài đặt cũ; nút góc phải luôn hiện','#76 #78','2026-12-11T22:51'],
+      ['done','Nút "+" có menu như extension; bỏ ô vuông nền','#79 #92','2026-12-12T22:14'],
+      ['done','Popup Sessions, Pending, Settings, Introduce như extension','#80 #81','2026-12-12T00:20'],
+      ['done','Sessions và Pending lại có trong side bar','#77','2026-12-11T22:44'],
+      ['done','Diff trong file: thanh Accept/Reject như extension','#82','2026-12-12T00:20'],
+      ['done','Phím tắt (Ctrl+-, Ctrl+P…) dùng được trong tab Claude UI, OMP','#94','2026-12-12T22:38'],
+      ['done','Bấm phiên ở cửa sổ khác: báo nó đang ở đâu','#92','2026-12-12T22:14'],
+    ],
+    dec:['Giữ y hệt giao diện extension (chốt từ CP13)','Sessions/Pending phải có lại trong side bar (#77, theo yêu cầu của bạn)'],
+  },
+  { nm:'Nhẹ và nhanh', s:'wait', st:'5 PR xong · còn đo RAM trên bản đóng gói (việc của bạn)', t:'2026-12-12T01:54',
+    items:[
+      ['done','Bỏ bớt extension có sẵn không cần','#84','2026-12-12T01:28'],
+      ['done','Bỏ / hoãn các phần workbench không dùng lúc khởi động','#85','2026-12-12T01:39'],
+      ['done','Gói nhỏ hơn, theo dõi file nhẹ hơn','#86','2026-12-12T01:45'],
+      ['done','AI CLI: chỉ chạy khi dùng AI, không quét lại khi git đổi','#87','2026-12-12T01:46'],
+      ['done','Bỏ extension mermaid, xem Mermaid bằng preview riêng','#88','2026-12-12T01:54'],
+      ['wait','Đóng gói và đo RAM sau các thay đổi trên','bạn chạy',''],
+    ],
+    dec:['Host AI chỉ khởi động khi dùng AI (#87)','Bỏ extension mermaid, dùng preview riêng (#88)'],
+  },
+  { nm:'Ổn định', s:'warn', st:'4 lỗi đã sửa · 2 lỗi do chính PR tối ưu gây ra', t:'2026-12-13T00:09',
+    items:[
+      ['done','Đổi nhánh git làm mất hàng tab','#89','2026-12-12T13:16'],
+      ['warn','Bỏ sót file AI sửa trước khi watcher bật · lỗi do #87','#90','2026-12-12T13:17'],
+      ['warn','TypeScript mất theo dõi file · lỗi do #86','#91','2026-12-12T18:18'],
+      ['done','Reload xong Claude UI không chạy (lỗi gốc VS Code)','#93','2026-12-13T00:09'],
+    ],
+    warn:'Tối ưu (nhánh "Nhẹ và nhanh") làm hỏng 2 thứ, phải sửa sau. Nên có bước chạy kịch bản bản đóng gói trước khi merge PR tối ưu.',
+  },
+];
+
+const NEED = [
+  ['Chốt mốc CP15 và điền "Xong khi"', 'bản nháp ở dưới'],
+  ['Đóng gói và đo RAM', 'còn treo từ CP14 E'],
+  ['Thu hồi khoá API anyrouter còn trong lịch sử repo extension', 'R1, từ 09/12'],
+  ['Duyệt 7/31 cách gom hunk khác bản cũ', 'docs/ai-cli/hunk-differences.md, từ 10/12'],
+  ['Sửa hay loại trừ vscodium/font-size làm vỡ eslint', 'từ 10/12'],
+];
+
+const OUT = [
+  'ROADMAP.md chưa ghi gì sau CP14: 19 PR (#76–#94) chưa thuộc mốc nào',
+  'main trên máy chưa kéo về #84–#94',
+  '21 worktree và khoảng 20 nhánh cũ đã merge, chưa dọn',
+  '.vscode/settings.json đang sửa, chưa commit',
+];
+
+const PAST = [
+  ['14','10/12','Vùng editor là panel Agent'],
+  ['13','10/12','Giao diện cũ của extension chạy trong core'],
+  ['3–12','10/12','Đưa tính năng vào core, xoá extension'],
+  ['2','09/12','Extension thành built-in'],
+  ['1','09/12','Đổi tên thương hiệu'],
+  ['0','08/12','Dọn fork'],
+];
+const LATER = [['sau 10/03/2027','Xoá phần nhận dữ liệu cũ của extension (importLegacyState)']];
+
+// ===== vẽ =====
+const seenKey='tbltb-map-seen';
+let seen = localStorage.getItem(seenKey) || DEFAULT_SEEN;
+const isNew = t => t && t > seen;
+const fmtSeen = s => { const d=new Date(s); return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')} ${d.getDate()}/${d.getMonth()+1}`; };
+const SNAME={done:'xong',run:'đang làm',wait:'chờ bạn',unk:'chưa rõ',warn:'có lỗi quay lại'};
+
+function render(){
+  const changes=[];
+  BRANCHES.forEach(b=>b.items.forEach(([s,n,pr,t])=>{ if(isNew(t)) changes.push([t,b.nm,n,pr,s]); }));
+  changes.sort((a,b)=>b[0].localeCompare(a[0]));
+  const byBr={}; changes.forEach(c=>(byBr[c[1]]=byBr[c[1]]||[]).push(c));
+
+  let h=`<div class="sec"><div class="cap">Đích lớn</div><div class="goal">${GOAL}</div></div>`;
+
+  h+=`<div class="sec"><div class="box since"><div class="h">Từ lúc bạn rời đi (${fmtSeen(seen)})</div>`;
+  if(!changes.length) h+=`<div class="mini" style="margin-top:4px">Không có gì mới.</div>`;
+  else { h+='<ul>'; for(const [br,cs] of Object.entries(byBr)){ const w=cs.filter(c=>c[4]==='warn').length;
+      h+=`<li><b>${br}</b>: ${cs.length} việc xong${w?`, trong đó <span style="color:#b45309">${w} là sửa lỗi quay lại</span>`:''}</li>`; } h+='</ul>'; }
+  h+=`<div style="margin-top:6px"><button class="l" onclick="markSeen()">Đánh dấu đã xem</button> · <button class="l" onclick="resetSeen()">đặt lại</button></div></div></div>`;
+
+  h+=`<div class="sec"><div class="box need"><div class="h">Đang chờ bạn (${NEED.length})</div><ul>${NEED.map(([a,b])=>`<li>${a} <span class="mini">· ${b}</span></li>`).join('')}</ul></div></div>`;
+
+  h+=`<div class="sec"><div class="cap">Mốc hiện tại <span class="badge b-draft">NHÁP, chờ bạn chốt</span></div><div class="ms">
+      <div class="t">${MILESTONE.name}</div>
+      <div class="until"><div class="mini" style="font-weight:700">Xong khi:</div>${MILESTONE.until.map(([k,v,q])=>`<div><span>☐</span><span><b>${k}</b>: ${v} ${q?`<span class="q">${q}</span>`:''}</span></div>`).join('')}</div>`;
+  BRANCHES.forEach((b,i)=>{
+    const nNew=(byBr[b.nm]||[]).length;
+    h+=`<div class="br" id="br${i}"><div class="hd" onclick="tog(${i})"><span class="dot s-${b.s}"></span><div><div class="nm">${b.nm}${nNew?'<span class="new" title="có thay đổi từ lúc bạn rời đi"></span>':''}</div><div class="st">${b.st}</div></div><span class="arr">▸</span></div><div class="body">`;
+    b.items.forEach(([s,n,pr,t])=>{ h+=`<div class="row"><span class="dot s-${s}"></span><span style="flex:1">${n}${isNew(t)?'<span class="new"></span>':''}</span><span class="pr">${pr}</span></div>`; });
+    (b.dec||[]).forEach(d=>h+=`<div class="dec"><b>Đã chốt:</b> ${d}</div>`);
+    if(b.warn) h+=`<div class="wn">${b.warn}</div>`;
+    h+=`</div></div>`;
+  });
+  h+=`<div class="mini" style="margin-top:8px">Phiên agent đang chạy: không thấy PR nào đang mở (mình chỉ kiểm được PR, không thấy được phiên).</div>`;
+  h+=`<div class="legend">${Object.entries(SNAME).filter(([k])=>k!=='run').map(([k,v])=>`<span><span class="dot s-${k}"></span>${v}</span>`).join('')}<span><span class="new" style="margin:0"></span>mới từ lúc bạn rời đi</span></div></div></div>`;
+
+  h+=`<div class="sec"><div class="cap">Ngoài mốc</div><ul class="out" style="margin:0;padding-left:18px">${OUT.map(o=>`<li>${o}</li>`).join('')}</ul></div>`;
+  h+=`<div class="sec past"><div class="cap">Mốc đã xong</div>${PAST.map(([c,d,n])=>`<div><span class="d">CP${c}</span><span style="flex:1">${n}</span><span class="mini">${d}</span></div>`).join('')}</div>`;
+  h+=`<div class="sec past"><div class="cap">Hẹn sau</div>${LATER.map(([d,n])=>`<div><span style="flex:1">${n}</span><span class="mini">${d}</span></div>`).join('')}</div>`;
+
+  const open=[...document.querySelectorAll('.br.open')].map(e=>e.id);
+  document.getElementById('side').innerHTML=h;
+  open.forEach(id=>document.getElementById(id)?.classList.add('open'));
+}
+function tog(i){ const e=document.getElementById('br'+i); e.classList.toggle('open'); e.querySelector('.arr').textContent=e.classList.contains('open')?'▾':'▸'; }
+function markSeen(){ const d=new Date(); seen=new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,16); localStorage.setItem(seenKey,seen); render(); }
+function resetSeen(){ localStorage.removeItem(seenKey); seen=DEFAULT_SEEN; render(); }
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,128 @@
+<!DOCTYPE html><html lang=vi><head><meta charset=utf-8><title>Tiến độ theo hướng</title>
+<style>
+body{font:14px/1.45 system-ui,sans-serif;margin:0;background:#fafafa;color:#18181b}
+.wrap{max-width:1060px;margin:28px auto;padding:0 20px}
+h1{font-size:18px;margin:0}.sub{color:#71717a;font-size:13px}
+.top{display:flex;align-items:center;gap:18px;margin:14px 0 18px}
+.cps{display:flex;gap:3px}.cps i{width:16px;height:8px;border-radius:2px;background:#16a34a}.cps i.n{background:none;border:1.5px dashed #a1a1aa}
+.chip{font-size:12px;padding:2px 8px;border-radius:10px;font-weight:600;white-space:nowrap}
+.w{background:#fef3c7;color:#92400e}.d{background:#ffedd5;color:#9a3412}.ok{background:#dcfce7;color:#166534}.run{background:#e0e7ff;color:#3730a3}
+.chart{display:grid;grid-template-columns:150px 1fr 150px;background:#fff;border:1px solid #e4e4e7;border-radius:10px;overflow:hidden}
+.col div.r{height:40px;display:flex;align-items:center;cursor:pointer;padding:0 10px;white-space:nowrap}
+.col div.r.sel{background:#f4f4f5}
+.col .hd{height:24px}
+.names .r{font-weight:600}
+#sc{overflow-x:auto;border-left:1px solid #f1f1f1;border-right:1px solid #f1f1f1;scroll-behavior:smooth}
+#sc svg{display:block}
+.lane{cursor:pointer}
+.hint{display:flex;justify-content:space-between;color:#a1a1aa;font-size:12px;margin:6px 150px 0}
+.hint button{border:1px solid #e4e4e7;background:#fff;border-radius:6px;padding:2px 10px;cursor:pointer;color:#3f3f46}
+#det{margin-top:16px;background:#fff;border:1px solid #e4e4e7;border-radius:10px;padding:12px 16px;font-size:13px;min-height:40px}
+#det p{margin:4px 0}
+.cv{display:grid;grid-template-columns:90px 1fr;gap:2px 10px;margin-top:6px;color:#3f3f46}.cv .tm{color:#a1a1aa}.fold{color:#a1a1aa}
+.foot{margin-top:20px;color:#71717a;font-size:12px}
+@keyframes p{50%{opacity:.25}}.pulse{animation:p 1.6s infinite}
+</style></head><body><div class=wrap>
+<h1>the_blind_leading_the_blind</h1>
+<div class=sub>Mọi hướng việc tách ra từ một gốc. Hướng xong thì nhập lại thân chính, hướng chưa xong thì dừng ở dấu trạng thái. Mặc định chỉ hiện 3 ngày gần nhất có việc, kéo ngang để xem các ngày trước.</div>
+<div class=top>
+ <div><div class=sub>Mốc</div><div class=cps id=cps></div></div>
+ <div class=sub>CP0 – CP14 xong · mốc kế: <b style="color:#18181b">chưa đặt</b></div>
+ <div id=sum style="margin-left:auto;display:flex;gap:6px"></div>
+</div>
+<div class=sub style="margin:-8px 0 12px;display:flex;gap:16px;flex-wrap:wrap;align-items:center">
+<span><svg width=14 height=14><circle cx=7 cy=7 r=4.5 fill="#71717a" stroke="#71717a" stroke-width=2 /></svg> cuộc đã kết thúc</span>
+<span><svg width=14 height=14><circle cx=7 cy=7 r=4.5 fill="#fff" stroke="#71717a" stroke-width=2 /></svg> cuộc đang chạy</span>
+<span><svg width=10 height=14><line x1=5 x2=5 y1=1 y2=13 stroke="#71717a" stroke-width=1.5 /></svg> PR được merge</span>
+<span><svg width=16 height=16><circle cx=8 cy=8 r=7 fill="#f59e0b"/><text x=8 y=12 font-size=11 font-weight=700 fill="#fff" text-anchor=middle>!</text></svg> câu hỏi bỏ lại lúc cuộc đó kết thúc</span>
+<span><svg width=16 height=16><circle cx=8 cy=8 r=6 fill="#fff" stroke="#ea580c" stroke-width=2 stroke-dasharray="3 3"/></svg> việc còn dở lúc cuộc đó kết thúc</span>
+<span><svg width=10 height=14><line x1=5 x2=5 y1=2 y2=12 stroke="#16a34a" stroke-width=2 /></svg> mốc CP xong (trên main)</span>
+</div>
+<div class=chart>
+ <div class="col names" id=names></div>
+ <div id=sc></div>
+ <div class="col" id=stat></div>
+</div>
+<div class=hint><button onclick="sc.scrollLeft-=440">← ngày trước</button><span id=rng></span><button onclick="sc.scrollLeft+=440">ngày sau →</button></div>
+<div id=det class=sub>Bấm vào một hướng để xem chi tiết.</div>
+<div class=foot>Nguồn: 40 file lịch sử Claude Code của dự án này, đọc ngày 18/12. Việc gom cuộc vào hướng và trạng thái là <b>mình tự đánh giá</b> từ tin nhắn cuối của mỗi cuộc, chưa đối chiếu với code. 14–17/12 không có cuộc nào nên thu gọn thành một khe hẹp. Giờ merge PR lấy từ GitHub; giờ CP lấy từ PR cuối của nhánh cpN, riêng CP0 chỉ có ngày nên đặt ở giữa ngày 08/12.</div>
+</div>
+<script>
+const PRS=[[1, "2026-12-09T23:35"], [2, "2026-12-09T23:57"], [3, "2026-12-10T00:08"], [4, "2026-12-10T00:27"], [5, "2026-12-10T00:31"], [6, "2026-12-10T01:07"], [7, "2026-12-10T01:15"], [8, "2026-12-10T13:10"], [9, "2026-12-10T01:33"], [10, "2026-12-10T01:40"], [11, "2026-12-10T01:47"], [12, "2026-12-10T01:50"], [13, "2026-12-10T02:00"], [14, "2026-12-10T02:05"], [15, "2026-12-10T02:19"], [16, "2026-12-10T02:23"], [17, "2026-12-10T02:26"], [18, "2026-12-10T07:54"], [19, "2026-12-10T07:56"], [20, "2026-12-10T07:59"], [21, "2026-12-10T08:02"], [22, "2026-12-10T08:03"], [23, "2026-12-10T08:17"], [24, "2026-12-10T08:22"], [25, "2026-12-10T08:26"], [26, "2026-12-10T08:36"], [27, "2026-12-10T08:39"], [28, "2026-12-10T08:41"], [29, "2026-12-10T08:50"], [30, "2026-12-10T08:52"], [31, "2026-12-10T08:56"], [32, "2026-12-10T08:58"], [33, "2026-12-10T09:09"], [34, "2026-12-10T09:15"], [35, "2026-12-10T09:26"], [36, "2026-12-10T09:36"], [37, "2026-12-10T09:51"], [38, "2026-12-10T10:02"], [39, "2026-12-10T10:05"], [40, "2026-12-10T10:14"], [41, "2026-12-10T10:18"], [42, "2026-12-10T10:23"], [43, "2026-12-10T10:34"], [44, "2026-12-10T10:43"], [45, "2026-12-10T11:12"], [46, "2026-12-10T11:19"], [47, "2026-12-10T11:28"], [48, "2026-12-10T11:37"], [49, "2026-12-10T12:14"], [50, "2026-12-10T12:23"], [51, "2026-12-10T12:32"], [52, "2026-12-10T13:39"], [53, "2026-12-10T13:54"], [54, "2026-12-10T14:12"], [55, "2026-12-10T14:35"], [56, "2026-12-10T14:45"], [57, "2026-12-10T14:52"], [58, "2026-12-10T15:03"], [59, "2026-12-10T15:26"], [60, "2026-12-10T15:50"], [61, "2026-12-10T16:02"], [62, "2026-12-10T16:02"], [63, "2026-12-10T16:02"], [64, "2026-12-10T16:10"], [65, "2026-12-10T16:27"], [66, "2026-12-10T16:44"], [67, "2026-12-10T16:44"], [68, "2026-12-10T16:56"], [69, "2026-12-10T17:18"], [70, "2026-12-10T17:36"], [71, "2026-12-10T17:40"], [72, "2026-12-10T18:51"], [73, "2026-12-10T19:19"], [74, "2026-12-10T19:35"], [75, "2026-12-10T19:41"], [76, "2026-12-11T22:27"], [77, "2026-12-11T22:44"], [78, "2026-12-11T22:51"], [79, "2026-12-11T23:04"], [80, "2026-12-12T00:19"], [81, "2026-12-12T00:20"], [82, "2026-12-12T00:20"], [83, "2026-12-12T00:21"], [84, "2026-12-12T01:28"], [85, "2026-12-12T01:39"], [86, "2026-12-12T01:45"], [87, "2026-12-12T01:46"], [88, "2026-12-12T01:54"], [89, "2026-12-12T13:16"], [90, "2026-12-12T13:17"], [91, "2026-12-12T18:18"], [92, "2026-12-12T22:19"], [93, "2026-12-13T00:09"], [94, "2026-12-13T00:10"]];
+const CPS=[["CP0", "2026-12-08T12:00", "chỉ có ngày 08/12 trong ROADMAP"], ["CP1", "2026-12-09T23:10", "commit e272db8"], ["CP2", "2026-12-09T23:57", "PR cuối của nhánh cp2"], ["CP3", "2026-12-10T00:08", "PR cuối của nhánh cp3"], ["CP4", "2026-12-10T00:27", "PR cuối của nhánh cp4"], ["CP5", "2026-12-10T01:07", "PR cuối của nhánh cp5"], ["CP7", "2026-12-10T08:02", "PR cuối của nhánh cp7"], ["CP8", "2026-12-10T08:58", "PR cuối của nhánh cp8"], ["CP9", "2026-12-10T12:14", "PR cuối của nhánh cp9"], ["CP10", "2026-12-10T12:23", "PR cuối của nhánh cp10"], ["CP6", "2026-12-10T13:10", "PR cuối của nhánh cp6"], ["CP11", "2026-12-10T13:54", "PR cuối của nhánh cp11"], ["CP12", "2026-12-10T14:12", "PR cuối của nhánh cp12"], ["CP13", "2026-12-10T16:27", "PR cuối của nhánh cp13"], ["CP14", "2026-12-10T19:41", "PR cuối của nhánh cp14"]];
+const PRDIR={'Đưa AI CLI vào lõi':[1,75],'Giống extension':[76,83],'Nhẹ & phát hành':[84,91],'Đánh bóng UI':[92,94]};
+const D=[{"nm": "Dọn VS Code", "col": "#64748b", "st": "xong", "res": "Bỏ telemetry, Copilot, đăng nhập. Repo đã lên GitHub.", "need": "", "left": "Phần còn sót ghi trong vscodium/cleanup-reports/ (mỗi tab con một file).", "convs": [{"id": "874959d9", "t": "Telemetry và Copilot trong microsoft/vscode", "a": "2026-12-07T10:20", "b": "2026-12-07T17:26", "note": "Điều phối các tab dọn dẹp, tạo repo private, push main.", "st": "xong"}, {"id": "27da0094", "t": "Subsession thiếu ở session bên cạnh", "a": "2026-12-07T10:45", "b": "2026-12-07T11:14", "note": "tab con", "st": "xong"}, {"id": "114fbd2b", "t": "Telemetry trong vscodium/vscode", "a": "2026-12-07T10:45", "b": "2026-12-07T15:00", "note": "tab con", "st": "xong"}, {"id": "635230a6", "t": "Tắt dịch vụ Microsoft trong VS Code", "a": "2026-12-07T10:49", "b": "2026-12-07T15:00", "note": "tab con", "st": "xong"}, {"id": "177f6802", "t": "Lỗi khi chạy npm i", "a": "2026-12-07T11:14", "b": "2026-12-07T12:04", "note": "tab con", "st": "xong"}, {"id": "7f7b1264", "t": "Gỡ đăng nhập và dọn VS Code", "a": "2026-12-07T11:17", "b": "2026-12-07T15:01", "note": "tab con", "st": "xong"}, {"id": "e87af2bb", "t": "Gỡ GitHub Copilot khỏi VS Code", "a": "2026-12-07T10:32", "b": "2026-12-07T15:35", "note": "tab con", "st": "xong"}, {"id": "6c828e0b", "t": "Xoá nhóm 1 công cụ nội bộ Microsoft", "a": "2026-12-07T16:03", "b": "2026-12-07T16:09", "note": "tab con", "st": "xong"}, {"id": "50d3be5d", "t": "Xoá nhóm 2 test và công cụ phát triển", "a": "2026-12-07T16:09", "b": "2026-12-07T16:12", "note": "tab con", "st": "xong"}, {"id": "36869f15", "t": "Gỡ MCP và agentHost khỏi VS Code", "a": "2026-12-07T16:29", "b": "2026-12-07T16:50", "note": "tab con", "st": "xong"}, {"id": "b18fd501", "t": "Hạ tầng chat AI VS Code", "a": "2026-12-07T16:42", "b": "2026-12-07T17:02", "note": "tab con", "st": "xong"}, {"id": "c6e3557a", "t": "Kiểm thử khói VS Code fork", "a": "2026-12-07T17:07", "b": "2026-12-07T17:15", "note": "tab con", "st": "xong"}, {"id": "1e539e21", "t": "Sửa lỗi _chat.editSessions trong Git extension", "a": "2026-12-07T20:11", "b": "2026-12-07T20:15", "note": "tab con", "st": "xong"}, {"id": "4967b19f", "t": "Fix js-debug browser proposal và Lỗi 3 AI CLI Diff", "a": "2026-12-07T20:16", "b": "2026-12-07T20:40", "note": "tab con", "st": "xong"}, {"id": "3c55fb3c", "t": "Gỡ AI/Copilot còn sót trong VS Code", "a": "2026-12-07T21:11", "b": "2026-12-07T21:40", "note": "tab con", "st": "xong"}, {"id": "9f77fdbe", "t": "Telemetry UI và code chết", "a": "2026-12-07T21:33", "b": "2026-12-07T21:42", "note": "tab con", "st": "xong"}, {"id": "9de9fc05", "t": "Dependency không dùng trong vscodium", "a": "2026-12-07T21:42", "b": "2026-12-07T21:48", "note": "tab con", "st": "xong"}, {"id": "fc8daba2", "t": "Build/azure-pipelines và test thừa", "a": "2026-12-07T21:48", "b": "2026-12-08T05:11", "note": "tab con", "st": "xong"}, {"id": "66a5eafb", "t": "Code chết VS Code fork", "a": "2026-12-08T05:22", "b": "2026-12-08T05:36", "note": "tab con", "st": "xong"}, {"id": "dc88692f", "t": "Contribution telemetry trong VS Code", "a": "2026-12-08T05:36", "b": "2026-12-08T05:40", "note": "tab con", "st": "xong"}, {"id": "b3c676df", "t": "EmergencyAlert và vscode-cdn.net", "a": "2026-12-08T05:40", "b": "2026-12-08T16:37", "note": "tab con", "st": "xong"}, {"id": "ed342f21", "t": "Lỗi còn dang dở chiều nay", "a": "2026-12-07T20:04", "b": "2026-12-08T16:39", "note": "Kiểm lại một lượt. Hỏi \"commit mốc này?\", lượt sau đã commit.", "st": "xong"}, {"id": "e10d0858", "t": "The_blind_leading_the_blind smoke test IDE", "a": "2026-12-08T11:13", "b": "2026-12-08T19:18", "note": "Smoke test IDE, push main. Đưa 4 bước tiếp, bước \"build bản đóng gói\" làm ở hướng Nhẹ & phát hành.", "st": "xong"}, {"id": "11b0bb21", "t": "Chưa push git", "a": "2026-12-08T19:21", "b": "2026-12-08T19:28", "note": "Chia commit rồi push hết code.", "st": "xong"}]}, {"nm": "Định hướng", "col": "#a16207", "st": "chờ bạn", "res": "Ghi mục tiêu, ROADMAP, so với Kiro, sub session.", "need": "Có đi theo \"hướng 2\" (spec → task → session → diff → commit) không? Cuộc ea7e60b4 hỏi, chưa ai trả lời.", "left": "", "convs": [{"id": "55782c66", "t": "Nhắc lại mục tiêu người dùng", "a": "2026-12-08T19:31", "b": "2026-12-09T16:37", "note": "Nhắc lại mục tiêu, sửa lỗi mở app.", "st": "xong"}, {"id": "191e4444", "t": "Phân tích khả năng tích hợp native", "a": "2026-12-09T09:51", "b": "2026-12-09T10:10", "note": "Phân tích tích hợp native, push chiến lược.", "st": "xong"}, {"id": "ea7e60b4", "t": "Triết lý tác giả tiện ích", "a": "2026-12-09T10:11", "b": "2026-12-09T10:36", "note": "Thói quen người dùng, so với spec-driven của Kiro. Đề xuất \"hướng 2\".", "st": "chờ bạn"}, {"id": "990f8b0d", "t": "Tìm nền tảng theo dõi session Claude", "a": "2026-12-09T22:18", "b": "2026-12-09T23:26", "note": "Ghi ưu/nhược điểm sub session.", "st": "xong"}]}, {"nm": "Đưa AI CLI vào lõi", "col": "#2563eb", "st": "dở", "res": "CP1 → CP14 xong. PR #1 – #75.", "need": "", "left": "4 chỗ chưa hoàn chỉnh: trang OMP mất tô màu cú pháp · file có phiên \"needs you\" chưa khoá sửa · header Watch cuộn theo code · Sessions chưa kéo-thả được.", "convs": [{"id": "57ca6a56", "t": "Nhánh main", "a": "2026-12-09T23:10", "b": "2026-12-09T23:27", "note": "Lên kế hoạch, bắt đầu CP2.", "st": "xong"}, {"id": "d47dead9", "t": "Commit theo nhánh và PR tự duyệt", "a": "2026-12-09T23:28", "b": "2026-12-10T14:25", "note": "CP2 → CP12, commit theo nhánh, tự merge PR.", "st": "xong"}, {"id": "466b886b", "t": "Commit theo nhánh và PR tự duyệt", "a": "2026-12-10T13:40", "b": "2026-12-10T19:41", "note": "CP13 – CP14. Cuối cuộc liệt kê 4 chỗ chưa hoàn chỉnh.", "st": "dở"}]}, {"nm": "Giống extension", "col": "#0d9488", "st": "chờ bạn", "res": "PR #76 – #83: menu tab, diff, tab strip…", "need": "Nút \"New Terminal +⌄\" của core vẫn hiện trên thanh tab, extension không có. Có ẩn không?", "left": "", "convs": [{"id": "1a4aaa4a", "t": "Hỏi lại công việc vừa làm", "a": "2026-12-11T22:03", "b": "2026-12-11T22:03", "note": "Hỏi lại việc vừa làm (bị ngắt).", "st": "xong"}, {"id": "ad81bf78", "t": "Công việc hôm qua", "a": "2026-12-11T22:04", "b": "2026-12-12T00:21", "note": "Làm giống extension, PR #76 – #83.", "st": "chờ bạn"}]}, {"nm": "Nhẹ & phát hành", "col": "#9333ea", "st": "xong", "res": "PR #84 – #91. Phát hành v0.0.1, đã cài vào máy.", "need": "", "left": "", "convs": [{"id": "646cabd9", "t": "So sánh hiệu năng với VSCode", "a": "2026-12-12T00:22", "b": "2026-12-12T18:36", "note": "So hiệu năng với VS Code, gỡ bớt, build và cài bản 0.0.1.", "st": "xong"}]}, {"nm": "Đánh bóng UI", "col": "#db2777", "st": "chờ bạn", "res": "PR #92 – #94. Đã cài lại bản mới.", "need": "5 chỗ khó chịu nhỏ a–e ở cuộc c8fdd128: chọn sửa cái nào?", "left": "Cần tắt hẳn app rồi mở lại mới dùng bản có #93.", "convs": [{"id": "c8fdd128", "t": "Màn hình khởi động app trống trơn", "a": "2026-12-12T21:43", "b": "2026-12-12T22:22", "note": "Màn hình khởi động trống, PR #92, cài lại.", "st": "chờ bạn"}, {"id": "f109258d", "t": "Font và cài đặt kế thừa từ VSCode", "a": "2026-12-12T22:26", "b": "2026-12-13T00:14", "note": "Font/cài đặt kế thừa, PR #93 #94, cài lại.", "st": "xong"}]}, {"nm": "Ngoài dự án", "col": "#a1a1aa", "st": "đang chạy", "res": "Cài Orca, chặn máy lag, bản đồ công việc (trang này).", "need": "", "left": "", "side": true, "convs": [{"id": "cace5ae4", "t": "Ứng dụng orca-linux.AppImage", "a": "2026-12-13T01:11", "b": "2026-12-13T09:22", "note": "Cài Orca AppImage.", "st": "xong"}, {"id": "b3bd77b2", "t": "Nguyên nhân máy bị lag", "a": "2026-12-13T09:29", "b": "2026-12-13T09:37", "note": "Hook dừng agent khi máy quá tải.", "st": "xong"}, {"id": "0515e292", "t": "Lệnh Claude Code trong Orca", "a": "2026-12-13T09:32", "b": "2026-12-18T17:35", "note": "Tìm cách theo dõi tiến độ, vẽ các bản đồ này.", "st": "đang chạy"}]}];
+const DAYS=['12-07','12-08','12-09','12-10','12-11','12-12','12-13','gap','12-18'];
+const DW=220,GW=56,PADL=40,PADR=60,RH=40,HD=24;
+const dayX=[];{let x=PADL;DAYS.forEach(d=>{dayX.push(x);x+=d=='gap'?GW:DW})}
+const TOTAL=dayX[dayX.length-1]+DW+PADR;
+const X=t=>{const d=t.slice(5,10),h=+t.slice(11,13)+t.slice(14,16)/60;const i=DAYS.indexOf(d);return dayX[i]+h/24*DW};
+const ST={'xong':['ok','xong'],'chờ bạn':['w','chờ bạn'],'dở':['d','còn dở'],'đang chạy':['run','đang chạy']};
+document.getElementById('cps').innerHTML='<i></i>'.repeat(15)+'<i class=n title="CP15 chưa đặt"></i>';
+const cnt=k=>D.filter(d=>d.st==k&&!d.side).length;
+document.getElementById('sum').innerHTML=`<span class="chip w">${cnt('chờ bạn')} chờ bạn</span><span class="chip d">${cnt('dở')} còn dở</span><span class="chip ok">${cnt('xong')} xong</span>`;
+let showDone=false;
+function render(){
+const open=D.map((d,k)=>[d,k]).filter(([d])=>d.st!='xong'),done=D.map((d,k)=>[d,k]).filter(([d])=>d.st=='xong');
+open.sort((x,y)=>(x[0].side?1:0)-(y[0].side?1:0));
+const ROWS=[...open.map(x=>({k:x[1]})),{hdr:1},...(showDone?done.map(x=>({k:x[1]})):[])];
+const H=HD+RH*(ROWS.length+1), TY=HD+RH/2, LY=i=>HD+RH*(i+1)+RH/2;
+let s=`<svg width="${TOTAL}" height="${H}">`;
+DAYS.forEach((d,i)=>{ if(d=='gap'){s+=`<rect x="${dayX[i]}" y="0" width="${GW}" height="${H}" fill="#f4f4f5"/><text x="${dayX[i]+GW/2}" y="15" font-size="10" fill="#a1a1aa" text-anchor="middle">14–17 trống</text>`;return}
+ s+=`<line x1="${dayX[i]}" x2="${dayX[i]}" y1="0" y2="${H}" stroke="#f1f1f1"/><text x="${dayX[i]+6}" y="15" font-size="11" fill="#a1a1aa">${d.slice(3)}/${+d.slice(0,2)}</text>`});
+for(let i=0;i<=ROWS.length;i++) s+=`<line x1="0" x2="${TOTAL}" y1="${HD+RH*(i+1)}" y2="${HD+RH*(i+1)}" stroke="#f6f6f6"/>`;
+const ROOT=PADL-14, NOW=X('2026-12-18T17:40');
+s+=`<line x1="${ROOT}" x2="${NOW}" y1="${TY}" y2="${TY}" stroke="#18181b" stroke-width="3"/>`;
+let over='';const ENDS=[];
+ROWS.forEach((r,i)=>{ if(r.hdr)return; const k=r.k,d=D[k];
+ const xs=d.convs.map(c=>[X(c.a),X(c.b)]);const a=Math.min(...xs.map(v=>v[0])),b=Math.max(...xs.map(v=>v[1]));
+ const y=LY(i),c=d.col,R=34;ENDS.push([b,y,d,k]);
+ let p=`M${a-R} ${TY} C${a-R/3} ${TY} ${a-R/2} ${y} ${a} ${y} L${b} ${y}`;
+ if(d.st=='xong') p+=` C${b+R/2} ${y} ${b+R/3} ${TY} ${b+R} ${TY}`;
+ s+=`<g class=lane onclick="pick(${k})"><path d="${p}" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round" ${d.side?'stroke-dasharray="5 4"':''}/>`;
+ s+=`<rect x="${a-R}" y="${y-RH/2}" width="${b-a+R+30}" height="${RH}" fill="transparent"/>`;
+ const pr=PRDIR[d.nm];if(pr)PRS.filter(q=>q[0]>=pr[0]&&q[0]<=pr[1]).forEach(q=>{const x=X(q[1]);s+=`<line x1="${x}" x2="${x}" y1="${y-7}" y2="${y+7}" stroke="${c}" stroke-width="1.5" opacity=".55"><title>PR #${q[0]} merge ${q[1].slice(8,10)}/12 ${q[1].slice(11)}</title></line>`});
+ d.convs.forEach((v,j)=>{const x=X(v.a);
+  if(v.note=='tab con'){s+=`<circle cx="${x}" cy="${y+((j%3)-1)*8}" r="2.3" fill="${c}" opacity=".5"/>`;return}
+  const run=v.st=='đang chạy';
+  s+=`<circle cx="${x}" cy="${y}" r="5.5" fill="${run?'#fff':c}" stroke="${c}" stroke-width="2.5"><title>${v.t} (${run?'đang chạy':'đã kết thúc'})</title></circle>`;
+  const ex=X(v.b);
+  if(v.st=='chờ bạn') s+=`<line x1="${ex}" x2="${ex}" y1="${y}" y2="${y-12}" stroke="#f59e0b" stroke-width="1.5"/><circle cx="${ex}" cy="${y-14}" r="8" fill="#f59e0b"><title>Bỏ lại câu hỏi khi kết thúc cuộc ${v.id}: ${d.need}</title></circle><text x="${ex}" y="${y-10}" font-size="12" font-weight="700" fill="#fff" text-anchor="middle" pointer-events="none">!</text>`;
+  if(v.st=='dở') s+=`<circle cx="${ex}" cy="${y-14}" r="7" fill="#fff" stroke="#ea580c" stroke-width="2.5" stroke-dasharray="3 3"><title>Còn dở khi kết thúc cuộc ${v.id}: ${d.left}</title></circle><line x1="${ex}" x2="${ex}" y1="${y}" y2="${y-7}" stroke="#ea580c" stroke-width="1.5"/>`;
+  if(run) s+=`<circle class=pulse cx="${ex+10}" cy="${y}" r="5" fill="#6366f1"><title>đang chạy</title></circle>`;
+ });
+ if(d.st=='xong') over+=`<circle cx="${b+R}" cy="${TY}" r="4" fill="#16a34a"/>`;
+ s+='</g>';
+});
+if(!showDone) done.forEach(([d])=>{const b=Math.max(...d.convs.map(c=>X(c.b)));over+=`<circle cx="${b+34}" cy="${TY}" r="4" fill="#16a34a"><title>${d.nm} xong, nhập lại main</title></circle>`});
+s+=over+`<circle cx="${ROOT}" cy="${TY}" r="7" fill="#18181b"/><text x="${ROOT+12}" y="${TY-8}" font-size="11" fill="#71717a">gốc · 7/12</text>`;
+let lastL=-99;CPS.forEach(([n,t,why])=>{const x=X(t);s+=`<line x1="${x}" x2="${x}" y1="${TY-5}" y2="${TY+5}" stroke="#16a34a" stroke-width="2"><title>${n} xong · ${t.slice(8,10)}/12 ${t.slice(11)} (${why})</title></line>`;
+ if(x-lastL>30){s+=`<text x="${x}" y="${TY+17}" font-size="9.5" fill="#16a34a" text-anchor="middle">${n}</text>`;lastL=x}});
+const rel=X('2026-12-12T18:19');
+s+=`<rect x="${rel-20}" y="${TY-19}" width="40" height="14" rx="3" fill="#18181b"/><text x="${rel}" y="${TY-8.5}" font-size="10" fill="#fff" text-anchor="middle">v0.0.1</text>`;
+s+=`<circle cx="${NOW}" cy="${TY}" r="5" fill="#fff" stroke="#18181b" stroke-width="2.5"/><text x="${NOW+9}" y="${TY+4}" font-size="11" fill="#18181b">nay</text>`;
+ENDS.forEach(([b,y,d,k])=>s+=`<text class=edge data-b="${b}" y="${y+4}" font-size="11" fill="${d.col}" opacity=".7" style="display:none">← ${ST[d.st][1]} · ${d.convs.map(c=>c.b).sort().pop().slice(8,10)}/12</text>`);
+s+='</svg>';
+const keep=sc.scrollLeft;sc.innerHTML=s;
+let n=`<div class=hd></div><div class=r style="color:#18181b">main</div>`,t=`<div class=hd></div><div class=r></div>`;
+ROWS.forEach(r=>{ if(r.hdr){n+=`<div class=r onclick="showDone=!showDone;render()" style="color:#71717a;font-weight:500">${showDone?'▾':'▸'} đã xong (${done.length})</div>`;t+=`<div class=r onclick="showDone=!showDone;render()"><span class=sub>${showDone?'thu lại':'bấm để mở'}</span></div>`;return}
+ const k=r.k,d=D[k];
+ n+=`<div class=r id=n${k} onclick="pick(${k})" style="color:${d.col};${d.side||d.st=='xong'?'opacity:.6':''}">${d.nm}</div>`;
+ t+=`<div class=r id=t${k} onclick="pick(${k})"><span class="chip ${ST[d.st][0]}">${ST[d.st][1]}</span>&nbsp;<span class=sub>${d.convs.length} cuộc</span></div>`});
+document.getElementById('names').innerHTML=n;document.getElementById('stat').innerHTML=t;
+sc.scrollLeft=keep;edges();
+}
+const sc=document.getElementById('sc');
+function rng(){const l=sc.scrollLeft,r=l+sc.clientWidth;const v=DAYS.filter((d,i)=>d!='gap'&&dayX[i]+DW>l+20&&dayX[i]<r-20).map(d=>d.slice(3)+'/'+(+d.slice(0,2)));
+ document.getElementById('rng').textContent='Đang xem: '+v.join(', ')+(l<5?'':'  ·  còn ngày trước ←')}
+function edges(){const l=sc.scrollLeft;document.querySelectorAll('.edge').forEach(e=>{const on=+e.dataset.b<l+10;e.style.display=on?'':'none';e.setAttribute('x',l+8)})}
+sc.addEventListener('scroll',()=>{rng();edges()});
+render();sc.style.scrollBehavior='auto';sc.scrollLeft=TOTAL;sc.style.scrollBehavior='';rng();edges();
+function pick(k){const d=D[k];if(!document.getElementById('n'+k)){showDone=true;render()}document.querySelectorAll('.r.sel').forEach(e=>e.classList.remove('sel'));
+ document.getElementById('n'+k).classList.add('sel');document.getElementById('t'+k).classList.add('sel');
+ const subs=d.convs.filter(c=>c.note=='tab con');let o='';
+ d.convs.filter(c=>c.note!='tab con').forEach(c=>o+=`<span class=tm>${c.a.slice(8,10)}/${+c.a.slice(5,7)} ${c.a.slice(11)}</span><span><b>${c.t}</b> · ${c.note} <span class=fold>${c.id}</span></span>`);
+ if(subs.length)o+=`<span class=tm>07/12</span><span class=fold>+ ${subs.length} tab con dọn dẹp (chấm nhỏ), mỗi tab ghi báo cáo riêng.</span>`;
+ const det=document.getElementById('det');det.className='';
+ det.innerHTML=`<p><b style="color:${d.col}">${d.nm}</b> — ${d.res}</p>${d.need?`<p><b style="color:#92400e">Cần bạn:</b> ${d.need}</p>`:''}${d.left?`<p><b style="color:#9a3412">Còn lại:</b> ${d.left}</p>`:''}<div class=cv>${o}</div>`;}
+</script></body></html>

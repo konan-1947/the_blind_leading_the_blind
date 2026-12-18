@@ -1,0 +1,73 @@
+<!DOCTYPE html><html lang=vi><head><meta charset=utf-8><title>Tiến độ theo hướng</title>
+<style>
+body{font:14px/1.45 system-ui,sans-serif;margin:0;background:#fafafa;color:#18181b}
+.wrap{max-width:1040px;margin:28px auto;padding:0 20px}
+h1{font-size:18px;margin:0}.sub{color:#71717a;font-size:13px}
+.top{display:flex;align-items:center;gap:18px;margin:14px 0 22px}
+.cps{display:flex;gap:3px}.cps i{width:16px;height:8px;border-radius:2px;background:#16a34a}.cps i.n{background:none;border:1.5px dashed #a1a1aa}
+.chip{font-size:12px;padding:2px 8px;border-radius:10px;font-weight:600}
+.w{background:#fef3c7;color:#92400e}.d{background:#ffedd5;color:#9a3412}.ok{background:#dcfce7;color:#166534}.run{background:#e0e7ff;color:#3730a3}
+.row{display:grid;grid-template-columns:150px 640px 230px;align-items:center;border-top:1px solid #ececec;cursor:pointer;min-height:38px}
+.row:hover{background:#f4f4f5}.row.side{opacity:.6}
+.nm{font-weight:600;padding-left:4px}.st{font-size:13px;padding-left:12px}
+.axis{display:grid;grid-template-columns:150px 640px 230px;color:#a1a1aa;font-size:11px}
+svg{display:block;width:100%;height:38px;overflow:visible}
+.det{display:none;padding:6px 10px 14px 154px;border-top:1px dashed #e4e4e7;font-size:13px}.det.on{display:block}
+.det p{margin:4px 0}.det b{font-weight:600}
+.cv{display:grid;grid-template-columns:90px 1fr;gap:2px 10px;margin-top:6px;color:#3f3f46}.cv .tm{color:#a1a1aa}
+.fold{color:#a1a1aa}
+.foot{margin-top:26px;color:#71717a;font-size:12px;border-top:1px solid #ececec;padding-top:10px}
+@keyframes p{50%{opacity:.25}}.pulse{animation:p 1.6s infinite}
+</style></head><body><div class=wrap>
+<h1>the_blind_leading_the_blind</h1>
+<div class=sub>Mỗi dòng là một hướng việc, gồm các cuộc trò chuyện theo hướng đó. Mỗi chấm là một cuộc. Bấm vào một dòng để xem chi tiết.</div>
+<div class=top>
+ <div><div class=sub>Mốc</div><div class=cps id=cps></div></div>
+ <div class=sub>CP0 – CP14 xong · mốc kế: <b style="color:#18181b">chưa đặt</b></div>
+ <div id=sum style="margin-left:auto;display:flex;gap:6px"></div>
+</div>
+<div class=axis><div></div><svg id=ax style="height:18px"></svg><div></div></div>
+<div id=rows></div>
+<div class=foot>Nguồn: 40 file lịch sử Claude Code của dự án này (~/.claude/projects/…), đọc ngày 18/12. Tiêu đề lấy từ tiêu đề tự đặt của từng cuộc.
+Việc gom cuộc vào hướng và trạng thái (xong / dở / chờ bạn) là <b>mình tự đánh giá</b> từ tin nhắn cuối của mỗi cuộc, chưa đối chiếu với code.
+Từ 14/12 đến 17/12 không có cuộc nào, trục thời gian bỏ qua đoạn này.</div>
+</div>
+<script>
+const D=[{"nm": "Dọn VS Code", "col": "#64748b", "st": "xong", "res": "Bỏ telemetry, Copilot, đăng nhập. Repo đã lên GitHub.", "need": "", "left": "Phần còn sót ghi trong vscodium/cleanup-reports/ (mỗi tab con một file).", "convs": [{"id": "874959d9", "t": "Telemetry và Copilot trong microsoft/vscode", "a": "2026-12-07T10:20", "b": "2026-12-07T17:26", "note": "Điều phối các tab dọn dẹp, tạo repo private, push main.", "st": "xong"}, {"id": "27da0094", "t": "Subsession thiếu ở session bên cạnh", "a": "2026-12-07T10:45", "b": "2026-12-07T11:14", "note": "tab con", "st": "xong"}, {"id": "114fbd2b", "t": "Telemetry trong vscodium/vscode", "a": "2026-12-07T10:45", "b": "2026-12-07T15:00", "note": "tab con", "st": "xong"}, {"id": "635230a6", "t": "Tắt dịch vụ Microsoft trong VS Code", "a": "2026-12-07T10:49", "b": "2026-12-07T15:00", "note": "tab con", "st": "xong"}, {"id": "177f6802", "t": "Lỗi khi chạy npm i", "a": "2026-12-07T11:14", "b": "2026-12-07T12:04", "note": "tab con", "st": "xong"}, {"id": "7f7b1264", "t": "Gỡ đăng nhập và dọn VS Code", "a": "2026-12-07T11:17", "b": "2026-12-07T15:01", "note": "tab con", "st": "xong"}, {"id": "e87af2bb", "t": "Gỡ GitHub Copilot khỏi VS Code", "a": "2026-12-07T10:32", "b": "2026-12-07T15:35", "note": "tab con", "st": "xong"}, {"id": "6c828e0b", "t": "Xoá nhóm 1 công cụ nội bộ Microsoft", "a": "2026-12-07T16:03", "b": "2026-12-07T16:09", "note": "tab con", "st": "xong"}, {"id": "50d3be5d", "t": "Xoá nhóm 2 test và công cụ phát triển", "a": "2026-12-07T16:09", "b": "2026-12-07T16:12", "note": "tab con", "st": "xong"}, {"id": "36869f15", "t": "Gỡ MCP và agentHost khỏi VS Code", "a": "2026-12-07T16:29", "b": "2026-12-07T16:50", "note": "tab con", "st": "xong"}, {"id": "b18fd501", "t": "Hạ tầng chat AI VS Code", "a": "2026-12-07T16:42", "b": "2026-12-07T17:02", "note": "tab con", "st": "xong"}, {"id": "c6e3557a", "t": "Kiểm thử khói VS Code fork", "a": "2026-12-07T17:07", "b": "2026-12-07T17:15", "note": "tab con", "st": "xong"}, {"id": "1e539e21", "t": "Sửa lỗi _chat.editSessions trong Git extension", "a": "2026-12-07T20:11", "b": "2026-12-07T20:15", "note": "tab con", "st": "xong"}, {"id": "4967b19f", "t": "Fix js-debug browser proposal và Lỗi 3 AI CLI Diff", "a": "2026-12-07T20:16", "b": "2026-12-07T20:40", "note": "tab con", "st": "xong"}, {"id": "3c55fb3c", "t": "Gỡ AI/Copilot còn sót trong VS Code", "a": "2026-12-07T21:11", "b": "2026-12-07T21:40", "note": "tab con", "st": "xong"}, {"id": "9f77fdbe", "t": "Telemetry UI và code chết", "a": "2026-12-07T21:33", "b": "2026-12-07T21:42", "note": "tab con", "st": "xong"}, {"id": "9de9fc05", "t": "Dependency không dùng trong vscodium", "a": "2026-12-07T21:42", "b": "2026-12-07T21:48", "note": "tab con", "st": "xong"}, {"id": "fc8daba2", "t": "Build/azure-pipelines và test thừa", "a": "2026-12-07T21:48", "b": "2026-12-08T05:11", "note": "tab con", "st": "xong"}, {"id": "66a5eafb", "t": "Code chết VS Code fork", "a": "2026-12-08T05:22", "b": "2026-12-08T05:36", "note": "tab con", "st": "xong"}, {"id": "dc88692f", "t": "Contribution telemetry trong VS Code", "a": "2026-12-08T05:36", "b": "2026-12-08T05:40", "note": "tab con", "st": "xong"}, {"id": "b3c676df", "t": "EmergencyAlert và vscode-cdn.net", "a": "2026-12-08T05:40", "b": "2026-12-08T16:37", "note": "tab con", "st": "xong"}, {"id": "ed342f21", "t": "Lỗi còn dang dở chiều nay", "a": "2026-12-07T20:04", "b": "2026-12-08T16:39", "note": "Kiểm lại một lượt. Hỏi \"commit mốc này?\", lượt sau đã commit.", "st": "xong"}, {"id": "e10d0858", "t": "The_blind_leading_the_blind smoke test IDE", "a": "2026-12-08T11:13", "b": "2026-12-08T19:18", "note": "Smoke test IDE, push main. Đưa 4 bước tiếp, bước \"build bản đóng gói\" làm ở hướng Nhẹ & phát hành.", "st": "xong"}, {"id": "11b0bb21", "t": "Chưa push git", "a": "2026-12-08T19:21", "b": "2026-12-08T19:28", "note": "Chia commit rồi push hết code.", "st": "xong"}]}, {"nm": "Định hướng", "col": "#a16207", "st": "chờ bạn", "res": "Ghi mục tiêu, ROADMAP, so với Kiro, sub session.", "need": "Có đi theo \"hướng 2\" (spec → task → session → diff → commit) không? Cuộc ea7e60b4 hỏi, chưa ai trả lời.", "left": "", "convs": [{"id": "55782c66", "t": "Nhắc lại mục tiêu người dùng", "a": "2026-12-08T19:31", "b": "2026-12-09T16:37", "note": "Nhắc lại mục tiêu, sửa lỗi mở app.", "st": "xong"}, {"id": "191e4444", "t": "Phân tích khả năng tích hợp native", "a": "2026-12-09T09:51", "b": "2026-12-09T10:10", "note": "Phân tích tích hợp native, push chiến lược.", "st": "xong"}, {"id": "ea7e60b4", "t": "Triết lý tác giả tiện ích", "a": "2026-12-09T10:11", "b": "2026-12-09T10:36", "note": "Thói quen người dùng, so với spec-driven của Kiro. Đề xuất \"hướng 2\".", "st": "chờ bạn"}, {"id": "990f8b0d", "t": "Tìm nền tảng theo dõi session Claude", "a": "2026-12-09T22:18", "b": "2026-12-09T23:26", "note": "Ghi ưu/nhược điểm sub session.", "st": "xong"}]}, {"nm": "Đưa AI CLI vào lõi", "col": "#2563eb", "st": "dở", "res": "CP1 → CP14 xong. PR #1 – #75.", "need": "", "left": "4 chỗ chưa hoàn chỉnh: trang OMP mất tô màu cú pháp · file có phiên \"needs you\" chưa khoá sửa · header Watch cuộn theo code · Sessions chưa kéo-thả được.", "convs": [{"id": "57ca6a56", "t": "Nhánh main", "a": "2026-12-09T23:10", "b": "2026-12-09T23:27", "note": "Lên kế hoạch, bắt đầu CP2.", "st": "xong"}, {"id": "d47dead9", "t": "Commit theo nhánh và PR tự duyệt", "a": "2026-12-09T23:28", "b": "2026-12-10T14:25", "note": "CP2 → CP12, commit theo nhánh, tự merge PR.", "st": "xong"}, {"id": "466b886b", "t": "Commit theo nhánh và PR tự duyệt", "a": "2026-12-10T13:40", "b": "2026-12-10T19:41", "note": "CP13 – CP14. Cuối cuộc liệt kê 4 chỗ chưa hoàn chỉnh.", "st": "dở"}]}, {"nm": "Giống extension", "col": "#0d9488", "st": "chờ bạn", "res": "PR #76 – #83: menu tab, diff, tab strip…", "need": "Nút \"New Terminal +⌄\" của core vẫn hiện trên thanh tab, extension không có. Có ẩn không?", "left": "", "convs": [{"id": "1a4aaa4a", "t": "Hỏi lại công việc vừa làm", "a": "2026-12-11T22:03", "b": "2026-12-11T22:03", "note": "Hỏi lại việc vừa làm (bị ngắt).", "st": "xong"}, {"id": "ad81bf78", "t": "Công việc hôm qua", "a": "2026-12-11T22:04", "b": "2026-12-12T00:21", "note": "Làm giống extension, PR #76 – #83.", "st": "chờ bạn"}]}, {"nm": "Nhẹ & phát hành", "col": "#9333ea", "st": "xong", "res": "PR #84 – #91. Phát hành v0.0.1, đã cài vào máy.", "need": "", "left": "", "convs": [{"id": "646cabd9", "t": "So sánh hiệu năng với VSCode", "a": "2026-12-12T00:22", "b": "2026-12-12T18:36", "note": "So hiệu năng với VS Code, gỡ bớt, build và cài bản 0.0.1.", "st": "xong"}]}, {"nm": "Đánh bóng UI", "col": "#db2777", "st": "chờ bạn", "res": "PR #92 – #94. Đã cài lại bản mới.", "need": "5 chỗ khó chịu nhỏ a–e ở cuộc c8fdd128: chọn sửa cái nào?", "left": "Cần tắt hẳn app rồi mở lại mới dùng bản có #93.", "convs": [{"id": "c8fdd128", "t": "Màn hình khởi động app trống trơn", "a": "2026-12-12T21:43", "b": "2026-12-12T22:22", "note": "Màn hình khởi động trống, PR #92, cài lại.", "st": "chờ bạn"}, {"id": "f109258d", "t": "Font và cài đặt kế thừa từ VSCode", "a": "2026-12-12T22:26", "b": "2026-12-13T00:14", "note": "Font/cài đặt kế thừa, PR #93 #94, cài lại.", "st": "xong"}]}, {"nm": "Ngoài dự án", "col": "#a1a1aa", "st": "đang chạy", "res": "Cài Orca, chặn máy lag, bản đồ công việc (trang này).", "need": "", "left": "", "side": true, "convs": [{"id": "cace5ae4", "t": "Ứng dụng orca-linux.AppImage", "a": "2026-12-13T01:11", "b": "2026-12-13T09:22", "note": "Cài Orca AppImage.", "st": "xong"}, {"id": "b3bd77b2", "t": "Nguyên nhân máy bị lag", "a": "2026-12-13T09:29", "b": "2026-12-13T09:37", "note": "Hook dừng agent khi máy quá tải.", "st": "xong"}, {"id": "0515e292", "t": "Lệnh Claude Code trong Orca", "a": "2026-12-13T09:32", "b": "2026-12-18T17:35", "note": "Tìm cách theo dõi tiến độ, vẽ các bản đồ này.", "st": "đang chạy"}]}];
+const DAYS=['12-07','12-08','12-09','12-10','12-11','12-12','12-13','12-18'];
+const X=t=>{const d=t.slice(5,10),h=+t.slice(11,13)+t.slice(14,16)/60;const i=DAYS.indexOf(d);return (i<0?7:i)+h/24};
+const W=640,sx=x=>x/8*W;
+const ST={'xong':['ok','xong'],'chờ bạn':['w','chờ bạn'],'dở':['d','còn dở'],'đang chạy':['run','đang chạy']};
+document.getElementById('cps').innerHTML='<i></i>'.repeat(15)+'<i class=n title="CP15 chưa đặt"></i>';
+const cnt=k=>D.filter(d=>d.st==k&&!d.side).length;
+document.getElementById('sum').innerHTML=`<span class="chip w">${cnt('chờ bạn')} chờ bạn</span><span class="chip d">${cnt('dở')} còn dở</span><span class="chip ok">${cnt('xong')} xong</span>`;
+let ax=`<svg viewBox="0 0 ${W} 18">`;
+DAYS.forEach((d,i)=>{ax+=`<text x="${sx(i)+2}" y="12" font-size="11" fill="#a1a1aa">${d.slice(3)}/${+d.slice(0,2)}</text><line x1="${sx(i)}" x2="${sx(i)}" y1="0" y2="18" stroke="#e4e4e7"/>`});
+ax+=`<text x="${sx(7)-16}" y="12" font-size="11" fill="#d4d4d8">⋯</text></svg>`;
+document.getElementById('ax').outerHTML=ax.replace('<svg','<svg style="height:18px"');
+let h='';
+D.forEach((d,k)=>{
+ const xs=d.convs.map(c=>[X(c.a),X(c.b)]);const a=Math.min(...xs.map(v=>v[0])),b=Math.max(...xs.map(v=>v[1]));
+ let s=`<svg viewBox="0 0 ${W} 38">`;
+ DAYS.forEach((_,i)=>s+=`<line x1="${sx(i)}" x2="${sx(i)}" y1="0" y2="38" stroke="#f1f1f1"/>`);
+ s+=`<line x1="${sx(a)}" x2="${sx(b)}" y1="19" y2="19" stroke="${d.col}" stroke-width="3" stroke-linecap="round"/>`;
+ d.convs.forEach((c,j)=>{const sub=c.note=='tab con';const x=sx(X(c.a));
+   s+= sub?`<circle cx="${x}" cy="${19+((j%3)-1)*7}" r="2.2" fill="${d.col}" opacity=".5"/>`
+          :`<circle cx="${x}" cy="19" r="5" fill="#fff" stroke="${d.col}" stroke-width="2.5"><title>${c.t}</title></circle>`});
+ const ex=sx(b)+12, m=d.st;
+ s+= m=='xong'?`<text x="${ex}" y="24" font-size="15" fill="#16a34a">✓</text>`
+   : m=='chờ bạn'?`<circle cx="${ex+5}" cy="19" r="8" fill="#f59e0b"/><text x="${ex+2.5}" y="23.5" font-size="12" font-weight="700" fill="#fff">!</text>`
+   : m=='dở'?`<circle cx="${ex+5}" cy="19" r="7" fill="none" stroke="#ea580c" stroke-width="2.5" stroke-dasharray="3 3"/>`
+   : `<circle class=pulse cx="${ex+3}" cy="19" r="5" fill="#6366f1"/>`;
+ s+='</svg>';
+ const st=ST[d.st], line=d.need||d.left||d.res;
+ h+=`<div class="row${d.side?' side':''}" onclick="document.getElementById('d${k}').classList.toggle('on')">
+  <div class=nm style="color:${d.col}">${d.nm}</div><div style="position:relative">${s}</div>
+  <div class=st><span class="chip ${st[0]}">${st[1]}</span> <span class=sub>${d.convs.length} cuộc</span></div></div>
+  <div class=det id=d${k}><p>${d.res}</p>${d.need?`<p><b style="color:#92400e">Cần bạn:</b> ${d.need}</p>`:''}${d.left?`<p><b style="color:#9a3412">Còn lại:</b> ${d.left}</p>`:''}
+  <div class=cv>${(()=>{let o='',subs=d.convs.filter(c=>c.note=='tab con');
+   d.convs.filter(c=>c.note!='tab con').forEach(c=>o+=`<span class=tm>${c.a.slice(8,10)}/${+c.a.slice(5,7)} ${c.a.slice(11)}</span><span><b>${c.t}</b> · ${c.note} <span class=fold>${c.id}</span></span>`);
+   if(subs.length)o+=`<span class=tm>07/12</span><span class=fold>+ ${subs.length} tab con dọn dẹp (chấm nhỏ), mỗi tab ghi báo cáo riêng.</span>`;return o})()}</div></div>`;
+});
+document.getElementById('rows').innerHTML=h;
+</script></body></html>

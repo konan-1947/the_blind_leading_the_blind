@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>ctb3d · Sidebar luồng agent (demo)</title>
+<style>
+  :root{ --ink:#1f2328; --mute:#6b7280; --line:#e7e5e0; --run:#2563eb; --wait:#dc2626; --done:#a3a3a3; --warn:#d97706; --you:#7c3aed; }
+  *{box-sizing:border-box}
+  body{margin:0;background:#e9e7e2;color:var(--ink);font:13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .side{width:400px;height:100vh;overflow-y:auto;overflow-x:hidden;background:#fff;border-right:1px solid #d6d3cc;position:relative}
+  .head{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);padding:12px 14px 8px}
+  h1{font-size:15px;margin:0}
+  .sub{color:var(--mute);font-size:11.5px}
+  .chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+  .chip{border:1px solid var(--line);border-radius:999px;padding:2px 9px;font-size:11.5px;cursor:pointer;user-select:none;background:#fff}
+  .chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .cols{display:flex;gap:0;margin-top:8px;font-size:10px;color:var(--mute)}
+  .need{margin:10px 12px;background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:8px 10px}
+  .need .k{font-weight:700;color:var(--wait);font-size:12px;margin-bottom:3px}
+  .need li{margin:2px 0;cursor:pointer}
+  .need ul{margin:0;padding-left:16px}
+  .list{position:relative;padding-bottom:30px}
+  svg#g{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+  .row{display:grid;grid-template-columns:var(--gw) 40px 1fr;align-items:start;padding:5px 10px 5px 0;cursor:pointer;position:relative;z-index:1}
+  .row:hover{background:#f7f6f3}
+  .row .tm{font-variant-numeric:tabular-nums;color:var(--mute);font-size:11px;padding-top:1px}
+  .row .tx{padding-right:4px}
+  .row .ln{font-size:10.5px;font-weight:600;margin-right:4px;white-space:nowrap}
+  .row.sum .tx{color:var(--mute)}
+  .row.you .tx{color:#5b21b6}
+  .row.warn .tx{color:#92400e}
+  .row.now{cursor:default;font-weight:700}
+  .row.night{cursor:default;color:var(--mute);font-style:italic}
+  .row.dim{opacity:.25}
+  .card{margin:2px 10px 8px calc(var(--gw) + 6px);border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#fcfcfb;position:relative;z-index:1}
+  .slot{margin-top:6px}.slot:first-child{margin-top:0}
+  .slot .k{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}
+  .slot.hot{background:#fef2f2;border-radius:6px;padding:4px 6px}
+  .slot.hot .k{color:var(--wait)}
+  .slot ul{margin:0;padding-left:16px}
+  .tag{display:inline-block;font-size:10px;padding:0 5px;border-radius:4px;margin-right:3px;font-weight:600}
+  .t-do{background:#dcfce7;color:#15803d}.t-gu{background:#fef3c7;color:#b45309}.t-mt{background:#fee2e2;color:var(--wait)}
+  code{font-size:11px;background:#f3f4f6;padding:0 3px;border-radius:3px}
+  .foot{padding:10px 14px;color:var(--mute);font-size:11px;border-top:1px solid var(--line)}
+  .main{position:fixed;left:400px;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;color:#a8a29e;font-size:13px}
+</style>
+</head>
+<body>
+<div class="side" id="side">
+  <div class="head">
+    <h1>ctb3d · Luồng agent</h1>
+    <div class="sub">mới nhất ở trên · mỗi cột dọc = một phiên · bấm dòng để mở thẻ</div>
+    <div class="chips" id="chips">
+      <span class="chip on" data-tag="*">Tất cả</span><span class="chip" data-tag="sanhdong">Sảnh Đông</span><span class="chip" data-tag="thang">Cầu thang</span><span class="chip" data-tag="cuaso">Cửa sổ</span><span class="chip" data-tag="vatlieu">Vật liệu</span>
+    </div>
+  </div>
+  <div class="need" id="need"></div>
+  <div class="list" id="list"><svg id="g"></svg><div id="rows"></div></div>
+  <div class="foot">Demo · dữ liệu từ lịch sử chat ctb3d. "Lỗi quay lại" và "đụng nhau" là suy ra từ chat, chưa kiểm bằng git.<br>
+    <span style="color:var(--run)">━</span> đang chạy · <span style="color:var(--wait)">━</span> chờ bạn · <span style="color:var(--done)">━</span> đã xong · <span style="color:var(--warn)">!</span> lỗi quay lại · <span style="color:var(--you)">◆</span> bạn</div>
+</div>
+<div class="main">(phần còn lại của màn hình: editor, app…)</div>
+
+<script>
+/*DATA*/
+
+// ---------- cột ----------
+const ORDER = ['YOU','L6','L5','L1','L2','L3','L4'];
+const CW = 15, GX = 12;                       // khoảng cách cột, lề trái
+const colX = id => GX + ORDER.indexOf(id) * CW;
+document.documentElement.style.setProperty('--gw', (GX + ORDER.length * CW + 4) + 'px');
+const LCOL = {run:'#2563eb', wait:'#dc2626', done:'#a3a3a3'};
+const SHORT = {L6:'Vật liệu', L5:'Thang·cửa', L1:'Cửa sổ·lưới', L2:'Miệng thang', L3:'Cột 2273', L4:'Người đi'};
+const laneOf = id => LANES.find(l => l.id === id);
+let tag = '*', open = null, expanded = new Set();
+
+function buildRows(){
+  const R = [];
+  LANES.forEach(l => {
+    const collapsed = l.status === 'done' && !expanded.has(l.id);
+    if (collapsed) {
+      const last = l.phases[l.phases.length-1].b;
+      R.push({t:last, lane:l.id, kind:'sum', text:`✓ xong · ${l.phases.length} giai đoạn <span style="color:#a3a3a3">(bấm để mở)</span>`});
+    } else {
+      l.phases.forEach(p => R.push({t:p.a, lane:l.id, kind: p.live ? 'live' : (p.wait ? 'waitp':'phase'), text:p.n}));
+      if (l.status === 'done') R.push({t:l.phases[l.phases.length-1].b, lane:l.id, kind:'end', text:'✓ xong'});
+      (l.events||[]).forEach(e => R.push({t:e.t, lane:l.id, kind: e.kind==='warn' ? 'warn' : 'q', text:e.n, back:e.back}));
+    }
+  });
+  YOU.marks.forEach(m => R.push({t:m.t, lane:'YOU', kind:'you', text:m.n}));
+  R.push({t:(GAP_A+GAP_B)/2, lane:null, kind:'night', text:'— đêm 01:10 → 09:10 —'});
+  R.sort((a,b) => b.t - a.t || (a.lane==='YOU') - (b.lane==='YOU'));
+  R.unshift({t:NOW, lane:null, kind:'now', text:'bây giờ'});
+  return R;
+}
+
+function render(){
+  // hộp "cần bạn"
+  document.getElementById('need').innerHTML = `<div class="k">◆ Đang chờ bạn (${YOU.pending.length})</div><ul>${
+    YOU.pending.map(p => `<li ${p.lane?`onclick="openLane('${p.lane}')"`:''}>${p.n}</li>`).join('')}</ul>`;
+
+  const rows = buildRows(), box = document.getElementById('rows');
+  box.innerHTML = '';
+  rows.forEach((r,i) => {
+    const d = document.createElement('div');
+    const l = r.lane && r.lane !== 'YOU' ? laneOf(r.lane) : null;
+    d.className = 'row ' + ({you:'you', warn:'warn', sum:'sum', now:'now', night:'night'}[r.kind] || '');
+    const on = tag==='*' || r.kind==='now' || r.kind==='night' || r.lane==='YOU' || (l && l.tags.includes(tag));
+    if (!on) d.classList.add('dim');
+    const lname = l ? `<span class="ln" style="color:${LCOL[l.status]}">${SHORT[l.id]}</span>` : '';
+    d.innerHTML = `<div></div><div class="tm">${r.kind==='night'?'':fmt(r.t)}</div><div class="tx">${lname}${r.kind==='warn'?'⚠ ':''}${r.text}${r.back?` <span style="color:#d97706">↩ lỗi đã sửa sáng nay</span>`:''}</div>`;
+    d.dataset.i = i;
+    if (l) d.onclick = () => { if (r.kind==='sum') { expanded.add(l.id); open = l.id; } else open = open===l.id ? null : l.id; render(); };
+    if (r.lane === 'YOU') d.onclick = () => { open = open==='YOU' ? null : 'YOU'; render(); };
+    box.appendChild(d);
+    r.el = d;
+    // thẻ mở ngay dưới dòng mới nhất của làn
+    if (open && r.lane === open && !box.querySelector('.card')) {
+      const c = document.createElement('div'); c.className = 'card'; c.innerHTML = open==='YOU' ? youCard() : laneCard(laneOf(open));
+      if (open !== 'YOU' && laneOf(open).status==='done' && expanded.has(open)) c.innerHTML += `<div style="margin-top:6px"><a href="#" onclick="expanded.delete('${open}');open=null;render();return false">Thu gọn lại</a></div>`;
+      box.appendChild(c);
+    }
+  });
+  requestAnimationFrame(() => drawGraph(rows));
+}
+
+function drawGraph(rows){
+  const svg = document.getElementById('g'), list = document.getElementById('list');
+  const top0 = list.getBoundingClientRect().top;
+  rows.forEach(r => { const b = r.el.getBoundingClientRect(); r.y = b.top - top0 + 13; });
+  const H = list.scrollHeight;
+  svg.setAttribute("width", list.clientWidth); svg.setAttribute('height', H);
+  // y theo thời gian: nội suy giữa các dòng (dòng xếp theo thời gian giảm dần)
+  const pts = rows.map(r => [r.t, r.y]);
+  const yOf = t => {
+    if (t >= pts[0][0]) return pts[0][1];
+    for (let i = 1; i < pts.length; i++) {
+      const [t1,y1] = pts[i-1], [t2,y2] = pts[i];
+      if (t <= t1 && t >= t2) return t1===t2 ? y1 : y1 + (y2-y1) * (t1-t)/(t1-t2);
+    }
+    return pts[pts.length-1][1];
+  };
+  let s = '';
+  // vùng đụng nhau
+  const cx0 = colX(CLASH.lanes[0]) - 6, cx1 = colX(CLASH.lanes[CLASH.lanes.length-1]) + 6;
+  s += `<rect x="${cx0}" y="${yOf(CLASH.b)-8}" width="${cx1-cx0}" height="${yOf(CLASH.a)-yOf(CLASH.b)+16}" rx="6" fill="#fef3c7" stroke="#d97706" stroke-dasharray="3 3"><title>${CLASH.n}</title></rect>`;
+  // đường của từng làn
+  ORDER.forEach(id => {
+    const x = colX(id);
+    if (id === 'YOU') { s += `<line x1="${x}" y1="${rows[0].y}" x2="${x}" y2="${yOf(YOU.marks[0].t)}" stroke="#ddd6fe" stroke-width="2"/>`; return; }
+    const l = laneOf(id), a = l.phases[0].a, b = l.status==='done' ? l.phases[l.phases.length-1].b : NOW;
+    const dimmed = !(tag==='*' || l.tags.includes(tag));
+    s += `<line x1="${x}" y1="${yOf(b)}" x2="${x}" y2="${yOf(a)}" stroke="${LCOL[l.status]}" stroke-width="${l.status==='done'?2:3}" opacity="${dimmed?.2:1}" stroke-linecap="round"/>`;
+    if (l.status !== 'done') s += `<circle cx="${x}" cy="${yOf(NOW)}" r="4" fill="${LCOL[l.status]}"><animate attributeName="r" values="3;6;3" dur="1.6s" repeatCount="indefinite"/></circle>`;
+  });
+  // nốt trên từng dòng
+  rows.forEach(r => {
+    if (!r.lane) { if (r.kind==='now') s += `<line x1="4" y1="${r.y}" x2="${colX(ORDER[ORDER.length-1])+8}" y2="${r.y}" stroke="#111827" stroke-width="1.5"/>`; return; }
+    const x = colX(r.lane), y = r.y, l = r.lane==='YOU' ? null : laneOf(r.lane), c = l ? LCOL[l.status] : '#7c3aed';
+    if (r.kind==='you') s += `<path d="M ${x} ${y-6} L ${x+6} ${y} L ${x} ${y+6} L ${x-6} ${y} Z" fill="#7c3aed"/>`;
+    else if (r.kind==='warn') s += `<circle cx="${x}" cy="${y}" r="6.5" fill="#d97706"/><text x="${x}" y="${y+3.5}" font-size="9" fill="#fff" text-anchor="middle" font-weight="700">!</text>`;
+    else if (r.kind==='q') s += `<circle cx="${x}" cy="${y}" r="6" fill="#fff" stroke="#7c3aed" stroke-width="2"/><line x1="${x-6}" y1="${y}" x2="${colX('YOU')+6}" y2="${y}" stroke="#c4b5fd" stroke-dasharray="2 2"/>`;
+    else if (r.kind==='end' || r.kind==='sum') s += `<circle cx="${x}" cy="${y}" r="4.5" fill="#fff" stroke="${c}" stroke-width="2"/>`;
+    else s += `<circle cx="${x}" cy="${y}" r="${r.kind==='live'?5:4}" fill="${r.kind==='waitp'?'#dc2626':c}" stroke="#fff" stroke-width="1.5"/>`;
+    if (r.back) {   // lỗi quay lại → chỗ đã sửa trước
+      const tl = laneOf(r.back), ty = yOf(tl.phases[2].a), tx = colX(r.back);
+      s += `<path d="M ${x+6} ${y} C ${x+40} ${y+40}, ${tx+40} ${ty-40}, ${tx+5} ${ty-3}" fill="none" stroke="#d97706" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#ar)"/>`;
+    }
+  });
+  svg.innerHTML = `<defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d97706"/></marker></defs>` + s;
+}
+
+// ---------- thẻ 5 ô ----------
+const TAGS = {do:['đã đo','t-do'], gu:['đoán','t-gu'], mt:['mâu thuẫn','t-mt']};
+function laneCard(l){
+  const c = l.card;
+  return `<div class="slot"><div class="k">1 · Đang làm gì</div>${c.doing}</div>
+    <div class="slot"><div class="k">2 · Liên quan</div>${c.related}</div>
+    <div class="slot ${c.waiting.length?'hot':''}"><div class="k">3 · Đang chờ bạn</div>${c.waiting.length?'<ul>'+c.waiting.map(w=>`<li>${w}</li>`).join('')+'</ul>':'<span class="sub">không có</span>'}</div>
+    <div class="slot"><div class="k">4 · Chưa chốt / độ chắc</div><ul>${c.open.map(([k,t])=>`<li><span class="tag ${TAGS[k][1]}">${TAGS[k][0]}</span>${t}</li>`).join('')}</ul></div>
+    <div class="slot"><div class="k">5 · Mới đổi gì</div>${c.changed}</div>`;
+}
+function youCard(){
+  return `<div class="slot hot"><div class="k">Đang chờ bạn</div><ul>${YOU.pending.map(p=>`<li>${p.n}</li>`).join('')}</ul></div>`;
+}
+function openLane(id){ open = id; if (laneOf(id).status==='done') expanded.add(id); render();
+  setTimeout(()=>{ const c=document.querySelector('.card'); if(c) c.scrollIntoView({block:'center',behavior:'smooth'}); }, 50); }
+
+document.querySelectorAll('#chips .chip').forEach(c => c.onclick = () => {
+  document.querySelectorAll('#chips .chip').forEach(z=>z.classList.remove('on')); c.classList.add('on'); tag = c.dataset.tag; render(); });
+window.addEventListener('resize', render);
+render();
+</script>
+</body>
+</html>
