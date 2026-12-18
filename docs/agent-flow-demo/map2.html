@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Bản đồ việc (trực quan) · The Blind Leading the Blind</title>
+<style>
+  :root{--ink:#1f2937;--mute:#6b7280;--line:#e5e7eb;--done:#16a34a;--wait:#dc2626;--warn:#d97706;--unk:#eab308;--draft:#7c3aed;--new:#2563eb}
+  *{box-sizing:border-box}
+  body{margin:0;font:13px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:#eceae6;display:flex;height:100vh}
+  .side{width:430px;height:100vh;overflow-y:auto;overflow-x:hidden;background:#fff;border-right:1px solid #d6d3cd}
+  .main{flex:1;overflow-y:auto;padding:28px 34px}
+  .sec{padding:12px 14px;border-bottom:1px solid var(--line)}
+  .cap{font-size:10.5px;font-weight:700;letter-spacing:.07em;color:var(--mute);text-transform:uppercase;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+  .badge{font-size:10px;font-weight:700;border-radius:8px;padding:1px 7px;background:var(--draft);color:#fff;letter-spacing:0;text-transform:none}
+  svg text{font-family:inherit}
+  .clk{cursor:pointer}
+  .clk:hover{filter:brightness(1.08)}
+  .pills{display:flex;flex-wrap:wrap;gap:6px}
+  .pill{display:inline-flex;align-items:center;gap:6px;border-radius:14px;padding:3px 10px 3px 6px;font-size:12px;cursor:pointer;border:1px solid}
+  .pill.r{background:#fef2f2;border-color:#fecaca;color:#991b1b}
+  .pill.b{background:#eff6ff;border-color:#bfdbfe;color:#1e40af}
+  .pill i{font-style:normal;display:inline-grid;place-items:center;min-width:18px;height:18px;border-radius:9px;color:#fff;font-size:11px;font-weight:700;padding:0 5px}
+  .pill.r i{background:var(--wait)}.pill.b i{background:var(--new)}
+  .until{display:flex;gap:6px;margin-top:4px}
+  .chk{flex:1;border:1.5px dashed #c4b5fd;border-radius:8px;padding:5px 7px;font-size:11.5px;background:#faf5ff;cursor:pointer}
+  .chk b{display:block;color:#5b21b6;font-size:12px}
+  .chk .q{color:var(--draft);font-weight:700}
+  @keyframes pulse{0%{r:7}70%{r:13;opacity:0}100%{r:13;opacity:0}}
+  .halo{fill:none;stroke:var(--new);stroke-width:2;animation:pulse 1.8s infinite}
+  .legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--mute);margin-top:8px}
+  .legend span{display:inline-flex;align-items:center;gap:4px}
+  .sq{display:inline-block;width:10px;height:10px;border-radius:2px}
+  /* main */
+  .main h2{margin:0 0 4px;font-size:17px}
+  .main .sub{color:var(--mute);margin-bottom:16px}
+  .card{background:#fff;border-radius:12px;border:1px solid #ddd8cf;padding:16px 18px;max-width:640px}
+  .card h3{margin:0 0 4px;font-size:15px}
+  .card .st{color:var(--mute);margin-bottom:10px}
+  .card .row{display:flex;gap:8px;align-items:flex-start;margin:5px 0}
+  .card .row .sq{margin-top:4px;flex:none}
+  .card .pr{margin-left:auto;color:var(--mute);font-size:12px;white-space:nowrap}
+  .dec{margin-top:8px;border-left:3px solid var(--draft);padding:4px 9px;background:#f5f3ff;border-radius:0 6px 6px 0}
+  .wn{margin-top:8px;border-left:3px solid var(--warn);padding:4px 9px;background:#fffbeb;border-radius:0 6px 6px 0}
+  .why{max-width:640px;margin-top:22px;color:#57534e;font-size:12.5px}
+  .why li{margin:4px 0}
+</style>
+</head>
+<body>
+<div class="side" id="side"></div>
+<div class="main" id="main"></div>
+
+<script>
+// ================= dữ liệu (ROADMAP + PR #76–#94, kiểm 18/12) =================
+const DEFAULT_SEEN='2026-12-12T12:00';
+const STATIONS=[['0','Dọn fork','08/12'],['1','Đổi tên thương hiệu','09/12'],['2','Extension thành built-in','09/12'],['3–12','Đưa vào core, xoá extension','10/12'],['13','Giao diện cũ chạy trong core','10/12'],['14','Vùng editor là panel Agent','10/12']];
+const MS={code:'CP15',name:'Dùng hằng ngày thay hẳn cho extension',draft:true,
+  until:[['Giao diện','giống extension ở mọi màn hình trong danh sách so sánh','chưa có danh sách'],
+         ['Nhẹ','RAM rảnh ≤ ? MB, mở app ≤ ? s','bạn điền số'],
+         ['Ổn định','smoke bản đóng gói chạy sạch','']]};
+// hill: 0 = chân dốc trái (chưa biết gì), 0.5 = đỉnh (đã biết hết cách làm), 1 = xong
+const BR=[
+ {id:'ui',nm:'Giống extension',hill:.32,flag:'unk',st:'10 PR xong, nhưng chưa có danh sách so sánh nên chưa biết còn thiếu gì → vẫn đang lên dốc',
+  items:[['done','Thanh tab thu gọn khi hẹp, nút Tabs có số đếm','#83','2026-12-12T00:21'],['done','Thanh tab không bị ẩn bởi cài đặt cũ','#76','2026-12-11T22:27'],['done','Nút góc phải luôn hiện khi có 2 group','#78','2026-12-11T22:51'],['done','Nút "+" có menu như extension','#79','2026-12-11T23:04'],['done','Bỏ ô vuông nền sau "+"; tab terminal sau reload','#92','2026-12-12T22:14'],['done','Popup Settings, Introduce như extension','#80','2026-12-12T00:19'],['done','Popup Sessions, Pending như extension','#81','2026-12-12T00:20'],['done','Sessions, Pending lại có trong side bar','#77','2026-12-11T22:44'],['done','Diff trong file: thanh Accept/Reject như extension','#82','2026-12-12T00:20'],['done','Phím tắt dùng được trong tab Claude UI, OMP','#94','2026-12-12T22:38'],['unk','Những màn hình chưa ai so','?','']],
+  dec:['Giữ y hệt giao diện extension (từ CP13)','Sessions/Pending có lại trong side bar (#77)']},
+ {id:'perf',nm:'Nhẹ và nhanh',hill:.86,flag:'wait',st:'5 PR xong, chỉ còn đo RAM trên bản đóng gói, việc của bạn',
+  items:[['done','Bỏ bớt extension có sẵn','#84','2026-12-12T01:28'],['done','Bỏ / hoãn phần workbench không dùng','#85','2026-12-12T01:39'],['done','Gói nhỏ hơn, watcher nhẹ hơn','#86','2026-12-12T01:45'],['done','AI CLI chỉ chạy khi dùng AI','#87','2026-12-12T01:46'],['done','Mermaid dùng preview riêng','#88','2026-12-12T01:54'],['wait','Đóng gói và đo RAM','bạn','']],
+  dec:['Host AI chỉ khởi động khi dùng AI (#87)','Bỏ extension mermaid (#88)']},
+ {id:'stab',nm:'Ổn định',hill:.72,flag:'warn',st:'4 lỗi đã sửa; 2 trong số đó do chính PR tối ưu gây ra',
+  items:[['done','Đổi nhánh git làm mất hàng tab','#89','2026-12-12T13:16'],['warn','Bỏ sót file AI sửa trước khi watcher bật (do #87)','#90','2026-12-12T13:17'],['warn','TypeScript mất theo dõi file (do #86)','#91','2026-12-12T18:18'],['done','Reload xong Claude UI không chạy (lỗi gốc VS Code)','#93','2026-12-13T00:09'],['unk','Chưa chạy lại smoke bản đóng gói sau các sửa','?','']],
+  warn:'Tối ưu làm hỏng 2 thứ. Nên chạy smoke bản đóng gói trước khi merge PR tối ưu.'},
+];
+const NEED=[['Chốt mốc CP15 và điền "Xong khi"','bản nháp này'],['Đóng gói và đo RAM','treo từ CP14'],['Thu hồi khoá API anyrouter','R1, từ 09/12'],['Duyệt 7/31 cách gom hunk khác bản cũ','từ 10/12'],['Sửa eslint vỡ vì vscodium/font-size','từ 10/12']];
+const OUT=[['ROADMAP chưa ghi gì sau CP14'],['main trên máy chưa kéo #84–#94'],['21 worktree, ~20 nhánh cũ chưa dọn'],['.vscode/settings.json sửa chưa commit']];
+
+// ================= trạng thái =================
+const COL={done:'#16a34a',wait:'#dc2626',warn:'#d97706',unk:'#eab308'};
+const NAME={done:'xong',wait:'chờ bạn',warn:'sửa lỗi quay lại',unk:'chưa rõ'};
+const KEY='tbltb-map-seen';
+let seen=localStorage.getItem(KEY)||DEFAULT_SEEN, sel=null;
+const isNew=t=>t&&t>seen;
+const fmt=s=>{const d=new Date(s);return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')} ${d.getDate()}/${d.getMonth()+1}`};
+const esc=s=>s.replace(/"/g,'&quot;');
+
+// ================= vẽ sidebar =================
+function metro(){
+  const W=402,y=30,n=STATIONS.length+2,dx=(W-30)/(n-1);
+  let s=`<svg width="${W}" height="62">`;
+  const xs=[...Array(n)].map((_,i)=>15+i*dx);
+  s+=`<line x1="${xs[0]}" y1="${y}" x2="${xs[n-3]}" y2="${y}" stroke="#16a34a" stroke-width="4"/>`;
+  s+=`<line x1="${xs[n-3]}" y1="${y}" x2="${xs[n-2]}" y2="${y}" stroke="#7c3aed" stroke-width="4" stroke-dasharray="5 4"/>`;
+  s+=`<line x1="${xs[n-2]}" y1="${y}" x2="${xs[n-1]}" y2="${y}" stroke="#d1d5db" stroke-width="3" stroke-dasharray="2 5"/>`;
+  STATIONS.forEach(([c,nm,d],i)=>{ s+=`<g><title>CP${c} · ${nm} · ${d}</title><circle cx="${xs[i]}" cy="${y}" r="6" fill="#16a34a" stroke="#fff" stroke-width="2"/><text x="${xs[i]}" y="${y+21}" font-size="10" fill="#6b7280" text-anchor="middle">${c}</text></g>`; });
+  const xc=xs[n-2];
+  s+=`<g class="clk" onclick="pick('ms')"><title>${MS.code} · ${MS.name} (nháp)</title><circle cx="${xc}" cy="${y}" r="10" fill="#fff" stroke="#7c3aed" stroke-width="3" stroke-dasharray="${MS.draft?'4 3':''}"/><circle cx="${xc}" cy="${y}" r="4" fill="#7c3aed"/>
+      <text x="${xc}" y="${y-16}" font-size="10.5" font-weight="700" fill="#7c3aed" text-anchor="middle">bạn ở đây</text><text x="${xc}" y="${y+23}" font-size="10.5" font-weight="700" fill="#7c3aed" text-anchor="middle">15</text></g>`;
+  s+=`<g><title>mốc sau: chưa đặt</title><circle cx="${xs[n-1]}" cy="${y}" r="5" fill="#fff" stroke="#d1d5db" stroke-width="2"/><text x="${xs[n-1]}" y="${y+21}" font-size="10" fill="#9ca3af" text-anchor="middle">?</text></g>`;
+  return s+'</svg>';
+}
+function hill(){
+  const W=402,H=150,base=118,top=26,L=14,R=W-14;
+  const X=p=>L+p*(R-L), Y=p=>base-(base-top)*Math.pow(Math.sin(Math.PI*p),1.6);
+  let d=''; for(let i=0;i<=80;i++){const p=i/80;d+=(i?'L':'M')+X(p).toFixed(1)+' '+Y(p).toFixed(1);}
+  let s=`<svg width="${W}" height="${H}">
+    <path d="${d} L ${R} ${base} L ${L} ${base} Z" fill="#f5f5f4"/>
+    <path d="${d}" fill="none" stroke="#a8a29e" stroke-width="2"/>
+    <line x1="${X(.5)}" y1="${top-6}" x2="${X(.5)}" y2="${base}" stroke="#d6d3d1" stroke-dasharray="3 3"/>
+    <text x="${X(.22)}" y="${base+16}" font-size="11" fill="#78716c" text-anchor="middle">↗ đang tìm cách làm</text>
+    <text x="${X(.78)}" y="${base+16}" font-size="11" fill="#78716c" text-anchor="middle">chỉ còn làm ↘</text>
+    <text x="${X(1)-2}" y="${base-6}" font-size="10" fill="#16a34a" text-anchor="end">xong</text>`;
+  const placed=[];
+  BR.forEach(b=>{
+    const x=X(b.hill),y=Y(b.hill),c=COL[b.flag],nNew=b.items.filter(i=>isNew(i[3])).length;
+    let ly=y-16; while(placed.some(p=>Math.abs(p[0]-x)<95&&Math.abs(p[1]-ly)<13)) ly-=13; placed.push([x,ly]);
+    const anchor=x>W-80?'end':x<80?'start':'middle';
+    s+=`<g class="clk" onclick="pick('${b.id}')"><title>${esc(b.st)}</title>
+      ${nNew?`<circle class="halo" cx="${x}" cy="${y}" r="7"/>`:''}
+      <circle cx="${x}" cy="${y}" r="8" fill="${c}" stroke="#fff" stroke-width="2.5" ${sel===b.id?'style="stroke:#1f2937"':''}/>
+      <text x="${x}" y="${ly}" font-size="11.5" font-weight="650" fill="#1f2937" text-anchor="${anchor}">${b.nm}</text></g>`;
+  });
+  return s+'</svg>';
+}
+function tree(){
+  const W=402,rowH=50,top=22,trunkX=16,H=top+BR.length*rowH+rowH+6;
+  let s=`<svg width="${W}" height="${H}">`;
+  s+=`<g class="clk" onclick="pick('ms')"><rect x="4" y="2" width="${W-8}" height="18" rx="9" fill="#f5f3ff" stroke="#c4b5fd" stroke-dasharray="4 3"/><text x="16" y="15" font-size="11" font-weight="700" fill="#6d28d9">${MS.code} · ${MS.name}</text></g>`;
+  const lastY=top+(BR.length-1)*rowH+22;
+  s+=`<line x1="${trunkX}" y1="20" x2="${trunkX}" y2="${lastY}" stroke="#c4b5fd" stroke-width="2"/>`;
+  BR.forEach((b,i)=>{
+    const y=top+i*rowH+22, c=COL[b.flag];
+    s+=`<line x1="${trunkX}" y1="${y}" x2="${trunkX+16}" y2="${y}" stroke="#c4b5fd" stroke-width="2"/>`;
+    s+=`<g class="clk" onclick="pick('${b.id}')"><circle cx="${trunkX+24}" cy="${y}" r="7" fill="${c}"/><text x="${trunkX+36}" y="${y-6}" font-size="12" font-weight="650">${b.nm}</text></g>`;
+    b.items.forEach((it,j)=>{ const x=trunkX+36+j*15, yy=y+2, nw=isNew(it[3]);
+      s+=`<g class="clk" onclick="pick('${b.id}',${j})"><title>${esc(it[1])} · ${it[2]} · ${NAME[it[0]]}</title><rect x="${x}" y="${yy}" width="12" height="12" rx="2" fill="${COL[it[0]]}" ${it[0]==='unk'?'fill-opacity=".35" stroke="#ca8a04" stroke-dasharray="2 2"':''}/>${nw?`<circle cx="${x+12}" cy="${yy}" r="3.2" fill="#2563eb" stroke="#fff" stroke-width="1.2"/>`:''}</g>`; });
+  });
+  // ngoài mốc
+  const oy=top+BR.length*rowH+10;
+  s+=`<g class="clk" onclick="pick('out')"><rect x="4" y="${oy}" width="${W-8}" height="${rowH-14}" rx="8" fill="none" stroke="#9ca3af" stroke-dasharray="5 4"/><text x="16" y="${oy+15}" font-size="11.5" font-weight="650" fill="#4b5563">Ngoài mốc</text>`;
+  OUT.forEach((o,j)=>s+=`<rect x="${16+j*15}" y="${oy+20}" width="12" height="12" rx="2" fill="#9ca3af"><title>${esc(o[0])}</title></rect>`);
+  s+=`<text x="${20+OUT.length*15}" y="${oy+30}" font-size="11" fill="#6b7280">việc không thuộc mốc nào</text></g>`;
+  return s+'</svg>';
+}
+function renderSide(){
+  const nNew=BR.reduce((a,b)=>a+b.items.filter(i=>isNew(i[3])).length,0);
+  let h=`<div class="sec"><div class="cap">Hành trình · các mốc</div>${metro()}</div>`;
+  h+=`<div class="sec"><div class="pills">
+      <span class="pill r" onclick="pick('need')"><i>${NEED.length}</i>đang chờ bạn</span>
+      <span class="pill b" onclick="pick('since')"><i>${nNew}</i>mới từ ${fmt(seen)}</span></div></div>`;
+  h+=`<div class="sec"><div class="cap">${MS.code}: mỗi nhánh đang ở đâu ${MS.draft?'<span class="badge">NHÁP, chờ bạn chốt</span>':''}</div>${hill()}
+      <div style="font-size:11px;font-weight:700;color:#5b21b6;margin-top:2px">Xong khi:</div><div class="until">${MS.until.map(([k,v,q])=>`<div class="chk" onclick="pick('ms')"><b>☐ ${k}</b>${v}${q?` <span class="q">(${q})</span>`:''}</div>`).join('')}</div></div>`;
+  h+=`<div class="sec"><div class="cap">Cây việc · mỗi ô là một việc</div>${tree()}
+      <div class="legend">${Object.entries(NAME).map(([k,v])=>`<span><span class="sq" style="background:${COL[k]};${k==='unk'?'opacity:.5':''}"></span>${v}</span>`).join('')}<span><span class="sq" style="background:#2563eb;border-radius:50%;width:7px;height:7px"></span>mới từ lúc bạn rời đi</span></div></div>`;
+  document.getElementById('side').innerHTML=h;
+}
+
+// ================= vùng chi tiết (bên phải) =================
+function pick(id,j){ sel=id; renderSide(); renderMain(id,j); }
+function rows(items,hi){ return items.map(([s,n,pr,t],k)=>`<div class="row" ${k===hi?'style="background:#fef9c3;border-radius:6px;padding:2px 4px;margin-left:-4px"':''}><span class="sq" style="background:${COL[s]};${s==='unk'?'opacity:.5':''}"></span><span>${n}${isNew(t)?' <b style="color:#2563eb">· mới</b>':''}</span><span class="pr">${pr}</span></div>`).join(''); }
+function renderMain(id,j){
+  const m=document.getElementById('main'); let h='';
+  const b=BR.find(x=>x.id===id);
+  if(b){ h=`<div class="card"><h3><span class="sq" style="background:${COL[b.flag]};width:12px;height:12px;border-radius:50%"></span> ${b.nm}</h3><div class="st">${b.st}</div>${rows(b.items,j)}${(b.dec||[]).map(d=>`<div class="dec"><b>Đã chốt:</b> ${d}</div>`).join('')}${b.warn?`<div class="wn">${b.warn}</div>`:''}</div>`; }
+  else if(id==='ms'){ h=`<div class="card"><h3>${MS.code}: ${MS.name}</h3><div class="st">Nháp của mình, suy ra từ 19 PR #76–#94 (chưa có trong ROADMAP). Bạn sửa tên và điều kiện rồi mới tính là chốt.</div><b>Xong khi:</b>${MS.until.map(([k,v,q])=>`<div class="row">☐ <span><b>${k}</b>: ${v}${q?` <span style="color:#7c3aed;font-weight:700">(${q})</span>`:''}</span></div>`).join('')}</div>`; }
+  else if(id==='need'){ h=`<div class="card"><h3 style="color:#b91c1c">Đang chờ bạn (${NEED.length})</h3>${NEED.map(([a,b])=>`<div class="row"><span class="sq" style="background:#dc2626"></span><span>${a}</span><span class="pr">${b}</span></div>`).join('')}</div>`; }
+  else if(id==='since'){ const L=[]; BR.forEach(b=>b.items.forEach(i=>{if(isNew(i[3]))L.push([i[3],b.nm,...i]);})); L.sort((a,b)=>b[0].localeCompare(a[0]));
+    h=`<div class="card"><h3 style="color:#1d4ed8">Mới từ ${fmt(seen)}</h3>${L.length?L.map(([t,bn,s,n,pr])=>`<div class="row"><span class="sq" style="background:${COL[s]}"></span><span><span style="color:#6b7280">${bn} ·</span> ${n}</span><span class="pr">${pr}</span></div>`).join(''):'<div class="st">Không có gì mới.</div>'}
+      <div style="margin-top:10px"><button onclick="markSeen()">Đánh dấu đã xem</button> <button onclick="resetSeen()">Đặt lại</button></div></div>`; }
+  else if(id==='out'){ h=`<div class="card"><h3>Ngoài mốc</h3><div class="st">Việc đang có nhưng không thuộc mốc nào: dấu hiệu đang trôi.</div>${OUT.map(o=>`<div class="row"><span class="sq" style="background:#9ca3af"></span><span>${o[0]}</span></div>`).join('')}</div>`; }
+  else { h=`<h2>Bấm vào bất cứ chấm, ô hay nút nào bên trái</h2><div class="sub">Chi tiết hiện ở đây. Sidebar chỉ để nhìn lướt.</div>`; }
+  h+=`<div class="why"><b>Cách đọc sidebar</b><ul>
+    <li><b>Hành trình</b>: các mốc là ga tàu. Xanh là đã qua, tím nét đứt là mốc đang làm (nháp), xám là chưa đặt.</li>
+    <li><b>Đồi</b>: vị trí của chấm cho biết nhánh đang ở đâu. Bên trái đỉnh là <i>còn đang tìm cách làm</i>, nên đây là chỗ dễ trễ. Bên phải đỉnh là <i>chỉ còn làm</i>. Màu là thứ cần để ý. Vòng xanh nhấp nháy là có thay đổi từ lúc bạn rời đi.</li>
+    <li><b>Cây việc</b>: mỗi ô là một việc. Nhìn màu là biết tỉ lệ xong, lỗi quay lại hay chờ bạn mà không cần đọc chữ.</li></ul>
+    <span style="color:#a8a29e">Dữ liệu nhập tay từ ROADMAP.md và PR #76–#94, kiểm 18/12, chưa đối chiếu code. Vị trí trên đồi do mình ước, theo Shape Up thì người làm tự kéo.</span></div>`;
+  m.innerHTML=h;
+}
+function markSeen(){const d=new Date();seen=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,16);localStorage.setItem(KEY,seen);pick('since');}
+function resetSeen(){localStorage.removeItem(KEY);seen=DEFAULT_SEEN;pick('since');}
+renderSide(); renderMain(null);
+</script>
+</body>
+</html>

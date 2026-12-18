@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>ctb3d · Luồng làm việc của các agent (demo)</title>
+<style>
+  :root{
+    --bg:#f6f5f2; --ink:#1f2328; --mute:#6b7280; --line:#e5e2dc; --card:#fff;
+    --run:#2563eb; --run-bg:#dbeafe; --wait:#dc2626; --wait-bg:#fee2e2;
+    --done:#9ca3af; --done-bg:#eceae6; --warn:#d97706; --warn-bg:#fef3c7; --you:#7c3aed;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .top{padding:18px 22px 6px}
+  h1{font-size:20px;margin:0 0 2px}
+  .sub{color:var(--mute);font-size:12.5px}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 22px}
+  .chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 12px;font-size:13px;cursor:pointer;user-select:none}
+  .chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .sep{width:1px;height:20px;background:var(--line);margin:0 4px}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mute);padding:0 22px 8px}
+  .sw{display:inline-block;width:14px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+
+  .stage{display:flex;margin:0 22px;border:1px solid var(--line);border-radius:12px;background:#fff;overflow:hidden}
+  .labels{flex:0 0 210px;border-right:1px solid var(--line);background:#fbfaf8}
+  .lab{border-bottom:1px solid var(--line);padding:8px 10px;cursor:pointer;display:flex;flex-direction:column;justify-content:center}
+  .lab:hover{background:#f3f1ec}
+  .lab .t{font-weight:600;font-size:13px;line-height:1.25}
+  .lab .s{font-size:11.5px;margin-top:2px}
+  .lab.faded .t{color:var(--mute);font-weight:500}
+  .lab.you{background:#f5f3ff}
+  .lab.you .t{color:var(--you)}
+  .scroll{flex:1;overflow-x:auto;position:relative}
+  svg text{font-family:inherit}
+  .phase{cursor:pointer}
+  .phase:hover rect{filter:brightness(.95)}
+  .dim{opacity:.18}
+
+  .card{position:fixed;right:22px;bottom:22px;width:420px;max-height:78vh;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.12);padding:16px 18px;display:none}
+  .card.show{display:block}
+  .card h3{margin:0;font-size:16px}
+  .card .x{position:absolute;top:10px;right:12px;cursor:pointer;color:var(--mute);font-size:18px}
+  .slot{margin-top:12px}
+  .slot .k{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute);margin-bottom:3px}
+  .slot.hot{background:var(--wait-bg);border-radius:8px;padding:8px 10px}
+  .slot.hot .k{color:var(--wait)}
+  .slot ul{margin:0;padding-left:18px}
+  .tag{display:inline-block;font-size:11px;padding:0 6px;border-radius:4px;margin-right:4px;font-weight:600}
+  .t-do{background:#dcfce7;color:#15803d}.t-gu{background:var(--warn-bg);color:#b45309}.t-mt{background:var(--wait-bg);color:var(--wait)}
+  .log{font-size:12.5px;border-left:2px solid var(--line);margin:4px 0 0;padding:0 0 0 10px;list-style:none}
+  .log li{padding:2px 0}
+  .log .tm{color:var(--mute);font-variant-numeric:tabular-nums;margin-right:6px}
+  .note{margin:14px 22px;color:var(--mute);font-size:12.5px}
+  code{font-size:12px;background:#f3f4f6;padding:0 4px;border-radius:3px}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <h1>ctb3d · Luồng làm việc của các agent</h1>
+  <div class="sub">12/12 11:00 → 13/12 11:00 (giờ máy) · mỗi làn = một phiên · bấm vào làn hoặc đoạn để mở thẻ 5 ô</div>
+</div>
+
+<div class="bar" id="chips">
+  <span class="sub" style="margin-right:4px">Đang nghĩ về vùng nào:</span>
+  <span class="chip on" data-tag="*">Tất cả</span>
+  <span class="chip" data-tag="sanhdong">Sảnh Đông</span>
+  <span class="chip" data-tag="thang">Cầu thang</span>
+  <span class="chip" data-tag="cuaso">Cửa sổ</span>
+  <span class="chip" data-tag="vatlieu">Vật liệu</span>
+  <span class="sep"></span>
+  <span class="chip" id="showDone">Hiện rõ việc đã xong</span>
+</div>
+
+<div class="legend">
+  <span><span class="sw" style="background:var(--run)"></span>đang chạy</span>
+  <span><span class="sw" style="background:var(--wait)"></span>chờ bạn</span>
+  <span><span class="sw" style="background:var(--done)"></span>đã xong (thu nhỏ)</span>
+  <span><span class="sw" style="background:var(--warn)"></span>lỗi quay lại / nhiều phiên đụng nhau</span>
+  <span><span class="sw" style="background:var(--you)"></span>◆ bạn quyết hoặc chen vào</span>
+  <span>┆ vạch = ranh giới giai đoạn</span>
+</div>
+
+<div class="stage">
+  <div class="labels" id="labels"></div>
+  <div class="scroll" id="scroll"><svg id="svg"></svg></div>
+</div>
+
+<div class="note">Bản demo. Dữ liệu lấy từ lịch sử chat Claude của ctb3d. Các mốc "lỗi quay lại" và "đụng nhau" là <b>mình suy ra từ chat</b>, chưa kiểm bằng git blame. Đêm 01:10–09:10 được nén lại.</div>
+
+<div class="card" id="card"><span class="x" onclick="hideCard()">×</span><div id="cardBody"></div></div>
+
+<script>
+// ---------- thời gian: giờ thập phân tính từ 12/12 00:00 ----------
+const h  = s => { const [a,b]=s.split(':').map(Number); return a + b/60; };
+const h2 = s => 24 + h(s);               // ngày 13/12
+const NOW = h2('10:59');
+const T0 = 11, GAP_A = h2('01:10'), GAP_B = h2('09:10'), T1 = h2('11:05');
+let K = 118; const GAPW = 36, PAD = 14;  // px mỗi giờ (tính lại theo bề rộng màn hình)
+const X = t => {
+  if (t <= GAP_A) return PAD + (t - T0) * K;
+  if (t <  GAP_B) return PAD + (GAP_A - T0) * K + GAPW * (t - GAP_A) / (GAP_B - GAP_A);
+  return PAD + (GAP_A - T0) * K + GAPW + (t - GAP_B) * K;
+};
+const fmt = t => { const d = t >= 24 ? 13 : 12; const m = Math.round(((t % 24) % 1) * 60); const hh = Math.floor(t % 24) + (m===60?1:0);
+  return String(hh).padStart(2,'0') + ':' + String(m%60).padStart(2,'0') + (d===13 && t < 24.0001 ? '' : '') ; };
+
+// ---------- dữ liệu ----------
+// status: run | wait | done ; event kind: you | warn
+const LANES = [
+ { id:'L6', title:'Vật liệu: bớt "nhựa"', session:'58db0f59', status:'run', tags:['vatlieu'],
+   phases:[
+    {a:h2('01:06'), b:h2('01:12'), n:'Giao opencode phân tích vật liệu (lỗi, đổi sang deepseek)'},
+    {a:h2('01:12'), b:h2('09:18'), n:'opencode chạy qua đêm'},
+    {a:h2('09:18'), b:h2('09:22'), n:'Giảm vân loang ("nhìn bẩn bẩn")'},
+    {a:h2('09:22'), b:h2('09:46'), n:'5 agent đối chiếu: tường, nền, cột dầm, mái/kính, sân vườn'},
+    {a:h2('09:48'), b:h2('09:55'), n:'Đọc repo neviad, chọn lấy procedural.ts'},
+    {a:h2('09:55'), b:NOW, n:'3 agent sửa: ánh sáng · UV/normal · màu', live:true},
+   ],
+   card:{
+     doing:'3 agent đang sửa song song, mỗi agent một chỗ: ánh sáng (worktree <code>ctb3d-wt-light</code>, cổng 3002), UV + normal map (<code>ctb3d-wt-uvnormal</code>, 3003), màu + vân shader (repo chính, 3001).',
+     related:'Không đổi hình khối. File chung dễ đụng: <code>ctb/src/ui/layers.ts</code>, <code>scene-view.tsx</code>, <code>surface.ts</code> (đang có thay đổi chưa commit).',
+     waiting:['Chờ 3 agent báo xong → gộp 2 worktree vào main → bạn xem so sánh trước/sau'],
+     open:[['gu','Hiệu năng của bóng góc GTAO chưa đo'],['gu','Nếu 2 bên cùng sửa layers.ts thì phải gộp tay']],
+     changed:'09:55 tách 2 worktree từ commit hiện tại, có kèm thay đổi chưa commit của opencode.',
+   }},
+ { id:'L5', title:'Bậc thang, miệng thang, cửa phòng', session:'feeea48a', status:'wait', tags:['thang','cuaso','sanhdong'],
+   phases:[
+    {a:h('17:41'), b:h('18:13'), n:'Bậc phụ khác mô hình → sửa các lỗi đang xếp hàng'},
+    {a:h('18:13'), b:h('18:37'), n:'3 agent lọc ảnh (sheet s00–s26)'},
+    {a:h('18:37'), b:h('19:38'), n:'Có ảnh rõ → sửa cả bên đối diện'},
+    {a:h('21:00'), b:h('22:12'), n:'Tìm cách chống lỗi quay lại → tạo skill đối chiếu'},
+    {a:h('22:12'), b:h('23:02'), n:'Bạn hỏi lại: xanh/đỏ giúp được gì?'},
+    {a:h('23:02'), b:h('23:26'), n:'Ô vàng chặn cửa thang quay lại → sửa; miệng thang hẹp'},
+    {a:h('23:26'), b:h('23:53'), n:'Sửa miệng thang (4 thang phải bằng nhau)'},
+    {a:h('23:53'), b:h2('00:13'), n:'Cửa phòng: 2 cánh, so từ trong và ngoài'},
+    {a:h2('00:13'), b:h2('01:05'), n:'Commit c4e5e8d, push, deploy; dọn .gitignore'},
+   ],
+   events:[
+    {t:h('21:00'), kind:'warn', n:'Khe hở mới xuất hiện (lỗi quay lại)'},
+    {t:h('23:02'), kind:'warn', n:'Ô vàng chặn cửa thang lại xuất hiện, dù sáng nay đã sửa (lần 2 trong ngày)', back:'L2'},
+   ],
+   card:{
+     doing:'Đã xong và đã deploy (<code>c4e5e8d</code>, <code>92edb8f</code>). Nhưng còn 5 đề xuất chưa ai trả lời.',
+     related:'Cầu thang #3/#4, cửa phòng tầng 2, <code>envelope.ts</code>, <code>frame.ts</code>.',
+     waiting:['Mở hẳn miệng sảnh #3/#4 bằng cách dời cột vào tường (như #1/#2)?','Kiểm ảnh Z22: thang 3 có bị làm ngược chiều?','Bậc đầu cầu thang nhô ra ("lỗi 3")','Trụ đứng tự do lệch với ảnh','Lọc ~16k ảnh gốc tìm ảnh cầu thang'],
+     open:[['mt','Lỗi ô vàng chặn cửa thang đã quay lại 2 lần trong ngày: chưa rõ phiên nào ghi đè']],
+     changed:'00:51 commit và deploy; 01:05 thêm <code>debug_image/*/</code> vào .gitignore.',
+   }},
+ { id:'L1', title:'Cửa sổ 4 mặt + đo lưới cột', session:'330efe78', status:'done', tags:['cuaso','sanhdong'],
+   phases:[
+    {a:h('11:18'), b:h('12:21'), n:'So cửa sổ 4 mặt với ảnh thật'},
+    {a:h('12:21'), b:h('12:39'), n:'Bạn hỏi: sảnh chỉ 1 cột? mô hình nhỏ hơn thật?'},
+    {a:h('12:39'), b:h('13:09'), n:'3 agent đo lưới: trục u, trục v, ảnh vệ tinh'},
+    {a:h('13:09'), b:h('13:24'), n:'Chờ bạn duyệt', wait:true},
+    {a:h('13:24'), b:h('14:17'), n:'Đợt 2: 3 agent sửa mặt NW / SE / SW + Sảnh Đông'},
+   ],
+   card:{
+     doing:'Đã xong: 148/148 test. Được commit sau, gộp trong <code>c4e5e8d</code> lúc 00:51.',
+     related:'Lưới trục cột, cửa 4 mặt, bậc đầu Sảnh Đông. <code>main-block.ts</code>, <code>frame.ts</code>, <code>envelope.ts</code>.',
+     waiting:[],
+     open:[['do','Cột giữa sảnh cách đầu tường bậc 2,87 m; ảnh 2273 đo 2,7 ± 0,4 m'],['gu','Thang #1 làm đối xứng theo #2, chưa đo riêng'],['gu','Tầng 1 chỉ có 1 ảnh để đo']],
+     changed:'Bậc đầu dời u 50,62 → 51,67; tường buồng thang #1 dời 24,6 → 26,15.',
+   }},
+ { id:'L2', title:'Miệng sảnh thang + cột chắn', session:'8a63c53d', status:'done', tags:['thang','sanhdong'],
+   phases:[
+    {a:h('11:21'), b:h('11:41'), n:'Bày ảnh cửa cầu thang các tầng'},
+    {a:h('11:43'), b:h('12:10'), n:'Truy xem phiên nào gây vật chặn cầu thang'},
+    {a:h('12:10'), b:h('12:52'), n:'Làm lại miệng sảnh thang 3 (bị ghi đè); đếm thang có cột chắn'},
+    {a:h('12:53'), b:h('13:05'), n:'Bỏ col-5/col-10, dời col-6/col-9 lên thẳng trụ tầng 1'},
+   ],
+   events:[
+    {t:h('11:41'), kind:'warn', n:'Có vật chặn cầu thang mà ảnh thật không có (lỗi quay lại)'},
+    {t:h('12:52'), kind:'you', n:'Bạn: "phiên kia xong chưa? ghi đè cột hay ghi đè code?"'},
+   ],
+   card:{
+     doing:'Đã xong: 138/138 test.',
+     related:'Thang #1/#2/#3, <code>envelope.ts:397-402</code>, <code>frame.ts</code> (hàm <code>columns</code>).',
+     waiting:[],
+     open:[['do','Trụ tầng 1 và cột tầng 2 trở lên lệch 0,1 m theo u, chưa thẳng hàng']],
+     changed:'Bỏ col-5, col-10; col-6 → v 13,00–13,40; col-9 → v 24,60–25,00.',
+   }},
+ { id:'L3', title:'Cột Sảnh Đông theo ảnh 2273', session:'8ee09656', status:'done', tags:['sanhdong'],
+   phases:[
+    {a:h('11:21'), b:h('11:32'), n:'Tìm mọi ảnh có cầu thang tầng 1'},
+    {a:h('11:32'), b:h('11:52'), n:'Sửa cột (dựa trên góc máy cũ)'},
+    {a:h('11:53'), b:h('12:14'), n:'Dựng lại góc máy bằng điểm tụ'},
+    {a:h('12:14'), b:h('12:29'), n:'Sửa lại cột, thêm trụ đầu tường bậc'},
+   ],
+   events:[{t:h('11:52'), kind:'you', n:'Bạn bắt lỗi: "bạn ko nhìn được ảnh à?" → góc máy cũ sai'}],
+   card:{
+     doing:'Đã xong.',
+     related:'Cột giữa sảnh, trụ đầu tường bậc thang 2 và thang 1. <code>main-block.ts</code> (<code>eastLobby</code>), <code>frame.ts</code>.',
+     waiting:[],
+     open:[['do','Góc máy mới được kiểm bằng mép bậc, sai ≤ 0,2 m'],['gu','Trụ phía thang 1 được đặt đối xứng, chưa đo']],
+     changed:'Thêm <code>hallPier</code> [48,63; 49,28; 13,0; 13,4]; <code>endWall</code> → [49,0; 49,0].',
+   }},
+ { id:'L4', title:'Người đi nhỏ lại', session:'5e7ed18a', status:'done', tags:[],
+   phases:[{a:h('13:06'), b:h('13:12'), n:'Mắt 1,6 → 1,4 m; cao 1,7 → 1,5 m'}],
+   card:{ doing:'Đã xong: 6/6 test.', related:'<code>ctb/src/engine/walk/physics.ts</code>', waiting:[],
+     open:[['gu','Có thể mô hình nhỏ hơn nhà thật (gạch lát ~40 cm thay vì 60 cm). Nếu đúng thì nên sửa tỉ lệ, không phải hạ mắt']],
+     changed:'EYE 1,4 m · HEIGHT 1,5 m · RADIUS 0,2 m.' }},
+];
+
+const YOU = { id:'YOU', title:'BẠN', marks:[
+  {t:h('11:41'), n:'Báo vật chặn cầu thang'},
+  {t:h('11:52'), n:'Bắt lỗi góc máy cũ'},
+  {t:h('12:38'), n:'Nghi mô hình nhỏ hơn thật'},
+  {t:h('12:52'), n:'Hỏi phiên nào ghi đè'},
+  {t:h('13:24'), n:'Duyệt: "sửa đi, chia sub agent"'},
+  {t:h('21:00'), n:'Báo khe hở'},
+  {t:h('23:02'), n:'Báo ô vàng quay lại'},
+  {t:h2('00:51'), n:'Commit, push, deploy'},
+  {t:h2('09:18'), n:'"Nhìn bẩn bẩn"'},
+  {t:h2('09:55'), n:'Duyệt chia 3 agent vật liệu'},
+], pending:[
+  {n:'5 đề xuất về thang và ảnh (làn "Bậc thang…")', lane:'L5'},
+  {n:'Chờ 3 agent vật liệu xong để gộp', lane:'L6'},
+  {n:'7 câu hỏi tồn từ 9–10/12 (Sảnh Đông, phòng học…)', lane:null},
+]};
+
+// vùng đụng nhau: nhiều phiên cùng sửa một chỗ
+const CLASH = {a:h('12:10'), b:h('14:17'), lanes:['L1','L2','L3'], n:'3 phiên cùng sửa cột Sảnh Đông (frame.ts, main-block.ts)'};
+
+// ---------- vẽ ----------
+const COL = {run:'#2563eb', wait:'#dc2626', done:'#9ca3af'};
+const BG  = {run:'#dbeafe', wait:'#fee2e2', done:'#eceae6'};
+let showDone = false, tag = '*';
+
+function laneHeight(l){ return l.id==='YOU' ? 92 : (l.status==='done' && !showDone ? 34 : 62); }
+
+function draw(){
+  const avail = document.getElementById('scroll').clientWidth;
+  K = Math.max(58, (avail - 2*PAD - GAPW) / ((GAP_A - T0) + (T1 - GAP_B)));
+  const svg = document.getElementById('svg'), lab = document.getElementById('labels');
+  const W = X(T1) + PAD;
+  const rows = [...LANES, YOU];
+  const AX = 28;                                    // chiều cao trục giờ
+  let y = AX, pos = {};
+  rows.forEach(l => { pos[l.id] = {y, hgt: laneHeight(l)}; y += laneHeight(l); });
+  const H = y;
+  svg.setAttribute('width', W); svg.setAttribute('height', H);
+  let s = '';
+
+  // trục giờ
+  for (let t = Math.ceil(T0); t <= T1; t++) {
+    if (t > GAP_A && t < GAP_B) continue;
+    const nearNow = Math.abs(X(t) - X(NOW)) < 95;
+    const x = X(t);
+    s += `<line x1="${x}" y1="${AX-4}" x2="${x}" y2="${H}" stroke="#f0eee9"/>`;
+    if (!nearNow) s += `<text x="${x+3}" y="16" font-size="11" fill="#6b7280">${String(t%24).padStart(2,'0')}:00${t===24?' · 13/12':''}</text>`;
+  }
+  // đêm nén
+  s += `<rect x="${X(GAP_A)}" y="${AX-6}" width="${GAPW}" height="${H-AX+6}" fill="url(#hatch)"/>`;
+  s += `<text x="${X(GAP_A)+GAPW/2}" y="${AX+12}" font-size="10" fill="#9ca3af" text-anchor="middle">đêm</text>`;
+
+  // vùng đụng nhau
+  const cy0 = Math.min(...CLASH.lanes.map(id=>pos[id].y)), cy1 = Math.max(...CLASH.lanes.map(id=>pos[id].y+pos[id].hgt));
+  const clashOn = tag==='*' || tag==='sanhdong';
+  s += `<g class="phase ${clashOn?'':'dim'}" onclick="showClash()"><rect x="${X(CLASH.a)}" y="${cy0+2}" width="${X(CLASH.b)-X(CLASH.a)}" height="${cy1-cy0-4}" rx="8" fill="#fef3c7" stroke="#d97706" stroke-dasharray="5 4" opacity=".55"/>
+        <text x="${X(CLASH.a)+8}" y="${cy1-8}" font-size="11.5" fill="#b45309" font-weight="600">⚠ ${CLASH.n}</text></g>`;
+
+  // làn
+  lab.innerHTML = '';
+  rows.forEach(l => {
+    const {y, hgt} = pos[l.id];
+    s += `<line x1="0" y1="${y+hgt}" x2="${W}" y2="${y+hgt}" stroke="#e5e2dc"/>`;
+    const d = document.createElement('div');
+    d.className = 'lab' + (l.id==='YOU'?' you':'') + (l.status==='done' && !showDone ? ' faded':'');
+    d.style.height = hgt + 'px';
+    if (l.id==='YOU') d.innerHTML = `<div class="t">◆ BẠN</div><div class="s" style="color:var(--wait)">${YOU.pending.length} việc đang chờ bạn ▶</div>`;
+    else {
+      const st = {run:['đang chạy','var(--run)'], wait:['chờ bạn','var(--wait)'], done:['đã xong','var(--mute)']}[l.status];
+      d.innerHTML = `<div class="t">${l.title}</div>` + (hgt>40 ? `<div class="s" style="color:${st[1]}">● ${st[0]} · ${l.session}</div>` : '');
+      d.onclick = () => showCard(l.id);
+    }
+    if (l.id==='YOU') d.onclick = showYou;
+    const on = l.id==='YOU' || tag==='*' || (l.tags||[]).includes(tag);
+    d.style.opacity = on ? 1 : .35;
+    lab.appendChild(d);
+    if (l.id==='YOU') return;
+
+    const mid = y + hgt/2, bh = (l.status==='done' && !showDone) ? 12 : 26;
+    const g = [];
+    l.phases.forEach((p,i) => {
+      const x0 = X(p.a), x1 = Math.max(X(p.b), x0 + 6), w = x1 - x0;
+      const c = p.wait ? COL.wait : COL[l.status], bg = p.wait ? BG.wait : BG[l.status];
+      const label = w > 70 && bh > 20 ? trunc(p.n, Math.floor((w-10)/6.3)) : (w > 18 && bh > 20 ? (i+1) : '');
+      g.push(`<g class="phase" onclick="showCard('${l.id}')"><title>${fmt(p.a)}–${fmt(p.b)}  ${p.n}</title>
+        <rect x="${x0}" y="${mid-bh/2}" width="${w}" height="${bh}" rx="5" fill="${bg}" stroke="${c}" stroke-width="1.3"/>
+        ${p.live ? `<rect x="${x1-6}" y="${mid-bh/2}" width="6" height="${bh}" fill="${c}"><animate attributeName="opacity" values="1;.2;1" dur="1.6s" repeatCount="indefinite"/></rect>`:''}
+        <text x="${x0+6}" y="${mid+4}" font-size="11.5" fill="${l.status==='done'?'#4b5563':'#111827'}">${label}</text></g>`);
+      if (i>0) g.push(`<line x1="${x0-2}" y1="${mid-bh/2-5}" x2="${x0-2}" y2="${mid+bh/2+5}" stroke="#9ca3af" stroke-dasharray="2 2"/>`);
+    });
+    (l.events||[]).forEach(e => {
+      const x = X(e.t), col = e.kind==='warn' ? '#d97706' : '#7c3aed';
+      g.push(`<g class="phase" onclick="showCard('${l.id}')"><title>${fmt(e.t)}  ${e.n}</title>
+        <line x1="${x}" y1="${y+3}" x2="${x}" y2="${y+hgt-3}" stroke="${col}" stroke-width="2"/>
+        <circle cx="${x}" cy="${y+9}" r="7" fill="${col}"/><text x="${x}" y="${y+13}" font-size="10" fill="#fff" text-anchor="middle" font-weight="700">${e.kind==='warn'?'!':'?'}</text></g>`);
+      if (e.back) {   // mũi tên lỗi quay lại → chỗ đã sửa trước đó
+        const tl = LANES.find(z=>z.id===e.back), tp = pos[e.back];
+        const tx = X(tl.phases[2].a), ty = tp.y + tp.hgt/2;
+        g.push(`<path d="M ${x} ${y+9} C ${x-220} ${y-40}, ${tx+260} ${ty-60}, ${tx+4} ${ty-8}" fill="none" stroke="#d97706" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arr)"><title>Lỗi đã sửa lúc ${fmt(tl.phases[2].a)} quay lại lúc ${fmt(e.t)} (suy ra từ chat)</title></path>`);
+      }
+    });
+    s += `<g class="${on?'':'dim'}">${g.join('')}</g>`;
+  });
+
+  // làn BẠN
+  const yp = pos.YOU, ym = yp.y + 30;
+  s += `<line x1="${PAD}" y1="${ym}" x2="${X(NOW)}" y2="${ym}" stroke="#ddd6fe" stroke-width="2"/>`;
+  const lastEnd = [-1e9,-1e9,-1e9];
+  YOU.marks.forEach((m,i) => {
+    const x = X(m.t), txt = trunc(m.n,22), w = txt.length*5.6;
+    let row = lastEnd.findIndex(e => x - w/2 > e + 6);
+    const label = row >= 0 ? `<text x="${x}" y="${ym+22+row*13}" font-size="10.5" fill="#6d28d9" text-anchor="middle">${txt}</text>` : '';
+    if (row >= 0) lastEnd[row] = x + w/2;
+    s += `<g class="phase" onclick="showYou()"><title>${fmt(m.t)}  ${m.n}</title><path d="M ${x} ${ym-7} L ${x+7} ${ym} L ${x} ${ym+7} L ${x-7} ${ym} Z" fill="#7c3aed"/>${label}</g>`;
+  });
+  // điểm "bây giờ" + việc chờ
+  const xn = X(NOW);
+  s += `<line x1="${xn}" y1="${AX-6}" x2="${xn}" y2="${H}" stroke="#111827" stroke-width="1.5"/>
+        <text x="${xn-4}" y="16" font-size="11" fill="#111827" text-anchor="end" font-weight="700">bây giờ ▼</text>`;
+  s += `<g class="phase" onclick="showYou()"><path d="M ${xn} ${ym-11} L ${xn+11} ${ym} L ${xn} ${ym+11} L ${xn-11} ${ym} Z" fill="#dc2626"/>
+        <text x="${xn}" y="${ym+4}" font-size="11" fill="#fff" text-anchor="middle" font-weight="700">${YOU.pending.length}</text></g>`;
+  // mũi tên từ làn đang chờ xuống BẠN
+  ['L5','L6'].forEach(id => {
+    const p = pos[id], l = LANES.find(z=>z.id===id);
+    const x = Math.min(X(l.phases[l.phases.length-1].b), xn - 14) ;
+    const xx = id==='L5' ? X(l.phases[l.phases.length-1].b) : xn - 4;
+    s += `<path d="M ${xx} ${p.y+p.hgt/2} C ${xx+30} ${p.y+p.hgt/2}, ${xn-40} ${ym-40}, ${xn-12} ${ym-4}" fill="none" stroke="${id==='L5'?'#dc2626':'#2563eb'}" stroke-width="1.4" stroke-dasharray="${id==='L5'?'':'4 3'}" marker-end="url(#arr2)"/>`;
+  });
+
+  svg.innerHTML = `<defs>
+    <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#faf9f7"/><line x1="0" y1="0" x2="0" y2="6" stroke="#e7e5e0" stroke-width="2"/></pattern>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d97706"/></marker>
+    <marker id="arr2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6b7280"/></marker>
+  </defs>` + s;
+}
+function trunc(s, n){ return s.length > n ? s.slice(0, Math.max(1,n-1)) + '…' : s; }
+
+// ---------- thẻ 5 ô ----------
+const TAG = {do:['đã đo','t-do'], gu:['đoán','t-gu'], mt:['mâu thuẫn','t-mt']};
+function showCard(id){
+  const l = LANES.find(z=>z.id===id), c = l.card;
+  const st = {run:'🔵 đang chạy', wait:'🔴 chờ bạn', done:'⚪ đã xong'}[l.status];
+  document.getElementById('cardBody').innerHTML = `
+    <h3>${l.title}</h3><div class="sub">${st} · phiên ${l.session}</div>
+    <div class="slot"><div class="k">1 · Đang làm gì</div>${c.doing}</div>
+    <div class="slot"><div class="k">2 · Liên quan</div>${c.related}</div>
+    <div class="slot ${c.waiting.length?'hot':''}"><div class="k">3 · Đang chờ bạn</div>${c.waiting.length?'<ul>'+c.waiting.map(w=>`<li>${w}</li>`).join('')+'</ul>':'<span class="sub">Không có</span>'}</div>
+    <div class="slot"><div class="k">4 · Chưa chốt / độ chắc</div><ul>${c.open.map(([k,t])=>`<li><span class="tag ${TAG[k][1]}">${TAG[k][0]}</span>${t}</li>`).join('')}</ul></div>
+    <div class="slot"><div class="k">5 · Mới đổi gì</div>${c.changed}</div>
+    <div class="slot"><div class="k">Các giai đoạn (log)</div><ol class="log">${
+      [...l.phases.map(p=>({t:p.a,n:p.n})), ...(l.events||[]).map(e=>({t:e.t,n:(e.kind==='warn'?'⚠ ':'◆ ')+e.n}))]
+       .sort((a,b)=>b.t-a.t).map(p=>`<li><span class="tm">${fmt(p.t)}</span>${p.n}</li>`).join('')}</ol></div>`;
+  document.getElementById('card').classList.add('show');
+}
+function showYou(){
+  document.getElementById('cardBody').innerHTML = `<h3>◆ Đang chờ bạn</h3><div class="sub">gom từ mọi làn</div>
+    <div class="slot hot"><div class="k">Cần bạn</div><ul>${YOU.pending.map(p=>`<li>${p.lane?`<a href="#" onclick="showCard('${p.lane}');return false">${p.n}</a>`:p.n}</li>`).join('')}</ul></div>
+    <div class="slot"><div class="k">Bạn đã quyết hoặc chen vào (mới nhất trên cùng)</div><ol class="log">${
+      [...YOU.marks].reverse().map(m=>`<li><span class="tm">${fmt(m.t)}</span>${m.n}</li>`).join('')}</ol></div>`;
+  document.getElementById('card').classList.add('show');
+}
+function showClash(){
+  document.getElementById('cardBody').innerHTML = `<h3>⚠ Nhiều phiên đụng cùng một chỗ</h3><div class="sub">12:10–14:17 · suy ra từ chat</div>
+    <div class="slot"><div class="k">Chuyện gì</div>3 phiên cùng sửa cột và tường Sảnh Đông trong <code>frame.ts</code> và <code>main-block.ts</code>: "Miệng sảnh thang", "Cột Sảnh Đông theo ảnh 2273", "Cửa sổ 4 mặt + đo lưới".</div>
+    <div class="slot"><div class="k">Dấu hiệu</div><ul><li>12:52 bạn phải hỏi "phiên kia xong chưa? ghi đè cột hay ghi đè code?"</li><li>Tối cùng ngày, lỗi ô vàng chặn cửa thang quay lại (23:02)</li></ul></div>
+    <div class="slot"><div class="k">Nên làm</div>Mỗi file chỉ một phiên sửa tại một thời điểm, hoặc tách worktree.</div>`;
+  document.getElementById('card').classList.add('show');
+}
+function hideCard(){ document.getElementById('card').classList.remove('show'); }
+
+// ---------- điều khiển ----------
+document.querySelectorAll('#chips .chip[data-tag]').forEach(c => c.onclick = () => {
+  document.querySelectorAll('#chips .chip[data-tag]').forEach(z=>z.classList.remove('on'));
+  c.classList.add('on'); tag = c.dataset.tag; draw();
+});
+document.getElementById('showDone').onclick = e => { showDone = !showDone; e.target.classList.toggle('on', showDone); draw(); };
+draw();
+window.addEventListener('resize', draw);
+</script>
+</body>
+</html>

@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Kiến trúc bộ nhớ (Mem-for-PMO, hướng học từ người)</title>
+<style>
+  :root{--ink:#1f2937;--mute:#6b7280;--line:#9ca3af;--old:#cbd5e1;--new:#059669;--newbg:#ecfdf5;--guard:#b45309;--guardbg:#fffbeb;--num:#7c3aed}
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:#f8fafc}
+  header{padding:18px 28px 6px}
+  h1{font-size:19px;margin:0 0 4px}
+  .sub{color:var(--mute);font-size:13px}
+  .bar{display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding:8px 28px 4px;font-size:13px;color:var(--mute)}
+  .key{display:inline-flex;align-items:center;gap:6px}
+  .sw{width:18px;height:12px;border-radius:3px;border:2px solid var(--old);background:#fff}
+  .sw.n{border-color:var(--new);background:var(--newbg)}
+  .sw.g{border-color:var(--guard);background:var(--guardbg);border-style:dashed}
+  .nb{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--num);color:#fff;font-size:11px;font-weight:700}
+  button.t{border:1px solid #d1d5db;background:#fff;border-radius:14px;padding:4px 12px;font-size:12.5px;cursor:pointer;color:var(--ink)}
+  button.t.on{background:#1f2937;color:#fff;border-color:#1f2937}
+  .wrap{padding:6px 28px 0;overflow:hidden}
+  #canvas{position:relative;width:1200px;height:800px;transform-origin:0 0}
+  svg#edges{position:absolute;inset:0;pointer-events:none;z-index:3}
+  .region{position:absolute;border-radius:14px}
+  .region .lbl{position:absolute;top:-11px;left:16px;padding:0 8px;font-size:12px;font-weight:600;letter-spacing:.02em}
+  .cog{border:1.5px solid #e5e7eb;background:#fff}
+  .cog .lbl{background:#f8fafc;color:#374151}
+  .grd{border:2px dashed var(--guard);background:var(--guardbg)}
+  .grd .lbl{background:#f8fafc;color:var(--guard)}
+  .grp{border:1.5px solid var(--old);background:#f8fafc}
+  .grp .lbl{background:#fff;color:#475569}
+  .node{position:absolute;border:2px solid var(--old);background:#fff;border-radius:10px;padding:8px 10px;cursor:pointer;transition:box-shadow .15s,opacity .2s}
+  .node:hover{box-shadow:0 0 0 3px #e0e7ff}
+  .node.sel{box-shadow:0 0 0 3px #a5b4fc}
+  .node.new{border-color:var(--new);background:var(--newbg)}
+  .node.g{border-color:var(--guard);background:#fff;border-style:solid}
+  .node .tt{font-weight:650;font-size:13.5px}
+  .node .ds{color:var(--mute);font-size:12px;margin-top:2px}
+  .tag{position:absolute;top:-9px;right:10px;background:var(--new);color:#fff;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:8px;letter-spacing:.04em}
+  .nums{position:absolute;top:-10px;left:-10px;display:flex;gap:3px}
+  .slots{margin-top:6px;display:grid;gap:5px}
+  .slot{border:1px solid #a7f3d0;background:#fff;border-radius:6px;padding:4px 8px;font-size:12px}
+  .slot b{color:#047857;font-weight:600}
+  .st{display:grid;gap:4px;margin-top:6px}
+  .st span{font-size:11.5px;border-radius:5px;padding:2px 6px;background:#f1f5f9}
+  .st .f{background:#dcfce7;color:#166534}.st .c{background:#fee2e2;color:#991b1b}.st .u{background:#f3f4f6;color:#374151}.st .s{background:#fef3c7;color:#92400e}
+  .st .k{background:#ede9fe;color:#5b21b6}
+  .sub3{display:grid;gap:5px;margin-top:6px}
+  .sub3 div{font-size:12px;border:1px dashed #a7f3d0;background:#fff;border-radius:6px;padding:3px 7px;display:flex;gap:6px;align-items:center}
+  .sub3 div.o{border-color:var(--old)}
+  body.oldonly .new,body.oldonly .sub3 .nw,body.oldonly path.new,body.oldonly .nums{opacity:.12}
+  .elbl{font-size:11px;fill:#6b7280}
+  #info{margin:8px 28px 18px;background:#fff;border:1.5px solid #e5e7eb;border-radius:12px;padding:14px 18px;min-height:90px;max-width:1200px}
+  #info h3{margin:0 0 6px;font-size:15px}
+  #info .row{display:grid;grid-template-columns:110px 1fr;gap:4px 12px;font-size:13px}
+  #info .row div:nth-child(odd){color:var(--mute)}
+  .hint{color:var(--mute);font-size:13px}
+  table{border-collapse:collapse;margin:0 28px 30px;max-width:1200px;width:calc(100% - 56px);background:#fff;font-size:13px}
+  th,td{border:1px solid #e5e7eb;padding:6px 10px;text-align:left;vertical-align:top}
+  th{background:#f1f5f9;font-weight:600}
+  h2{font-size:15px;margin:10px 28px 8px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Bộ nhớ của trợ lý AI: nhớ theo cách của người, nhưng giữ luật cứng như máy</h1>
+  <div class="sub">Hình dung trợ lý như một thư ký có mấy cuốn sổ. Đây là bản đề xuất trong repo Mem-for-PMO, chưa làm, chưa đo.</div>
+</header>
+<div class="bar">
+  <span class="key"><span class="sw"></span>đã có</span>
+  <span class="key"><span class="sw n"></span>đề xuất thêm</span>
+  <span class="key"><span class="sw g"></span>luật cứng, không đổi</span>
+  <span class="key"><span class="nb">1</span>số thứ tự đề xuất</span>
+  <button class="t" id="tg">Chỉ xem cái đã có</button>
+  <span>· bấm vào một ô để đọc giải thích</span>
+</div>
+<div class="wrap" id="wrap"><div id="canvas"><svg id="edges" width="1200" height="800"></svg></div></div>
+<div id="info"><span class="hint">Bấm vào một ô trên sơ đồ.</span></div>
+
+<h2>8 thứ đề xuất thêm, theo thứ tự nên làm</h2>
+<table>
+  <tr><th>Làm trước</th><th>#</th><th>Thêm gì</th><th>Vì người cũng làm vậy</th></tr>
+  <tr><td>1</td><td>6</td><td>Hai nguồn nói khác nhau: xét lần lượt từng tiêu chí, gặp tiêu chí phân định được là dừng</td><td>Người ra quyết định nhanh bằng một lý do mạnh nhất, không cân mọi thứ cùng lúc</td></tr>
+  <tr><td>2</td><td>1</td><td>Tờ ghi chú 5 dòng cho việc đang nói</td><td>Người chỉ giữ được khoảng 4 thứ trong đầu cùng lúc</td></tr>
+  <tr><td>3</td><td>5</td><td>Ưu tiên thông tin dính đến việc đang nói</td><td>Người nhớ ra dễ hơn khi ở đúng hoàn cảnh lúc ghi nhớ</td></tr>
+  <tr><td>4</td><td>4</td><td>Cái hay dùng, mới dùng thì đưa lên trước; cái ít dùng xuống dưới nhưng không xoá</td><td>Người quên dần thứ ít dùng để đầu óc gọn</td></tr>
+  <tr><td>5</td><td>8</td><td>Sắp dùng tin cũ thì hỏi lại cho chắc</td><td>Người hay kiểm tra lại khi nhớ ra một chuyện đã lâu</td></tr>
+  <tr><td>5</td><td>7</td><td>Nói rõ mình chắc đến đâu</td><td>Người biết lúc nào mình "không chắc lắm"</td></tr>
+  <tr><td>6</td><td>2</td><td>Sổ kinh nghiệm: việc lặp lại nhiều lần thì thành mẫu</td><td>Người làm lâu năm nhìn là nhận ra "à, kiểu việc này"</td></tr>
+  <tr><td>6</td><td>3</td><td>Cuối ngày xem lại, gom cái đáng nhớ lâu</td><td>Người củng cố trí nhớ khi ngủ, nghỉ</td></tr>
+</table>
+
+<script>
+const N = n => `<span class="nb">${n}</span>`;
+// ---- khối (toạ độ trong canvas 1200x800)
+const REG = [
+  {cls:'cog', x:14,  y:24,  w:1172, h:630, lbl:'PHẦN BẮT CHƯỚC CÁCH NGƯỜI NHỚ'},
+  {cls:'grp', x:226, y:84,  w:282,  h:450, lbl:'Các cuốn sổ (chỉ ghi thêm, không tẩy)'},
+  {cls:'grd', x:14,  y:676, w:1172, h:118, lbl:'LUẬT CỨNG: máy kiểm tra, không để AI tự quyết, áp lên mọi bước'},
+];
+const NODES = {
+  inp:  {x:34,  y:96,  w:160, h:78,  t:'Mọi thứ gửi đến', d:'tin nhắn, Jira, lịch họp'},
+  gate: {x:34,  y:250, w:160, h:104,  t:'Lọc', d:'cái gì đáng nhớ, thuộc việc nào'},
+  ep:   {x:244, y:108, w:246, h:80,  t:'Sổ nhật ký', d:'chép nguyên văn mọi tin, để làm bằng chứng'},
+  sem:  {x:244, y:208, w:246, h:86,  t:'Sổ sự thật', d:'các điều đã biết: hạn, người phụ trách, trạng thái…'},
+  sch:  {x:244, y:314, w:246, h:86,  t:'Sổ kinh nghiệm', d:'kiểu việc này thường làm thế nào', nums:[2]},
+  pro:  {x:244, y:420, w:246, h:94,  t:'Sổ hẹn', d:'việc phải làm, đang chờ ai, hạn khi nào'},
+  q:    {x:548, y:84,  w:206, h:62,  t:'Có người hỏi', d:'ai hỏi, hỏi trong việc nào'},
+  retr: {x:548, y:176, w:206, h:250, t:'Lục sổ', d:'tìm theo mã việc, từ khoá, ý nghĩa', html:`<div class="sub3">
+          <div class="nw">${N(5)} ưu tiên thứ dính tới việc đang nói</div>
+          <div class="nw">${N(4)} hay dùng thì lên trước</div>
+          <div class="nw">${N(6)} hai nguồn cãi nhau: xét từng tiêu chí</div>
+          <div class="o">bước đầu tiên: bỏ hết thứ người hỏi không được xem</div></div>`},
+  focus:{x:790, y:84,  w:220, h:442, t:'Tờ ghi chú trên bàn', d:'5 dòng về việc đang nói, viết lại mỗi lần hỏi', cls:'new', tag:'MỚI', nums:[1], html:`<div class="slots">
+          <div class="slot"><b>Việc đang ở đâu</b></div>
+          <div class="slot"><b>Ai liên quan</b></div>
+          <div class="slot"><b>Đang chờ gì, chờ ai</b></div>
+          <div class="slot"><b>Chỗ chưa chốt</b></div>
+          <div class="slot"><b>Vừa đổi gì</b></div></div>`},
+  ans:  {x:1040,y:150, w:134, h:290, t:'Trả lời', d:'kèm nguồn, và nói rõ:', nums:[7], html:`<div class="st">
+          <span class="f">biết chắc</span><span class="c">hai nguồn trái nhau</span><span class="u">không biết</span><span class="s">có thể đã cũ</span>
+          <span class="k nw">+ chắc đến đâu</span></div>`},
+  cons: {x:226, y:566, w:282, h:72,  t:'Cuối ngày xem lại', d:'việc lặp lại nhiều lần → đề xuất thành kinh nghiệm, chờ người duyệt', cls:'new', tag:'MỚI', nums:[3,2]},
+  rex:  {x:790, y:566, w:384, h:72,  t:'Dùng tin cũ thì hỏi lại', d:'tin đã lâu hoặc nguồn yếu → hỏi người liên quan → ghi thêm một dòng mới (xác nhận hoặc sửa), không tẩy dòng cũ', cls:'new', tag:'MỚI', nums:[8]},
+  g1:   {x:40,  y:698, w:260, h:80,  t:'Ai được xem gì', d:'máy quyết định, không phải AI', cls:'g'},
+  g2:   {x:320, y:698, w:260, h:80,  t:'Xoá là xoá sạch', d:'xoá một tin thì xoá luôn mọi thứ suy ra từ nó', cls:'g'},
+  g3:   {x:600, y:698, w:270, h:80,  t:'Không chắc thì từ chối', d:'thiếu thông tin về quyền thì không đoán', cls:'g'},
+  g4:   {x:890, y:698, w:284, h:80,  t:'Việc đã làm thì ghi sổ', d:'không gửi, không làm lại hai lần', cls:'g'},
+};
+// ---- cạnh: [từ, phía, tới, phía, {nhãn, new, via:[[x,y]..], dash}]
+const P = (id, side, f=.5) => { const n=NODES[id];
+  return side==='r'?[n.x+n.w, n.y+n.h*f]:side==='l'?[n.x, n.y+n.h*f]:side==='t'?[n.x+n.w*f, n.y]:[n.x+n.w*f, n.y+n.h]; };
+const EDGES = [
+  ['inp','b','gate','t',{}],
+  ['gate','r','ep','l',{f1:.4, via:[[212,292],[212,148]]}],
+  ['ep','b','sem','t',{lbl:'rút ra'}],
+  ['sem','r','retr','l',{f1:.5,f2:.25}],
+  ['sch','r','retr','l',{f2:.6}],
+  ['q','b','retr','t',{}],
+  ['retr','r','focus','l',{f1:.4,f2:.33}],
+  ['pro','r','focus','l',{f1:.6,f2:.78, via:[[640,476]]}],
+  ['focus','r','ans','l',{f1:.38,f2:.35}],
+  ['retr','r','ans','b',{f1:.85,f2:.3, via:[[772,388],[772,548],[1080,548]]}],
+  ['ep','l','cons','l',{cls:'new', f1:.75, via:[[220,168],[220,602]]}],
+  ['cons','t','sch','l',{cls:'new', f1:.06, f2:.6, via:[[243,552],[234,552],[234,366]]}],
+  ['ans','b','rex','t',{cls:'new', f1:.5, f2:.86}],
+  ['rex','l','sem','r',{cls:'new', via:[[522,602],[522,262]], f2:.62, lbl3:'ghi dòng mới'}],
+];
+const cv = document.getElementById('canvas'), svg = document.getElementById('edges');
+REG.forEach(r => { const d=document.createElement('div'); d.className='region '+r.cls;
+  Object.assign(d.style,{left:r.x+'px',top:r.y+'px',width:r.w+'px',height:r.h+'px'});
+  d.innerHTML=`<span class="lbl">${r.lbl}</span>`; cv.appendChild(d); });
+for (const [id,n] of Object.entries(NODES)) {
+  const d=document.createElement('div'); d.className='node '+(n.cls||''); d.dataset.id=id;
+  Object.assign(d.style,{left:n.x+'px',top:n.y+'px',width:n.w+'px',height:n.h+'px'});
+  d.innerHTML=(n.tag?`<span class="tag">${n.tag}</span>`:'')+(n.nums?`<span class="nums">${n.nums.map(N).join('')}</span>`:'')
+    +`<div class="tt">${n.t}</div><div class="ds">${n.d}</div>`+(n.html||'');
+  d.onclick=()=>show(id); cv.appendChild(d);
+}
+let s=`<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9ca3af"/></marker>
+  <marker id="an" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#059669"/></marker></defs>`;
+for (const [a,sa,b,sb,o] of EDGES) {
+  const p1=P(a,sa,o.f1??.5), p2=P(b,sb,o.f2??.5), pts=[p1,...(o.via||[]),p2];
+  const d='M'+pts.map(p=>p.join(' ')).join(' L');
+  const nw=o.cls==='new';
+  s+=`<path class="${o.cls||''}" d="${d}" fill="none" stroke="${nw?'#059669':'#9ca3af'}" stroke-width="1.8" ${nw?'stroke-dasharray="6 4"':''} stroke-linejoin="round" marker-end="url(#${nw?'an':'a'})"/>`;
+  if (o.lbl) { const mx=(pts[pts.length-2][0]+p2[0])/2, my=(pts[pts.length-2][1]+p2[1])/2; s+=`<text class="elbl" x="${mx+6}" y="${my+4}">${o.lbl}</text>`; }
+  if (o.lbl3) s+=`<text class="elbl" x="528" y="440" transform="rotate(-90 528 440)">${o.lbl3}</text>`;
+}
+svg.innerHTML=s;
+
+// ---- chi tiết khi bấm
+const INFO = {
+  inp:['Mọi thứ gửi đến','Đã có','Tin nhắn, ticket Jira, lịch họp: tất cả đều đi vào đây trước.',''],
+  gate:['Lọc','Đã có','Giống thư ký đọc thư: cái nào đáng ghi, và nó thuộc việc nào (dựa vào mã Jira, thread…).','triage, cổng chú ý'],
+  ep:['Sổ nhật ký','Đã có','Chép nguyên văn mọi tin đã nhận. Không bao giờ sửa. Dùng làm bằng chứng khi cần biết "ai nói gì, lúc nào".','episodic, log nguyên văn'],
+  sem:['Sổ sự thật','Đã có','Những điều rút ra từ nhật ký: "hạn nộp là thứ Sáu", "anh A phụ trách". Không tẩy xoá: muốn sửa thì ghi thêm một dòng mới nói "dòng kia sai, đúng là…". Nhờ vậy luôn biết lịch sử thay đổi.','semantic, assertion, projection'],
+  sch:['Sổ kinh nghiệm','Mới có một phần','Đề xuất 2: khi một kiểu việc lặp lại nhiều lần (ví dụ "báo cáo tuần: gửi thứ Sáu, kèm số liệu, cho nhóm A"), ghi nó thành một mẫu. Chỉ thành mẫu chính thức khi lặp lại đủ nhiều hoặc có người duyệt. Mẫu không được tự cho thêm quyền hay thêm người nhận.<br>Rủi ro: thấy vài lần đã vội kết luận.','procedural, schema, bài học'],
+  pro:['Sổ hẹn','Đã có, giữ nguyên','Việc phải làm, đang chờ ai, hạn khi nào, và tự nhắc. Phần này máy đã làm tốt hơn người. Nó cung cấp dòng "Đang chờ gì" cho tờ ghi chú.','prospective, intention'],
+  q:['Có người hỏi','Đã có','Câu hỏi luôn đi kèm hoàn cảnh: ai hỏi, ở kênh nào, đang nói về việc nào. Hoàn cảnh này giúp lục sổ trúng hơn (đề xuất 5).',''],
+  retr:['Lục sổ','Đã có + 3 đề xuất','Bước đầu tiên luôn là bỏ hết thứ người hỏi không được xem. Sau đó tìm theo mã việc, từ khoá, và theo ý nghĩa.<br><br><b>5.</b> Ưu tiên thứ dính tới việc đang nói, như người nhớ ra dễ hơn khi ở đúng hoàn cảnh.<br><b>4.</b> Thứ hay dùng, mới dùng thì lên trước; thứ ít dùng xuống dưới nhưng không bị xoá. Luật và chính sách thì không bao giờ bị đẩy xuống.<br><b>6.</b> Hai nguồn nói khác nhau thì xét lần lượt: (1) bị rút lại hoặc người hỏi không được xem thì bỏ; (2) nguồn nào đáng tin hơn; (3) ai có thẩm quyền đúng chỗ; (4) cái nào có hiệu lực muộn hơn; (5) cái nào đến sau. Tiêu chí nào phân định được thì dừng. Ngang nhau hết thì báo "hai nguồn trái nhau".','retrieval, RRF, cue, activity score, precedence'],
+  focus:['Tờ ghi chú trên bàn','Đề xuất mới (số 1)','Người chỉ giữ được khoảng 4 thứ trong đầu cùng lúc. Nên mỗi lần được hỏi về một việc, trợ lý viết ra một tờ 5 dòng: việc đang ở đâu, ai liên quan, đang chờ gì, chỗ nào chưa chốt, vừa đổi gì. AI đọc tờ này trước, chi tiết sau.<br>Tờ này viết lại mỗi lần, không lưu. Rủi ro: tờ thiếu dòng thì AI có thể bỏ sót. Chưa đo xem có giúp thật không.','working memory, focus card'],
+  ans:['Trả lời','Đã có + đề xuất 7','Trả lời luôn kèm nguồn, và nói rõ một trong bốn: biết chắc / hai nguồn trái nhau / không biết / có thể đã cũ.<br><b>7.</b> Thêm "chắc đến đâu": chỉ một người nói, hay đã có người có thẩm quyền xác nhận. Dùng để quyết định có nên hỏi lại không.','metamemory, found / conflicted / unknown / stale'],
+  cons:['Cuối ngày xem lại','Đề xuất mới (số 3 và 2), làm sau cùng','Người củng cố trí nhớ khi nghỉ. Ở đây: một việc chạy nền đọc lại nhật ký gần đây, thấy chuyện gì lặp lại thì đề xuất thành kinh nghiệm, chờ người duyệt. Không tự sửa sổ sự thật. Tốn tiền gọi AI nên để làm cuối.','consolidation, replay job'],
+  rex:['Dùng tin cũ thì hỏi lại','Đề xuất mới (số 8)','Khi sắp dùng một tin đã lâu hoặc nguồn không chắc, trợ lý hỏi lại người liên quan. Kết quả được ghi thêm thành dòng mới (xác nhận hoặc sửa), không tẩy dòng cũ. Có giới hạn để không hỏi quá nhiều.','reexamine on use, reconsolidation'],
+  g1:['Ai được xem gì','Giữ nguyên','Quyền do máy kiểm tra theo luật, không để AI phán. Thứ gì người hỏi không được xem thì bị bỏ ngay từ đầu, trước cả khi xếp thứ tự.','audience, DisclosureContext'],
+  g2:['Xoá là xoá sạch','Giữ nguyên, có một bẫy','Xoá một tin thì phải xoá luôn mọi thứ suy ra từ nó. Bẫy: nếu thêm sổ mới (ví dụ sổ "hay dùng") mà quên đưa vào danh sách xoá, thì tin đã xoá vẫn còn dấu vết ở đó.','deletion barrier, lineage'],
+  g3:['Không chắc thì từ chối','Giữ nguyên','Thiếu thông tin để biết có được làm không thì từ chối, không đoán.','fail-closed'],
+  g4:['Việc đã làm thì ghi sổ','Giữ nguyên','Mỗi việc đã gửi đi, đã làm đều được ghi lại, để không bao giờ làm lại lần hai.','action ledger'],
+};
+function show(id){
+  document.querySelectorAll('.node.sel').forEach(e=>e.classList.remove('sel'));
+  document.querySelector(`.node[data-id="${id}"]`).classList.add('sel');
+  const [t,st,d]=INFO[id];
+  document.getElementById('info').innerHTML=`<h3>${t}</h3><div class="row"><div>Tình trạng</div><div>${st}</div><div>Giải thích</div><div>${d}</div>${INFO[id][3]?`<div>Tên trong tài liệu</div><div style="color:#6b7280">${INFO[id][3]}</div>`:''}</div>`;
+}
+document.getElementById('tg').onclick=e=>{document.body.classList.toggle('oldonly');e.target.classList.toggle('on');};
+function fit(){ const w=document.getElementById('wrap').clientWidth-56, k=Math.min(1,w/1200);
+  cv.style.transform=`scale(${k})`; document.getElementById('wrap').style.height=(800*k+8)+'px'; }
+addEventListener('resize',fit); fit();
+</script>
+</body>
+</html>

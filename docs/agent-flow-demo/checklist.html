@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>ctb3d · Bảng tình hình (demo)</title>
+<style>
+  :root{
+    --bg:#f6f5f2; --card:#fff; --ink:#1f2328; --mute:#6b7280; --line:#e5e2dc;
+    --red:#c2410c; --red-bg:#fff4ed; --amber:#a16207; --amber-bg:#fefce8;
+    --green:#15803d; --green-bg:#f0fdf4; --blue:#1d4ed8; --blue-bg:#eff6ff; --grey-bg:#f3f4f6;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .wrap{max-width:980px;margin:0 auto;padding:28px 20px 80px}
+  header{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap}
+  h1{font-size:22px;margin:0}
+  .sub{color:var(--mute);font-size:13px}
+  .note{margin:12px 0 22px;padding:10px 14px;border:1px dashed var(--line);border-radius:8px;color:var(--mute);font-size:13px;background:#fff}
+  .summary{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:22px}
+  .pill{padding:6px 12px;border-radius:999px;font-size:13px;font-weight:600}
+  .p-red{background:var(--red-bg);color:var(--red)} .p-amber{background:var(--amber-bg);color:var(--amber)}
+  .p-blue{background:var(--blue-bg);color:var(--blue)} .p-grey{background:var(--grey-bg);color:var(--mute)}
+
+  section.need{background:var(--red-bg);border:1px solid #fed7aa;border-radius:12px;padding:16px 18px;margin-bottom:26px}
+  section.need h2{margin:0 0 10px;font-size:16px;color:var(--red)}
+  .q{display:grid;grid-template-columns:22px 150px 1fr;gap:8px;padding:8px 0;border-top:1px solid #fde3cf;align-items:start}
+  .q:first-of-type{border-top:0}
+  .q .where{font-weight:600;font-size:13px}
+  .q .opts{font-size:13px;color:var(--mute)}
+  .q label{cursor:pointer}
+
+  h2.group{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:28px 0 10px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:14px}
+  .card-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+  .card h3{margin:0;font-size:17px}
+  .badge{font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;white-space:nowrap}
+  .b-run{background:var(--blue-bg);color:var(--blue)} .b-wait{background:var(--red-bg);color:var(--red)}
+  .b-todo{background:var(--amber-bg);color:var(--amber)} .b-low{background:var(--grey-bg);color:var(--mute)}
+  .who{font-size:12px;color:var(--mute);margin-top:2px}
+  dl{display:grid;grid-template-columns:112px 1fr;gap:6px 12px;margin:12px 0 0}
+  dt{color:var(--mute);font-size:13px;padding-top:1px}
+  dd{margin:0}
+  dd.next{font-weight:600}
+  .date{font-size:12px;color:var(--mute);background:var(--grey-bg);padding:1px 6px;border-radius:4px;margin-right:4px}
+  ul.check{list-style:none;margin:0;padding:0}
+  ul.check li{padding:3px 0;display:flex;gap:8px;align-items:flex-start}
+  ul.check li.done span{text-decoration:line-through;color:var(--mute)}
+  input[type=checkbox]{margin-top:4px;accent-color:var(--green)}
+  details{margin-top:10px}
+  summary{cursor:pointer;color:var(--mute);font-size:13px}
+  ol.tl{list-style:none;margin:8px 0 0;padding:0 0 0 12px;border-left:2px solid var(--line)}
+  ol.tl li{font-size:13px;padding:2px 0 2px 10px;position:relative}
+  ol.tl li::before{content:"";position:absolute;left:-7px;top:9px;width:8px;height:8px;border-radius:50%;background:var(--line)}
+  ol.tl li:first-child::before{background:var(--blue)}
+  .legend{font-size:12px;color:var(--mute);margin-top:30px;border-top:1px solid var(--line);padding-top:12px}
+  code{font-size:12.5px;background:var(--grey-bg);padding:0 4px;border-radius:3px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>ctb3d · Bảng tình hình</h1>
+  <div class="sub">Cập nhật: 13/12/2026 · đọc mục đỏ trước</div>
+</header>
+
+<div class="note">Bản demo. Dữ liệu lấy từ lịch sử chat 7–13/12 đối chiếu với git log, <b>chưa kiểm từng mục trong code</b>: vài mục có thể đã được sửa ngầm. Tích ô thì trình duyệt nhớ lại (localStorage).</div>
+
+<div class="summary">
+  <span class="pill p-red">7 câu hỏi chờ bạn</span>
+  <span class="pill p-blue">1 việc đang chạy (3 agent)</span>
+  <span class="pill p-amber">3 nhóm lỗi đã biết, chưa sửa</span>
+  <span class="pill p-grey">2 nhóm dọn dẹp</span>
+</div>
+
+<!-- ======= CẦN BẠN ======= -->
+<section class="need">
+  <h2>🔴 Cần bạn quyết (agent đang đứng chờ hoặc sẽ phải đoán)</h2>
+  <div class="q"><input type="checkbox" data-k="q1"><div class="where">Sảnh Đông</div><div>Dựng các phần xây gạch (mục 1, 3, 4) và bỏ vách ngăn? <div class="opts">A: làm ngay · B: để sau đợt vật liệu</div></div></div>
+  <div class="q"><input type="checkbox" data-k="q2"><div class="where">Sảnh Đông</div><div>Tường sảnh tầng 1 màu vàng, tấm lam (louvre): có làm không? <div class="opts">A: có, theo ảnh · B: bỏ</div></div></div>
+  <div class="q"><input type="checkbox" data-k="q3"><div class="where">Mọi cầu thang</div><div>Màu tay vịn và kiểu thanh chắn chiếu nghỉ: thống nhất một kiểu? <div class="opts">A: inox như thang #1/#2 · B: giữ từng thang theo ảnh riêng</div></div></div>
+  <div class="q"><input type="checkbox" data-k="q4"><div class="where">Phòng học SE</div><div>Phòng giờ sâu ~8 m, video ước 6,5–7,5 m. Kiểm lại bằng đếm gạch trong video sRPa? <div class="opts">A: kiểm · B: chấp nhận 8 m</div></div></div>
+  <div class="q"><input type="checkbox" data-k="q5"><div class="where">Tầng 2–4</div><div>Tường ngăn góc S đặt ở đâu? <div class="opts">A: ≈ 8,9 m · B: ≈ 6,1 m · C: giữ nguyên</div></div></div>
+  <div class="q"><input type="checkbox" data-k="q6"><div class="where">Sảnh Nam / chung</div><div>Độ cao bậc (riser), tường đầu S + lối đi, dời cột sân, bảng đen thang 2, sửa theo ảnh CY-10: làm mục nào? <div class="opts">Chọn từng mục hoặc bỏ cả nhóm</div></div></div>
+  <div class="q"><input type="checkbox" data-k="q7"><div class="where">Thang #3/#4</div><div>Mở hẳn miệng sảnh #3/#4 bằng cách dời cột vào tường (như đã làm với #1/#2)? <div class="opts">A: có · B: kiểm ảnh Z22 trước (thang 3 có bị ngược chiều?)</div></div></div>
+</section>
+
+<!-- ======= ĐANG CHẠY ======= -->
+<h2 class="group">Đang chạy</h2>
+
+<div class="card">
+  <div class="card-head">
+    <div><h3>Vật liệu: bớt "nhựa", giống thật hơn</h3><div class="who">3 agent song song · bắt đầu 13/12 02:55</div></div>
+    <span class="badge b-run">🔵 Đang chạy</span>
+  </div>
+  <dl>
+    <dt>Tóm tắt</dt><dd>5 agent đã đối chiếu vật liệu với ảnh (tường sơn, nền, cột dầm, mái/kim loại/kính, sân vườn). Giờ 3 agent đang sửa, mỗi agent một chỗ riêng.</dd>
+    <dt>Hướng đã chốt</dt><dd><span class="date">13/12</span>Chia 3 agent: ánh sáng (<code>ctb3d-wt-light</code>, cổng 3002) · UV + normal map lấy từ neviad (<code>ctb3d-wt-uvnormal</code>, 3003) · màu + vân shader (repo chính, 3001). Không đổi hình khối, không commit.</dd>
+    <dt>Bước tiếp</dt><dd class="next">Chờ 3 agent báo xong → gộp 2 worktree vào main → bạn xem trang so sánh trước/sau.</dd>
+    <dt>Nếu… thì</dt><dd>Nếu hai bên cùng sửa <code>layers.ts</code> → gộp tay, đừng để agent tự ghi đè. Nếu GTAO làm tụt FPS rõ → tắt, giữ phần còn lại.</dd>
+  </dl>
+  <details><summary>Dòng thời gian (mới nhất trên cùng)</summary>
+    <ol class="tl">
+      <li><span class="date">13/12 02:55</span>Chia 3 agent sửa</li>
+      <li><span class="date">13/12 02:50</span>Đọc repo neviad, chọn lấy <code>procedural.ts</code> (Apache-2.0)</li>
+      <li><span class="date">13/12 02:22</span>5 agent đối chiếu vật liệu theo nhóm</li>
+      <li><span class="date">13/12 02:18</span>Bạn: "sao nhìn bẩn bẩn thế này" → giảm vân loang</li>
+      <li><span class="date">12/12 18:10</span>Giao opencode (deepseek) phân tích vật liệu</li>
+    </ol>
+  </details>
+</div>
+
+<!-- ======= CHỜ BẠN / LỖI ĐÃ BIẾT ======= -->
+<h2 class="group">Chờ bạn hoặc lỗi đã biết, chưa ai sửa</h2>
+
+<div class="card">
+  <div class="card-head">
+    <div><h3>Sảnh Đông &amp; cầu thang #1/#2</h3><div class="who">phiên cuối: 12/12 · 148/148 test · đã commit <code>c4e5e8d</code></div></div>
+    <span class="badge b-wait">🔴 Chờ bạn</span>
+  </div>
+  <dl>
+    <dt>Tóm tắt</dt><dd>Khung, cột và cầu thang đã khớp ảnh 2273. Phần gạch, màu tường và tấm lam chưa làm vì chưa có quyết định.</dd>
+    <dt>Hướng đã chốt</dt><dd><span class="date">12/12</span>Bậc đầu dời từ u 50,62 ra 51,67 theo số đo ảnh. Cột giữa sảnh giữ nguyên (lần trước trông lệch là do góc máy sai).</dd>
+    <dt>Bước tiếp</dt><dd class="next">Bạn trả lời câu 1–3 ở mục đỏ.</dd>
+    <dt>Nếu… thì</dt><dd>Nếu thấy cột "lệch" lại → kiểm góc máy 2273 trước, đừng sửa cột.</dd>
+  </dl>
+  <details><summary>Dòng thời gian</summary>
+    <ol class="tl">
+      <li><span class="date">12/12 16:06</span>Bỏ ô vàng chặn cửa cầu thang (đã bị một phiên khác làm lại)</li>
+      <li><span class="date">12/12 07:14</span>Đo lại lưới cột, dời bậc đầu</li>
+      <li><span class="date">12/12 05:29</span>Giải lại góc máy 2273, thêm trụ đầu tường bậc</li>
+      <li><span class="date">10/12 11:51</span>Phương án D: một lớp kính, chiếu nghỉ hết nhô</li>
+    </ol>
+  </details>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <div><h3>Mặt ngoài 4 mặt: lỗi đã thấy, chưa sửa</h3><div class="who">phát hiện 8–12/12, không có phiên nào nhận</div></div>
+    <span class="badge b-todo">🟡 Chưa ai làm</span>
+  </div>
+  <dl>
+    <dt>Bước tiếp</dt><dd class="next">Bạn chọn mục nào làm; mục nào không làm thì gạch đi.</dd>
+  </dl>
+  <ul class="check" style="margin-top:8px">
+    <li><input type="checkbox" data-k="f1"><span>NE tầng 6: tấm sàn mái chắn ngang ô tầng 6 (báo cáo <code>ne-f6/report.html</code>, 8/12)</span></li>
+    <li><input type="checkbox" data-k="f2"><span>NE tầng 6: dải đặc chân tầng mỏng và bị lùi vào</span></li>
+    <li><input type="checkbox" data-k="f3"><span>SW: dải ban công 5 gian</span></li>
+    <li><input type="checkbox" data-k="f4"><span>SW: hộp lạ trong ảnh render số 5; khối dầm thòng ở hốc (pocket downstand)</span></li>
+    <li><input type="checkbox" data-k="f5"><span>Cửa sổ chiếu nghỉ thang 1/2; lưới thang 4 tầng 6</span></li>
+    <li><input type="checkbox" data-k="f6"><span>Các chỗ lệch còn lại trong trang <code>walk-f1</code></span></li>
+  </ul>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <div><h3>Cầu thang #3/#4</h3><div class="who">nêu ra 12/12, chờ bạn</div></div>
+    <span class="badge b-wait">🔴 Chờ bạn</span>
+  </div>
+  <dl>
+    <dt>Tóm tắt</dt><dd>Miệng sảnh #3/#4 hẹp hơn #1/#2 vì cột còn nằm giữa miệng. Thực tế 4 thang phải như nhau.</dd>
+    <dt>Bước tiếp</dt><dd class="next">Bạn trả lời câu 7 ở mục đỏ.</dd>
+  </dl>
+  <ul class="check" style="margin-top:8px">
+    <li><input type="checkbox" data-k="s1"><span>Bậc đầu cầu thang nhô ra ("lỗi 3")</span></li>
+    <li><input type="checkbox" data-k="s2"><span>Trụ đứng tự do lệch so với ảnh</span></li>
+  </ul>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <div><h3>Phòng học tầng 2–4</h3><div class="who">bắt đầu 8/12, dừng từ 9/12</div></div>
+    <span class="badge b-wait">🔴 Chờ bạn</span>
+  </div>
+  <dl>
+    <dt>Tóm tắt</dt><dd>Có bản vẽ 2D <code>plan-f234.html</code>. Sau đó cửa sổ mặt SE đổi nên bản vẽ đã cũ. Phần nội thất chưa đụng.</dd>
+    <dt>Bước tiếp</dt><dd class="next">Bạn trả lời câu 4–5 → cập nhật <code>plan-f234.html</code> → mới làm nội thất.</dd>
+  </dl>
+</div>
+
+<!-- ======= DỌN DẸP ======= -->
+<h2 class="group">Dọn dẹp (không gấp)</h2>
+
+<div class="card">
+  <div class="card-head"><h3>Góp ý trên web</h3><span class="badge b-low">⚪ Không gấp</span></div>
+  <ul class="check" style="margin-top:8px">
+    <li><input type="checkbox" data-k="w1"><span>Đổi trạng thái + trả lời 10 góp ý đã sửa trong commit nhưng vẫn ghi <code>in_progress</code>: G-0003 … G-0011, G-0013</span></li>
+    <li><input type="checkbox" data-k="w2"><span>G-0001 "chưa chi tiết": chưa ai đụng tới</span></li>
+  </ul>
+</div>
+
+<div class="card">
+  <div class="card-head"><h3>Dữ liệu &amp; repo</h3><span class="badge b-low">⚪ Không gấp</span></div>
+  <ul class="check" style="margin-top:8px">
+    <li><input type="checkbox" data-k="d1"><span>Tải lại các file tar còn thiếu của bản release dữ liệu</span></li>
+    <li><input type="checkbox" data-k="d2"><span>Lọc ảnh nhỏ ctbconang, ctb-radio; lọc ~16k ảnh gốc tìm ảnh cầu thang</span></li>
+    <li><input type="checkbox" data-k="d3"><span>Xoá nhánh <code>draw-mode</code> (đã gộp vào main)</span></li>
+  </ul>
+</div>
+
+<div class="legend">
+  Mỗi thẻ gồm: <b>Tóm tắt</b> (đang ở đâu) · <b>Hướng đã chốt</b> (quyết định của bạn, có ngày) · <b>Bước tiếp</b> (một việc cụ thể) · <b>Nếu… thì</b> (tình huống dự phòng) · <b>Dòng thời gian</b> (đọc ngược khi cần ngữ cảnh).<br>
+  Quy tắc: agent cập nhật thẻ của mình <b>ngay khi dừng</b>; việc cần bạn luôn chuyển lên mục đỏ.
+</div>
+
+</div>
+<script>
+  const KEY='ctb3d-status-demo';
+  const st=JSON.parse(localStorage.getItem(KEY)||'{}');
+  document.querySelectorAll('input[type=checkbox]').forEach(cb=>{
+    const k=cb.dataset.k; cb.checked=!!st[k];
+    const li=cb.closest('li,.q'); const mark=()=>{ if(li) li.classList.toggle('done',cb.checked); if(li&&li.classList.contains('q')) li.style.opacity=cb.checked?.45:1; };
+    mark();
+    cb.addEventListener('change',()=>{st[k]=cb.checked;localStorage.setItem(KEY,JSON.stringify(st));mark();});
+  });
+</script>
+</body>
+</html>

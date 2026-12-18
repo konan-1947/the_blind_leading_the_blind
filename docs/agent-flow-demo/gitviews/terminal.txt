@@ -1,0 +1,40 @@
+*   28fbe9c (origin/main, origin/HEAD) Merge pull request #94 from konan-1947/aicli/webview-shortcut
+|\  
+| * a976e72 (HEAD -> aicli/webview-shortcuts, origin/aicli/webview-shortcuts) aiCli: workbench short
+* |   ef34f1b Merge pull request #93 from konan-1947/fix/ipc-reconnect-dispose
+|\ \  
+| * | 2f0b185 (origin/fix/ipc-reconnect-dispose, fix/ipc-reconnect-dispose) ipc: dispose the old ren
+|/ /  
+* |   d9b5261 Merge pull request #92 from konan-1947/aicli/ui-polish
+|\ \  
+| * | 430b03d (origin/aicli/ui-polish, aicli/ui-polish) aiCli: say where a session outside this wind
+| * | 2f599fd aiCli: open the empty window terminal on the first use of the page
+| * | 5fddf59 aiCli: the "+" on the tab strip background, no square around it
+|/ /  
+* |   41bbc3e (tag: v0.0.1) Merge pull request #91 from konan-1947/fix/watcher-exclude-ts-watch-even
+|\ \  
+| * | 7a67cdb (origin/fix/watcher-exclude-ts-watch-events, fix/watcher-exclude-ts-watch-events) file
+|/ /  
+* |   010b1bf Merge pull request #90 from konan-1947/fix/aicli-lazy-watcher-missed-diffs
+|\ \  
+| * | a69d23e (origin/fix/aicli-lazy-watcher-missed-diffs, pr90, fix/aicli-lazy-watcher-missed-diffs
+| * | 41d60fa aiCli: treat git stash as a git operation
+| * | 72acebd aiCli: start the workspace watcher when a terminal runs an agent command line
+| * | 959bbcd aiCli: never lose an outside write made before the watcher started
+* | |   db98efb Merge pull request #89 from konan-1947/fix/editor-tabs-vanish-after-git
+|\ \ \  
+| |/ /  
+|/| |   
+| * | d72c36c (origin/fix/editor-tabs-vanish-after-git, pr89, fix/editor-tabs-vanish-after-git) aiCl
+|/ /  
+* |   9db18df Merge pull request #88 from konan-1947/perf/drop-mermaid-extension
+|\ \  
+| * | 3def6b8 (origin/perf/drop-mermaid-extension, perf/drop-mermaid-extension) Remove the built-in 
+| * | d87fa7d Render Mermaid files in a native preview webview
+|/ /  
+* |   b2a22f5 Merge pull request #87 from konan-1947/perf/aicli-runtime
+|\ \  
+| * \   8d3d933 (origin/perf/aicli-runtime, perf/aicli-runtime) Merge remote-tracking branch 'origin
+| |\ \  
+| |/ /  
+|/| |   
