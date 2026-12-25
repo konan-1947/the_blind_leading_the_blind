@@ -198,6 +198,18 @@ suite('AiCli work map widget', () => {
 		assert.deepStrictEqual(note(setup({ state: { projectName: 'p', map: { goals: [goals[0]], journal: [] }, conversations: new Map() } })), [[TEXT.noMap], 4, true]);
 	});
 
+	test('everything finished: a note in place of the goals, until "all" is chosen', () => {
+		const full = fullState();
+		const t = setup({ state: { ...full, map: { ...full.map, goals: goals.map(g => g.id === 'root' ? g : { ...g, status: 'confirmed' }) } } });
+		const seen = () => [t.all('.wm-row').map(el => el.dataset.row), t.all('.wm-note').map(el => el.textContent)];
+		assert.deepStrictEqual(seen(), [['root'], [TEXT.allFinished]]);
+		// The session at work there is still reachable
+		assert.deepStrictEqual(t.listed('hidden'), ['chat-1']);
+		t.click(t.all('[data-level="all"]')[0]);
+		assert.deepStrictEqual(t.all('.wm-note').length, 0);
+		assert.ok(t.all('.wm-row').length > 5);
+	});
+
 	/** A branch of 60 goals in a view of 400px, scrolled into its middle */
 	async function scrolled() {
 		const state = (status: (i: number) => IWorkMapGoal['status']): IWorkMapState => ({

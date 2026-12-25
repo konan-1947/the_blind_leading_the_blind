@@ -37,9 +37,20 @@ suite('AiCli work map model', () => {
 		journal: [line(1, 'a', 10), line(2, 'b', 24), line(3, 'a', 25), line(4, 'c', 1)],
 	};
 
-	test('level "open": the most pressing first, finished goals behind one row', () => {
-		assert.deepStrictEqual(outline(rowsOf(map)), ['root', '.big', '..ask', '..todo', '..big/*finished', `.${FINISHED_GOALS}`]);
-		assert.deepStrictEqual(outline(rowsOf(map, { finished: new Set(['big']), folded: new Map([[FINISHED_GOALS, false]]) })),
+	test('level "open": the most pressing first, nothing finished', () => {
+		assert.deepStrictEqual(outline(rowsOf(map)), ['root', '.big', '..ask', '..todo']);
+		// Not even what was unfolded at another level
+		const unfolded = { finished: new Set(['big']), folded: new Map([[FINISHED_GOALS, false]]) };
+		assert.deepStrictEqual(outline(rowsOf(map, unfolded)), ['root', '.big', '..ask', '..todo']);
+		// A single finished one is no exception
+		assert.deepStrictEqual(outline(rowsOf({ ...map, goals: map.goals.filter(g => g.id !== 'done2') })), ['root', '.big', '..ask', '..todo']);
+		assert.deepStrictEqual(outline(rowsOf({ ...map, goals: map.goals.filter(g => g.id !== 'ask' && g.id !== 'todo').map(g => g.id === 'big' ? { ...g, status: 'confirmed' } : g) })), ['root']);
+	});
+
+	test('level "goals": finished goals behind one row, in a branch the user unfolds too', () => {
+		const folded = new Map([['big', false], [FINISHED_GOALS, false]]);
+		assert.deepStrictEqual(outline(rowsOf(map, { level: 'goals', folded: new Map([['big', false]]) })), ['root', '.big', '..ask', '..todo', '..big/*finished', `.${FINISHED_GOALS}`]);
+		assert.deepStrictEqual(outline(rowsOf(map, { level: 'goals', finished: new Set(['big']), folded })),
 			['root', '.big', '..ask', '..todo', '..big/*finished', '..done1', '..done2', `.${FINISHED_GOALS}`, '..old']);
 	});
 
@@ -55,8 +66,8 @@ suite('AiCli work map model', () => {
 	});
 
 	test('an open text stays when its goal is finished meanwhile', () => {
-		assert.deepStrictEqual(outline(rowsOf(map, { expanded: 'done1' })), ['root', '.big', '..ask', '..todo', '..done1', '..done1#text', '..done2', `.${FINISHED_GOALS}`]);
-		assert.deepStrictEqual(outline(rowsOf(map, { expanded: 'old' })), ['root', '.big', '..ask', '..todo', '..big/*finished', '.old', '.old#text']);
+		assert.deepStrictEqual(outline(rowsOf(map, { expanded: 'done1' })), ['root', '.big', '..ask', '..todo', '..done1', '..done1#text']);
+		assert.deepStrictEqual(outline(rowsOf(map, { expanded: 'old' })), ['root', '.big', '..ask', '..todo', '.old', '.old#text']);
 	});
 
 	test('a parent is as pressing as what is under it; finished keeps its own status', () => {
