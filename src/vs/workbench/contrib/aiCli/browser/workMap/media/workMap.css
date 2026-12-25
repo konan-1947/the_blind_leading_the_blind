@@ -136,9 +136,9 @@
 .monaco-workbench .aicli-work-map .wm-new:hover { border-color: var(--wm-muted); background: color-mix(in srgb, var(--wm-fg) 5%, transparent); color: var(--wm-fg); }
 .monaco-workbench .aicli-work-map .wm-new:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 
-/* An open session: a strip at its edge and a word, the one being read stronger */
-.monaco-workbench .aicli-work-map .ss-row.open { box-shadow: inset 2px 0 var(--wm-control); }
-.monaco-workbench .aicli-work-map .ss-row.open.current { box-shadow: inset 4px 0 var(--wm-strong); background: var(--ss-fg-12); }
+/* An open session: a thin edge all around and a word, the one being read stronger */
+.monaco-workbench .aicli-work-map .ss-row.open { box-shadow: inset 0 0 0 1px var(--wm-control); }
+.monaco-workbench .aicli-work-map .ss-row.open.current { box-shadow: inset 0 0 0 1.5px var(--wm-strong); background: var(--ss-fg-12); }
 .monaco-workbench .aicli-work-map .ss-row.open .ss-doing { padding-right: 68px; }
 .monaco-workbench .aicli-work-map .wm-tag { position: absolute; top: 26px; right: 8px; color: var(--wm-muted); font-size: 11px; line-height: 16px; white-space: nowrap; }
 .monaco-workbench .aicli-work-map .ss-row.current > .wm-tag { color: var(--wm-strong); font-weight: 600; }
@@ -201,7 +201,7 @@
 .monaco-workbench .aicli-work-map .wm-counts { flex: none; display: inline-flex; align-items: center; gap: 5px; color: var(--wm-muted); font-size: 11px; }
 .monaco-workbench .aicli-work-map .wm-counts b { display: inline-flex; align-items: center; gap: 2px; color: var(--wm-strong); }
 /* The room the connector is drawn in: from the end of the name to the cards */
-.monaco-workbench .aicli-work-map .wm-line { flex: 1 1 0; min-width: 22px; height: 0; }
+.monaco-workbench .aicli-work-map .wm-line { flex: 1 1 0; min-width: 30px; height: 0; }
 
 .monaco-workbench .aicli-work-map .wm-cards { flex: none; width: var(--wm-cards); min-width: 0; padding: 0 10px 0 24px; }
 .monaco-workbench .aicli-work-map .wm-cards .ss-row { margin: 3px 0; }

@@ -387,6 +387,25 @@ function linkRepeated(rows: readonly WorkMapRow[], homeOf: ReadonlyMap<string, s
 	});
 }
 
+/**
+ * The lanes of the lines that run up or down to a card, 0 the nearest to the cards. One that ends at a card
+ * is nearer than those that only pass it: they are crossed first, apart from where the line ends.
+ * @param links from `top` to `bottom`, to the card at `y`
+ */
+export function linkLanes(links: readonly { readonly y: number; readonly top: number; readonly bottom: number }[], max: number): number[] {
+	const lanes = new Map<number, number>();
+	const left = new Set(links.keys());
+	const passes = (i: number) => [...left].filter(other => other !== i && links[other].y > links[i].top && links[other].y < links[i].bottom).length;
+	const length = (i: number) => links[i].bottom - links[i].top;
+	while (left.size) {
+		const [next] = [...left].sort((a, b) => passes(a) - passes(b) || length(a) - length(b));
+		const beside = [...lanes].filter(([other]) => links[other].bottom >= links[next].top && links[other].top <= links[next].bottom);
+		lanes.set(next, Math.min(max - 1, Math.max(-1, ...beside.map(([, lane]) => lane)) + 1));
+		left.delete(next);
+	}
+	return links.map((_, i) => lanes.get(i)!);
+}
+
 /** Neighbouring rows with the same single session share the card of the first */
 function shareCards(rows: readonly WorkMapRow[]): WorkMapRow[] {
 	let first: IWorkMapGoalRow | IWorkMapApproachRow | undefined;

@@ -14,7 +14,7 @@ import { IWorkspaceContextService, WorkbenchState } from '../../../../../platfor
 import { WORK_MAP_APPROACH_STATUSES, WORK_MAP_ROOT, WORK_MAP_UNSORTED, WorkMapStatus } from '../../../../../platform/aiCli/common/workMap.js';
 import { AiCliSetting } from '../../common/aiCliConfiguration.js';
 import { IPageSessionRow } from '../../common/sessionRows.js';
-import { cardOfConversation, closedConversation, closedOffTheMap, closedSessionRows, FINISHED_GOALS, foldedByLevel, isPastApproach, isRecentlyClosed, openSessionRows, IWorkMapApproachRow, IWorkMapFolding, IWorkMapGoalRow, IWorkMapNode, visitGoals, WORK_MAP_DAYS, WorkMapColumns, WorkMapDays, WorkMapLevel, WorkMapRow, workMapRows, WorkMapSessions, workMapTree } from '../../common/workMapModel.js';
+import { cardOfConversation, closedConversation, closedOffTheMap, closedSessionRows, FINISHED_GOALS, foldedByLevel, isPastApproach, isRecentlyClosed, linkLanes, openSessionRows, IWorkMapApproachRow, IWorkMapFolding, IWorkMapGoalRow, IWorkMapNode, visitGoals, WORK_MAP_DAYS, WorkMapColumns, WorkMapDays, WorkMapLevel, WorkMapRow, workMapRows, WorkMapSessions, workMapTree } from '../../common/workMapModel.js';
 import { IAiCliWorkMapService, IWorkMapState } from '../../common/workMapService.js';
 import { NEW_CLAUDE_UI_COMMAND_ID } from '../agentArea/agentTerminals.js';
 import { SessionCards, sessionRowName } from '../agentArea/sessionCards.js';
@@ -41,7 +41,7 @@ const APPROACH_HEIGHT = 40;
 const SMALL_ROW_HEIGHT = 32;
 /** Lines to cards at other rows, side by side in the gap before the cards */
 const MAX_LINK_LANES = 3;
-const LINK_LANE_WIDTH = 9;
+const LINK_LANE_WIDTH = 13;
 /** The radius of the bow in which a line from a row passes over them */
 const HOP = 5;
 
@@ -100,14 +100,14 @@ interface ILink {
 
 /** The bow of a line at `y` over the links it only crosses; over neighbouring ones in one go */
 function over(links: readonly ILink[], y: number, left: number, right: number, row?: string): string {
-	const crossed = links.filter(link => link.laneX > left && link.laneX < right && link.top < y && link.bottom > y && (row === undefined || link.target !== row && !link.from.has(row)))
+	const crossed = links.filter(link => link.laneX > left && link.laneX < right && link.top < y && link.bottom > y && (row === undefined || !(link.target === row && link.isFirst) && !link.from.has(row)))
 		.map(link => link.laneX).sort((a, b) => a - b);
 	let d = '';
 	crossed.forEach((x, i) => {
-		if (!(crossed[i - 1] > x - 2 * HOP)) {
+		if (!(crossed[i - 1] >= x - LINK_LANE_WIDTH)) {
 			d += `H${x - HOP}A${HOP} ${HOP} 0 0 1 ${x} ${y - HOP}`;
 		}
-		if (!(crossed[i + 1] < x + 2 * HOP)) {
+		if (!(crossed[i + 1] <= x + LINK_LANE_WIDTH)) {
 			d += `H${x}A${HOP} ${HOP} 0 0 1 ${x + HOP} ${y}`;
 		}
 	});
@@ -975,22 +975,16 @@ export class WorkMapWidget extends Disposable {
 				found.set(key, { key, target, from: new Set([row.key]), laneX: 0, x: card.left - base.left, y, isFirst });
 			}
 		}
-		// Side by side where several go past the same rows, as far as there is room
-		const lanes: { top: number; bottom: number }[][] = [];
-		return [...found.values()].map(link => {
+		const links = [...found.values()].map(link => {
 			const ys = [link.y, ...[...link.from].map(key => middle.get(key)!.y)];
-			const span = { top: Math.min(...ys), bottom: Math.max(...ys) };
-			let lane = lanes.findIndex(taken => taken.every(other => other.bottom < span.top || other.top > span.bottom));
-			if (lane < 0) {
-				lane = lanes.length < MAX_LINK_LANES ? lanes.push([]) - 1 : MAX_LINK_LANES - 1;
-			}
-			lanes[lane].push(span);
-			return { ...link, ...span, laneX: link.x - 23 - lane * LINK_LANE_WIDTH };
+			return { ...link, top: Math.min(...ys), bottom: Math.max(...ys) };
 		});
+		const lanes = linkLanes(links, MAX_LINK_LANES);
+		return links.map((link, i) => ({ ...link, laneX: link.x - 23 - lanes[i] * LINK_LANE_WIDTH }));
 	}
 
 	private linkPath({ key, from, laneX, x, y, isFirst }: ILink, middle: Map<string, { y: number; lineX: number | undefined }>, links: readonly ILink[]): SVGElement {
-		const bend = LINK_LANE_WIDTH - HOP;
+		const bend = 5;
 		let d = '';
 		for (const source of from) {
 			const { y: fromY, lineX } = middle.get(source)!;

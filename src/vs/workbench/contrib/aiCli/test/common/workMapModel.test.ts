@@ -6,7 +6,7 @@
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { IWorkMapApproach, IWorkMapGoal, IWorkMapLine, IWorkMapSnapshot } from '../../../../../platform/aiCli/common/workMap.js';
-import { closedSessionRows, FINISHED_GOALS, isRecentlyClosed, IWorkMapFolding, openSessionRows, WorkMapRow, workMapRows, WorkMapSessions, workMapTree } from '../../common/workMapModel.js';
+import { closedSessionRows, FINISHED_GOALS, isRecentlyClosed, IWorkMapFolding, linkLanes, openSessionRows, WorkMapRow, workMapRows, WorkMapSessions, workMapTree } from '../../common/workMapModel.js';
 import { IWorkMapConversation } from '../../common/workMapService.js';
 
 const NOW = Date.parse('2026-12-25T10:00:00.000Z');
@@ -79,6 +79,15 @@ suite('AiCli work map model', () => {
 		// A line at many goals says little: what was done before counts
 		const tidied = { goals: ['a1', 'a2', 'a3', 'a4', 'a5', 'a6'].map(id => goal(id, 'root', 'todo', id === 'a4' ? [1, 2] : [2])).concat(goal('root', undefined, 'doing')), journal: [line(1, 'a', 1), line(2, 'a', 2)] };
 		assert.strictEqual(new WorkMapSessions(tidied, id => id).home('a', () => 1), 'a4');
+	});
+
+	test('a line that ends at a card is nearer to the cards than one that only passes', () => {
+		const passing = { y: 10, top: 10, bottom: 500 }, ending = { y: 200, top: 50, bottom: 200 }, apart = { y: 900, top: 600, bottom: 900 };
+		assert.deepStrictEqual(linkLanes([passing, ending, apart], 3), [1, 0, 0]);
+		assert.deepStrictEqual(linkLanes([ending, passing, apart], 3), [0, 1, 0]);
+		// Also when that one is the longer
+		assert.deepStrictEqual(linkLanes([{ y: 100, top: 50, bottom: 150 }, { y: 120, top: 120, bottom: 900 }], 3), [1, 0]);
+		assert.deepStrictEqual(linkLanes([passing, passing, passing, passing], 3), [0, 1, 2, 2]);
 	});
 
 	test('levels "goals" and "all", and what a folded branch counts', () => {
