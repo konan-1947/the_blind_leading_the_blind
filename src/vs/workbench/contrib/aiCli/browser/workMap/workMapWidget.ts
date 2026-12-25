@@ -430,8 +430,9 @@ export class WorkMapWidget extends Disposable {
 		if (showTree) {
 			this.drawTree();
 		}
-		place(this.list, [...lists, ...showTree ? [this.tree] : []]);
-		this.forgetUnused(lists);
+		const below = showTree && this.level === 'open' && this.node?.kids.every(kid => kid.finished) ? [this.note('all-finished', TEXT.allFinished)] : [];
+		place(this.list, [...lists, ...showTree ? [this.tree] : [], ...below]);
+		this.forgetUnused([...lists, ...below]);
 		this.setCurrent(this.current);
 		this.drawLines();
 		keep();

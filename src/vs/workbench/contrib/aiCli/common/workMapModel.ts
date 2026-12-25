@@ -14,7 +14,7 @@ import { IWorkMapState } from './workMapService.js';
 
 /** Which columns are shown; at least one is */
 export type WorkMapColumns = 'both' | 'goals' | 'sessions';
-/** How much of the tree is unfolded: only the big goals, what is not finished, everything */
+/** How much of the tree is shown: only the big goals, only what is not finished, everything */
 export type WorkMapLevel = 'goals' | 'open' | 'all';
 /** Finished work of the last days; 0: all of it */
 export const WORK_MAP_DAYS = [3, 7, 0] as const;
@@ -287,7 +287,7 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 			const read = open ? [] : finished.filter(holdsExpanded);
 			ordered(node.kids.filter(kid => !kid.finished || read.includes(kid))).forEach(kid => add(kid, depth + 1, goal.id));
 			const rest = finished.filter(kid => !read.includes(kid));
-			if (rest.length) {
+			if (rest.length && folding.level !== 'open') {
 				rows.push({ type: 'finishedGoals', key: FINISHED_GOALS, depth: depth + 1, parent: goal.id, count: rest.length, open });
 				if (open) {
 					ordered(rest).forEach(kid => add(kid, depth + 2, FINISHED_GOALS));
@@ -296,11 +296,11 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 			return;
 		}
 		const kids = ordered(node.kids);
-		const open = folding.finished.has(goal.id);
+		const open = folding.level !== 'open' && folding.finished.has(goal.id);
 		const finished = kids.filter(kid => kid.finished && (open || !holdsExpanded(kid)));
-		const group = folding.level !== 'all' && !node.finished && finished.length > 1;
+		const group = !node.finished && (folding.level === 'open' || folding.level === 'goals' && finished.length > 1);
 		kids.filter(kid => !group || !finished.includes(kid)).forEach(kid => add(kid, depth + 1, goal.id));
-		if (group) {
+		if (group && folding.level !== 'open') {
 			rows.push({ type: 'finished', key: `${goal.id}/*finished`, depth: depth + 1, parent: goal.id, goal: goal.id, count: finished.length, open });
 			if (open) {
 				finished.forEach(kid => add(kid, depth + 1, goal.id));

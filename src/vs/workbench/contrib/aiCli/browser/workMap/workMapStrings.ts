@@ -31,7 +31,7 @@ export const APPROACH_WORD: Record<WorkMapApproachStatus, string> = {
 
 export const LEVELS: readonly { readonly level: WorkMapLevel; readonly label: string; readonly title: string }[] = [
 	{ level: 'goals', label: localize('aiCli.workMap.levelGoals', "Mục tiêu"), title: localize('aiCli.workMap.levelGoalsTitle', "Chỉ hiện các mục tiêu lớn") },
-	{ level: 'open', label: localize('aiCli.workMap.levelOpen', "Chưa xong"), title: localize('aiCli.workMap.levelOpenTitle', "Hiện việc chưa xong; việc đã xong gộp một dòng") },
+	{ level: 'open', label: localize('aiCli.workMap.levelOpen', "Chưa xong"), title: localize('aiCli.workMap.levelOpenTitle', "Chỉ hiện việc chưa xong; việc đã xong nằm ở mức “Toàn bộ”") },
 	{ level: 'all', label: localize('aiCli.workMap.levelAll', "Toàn bộ"), title: localize('aiCli.workMap.levelAllTitle', "Hiện mọi việc và mọi hướng đã thử") },
 ];
 
@@ -57,7 +57,7 @@ export const TEXT = {
 	untitled: localize('aiCli.workMap.untitled', "(chưa có tên)"),
 	unsorted: localize('aiCli.workMap.unsorted', "Chưa xếp vào đâu"),
 	notInMap: localize('aiCli.workMap.notInMap', "Chưa vào cây: agent sẽ gắn vào việc khi có kết quả"),
-	notShown: localize('aiCli.workMap.notShown', "Đang mở, nằm trong phần cây đang gấp"),
+	notShown: localize('aiCli.workMap.notShown', "Đang mở, thuộc việc đang ẩn trên cây"),
 	noButton: localize('aiCli.workMap.noButton', "Đang mở, không có nút trên cây"),
 	openSessions: localize('aiCli.workMap.openSessions', "Đang mở"),
 	closedRecently: localize('aiCli.workMap.closedRecently', "Đã đóng, trong 7 ngày qua"),
@@ -67,6 +67,7 @@ export const TEXT = {
 	loading: localize('aiCli.workMap.loading', "Đang đọc cây tiến độ…"),
 	notRead: localize('aiCli.workMap.notRead', "Không đọc được cây tiến độ. App sẽ thử đọc lại khi có thay đổi. Các session vẫn dùng được như thường."),
 	noMap: localize('aiCli.workMap.noMap', "Chưa có cây tiến độ. Bạn cứ làm việc với Claude như thường: agent tự ghi các việc và kết quả vào đây, bạn không phải nhập gì."),
+	allFinished: localize('aiCli.workMap.allFinished', "Không còn việc nào chưa xong. Bấm “Toàn bộ” để xem lại các việc đã xong."),
 	fold: localize('aiCli.workMap.fold', "Đóng nhánh"),
 	unfold: localize('aiCli.workMap.unfold', "Mở nhánh"),
 	lessSessions: localize('aiCli.workMap.lessSessions', "▴ thu lại"),
