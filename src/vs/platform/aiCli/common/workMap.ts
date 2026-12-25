@@ -137,3 +137,22 @@ export interface IWorkMapStore {
 	update(update: IWorkMapUpdate, session: IWorkMapSession): Promise<string>;
 	snapshot(): Promise<IWorkMapSnapshot>;
 }
+
+/** What the transcript of a conversation says. */
+export interface IWorkMapTranscript {
+	readonly sessionId: string;
+	readonly title?: string;
+	/** Epoch ms; undefined when there is no transcript (any more) */
+	readonly startedAt?: number;
+	readonly lastActivityAt?: number;
+	/** A chat of the folder can resume it: Claude Code only looks in the folder's own transcripts */
+	readonly canResume: boolean;
+}
+
+/** The work map of the project a folder belongs to. */
+export interface IWorkMapOfFolder {
+	readonly projectName: string;
+	readonly map: IWorkMapSnapshot;
+	/** The conversations of the journal and those asked for */
+	readonly conversations: readonly IWorkMapTranscript[];
+}

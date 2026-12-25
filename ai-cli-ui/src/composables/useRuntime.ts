@@ -170,8 +170,9 @@ export function useRuntime(): RuntimeInstance {
               void fork.send(prompt).catch((e) => console.warn('[runtime] fork prompt failed', e));
             }
           }
-        } else if (previous) {
-          sessionStore.setActiveSession(previous);
+        } else {
+          // Only the newest conversations were listed; reading the whole history to find an older one is too heavy
+          sessionStore.setActiveSession(previous ?? sessionStore.addConversation(resumeId, bootstrap?.resumeTitle));
         }
       }
       if (!disposed && !sessionStore.activeSession()) {

@@ -1,0 +1,103 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+import assert from 'assert';
+import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
+import { IWorkMapApproach, IWorkMapGoal, IWorkMapLine, IWorkMapSnapshot } from '../../../../../platform/aiCli/common/workMap.js';
+import { closedSessionRows, FINISHED_GOALS, isRecentlyClosed, IWorkMapFolding, openSessionRows, WorkMapRow, workMapRows, WorkMapSessions, workMapTree } from '../../common/workMapModel.js';
+import { IWorkMapConversation } from '../../common/workMapService.js';
+
+const NOW = Date.parse('2026-12-25T10:00:00.000Z');
+
+const goal = (id: string, parent: string | undefined, status: IWorkMapGoal['status'], lines: number[] = [], approaches: IWorkMapApproach[] = []): IWorkMapGoal =>
+	({ id, parent, title: id.toUpperCase(), status, note: '', approaches, lines });
+const approach = (id: string, status: IWorkMapApproach['status'], lines: number[] = []): IWorkMapApproach =>
+	({ id, title: id, status, reason: '', quote: '', replacedBy: '', lines });
+const line = (n: number, sessionId: string, day = 25): IWorkMapLine =>
+	({ line: n, at: `2026-12-${String(day).padStart(2, '0')}T0${n % 10}:00:00.000Z`, sessionId, goal: `goal ${n}`, result: '', outcome: 'done', remaining: '' });
+const folding = (over: Partial<IWorkMapFolding> = {}): IWorkMapFolding =>
+	({ level: 'open', days: 0, folded: new Map(), approaches: new Map(), finished: new Set(), dropped: new Set(), sessions: new Set(), expanded: undefined, ...over });
+
+function rowsOf(map: IWorkMapSnapshot, over: Partial<IWorkMapFolding> = {}, open: string[] = []): WorkMapRow[] {
+	return workMapRows(workMapTree(map)!, folding(over), new WorkMapSessions(map, id => id), card => open.includes(card), NOW);
+}
+const outline = (rows: readonly WorkMapRow[]) => rows.map(row => `${'.'.repeat(row.depth)}${row.key}`);
+
+suite('AiCli work map model', () => {
+	ensureNoDisposablesAreLeakedInTestSuite();
+
+	const map: IWorkMapSnapshot = {
+		goals: [
+			goal('root', undefined, 'doing'), goal('unsorted', 'root', 'unknown'),
+			goal('big', 'root', 'doing'), goal('todo', 'big', 'todo'), goal('done1', 'big', 'merged', [1]), goal('done2', 'big', 'dropped', [2]), goal('ask', 'big', 'needs_user', [3]),
+			goal('old', 'root', 'merged'), goal('old1', 'old', 'confirmed', [4]),
+		],
+		journal: [line(1, 'a', 10), line(2, 'b', 24), line(3, 'a', 25), line(4, 'c', 1)],
+	};
+
+	test('level "open": the most pressing first, finished goals behind one row', () => {
+		assert.deepStrictEqual(outline(rowsOf(map)), ['root', '.big', '..ask', '..todo', '..big/*finished', `.${FINISHED_GOALS}`]);
+		assert.deepStrictEqual(outline(rowsOf(map, { finished: new Set(['big']), folded: new Map([[FINISHED_GOALS, false]]) })),
+			['root', '.big', '..ask', '..todo', '..big/*finished', '..done1', '..done2', `.${FINISHED_GOALS}`, '..old']);
+	});
+
+	test('levels "goals" and "all", and what a folded branch counts', () => {
+		const goals = rowsOf(map, { level: 'goals' }, ['a']);
+		assert.deepStrictEqual(outline(goals), ['root', '.big', `.${FINISHED_GOALS}`]);
+		assert.deepStrictEqual(goals[1].type === 'goal' && goals[1].counts, { done: 2, total: 4, needsUser: 1, open: true });
+		assert.deepStrictEqual(outline(rowsOf(map, { level: 'all' })), ['root', '.big', '..ask', '..todo', '..done1', '..done2', `.${FINISHED_GOALS}`, '..old', '...old1']);
+	});
+
+	test('the days filter hides older finished work only', () => {
+		assert.deepStrictEqual(outline(rowsOf(map, { level: 'all', days: 3 })), ['root', '.big', '..ask', '..todo', '..done2', `.${FINISHED_GOALS}`]);
+	});
+
+	test('an open text stays when its goal is finished meanwhile', () => {
+		assert.deepStrictEqual(outline(rowsOf(map, { expanded: 'done1' })), ['root', '.big', '..ask', '..todo', '..done1', '..done1#text', '..done2', `.${FINISHED_GOALS}`]);
+		assert.deepStrictEqual(outline(rowsOf(map, { expanded: 'old' })), ['root', '.big', '..ask', '..todo', '..big/*finished', '.old', '.old#text']);
+	});
+
+	test('a parent is as pressing as what is under it; finished keeps its own status', () => {
+		const tree = workMapTree(map)!;
+		assert.deepStrictEqual(tree.kids.map(kid => [kid.goal.id, kid.status, kid.finished]), [['big', 'needs_user', false], ['old', 'merged', true]]);
+		// Nothing recorded yet, and a goal whose parent is missing
+		assert.strictEqual(workMapTree({ goals: [goal('root', undefined, 'doing'), goal('unsorted', 'root', 'unknown')], journal: [] }), undefined);
+		assert.deepStrictEqual(workMapTree({ goals: [goal('root', undefined, 'doing'), goal('lost', 'gone', 'todo')], journal: [] })!.kids.map(kid => kid.goal.id), ['lost']);
+	});
+
+	test('approaches: past ones first, many behind one row, one alone has no rows', () => {
+		const approaches = [approach('use', 'chosen'), approach('x1', 'rejected'), approach('x2', 'replaced'), approach('x3', 'rejected'), approach('x4', 'rejected'), approach('ask', 'agent_dropped')];
+		const several: IWorkMapSnapshot = { goals: [goal('root', undefined, 'doing'), goal('g', 'root', 'doing', [], approaches), goal('one', 'root', 'doing', [], [approach('only', 'trying')])], journal: [] };
+		const open = { approaches: new Map([['g', true], ['one', true]]) };
+		const rows = rowsOf(several, open);
+		assert.deepStrictEqual(outline(rows), ['root', '.g', '..g/*dropped', '..g/x3', '..g/x4', '..g/use', '..g/ask', '.one']);
+		assert.deepStrictEqual(rows.flatMap(row => row.type === 'approach' ? [row.number] : []), [4, 5, 1, 6]);
+		assert.deepStrictEqual(rows.flatMap(row => row.type === 'goal' ? [[row.approaches.length, row.approach?.id]] : []), [[0, undefined], [6, undefined], [0, 'only']]);
+		assert.deepStrictEqual(outline(rowsOf(several, { ...open, dropped: new Set(['g']), expanded: 'g/use' })), ['root', '.g', '..g/*dropped', '..g/x1', '..g/x2', '..g/x3', '..g/x4', '..g/use', '..g/use#text', '..g/ask', '.one']);
+	});
+
+	test('the main session is the one that worked on this goal, not the one that touched all', () => {
+		const shared: IWorkMapSnapshot = {
+			goals: [goal('root', undefined, 'doing'), goal('x', 'root', 'doing', [1, 2]), goal('y', 'root', 'doing', [1]), goal('z', 'root', 'doing', [1])],
+			journal: [line(1, 'commits'), line(2, 'works')],
+		};
+		assert.deepStrictEqual(new WorkMapSessions(shared, id => id).of([1, 2]), ['works', 'commits']);
+		const rows = rowsOf(shared, { sessions: new Set(['x']) });
+		// y and z are neighbours with the same single session: one card
+		assert.deepStrictEqual(rows.flatMap(row => row.type === 'goal' ? [[row.key, row.cards.join(), row.more, row.sharedWith]] : []),
+			[['root', '', 0, undefined], ['x', 'works,commits', 1, undefined], ['y', 'commits', 0, undefined], ['z', 'commits', 0, 'y']]);
+	});
+
+	test('the cards of open and closed conversations', () => {
+		const conversation = (sessionId: string, extra: Partial<IWorkMapConversation>): [string, IWorkMapConversation] =>
+			[sessionId, { sessionId, title: undefined, startedAt: undefined, lastActivityAt: undefined, rowKey: undefined, canOpen: false, ...extra }];
+		const state = { projectName: 'p', map, conversations: new Map([conversation('a', { rowKey: 'chat', title: 'A long title of twenty-six' }), conversation('b', { title: 'B', lastActivityAt: NOW }), conversation('c', { rowKey: 'gone' })]) };
+		const closed = closedSessionRows(state, new Set(['chat']), '-');
+		assert.deepStrictEqual(closed.map(row => [row.key, row.label, row.activity, isRecentlyClosed(row, NOW)]), [['closed:b', 'B', 'goal 2', true], ['closed:c', '-', 'goal 4', false]]);
+		const row = { key: 'chat', tabId: 'chat', kind: 'claude', label: 'A long title of twenty-s…', state: 'idle', since: 0, activity: '', subagents: [], history: [] };
+		assert.deepStrictEqual(openSessionRows(state, [row]).map(r => [r.label, r.activity]), [['A long title of twenty-six', 'goal 3']]);
+		assert.deepStrictEqual(openSessionRows(state, [{ ...row, label: 'Mine', activity: 'busy' }]).map(r => [r.label, r.activity]), [['Mine', 'busy']]);
+	});
+});

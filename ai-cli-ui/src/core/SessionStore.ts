@@ -4,6 +4,7 @@ import type { ConnectionManager } from './ConnectionManager';
 import { Session, type SessionContext, type SessionOptions } from './Session';
 import type { PermissionRequest } from './PermissionRequest';
 import type { SessionSummary } from './types';
+import { reportedTitle } from '../composables/useTabTitle';
 
 const LIST_SESSIONS_TIMEOUT_MS = 15_000;
 /** Reading every transcript of a big project takes a while */
@@ -71,11 +72,12 @@ export class SessionStore {
     this.effectCleanups.push(
       effect(() => {
         const session = this.activeSession();
-        // Same fallback as the host's CLAUDE_TITLE_FALLBACK (terminalSessions.ts)
-        const defaultTitle = 'Claude Code';
 
         if (!session) {
-          this.context.renameTab?.(defaultTitle);
+          // A conversation to resume is still loading: the host has its title
+          if (!window.UIC_BOOTSTRAP?.resume) {
+            this.context.renameTab?.(reportedTitle(undefined));
+          }
           return;
         }
 
@@ -98,9 +100,7 @@ export class SessionStore {
           // Not needed in a Claude UI tab: the host keeps the session id for restore.
         }
 
-        const summary = session.summary();
-        const title = summary && summary.length > 25 ? `${summary.slice(0, 24)}…` : summary;
-        this.context.renameTab?.(title || defaultTitle);
+        this.context.renameTab?.(reportedTitle(session.summary()));
       })
     );
 
@@ -301,6 +301,19 @@ export class SessionStore {
     this.openConflict(undefined);
     this.activeSession(fork);
     return fork;
+  }
+
+  /** Lists conversation `sessionId` by its id alone; it becomes a new conversation if it has no transcript */
+  addConversation(sessionId: string, summary: string | undefined): Session {
+    const session = Session.fromServer(
+      { id: sessionId, summary, lastModified: Date.now() } as SessionSummary,
+      () => this.getConnection(),
+      this.context
+    );
+    session.mayHaveNoTranscript = true;
+    this.attachPermissionListener(session);
+    this.sessions([session, ...this.sessions()]);
+    return session;
   }
 
   dispose(): void {

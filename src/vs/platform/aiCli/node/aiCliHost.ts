@@ -28,6 +28,8 @@ import { nameClaudeSession } from './claude/claudeSessionTitle.js';
 import { recapClaudeSession } from './claude/claudeRecap.js';
 import { IAiCliFontInstallResult, IAiCliInstallableFont } from '../common/fonts.js';
 import { installFont } from './fontInstaller.js';
+import { IWorkMapOfFolder } from '../common/workMap.js';
+import { WorkMapFollower } from './workMap/workMapFollower.js';
 
 export class AiCliHost extends Disposable implements IAiCliHost {
 
@@ -170,6 +172,22 @@ export class AiCliHost extends Disposable implements IAiCliHost {
 
 	installFont(font: IAiCliInstallableFont): Promise<IAiCliFontInstallResult> {
 		return installFont(font, message => this._onFontInstallProgress.fire(message));
+	}
+
+	private readonly _onDidChangeWorkMap = this._register(new Emitter<void>());
+	readonly onDidChangeWorkMap: Event<void> = this._onDidChangeWorkMap.event;
+	private workMap: WorkMapFollower | undefined;
+
+	readWorkMap(folder: string, sessionIds: readonly string[]): Promise<IWorkMapOfFolder> {
+		if (!this.workMap) {
+			this.workMap = this._register(new WorkMapFollower(
+				() => this.env,
+				() => this.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'),
+				message => this.log(LogLevel.Warning, message),
+			));
+			this._register(this.workMap.onDidChange(() => this._onDidChangeWorkMap.fire()));
+		}
+		return this.workMap.read(folder, sessionIds);
 	}
 
 	async findAgentClis(): Promise<IAgentCliLocation[]> {

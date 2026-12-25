@@ -24,6 +24,8 @@ import { AiCliHostService } from './aiCliHostService.js';
 import '../browser/claudeUi/claudeUiCommands.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
 import { AiCliCoreSessions, AiCliSessionsContribution, IAiCliSessionsService } from '../browser/sessions/aiCliCoreSessions.js';
+import { IAiCliWorkMapService } from '../common/workMapService.js';
+import { AiCliWorkMapService } from '../browser/workMap/workMapService.js';
 import { AiCliSoundNotifications } from '../browser/sessions/soundNotifications.js';
 import { AiCliLegacySettingsImport } from '../browser/legacy/legacySettingsImport.js';
 import { AiCliLegacyTabsImport } from '../browser/legacy/legacyTabsImport.js';
@@ -161,6 +163,7 @@ registerWorkbenchContribution2(AiCliChatTabsMigration.ID, AiCliChatTabsMigration
 // Their tab labels show their session's state
 registerWorkbenchContribution2(AiCliChatTabStatus.ID, AiCliChatTabStatus, WorkbenchPhase.AfterRestored);
 registerSingleton(IAiCliSessionsService, AiCliCoreSessions, InstantiationType.Delayed);
+registerSingleton(IAiCliWorkMapService, AiCliWorkMapService, InstantiationType.Delayed);
 registerWorkbenchContribution2(AiCliSessionsContribution.ID, AiCliSessionsContribution, WorkbenchPhase.AfterRestored);
 // The extension's chat and OMP tabs, once it is gone
 registerWorkbenchContribution2(AiCliLegacyTabsImport.ID, AiCliLegacyTabsImport, WorkbenchPhase.Eventually);

@@ -1,0 +1,1059 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+import * as dom from '../../../../../base/browser/dom.js';
+import { Emitter } from '../../../../../base/common/event.js';
+import { Disposable, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
+import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
+import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
+import { IWorkspaceContextService, WorkbenchState } from '../../../../../platform/workspace/common/workspace.js';
+import { WORK_MAP_APPROACH_STATUSES, WORK_MAP_ROOT, WORK_MAP_UNSORTED, WorkMapStatus } from '../../../../../platform/aiCli/common/workMap.js';
+import { AiCliSetting } from '../../common/aiCliConfiguration.js';
+import { IPageSessionRow } from '../../common/sessionRows.js';
+import { cardOfConversation, closedConversation, closedSessionRows, FINISHED_GOALS, foldedByLevel, isPastApproach, isRecentlyClosed, openSessionRows, IWorkMapApproachRow, IWorkMapFolding, IWorkMapGoalRow, IWorkMapNode, visitGoals, WORK_MAP_DAYS, WorkMapColumns, WorkMapDays, WorkMapLevel, WorkMapRow, workMapRows, WorkMapSessions, workMapTree } from '../../common/workMapModel.js';
+import { IAiCliWorkMapService } from '../../common/workMapService.js';
+import { SessionCards, sessionRowName } from '../agentArea/sessionCards.js';
+import { childOf } from '../agentArea/sessionsPopup.js';
+import { IAiCliSessionsService } from '../sessions/aiCliCoreSessions.js';
+import { svg } from '../agentArea/popupParts.js';
+import { approachMark, branchMark, columnIcon, goalMark } from './workMapMarks.js';
+import * as strings from './workMapStrings.js';
+
+const { TEXT } = strings;
+
+/** Columns, level and folding, per workspace */
+const STATE_KEY = 'aiCli.workMap.view';
+/** Below this width the cards go under their goals: two columns would leave nothing readable of either */
+const NARROW_WIDTH = 440;
+
+/** Heights of the name beside a card, so that its line meets the card's middle */
+const OPEN_CARD_HEIGHT = 80;
+const CLOSED_CARD_HEIGHT = 54;
+const SHARED_CARD_HEIGHT = 44;
+const NO_CARD_HEIGHT = 36;
+const GOALS_ONLY_HEIGHT = 38;
+const APPROACH_HEIGHT = 40;
+const SMALL_ROW_HEIGHT = 32;
+
+/** The middle of a mark, and its radius */
+const markX = (depth: number) => 18 + depth * 18;
+const MARK_RADIUS = 9;
+
+const LEGEND_STATUSES: readonly WorkMapStatus[] = ['needs_user', 'doing', 'unchecked', 'todo', 'merged', 'confirmed', 'dropped', 'unknown'];
+const LEGEND_APPROACHES = [...WORK_MAP_APPROACH_STATUSES].sort((a, b) => 'chosen rejected agent_dropped replaced trying idea'.indexOf(a) - 'chosen rejected agent_dropped replaced trying idea'.indexOf(b));
+
+interface IStoredState {
+	readonly columns?: WorkMapColumns;
+	readonly level?: WorkMapLevel;
+	readonly days?: WorkMapDays;
+	readonly folded?: [string, boolean][];
+	readonly approaches?: [string, boolean][];
+	readonly finished?: string[];
+	readonly dropped?: string[];
+	readonly sessions?: string[];
+	readonly foldedLists?: string[];
+}
+
+type CardRow = IWorkMapGoalRow | IWorkMapApproachRow;
+const hasCards = (row: WorkMapRow): row is CardRow => row.type === 'goal' || row.type === 'approach';
+
+/** A line of the tree (or its open text), kept over redraws */
+interface IDrawnRow {
+	readonly element: HTMLElement;
+	/** What `element` was built from, without its cards */
+	drawn: string;
+	/** The name and what is beside it */
+	name?: HTMLElement;
+	/** Holds the cards */
+	cards?: HTMLElement;
+}
+
+/** Puts `wanted` in the container, leaving what is already in place untouched (its focus, scroll and animations) */
+function place(container: HTMLElement, wanted: readonly Element[]): void {
+	const keep = new Set(wanted);
+	for (const child of [...container.children]) {
+		if (!keep.has(child)) {
+			child.remove();
+		}
+	}
+	wanted.forEach((element, i) => {
+		if (container.children[i] !== element) {
+			container.insertBefore(element, container.children[i] ?? null);
+		}
+	});
+}
+
+function toggle<T>(set: Set<T>, value: T): boolean {
+	if (set.delete(value)) {
+		return false;
+	}
+	set.add(value);
+	return true;
+}
+
+/**
+ * The work map beside its sessions: goals and approaches as a tree on the left, the cards of the
+ * sessions that worked on them on the right, joined by lines. Read-only: a click opens a goal's
+ * text below it, or a session's chat. Every open session is on it: those the tree does not show
+ * are listed above it.
+ */
+export class WorkMapWidget extends Disposable {
+	readonly element: HTMLElement;
+	private readonly bar: HTMLElement;
+	private readonly menu: HTMLElement;
+	private readonly scroller: HTMLElement;
+	/** Everything with session cards in it: the lists above the tree, then the tree */
+	private readonly list: HTMLElement;
+	private readonly tree: HTMLElement;
+	private readonly legend: HTMLElement;
+	private readonly cards: SessionCards;
+
+	private readonly _onDidChangeColumns = this._register(new Emitter<{ readonly from: WorkMapColumns; readonly to: WorkMapColumns }>());
+	readonly onDidChangeColumns = this._onDidChangeColumns.event;
+	private readonly _onDidChangeMenu = this._register(new Emitter<void>());
+	/** The "⋯" menu was opened or closed, or its filter changed */
+	readonly onDidChangeMenu = this._onDidChangeMenu.event;
+
+	// What the user chose; all but `expanded` is stored
+	private columns: WorkMapColumns = 'both';
+	private level: WorkMapLevel = 'open';
+	private days: WorkMapDays = 0;
+	private folded = new Map<string, boolean>();
+	private approaches = new Map<string, boolean>();
+	private finished = new Set<string>();
+	private dropped = new Set<string>();
+	private moreSessions = new Set<string>();
+	private foldedLists = new Set<string>(['before']);
+	private expanded: string | undefined;
+
+	/** How the level folded each branch when it was first drawn: work finished meanwhile does not fold what is being read */
+	private readonly foldedAtFirst = new Map<string, boolean>();
+	private node: IWorkMapNode | undefined;
+	private rows: readonly WorkMapRow[] = [];
+	private readonly drawnRows = new Map<string, IDrawnRow>();
+	/** The lists above the tree, by id */
+	private readonly drawnLists = new Map<string, HTMLElement>();
+	private readonly drawnCards = new Map<string, { readonly drawn: string; readonly element: HTMLElement }>();
+	/** What the bar and the menu were built from: a button replaced between press and release loses its click */
+	private drawnBar = '';
+	private drawnMenu = '';
+	/** Cards placed by the drawing under way */
+	private usedCards = new Set<string>();
+	private cardRows = new Map<string, IPageSessionRow>();
+	/** The row that takes the focus of the tab key */
+	private current: string | undefined;
+	private narrow = false;
+	private firstDraw = true;
+	/** Where the next drawing keeps the view: the clicked row, else the first one in sight */
+	private anchor: string | undefined;
+
+	constructor(
+		@IInstantiationService instantiationService: IInstantiationService,
+		@IAiCliWorkMapService private readonly workMapService: IAiCliWorkMapService,
+		@IAiCliSessionsService private readonly sessionsService: IAiCliSessionsService,
+		@IConfigurationService private readonly configurationService: IConfigurationService,
+		@IWorkspaceContextService private readonly workspaceService: IWorkspaceContextService,
+		@IStorageService private readonly storageService: IStorageService,
+	) {
+		super();
+		this.restore();
+		this.element = dom.$('.aicli-work-map.show-file-icons', { role: 'region', 'aria-label': TEXT.title });
+		this.bar = dom.append(this.element, dom.$('.wm-bar'));
+		this.scroller = dom.append(this.element, dom.$('.wm-scroll'));
+		this.list = dom.append(this.scroller, dom.$('.wm-list.ss-list'));
+		this.tree = dom.$('.wm-tree', { role: 'tree', 'aria-label': TEXT.title });
+		this.legend = dom.append(this.element, dom.$('.wm-legend', { hidden: 'hidden' },
+			...LEGEND_STATUSES.map(status => dom.$('span', undefined, goalMark(status, 14) as Element as HTMLElement, strings.STATUS_WORD[status])),
+			...LEGEND_APPROACHES.map(status => dom.$('span', undefined, approachMark(status) as Element as HTMLElement, strings.approachLegend(status)))));
+		this.menu = dom.append(this.element, dom.$('.wm-menu', { hidden: 'hidden' }));
+
+		// Before the cards' own listeners: the arrows also go between cards and goals
+		this._register(dom.addDisposableListener(this.list, dom.EventType.KEY_DOWN, e => this.onKeyDown(e), true));
+		this._register(dom.addDisposableListener(this.list, dom.EventType.FOCUS_IN, e => this.setCurrent((e.target as Element).closest<HTMLElement>('.wm-row')?.dataset.row)));
+		this.cards = this._register(instantiationService.createInstance(SessionCards, this.list, {
+			role: 'button',
+			scattered: true,
+			draw: rows => this.draw(rows),
+			openOther: key => this.openClosed(key),
+		}));
+		this._register(dom.addDisposableListener(this.list, dom.EventType.CLICK, e => this.onClick(e)));
+		this._register(dom.addDisposableListener(this.bar, dom.EventType.CLICK, e => this.onBarClick(e)));
+		this._register(dom.addDisposableListener(this.menu, dom.EventType.CLICK, e => this.onMenuClick(e)));
+		this._register(dom.addDisposableListener(this.element, dom.EventType.KEY_DOWN, e => {
+			if (e.key === 'Escape' && !this.menu.hidden) {
+				e.stopPropagation();
+				this.toggleMenu(false);
+			}
+		}));
+		this._register(workMapService.onDidChange(() => this.cards.redraw()));
+		this._register(workspaceService.onDidChangeWorkbenchState(() => this.cards.redraw()));
+		this._register(configurationService.onDidChangeConfiguration(e => {
+			if (e.affectsConfiguration(AiCliSetting.WorkMapEnabled)) {
+				this.cards.redraw();
+			}
+		}));
+		// The lines follow the cards (a file list opened, the side bar resized)
+		if (typeof ResizeObserver !== 'undefined') {
+			const observer = new ResizeObserver(() => this.drawLines());
+			observer.observe(this.tree);
+			this._register(toDisposable(() => observer.disconnect()));
+		}
+		this.cards.start();
+	}
+
+	/** The work map is kept for this window (else only the sessions are shown) */
+	get enabled(): boolean {
+		return this.configurationService.getValue<boolean>(AiCliSetting.WorkMapEnabled) !== false;
+	}
+
+	get shownColumns(): WorkMapColumns {
+		return this.columns;
+	}
+
+	layout(width: number): void {
+		const narrow = width < NARROW_WIDTH;
+		if (narrow !== this.narrow) {
+			this.narrow = narrow;
+			this.cards.redraw();
+		}
+	}
+
+	focus(): void {
+		const row = this.current !== undefined ? this.drawnRows.get(this.current)?.element : undefined;
+		// eslint-disable-next-line no-restricted-syntax
+		(row ?? this.list.querySelector<HTMLElement>('.wm-row, .ss-row') ?? this.element).focus();
+	}
+
+	// ---- What the user chose
+
+	private restore(): void {
+		let stored: IStoredState = {};
+		try {
+			stored = JSON.parse(this.storageService.get(STATE_KEY, StorageScope.WORKSPACE, '{}'));
+			this.folded = new Map(stored.folded);
+			this.approaches = new Map(stored.approaches);
+			this.finished = new Set(stored.finished);
+			this.dropped = new Set(stored.dropped);
+			this.moreSessions = new Set(stored.sessions);
+			this.foldedLists = new Set(stored.foldedLists ?? this.foldedLists);
+		} catch {
+			// Damaged: as if nothing was chosen
+		}
+		this.columns = stored.columns === 'goals' || stored.columns === 'sessions' ? stored.columns : 'both';
+		this.level = stored.level === 'goals' || stored.level === 'all' ? stored.level : 'open';
+		this.days = WORK_MAP_DAYS.find(days => days === stored.days) ?? 0;
+	}
+
+	private changed(anchor?: string): void {
+		this.anchor = anchor;
+		const state: IStoredState = {
+			columns: this.columns, level: this.level, days: this.days, folded: [...this.folded], approaches: [...this.approaches],
+			finished: [...this.finished], dropped: [...this.dropped], sessions: [...this.moreSessions], foldedLists: [...this.foldedLists],
+		};
+		this.storageService.store(STATE_KEY, JSON.stringify(state), StorageScope.WORKSPACE, StorageTarget.MACHINE);
+		this.cards.redraw();
+	}
+
+	private folding(): IWorkMapFolding {
+		return {
+			level: this.level, days: this.days, folded: new Map([...this.foldedAtFirst, ...this.folded]), approaches: this.approaches,
+			finished: this.finished, dropped: this.dropped, sessions: this.moreSessions, expanded: this.expanded,
+		};
+	}
+
+	private setLevel(level: WorkMapLevel): void {
+		this.level = level;
+		this.foldedAtFirst.clear();
+		this.folded.clear();
+		this.approaches.clear();
+		this.finished.clear();
+		this.changed();
+	}
+
+	private setColumns(to: WorkMapColumns): void {
+		const from = this.columns;
+		this.columns = to;
+		this.changed();
+		this._onDidChangeColumns.fire({ from, to });
+	}
+
+	// ---- The "⋯" menu
+
+	get menuOpen(): boolean {
+		return !this.menu.hidden;
+	}
+
+	/** A filter hides finished work */
+	get filtered(): boolean {
+		return this.days !== 0;
+	}
+
+	toggleMenu(open = !this.menuOpen): void {
+		if (open === this.menuOpen) {
+			return;
+		}
+		this.menu.hidden = !open;
+		this.drawMenu();
+		if (open) {
+			// eslint-disable-next-line no-restricted-syntax
+			this.menu.querySelector<HTMLElement>('button')?.focus();
+		}
+		this._onDidChangeMenu.fire();
+	}
+
+	/** A click outside the menu closes it */
+	closeMenuFrom(target: EventTarget | null): void {
+		if (this.menuOpen && !this.menu.contains(target as Node | null)) {
+			this.toggleMenu(false);
+		}
+	}
+
+	private withApproaches(): string[] {
+		const goals: string[] = [];
+		if (this.node) {
+			visitGoals(this.node, node => node.goal.approaches.length > 1 && goals.push(node.goal.id));
+		}
+		return goals;
+	}
+
+	private allApproachesOpen(): boolean {
+		const goals = this.withApproaches();
+		return goals.length > 0 && goals.every(goal => this.approaches.get(goal) ?? this.level === 'all');
+	}
+
+	private drawMenu(): void {
+		const drawn = JSON.stringify([this.days, this.allApproachesOpen(), this.legend.hidden]);
+		if (drawn === this.drawnMenu) {
+			return;
+		}
+		this.drawnMenu = drawn;
+		const button = (action: string, value: string, label: string, pressed: boolean) => dom.$('button', { type: 'button', 'data-action': action, 'data-value': value, 'aria-pressed': String(pressed) }, label);
+		const focused = this.menu.contains(dom.getActiveElement()) ? [...this.menu.getElementsByTagName('button')].indexOf(dom.getActiveElement() as HTMLButtonElement) : -1;
+		dom.reset(this.menu, dom.$('p', undefined, TEXT.finishedWithin),
+			dom.$('div', undefined, ...WORK_MAP_DAYS.map(days => button('days', String(days), strings.days(days), this.days === days))),
+			dom.$('div', undefined, button('approaches', '', TEXT.allApproaches, this.allApproachesOpen()), button('legend', '', TEXT.legend, !this.legend.hidden)));
+		this.menu.getElementsByTagName('button')[focused]?.focus();
+	}
+
+	private onMenuClick(e: MouseEvent): void {
+		const button = (e.target as Element).closest<HTMLElement>('button');
+		switch (button?.dataset.action) {
+			case 'days':
+				this.days = WORK_MAP_DAYS.find(days => String(days) === button.dataset.value) ?? 0;
+				this.changed();
+				this._onDidChangeMenu.fire();
+				break;
+			case 'approaches': {
+				const open = !this.allApproachesOpen();
+				this.withApproaches().forEach(goal => this.approaches.set(goal, open));
+				this.changed();
+				break;
+			}
+			case 'legend':
+				this.legend.hidden = !this.legend.hidden;
+				break;
+			default:
+				return;
+		}
+		this.drawMenu();
+	}
+
+	// ---- The bar: which columns, how much of the tree
+
+	private drawBar(): void {
+		const drawn = JSON.stringify([this.columns, this.level]);
+		if (drawn === this.drawnBar) {
+			return;
+		}
+		this.drawnBar = drawn;
+		const column = (which: 'goals' | 'sessions') => {
+			const shown = this.columns === 'both' || this.columns === which;
+			const button = dom.$<HTMLButtonElement>('button.wm-column', { type: 'button', 'data-column': which, 'aria-pressed': String(shown), title: strings.columnTitle(which, this.columns) });
+			button.append(columnIcon(which), strings.COLUMN_LABEL[which]);
+			// Not `disabled`: the reason in its title must be readable
+			button.setAttribute('aria-disabled', String(this.columns === which));
+			return button;
+		};
+		const focused = this.bar.contains(dom.getActiveElement()) ? [...this.bar.getElementsByTagName('button')].indexOf(dom.getActiveElement() as HTMLButtonElement) : -1;
+		dom.reset(this.bar, column('goals'), column('sessions'),
+			...this.columns === 'sessions' ? [] : [dom.$('.wm-levels', { role: 'group' }, ...strings.LEVELS.map(({ level, label, title }) =>
+				dom.$('button', { type: 'button', 'data-level': level, 'aria-pressed': String(this.level === level), title }, label)))]);
+		this.bar.getElementsByTagName('button')[focused]?.focus();
+	}
+
+	private onBarClick(e: MouseEvent): void {
+		const button = (e.target as Element).closest<HTMLElement>('button');
+		const column = button?.dataset.column as 'goals' | 'sessions' | undefined;
+		const level = strings.LEVELS.find(l => l.level === button?.dataset.level)?.level;
+		if (level) {
+			this.setLevel(level);
+		} else if (column && this.columns !== column) {
+			this.setColumns(this.columns === 'both' ? (column === 'goals' ? 'sessions' : 'goals') : 'both');
+		}
+	}
+
+	// ---- Drawing
+
+	private draw(open: readonly IPageSessionRow[]): void {
+		const state = this.enabled ? this.workMapService.state : undefined;
+		const openKeys = new Set(open.map(row => row.key));
+		const closed = state ? closedSessionRows(state, openKeys, TEXT.untitled) : [];
+		this.cardRows = new Map([...state ? openSessionRows(state, open) : open, ...closed].map(row => [row.key, row]));
+		this.usedCards = new Set();
+		this.node = state && workMapTree(state.map);
+
+		const showTree = !!this.node && this.columns !== 'sessions';
+		let sessions: WorkMapSessions | undefined;
+		this.rows = [];
+		if (state && this.node) {
+			sessions = new WorkMapSessions(state.map, cardOfConversation(state, openKeys));
+			visitGoals(this.node, node => {
+				if (node.kids.length && !this.foldedAtFirst.has(node.goal.id)) {
+					this.foldedAtFirst.set(node.goal.id, foldedByLevel(node, this.level));
+				}
+			});
+			if (showTree) {
+				this.rows = workMapRows(this.node, this.folding(), sessions, card => openKeys.has(card), Date.now());
+			}
+		}
+
+		const keep = this.rememberPlace();
+		this.element.classList.toggle('goals-only', this.columns === 'goals');
+		this.element.classList.toggle('narrow', this.narrow);
+		this.bar.hidden = !this.node;
+		this.drawBar();
+		this.drawMenu();
+		const lists = showTree && sessions ? this.listsAboveTree(open, sessions) : this.sessionLists(open, closed);
+		if (showTree) {
+			this.drawTree();
+		}
+		place(this.list, [...lists, ...showTree ? [this.tree] : []]);
+		this.forgetUnused(lists);
+		this.setCurrent(this.current);
+		this.drawLines();
+		keep();
+	}
+
+	/** The open sessions the tree does not show: not on any goal yet, at one that is folded away, or without a button of their own */
+	private listsAboveTree(open: readonly IPageSessionRow[], sessions: WorkMapSessions): HTMLElement[] {
+		const inMap = new Set(sessions.all);
+		// Without the sessions column a row has one button, for its main session
+		const onlyGoals = this.columns === 'goals';
+		const shown = new Set(this.rows.flatMap(row => !hasCards(row) ? [] : onlyGoals ? row.cards.slice(0, 1) : row.cards));
+		const hidden = open.filter(row => inMap.has(row.key) && !shown.has(row.key));
+		return [
+			...this.sessionList('new', TEXT.notInMap, open.filter(row => !inMap.has(row.key))),
+			...this.sessionList('hidden', strings.groupTitle(onlyGoals ? TEXT.noButton : TEXT.notShown, hidden.length), hidden, true),
+		];
+	}
+
+	/** Without the tree: every session, the open ones first */
+	private sessionLists(open: readonly IPageSessionRow[], closed: readonly IPageSessionRow[]): HTMLElement[] {
+		const now = Date.now();
+		const recent = closed.filter(row => isRecentlyClosed(row, now));
+		const before = closed.slice(recent.length);
+		const note = !this.enabled || this.node ? undefined
+			: this.workspaceService.getWorkbenchState() === WorkbenchState.EMPTY ? TEXT.noFolder
+				: this.workMapService.state ? TEXT.noMap : this.workMapService.failed ? TEXT.notRead : TEXT.loading;
+		return [
+			...note ? [this.note('note', note)] : [],
+			...this.sessionList('open', strings.groupTitle(TEXT.openSessions, open.length), open, true),
+			...this.sessionList('recent', strings.groupTitle(TEXT.closedRecently, recent.length), recent, true),
+			...this.sessionList('before', strings.groupTitle(TEXT.closedBefore, before.length), before, true),
+			...!open.length && !closed.length ? [this.note('none', TEXT.noSessions)] : [],
+		];
+	}
+
+	private listElement(id: string): HTMLElement {
+		let element = this.drawnLists.get(id);
+		if (!element) {
+			this.drawnLists.set(id, element = dom.$('.wm-sessions', { 'data-row': `list:${id}` }));
+		}
+		return element;
+	}
+
+	private note(id: string, text: string): HTMLElement {
+		const element = this.listElement(id);
+		dom.reset(element, dom.$('p.wm-note', undefined, text));
+		return element;
+	}
+
+	private sessionList(id: string, title: string, rows: readonly IPageSessionRow[], foldable = false): HTMLElement[] {
+		if (!rows.length) {
+			return [];
+		}
+		const element = this.listElement(id);
+		const folded = foldable && this.foldedLists.has(id);
+		const drawn = JSON.stringify([title, folded]);
+		if (element.dataset.drawn !== drawn) {
+			element.dataset.drawn = drawn;
+			const focused = !!element.firstElementChild?.contains(dom.getActiveElement());
+			const head = foldable
+				? dom.$('button.wm-list-title', { type: 'button', 'data-list': id, 'aria-expanded': String(!folded) }, `${folded ? '▸' : '▾'} ${title}`)
+				: dom.$('p.wm-list-title', undefined, title);
+			element.firstElementChild?.remove();
+			element.prepend(head);
+			if (focused) {
+				head.focus();
+			}
+		}
+		// Sub sessions under their parents, when both are in the list
+		const keys = new Set(rows.map(row => row.key));
+		const nested = rows.map(row => row.parentKey && !keys.has(row.parentKey) ? { ...row, parentKey: undefined } : row);
+		place(element, [element.firstElementChild!, ...folded ? [] : rows.map((row, i) => this.card(row.key, `list:${id}`, childOf(nested, i)))]);
+		return [element];
+	}
+
+	/** The card of a session at a place; the one drawn before when nothing changed on it */
+	private card(key: string, where: string, child?: 'child' | 'last'): HTMLElement {
+		const id = `${where}\n${key}`;
+		const row = this.cardRows.get(key)!;
+		const waits = row.waitsFor?.map(other => this.cardRows.get(other)?.label);
+		const drawn = JSON.stringify([row, child, waits, this.canOpen(key), this.sessionsService.activeKey === key || this.sessionsService.activeKey === row.tabId, this.configurationService.getValue(AiCliSetting.AgentModeStyle)]);
+		let card = this.drawnCards.get(id);
+		if (card?.drawn !== drawn) {
+			card = { drawn, element: this.cards.card(row, { place: where, child }) };
+			if (!this.canOpen(key)) {
+				card.element.classList.add('cannot-open');
+				card.element.title = `${sessionRowName(row)}\n${TEXT.cannotOpen}`;
+			}
+			this.drawnCards.set(id, card);
+		}
+		this.usedCards.add(id);
+		return card.element;
+	}
+
+	/** A closed conversation without a transcript here cannot be resumed */
+	private canOpen(card: string): boolean {
+		const conversation = closedConversation(card);
+		return conversation === undefined || !!this.workMapService.state?.conversations.get(conversation)?.canOpen;
+	}
+
+	private forgetUnused(lists: readonly HTMLElement[]): void {
+		for (const id of [...this.drawnCards.keys()]) {
+			if (!this.usedCards.has(id)) {
+				this.drawnCards.delete(id);
+			}
+		}
+		for (const [id, element] of [...this.drawnLists]) {
+			if (!lists.includes(element)) {
+				this.drawnLists.delete(id);
+			}
+		}
+		const keys = new Set(this.rows.map(row => row.key));
+		for (const key of [...this.drawnRows.keys()]) {
+			if (!keys.has(key)) {
+				this.drawnRows.delete(key);
+			}
+		}
+	}
+
+	private drawTree(): void {
+		place(this.tree, [...this.tree.getElementsByClassName('wm-lines'), ...this.rows.map(row => this.drawRow(row))]);
+	}
+
+	private drawRow(row: WorkMapRow): HTMLElement {
+		let entry = this.drawnRows.get(row.key);
+		if (!entry) {
+			entry = { element: dom.$('div', { 'data-row': row.key }), drawn: '' };
+			this.drawnRows.set(row.key, entry);
+		}
+		if (row.type === 'goalText' || row.type === 'approachText') {
+			this.drawText(row, entry);
+			return entry.element;
+		}
+		// The goal's sub tree and texts not shown in the row are left out by naming what is
+		const slot = hasCards(row) ? { main: row.cards[0], name: this.cardName(row.cards[0]), count: row.more + row.cards.length, open: this.isOpenCard(row.cards[0]), shared: !!row.sharedWith, more: row.more, moreOpen: row.moreOpen } : undefined;
+		const shown = row.type === 'goal' ? [row.node.goal.title, row.node.status, row.node.finished, row.node.kids.length > 0, row.folded, row.approaches, row.approachesOpen, row.approach, row.counts]
+			: row.type === 'approach' ? [row.approach, row.number, this.reasonOf(row.approach)] : [row.count, row.open];
+		const isExpanded = this.expanded === row.key;
+		const drawn = JSON.stringify([row.type, row.depth, shown, slot, isExpanded, this.columns, this.narrow]);
+		if (entry.drawn !== drawn) {
+			entry.drawn = drawn;
+			this.buildRow(row, entry, isExpanded);
+		}
+		if (hasCards(row) && entry.cards) {
+			const beside = this.columns === 'both' && !row.sharedWith ? row.cards.map(card => this.card(card, row.key)) : [];
+			const more = entry.cards.getElementsByClassName('wm-more')[0];
+			place(entry.cards, [...beside, ...more ? [more] : []]);
+		}
+		return entry.element;
+	}
+
+	private cardName(card: string | undefined): string {
+		const row = card !== undefined ? this.cardRows.get(card) : undefined;
+		return row ? sessionRowName(row) : '';
+	}
+
+	private isOpenCard(card: string | undefined): boolean {
+		return card !== undefined && closedConversation(card) === undefined;
+	}
+
+	private rowHeight(row: WorkMapRow): number {
+		if (!hasCards(row)) {
+			return row.type === 'finishedGoals' ? NO_CARD_HEIGHT : SMALL_ROW_HEIGHT;
+		}
+		if (this.columns === 'goals' || this.narrow) {
+			return row.type === 'approach' ? APPROACH_HEIGHT : GOALS_ONLY_HEIGHT;
+		}
+		return !row.cards.length ? (row.type === 'approach' ? APPROACH_HEIGHT : NO_CARD_HEIGHT)
+			: row.sharedWith ? SHARED_CARD_HEIGHT : this.isOpenCard(row.cards[0]) ? OPEN_CARD_HEIGHT : CLOSED_CARD_HEIGHT;
+	}
+
+	private buildRow(row: WorkMapRow, entry: IDrawnRow, isExpanded: boolean): void {
+		const { element } = entry;
+		const name = dom.$('.wm-name', { style: `height:${this.rowHeight(row)}px;padding-left:${markX(row.depth) - MARK_RADIUS}px` });
+		const attributes: Record<string, string> = { role: 'treeitem', 'aria-level': String(row.depth + 1), 'aria-selected': String(isExpanded) };
+		const classes = ['wm-row', `depth-${row.depth}`];
+		switch (row.type) {
+			case 'goal': {
+				const { goal, status, finished, kids } = row.node;
+				const title = goal.id === WORK_MAP_UNSORTED ? TEXT.unsorted : goal.title;
+				const branch = kids.length > 0;
+				classes.push(`goal-${status}`, ...finished ? ['past'] : []);
+				attributes['aria-label'] = `${title}, ${strings.STATUS_WORD[status]}${row.counts ? `, ${strings.countsTitle(row.counts)}` : ''}`;
+				if (branch) {
+					attributes['aria-expanded'] = String(!row.folded);
+				}
+				element.title = `${title} — ${strings.STATUS_WORD[status]}`;
+				if (!branch) {
+					name.append(goalMark(status));
+				} else if (goal.id === WORK_MAP_ROOT) {
+					name.append(branchMark(false, finished));
+				} else {
+					const twist = dom.$('span.wm-twist', { 'data-action': 'fold', title: row.folded ? TEXT.unfold : TEXT.fold });
+					twist.append(branchMark(row.folded, finished));
+					name.append(twist);
+				}
+				name.append(dom.$('.wm-title', undefined, dom.$('span.wm-t', undefined, title), ...row.approach ? [dom.$('small', undefined, strings.approachInShort(row.approach))] : []));
+				if (row.approaches.length) {
+					name.append(this.approachStrip(row));
+				}
+				if (row.counts) {
+					name.append(dom.$('span.wm-counts', { title: strings.countsTitle(row.counts) }, strings.doneOf(row.counts),
+						...row.counts.needsUser ? [dom.$('b', undefined, goalMark('needs_user', 13) as Element as HTMLElement, String(row.counts.needsUser))] : [],
+						...row.counts.open ? [dom.$('b', undefined, '●')] : []));
+				}
+				break;
+			}
+			case 'approach': {
+				const { approach } = row;
+				const reason = this.reasonOf(approach);
+				classes.push('approach', `approach-${approach.status}`, ...isPastApproach(approach) ? ['past'] : []);
+				attributes['aria-label'] = `${strings.approachNumber(row.number)}: ${approach.title}, ${strings.APPROACH_WORD[approach.status]}`;
+				element.title = `${strings.APPROACH_WORD[approach.status]}: ${approach.title}`;
+				name.append(approachMark(approach.status, 18), dom.$('.wm-title', undefined,
+					dom.$('span.wm-t', undefined, dom.$('em', undefined, strings.approachNumber(row.number)), approach.title),
+					dom.$('small', undefined, `${strings.APPROACH_WORD[approach.status]}${reason ? `: ${reason}` : ''}`, ...approach.quote ? [' ', dom.$('q', undefined, approach.quote)] : [])));
+				break;
+			}
+			case 'dropped':
+			case 'finished':
+			case 'finishedGoals': {
+				classes.push('past', row.type === 'finishedGoals' ? 'finished-goals' : 'group');
+				attributes['aria-expanded'] = String(row.open);
+				const label = row.type === 'dropped' ? strings.droppedCount(row.count, row.open) : row.type === 'finished' ? strings.finishedCount(row.count, row.open) : strings.finishedGoals(row.count);
+				name.append(row.type === 'dropped' ? approachMark('rejected', 18) : row.type === 'finished' ? goalMark('merged') : branchMark(!row.open, true),
+					dom.$('.wm-title', undefined, dom.$('span.wm-t', undefined, row.type === 'finishedGoals' ? label : `${label} ${row.open ? '▾' : '▸'}`)));
+				break;
+			}
+		}
+		if (isExpanded) {
+			classes.push('expanded');
+			attributes['aria-describedby'] = this.textId(row.key);
+		}
+		element.className = classes.join(' ');
+		for (const attribute of ['aria-expanded', 'aria-describedby']) {
+			element.removeAttribute(attribute);
+		}
+		Object.entries(attributes).forEach(([key, value]) => element.setAttribute(key, value));
+
+		entry.cards = undefined;
+		const parts = [name];
+		if (hasCards(row) && row.cards.length) {
+			if (this.columns === 'goals' || this.narrow && row.sharedWith) {
+				const open = this.isOpenCard(row.cards[0]);
+				name.append(dom.$('button.wm-sessions-of', { type: 'button', 'data-action': 'open', 'data-value': row.cards[0], title: strings.openMainSession(this.cardName(row.cards[0])) },
+					open ? TEXT.openSession : strings.sessionCount(row.more + 1)));
+			} else {
+				name.append(dom.$('i.wm-line'));
+				const cards = entry.cards = dom.$('.wm-cards');
+				if (row.more > 0 && row.type === 'goal') {
+					cards.append(dom.$('.wm-more', undefined, dom.$('button', { type: 'button', 'data-action': 'sessions', 'aria-expanded': String(row.moreOpen) }, row.moreOpen ? TEXT.lessSessions : strings.moreSessions(row.more))));
+				}
+				if (this.narrow) {
+					cards.style.paddingLeft = `${markX(row.depth) + MARK_RADIUS}px`;
+				}
+				parts.push(cards);
+			}
+		} else if (!this.narrow && this.columns === 'both') {
+			parts.push(dom.$('.wm-cards'));
+		}
+		entry.name = name;
+		dom.reset(element, ...parts);
+	}
+
+	private approachStrip(row: IWorkMapGoalRow): HTMLElement {
+		const past = row.approaches.filter(isPastApproach);
+		const strip = dom.$('button.wm-strip', { type: 'button', 'data-action': 'approaches', 'aria-expanded': String(row.approachesOpen), title: strings.approachesTitle(row.approachesOpen, row.approaches) });
+		if (past.length > 3) {
+			strip.append(approachMark('rejected'), String(past.length));
+		} else {
+			strip.append(...past.map(a => approachMark(a.status)));
+		}
+		strip.append(...row.approaches.filter(a => !isPastApproach(a)).map(a => approachMark(a.status)), row.approachesOpen ? '▾' : '▸');
+		return strip;
+	}
+
+	private drawText(row: WorkMapRow & { type: 'goalText' | 'approachText' }, entry: IDrawnRow): void {
+		const title = row.type === 'goalText' ? (row.node.goal.id === WORK_MAP_UNSORTED ? TEXT.unsorted : row.node.goal.title) : row.approach.title;
+		const text = row.type === 'goalText'
+			? strings.goalText(row.node, row.approach, row.approach ? this.reasonOf(row.approach) : '')
+			: strings.approachText(row.approach, this.reasonOf(row.approach));
+		const drawn = JSON.stringify([title, text, row.depth]);
+		if (entry.drawn !== drawn) {
+			entry.drawn = drawn;
+			entry.element.className = 'wm-text';
+			entry.element.id = this.textId(row.key.replace(/#text$/, ''));
+			entry.element.setAttribute('role', 'none');
+			entry.element.style.paddingLeft = `${markX(row.depth) + 18}px`;
+			dom.reset(entry.element, dom.$('div', undefined, dom.$('b', undefined, title), `\n${text}`));
+		}
+	}
+
+	private textId(key: string): string {
+		return `aicli-work-map-text-${key.replace(/[^\w-]/g, '-')}`;
+	}
+
+	private reasonOf(approach: IWorkMapApproachRow['approach']): string {
+		return strings.approachReason(approach, target => {
+			const [goalId, approachId] = target.split('/');
+			const goal = this.workMapService.state?.map.goals.find(g => g.id === goalId);
+			return approachId ? goal?.approaches.find(a => a.id === approachId)?.title : goal?.title;
+		});
+	}
+
+	// ---- Lines, each ONE path: separate segments break apart when the window is zoomed
+
+	private drawLines(): void {
+		const base = this.tree.getBoundingClientRect();
+		// Not laid out (the view is hidden): drawn when it is
+		if (!this.rows.length || base.width === 0) {
+			return;
+		}
+		const middle = new Map<string, { x: number; y: number; lineX: number | undefined }>();
+		for (const row of this.rows) {
+			const name = this.drawnRows.get(row.key)?.name;
+			if (name) {
+				const rect = name.getBoundingClientRect();
+				const line = name.lastElementChild?.classList.contains('wm-line') ? name.lastElementChild.getBoundingClientRect().left - base.left : undefined;
+				middle.set(row.key, { x: markX(row.depth), y: rect.top - base.top + rect.height / 2, lineX: line });
+			}
+		}
+		const lines = svg('svg', { class: 'wm-lines', width: base.width, height: base.height, 'aria-hidden': 'true' });
+
+		// Branches; the finished ones first, so that those with work left lie on top
+		const branch = (row: WorkMapRow): [string, SVGElement][] => {
+			const from = row.parent !== undefined ? middle.get(row.parent) : undefined, to = middle.get(row.key);
+			if (!from || !to) {
+				return [];
+			}
+			const kind = row.type === 'approach' && row.approach.status === 'chosen' ? 'chosen'
+				: row.type === 'goal' && !row.node.finished || row.type === 'approach' && !isPastApproach(row.approach) ? 'left' : 'past';
+			return [[kind, svg('path', { class: `branch ${kind}`, d: `M${from.x} ${from.y + MARK_RADIUS - 1}V${to.y - 9}Q${from.x} ${to.y} ${from.x + 9} ${to.y}H${to.x - MARK_RADIUS + 1}` })]];
+		};
+		const branches = this.rows.flatMap(branch);
+		for (const kind of ['past', 'left', 'chosen']) {
+			lines.append(...branches.filter(([k]) => k === kind).map(([, path]) => path));
+		}
+
+		if (this.columns === 'both' && !this.narrow) {
+			for (const row of this.rows) {
+				if (hasCards(row) && row.cards.length && !row.sharedWith) {
+					const path = this.connector(row, middle, base);
+					if (path) {
+						lines.append(path);
+					}
+				}
+			}
+		}
+		this.tree.getElementsByClassName('wm-lines')[0]?.remove();
+		this.tree.prepend(lines);
+	}
+
+	/** From a row, and those below that share its card, to its cards */
+	private connector(row: CardRow, middle: Map<string, { y: number; lineX: number | undefined }>, base: DOMRect): SVGElement | undefined {
+		const cards = [...this.drawnRows.get(row.key)?.cards?.getElementsByClassName('ss-row') ?? []].map(card => card.getBoundingClientRect());
+		const from = middle.get(row.key);
+		if (!cards.length || from?.lineX === undefined) {
+			return undefined;
+		}
+		const x = cards[0].left - base.left, joint = x - 12, bend = 6;
+		let d = `M${from.lineX} ${from.y}H${x}`;
+		const sharing = this.rows.filter(other => hasCards(other) && other.sharedWith === row.key);
+		for (const other of sharing) {
+			const { y, lineX } = middle.get(other.key)!;
+			if (lineX !== undefined) {
+				d += `M${lineX} ${y}H${joint - bend}Q${joint} ${y} ${joint} ${y - bend}V${from.y}`;
+			}
+		}
+		for (const card of cards.slice(1)) {
+			const y = card.top - base.top + Math.min(card.height / 2, OPEN_CARD_HEIGHT / 2);
+			d += `M${joint} ${from.y}V${y - bend}Q${joint} ${y} ${joint + bend} ${y}H${x}`;
+		}
+		return svg('path', { class: `connector ${sharing.length ? 'shared' : row.type === 'goal' ? `goal-${row.node.status}` : `approach-${row.approach.status}`}`, d });
+	}
+
+	// ---- Scroll position and focus over a redraw
+
+	/** Remembers what is in sight and focused; the result puts it back after the drawing */
+	private rememberPlace(): () => void {
+		const anchor = this.anchor;
+		this.anchor = undefined;
+		const top = this.scroller.scrollTop;
+		const offsets = new Map<string, number>();
+		const parents = new Map<string, string | undefined>();
+		// eslint-disable-next-line no-restricted-syntax
+		for (const element of this.list.querySelectorAll<HTMLElement>('[data-row]')) {
+			offsets.set(element.dataset.row!, element.getBoundingClientRect().top);
+			parents.set(element.dataset.row!, element.dataset.parent);
+		}
+		const view = this.scroller.getBoundingClientRect();
+		const inSight = [...offsets].filter(([, y]) => y >= view.top && y < view.bottom).map(([key]) => key);
+		const active = dom.getActiveElement() as HTMLElement | null;
+		const focused = active && this.list.contains(active) ? active : undefined;
+		const card = this.cards.focusedCard();
+		const focusedRow = focused?.closest<HTMLElement>('.wm-row')?.dataset.row;
+		const action = focused?.dataset.action;
+
+		return () => {
+			for (const row of this.rows) {
+				const element = this.drawnRows.get(row.key)?.element;
+				if (element && row.parent !== undefined) {
+					element.dataset.parent = row.parent;
+				}
+			}
+			if (this.firstDraw && this.rows.length && view.height > 0) {
+				this.firstDraw = false;
+				this.revealActiveCard();
+			} else if (anchor !== undefined || top > 0) {
+				// The clicked row, else the first in sight that stayed with the others, else the branch it was in
+				for (let key of [...anchor !== undefined ? [anchor] : [], ...this.stayedTogether(inSight, offsets), ...inSight]) {
+					while (!this.elementOf(key)?.isConnected && parents.get(key) !== undefined) {
+						key = parents.get(key)!;
+					}
+					const element = this.elementOf(key);
+					if (element?.isConnected && offsets.has(key)) {
+						this.scroller.scrollTop += element.getBoundingClientRect().top - Math.max(offsets.get(key)!, view.top);
+						break;
+					}
+				}
+			}
+			// Also a row that was only moved has lost it
+			if (focused?.isConnected && !this.list.contains(dom.getActiveElement())) {
+				focused.focus({ preventScroll: true });
+			} else if (focused && !focused.isConnected) {
+				const element = focusedRow !== undefined ? this.elementOf(focusedRow) : undefined;
+				if (card !== undefined) {
+					this.cards.focusCard(card);
+				}
+				if (!this.list.contains(dom.getActiveElement())) {
+					// eslint-disable-next-line no-restricted-syntax
+					((action && element?.querySelector<HTMLElement>(`button[data-action="${action}"]`)) || element)?.focus({ preventScroll: true });
+				}
+			}
+		};
+	}
+
+	/** Of the rows that were in sight, those still there that stayed together: the drawing shifted most of them by the same distance, a row sorted elsewhere by another */
+	private stayedTogether(keys: readonly string[], offsets: ReadonlyMap<string, number>): string[] {
+		const byShift = new Map<number, string[]>();
+		for (const key of keys) {
+			const element = this.elementOf(key);
+			if (element?.isConnected) {
+				const shift = Math.round(element.getBoundingClientRect().top - offsets.get(key)!);
+				byShift.set(shift, [...byShift.get(shift) ?? [], key]);
+			}
+		}
+		return [...byShift.values()].reduce((most, group) => group.length > most.length ? group : most, []);
+	}
+
+	private elementOf(key: string): HTMLElement | undefined {
+		return key.startsWith('list:') ? this.drawnLists.get(key.slice(5)) : this.drawnRows.get(key)?.element;
+	}
+
+	/** The first time: where the chat in front is on the tree */
+	private revealActiveCard(): void {
+		const active = this.sessionsService.activeKey;
+		const row = active !== undefined ? this.rows.find(r => hasCards(r) && r.cards.includes(active)) : undefined;
+		const element = row && this.drawnRows.get(row.key)?.element;
+		if (element) {
+			const below = element.getBoundingClientRect().bottom - this.scroller.getBoundingClientRect().bottom;
+			this.scroller.scrollTop = below > 0 ? this.scroller.scrollTop + below + this.scroller.clientHeight / 2 : 0;
+		}
+	}
+
+	/** The text just opened, when it ends below the view */
+	private revealText(key: string): void {
+		const text = this.drawnRows.get(`${key}#text`)?.element;
+		if (text) {
+			const view = this.scroller.getBoundingClientRect(), rect = text.getBoundingClientRect();
+			const row = this.elementOf(key)!.getBoundingClientRect();
+			// The row itself stays in sight
+			this.scroller.scrollTop += Math.max(0, Math.min(rect.bottom + 8 - view.bottom, row.top - view.top));
+		}
+	}
+
+	// ---- Clicks and keys
+
+	private onClick(e: MouseEvent): void {
+		const target = e.target as Element;
+		// A card and its buttons: sessionCards.ts
+		if (target.closest('.ss-row')) {
+			return;
+		}
+		const list = target.closest<HTMLElement>('[data-list]')?.dataset.list;
+		if (list !== undefined) {
+			toggle(this.foldedLists, list);
+			this.changed(`list:${list}`);
+			return;
+		}
+		const row = this.rowOf(target);
+		if (!row) {
+			return;
+		}
+		const button = target.closest<HTMLElement>('[data-action]');
+		switch (button?.dataset.action) {
+			case 'fold': this.fold(row); break;
+			case 'approaches': this.toggleApproaches(row); break;
+			case 'sessions':
+				toggle(this.moreSessions, row.key);
+				this.changed(row.key);
+				break;
+			case 'open': this.cards.focusTab(button.dataset.value!); break;
+			default: this.activate(row);
+		}
+	}
+
+	private rowOf(target: Element | null): WorkMapRow | undefined {
+		const key = target?.closest<HTMLElement>('.wm-row')?.dataset.row;
+		return key === undefined ? undefined : this.rows.find(row => row.key === key);
+	}
+
+	/** A click on a row: its text, or what it holds */
+	private activate(row: WorkMapRow): void {
+		switch (row.type) {
+			case 'goal':
+			case 'approach':
+				this.expanded = this.expanded === row.key ? undefined : row.key;
+				this.changed(row.key);
+				this.revealText(row.key);
+				break;
+			default:
+				this.fold(row);
+		}
+	}
+
+	private fold(row: WorkMapRow): void {
+		switch (row.type) {
+			case 'goal':
+				if (!row.node.kids.length || row.key === WORK_MAP_ROOT) {
+					return;
+				}
+				this.folded.set(row.key, !row.folded);
+				break;
+			case 'finishedGoals':
+				this.folded.set(FINISHED_GOALS, row.open);
+				break;
+			case 'finished': toggle(this.finished, row.goal); break;
+			case 'dropped': toggle(this.dropped, row.goal); break;
+			default: return;
+		}
+		// What is being read in a group stays in sight when it is finished; not when the user closes the group
+		if ((row.type === 'finished' || row.type === 'finishedGoals') && row.open) {
+			this.expanded = undefined;
+		}
+		this.changed(row.key);
+	}
+
+	private toggleApproaches(row: WorkMapRow): void {
+		if (row.type === 'goal') {
+			this.approaches.set(row.key, !row.approachesOpen);
+			this.changed(row.key);
+		}
+	}
+
+	private openClosed(card: string): void {
+		const conversation = closedConversation(card);
+		if (conversation !== undefined) {
+			void this.workMapService.open(conversation);
+		}
+	}
+
+	private setCurrent(key: string | undefined): void {
+		const rows = this.rows.filter(row => row.type !== 'goalText' && row.type !== 'approachText');
+		const current = rows.find(row => row.key === key) ?? rows.find(row => row.key === this.current) ?? rows[0];
+		this.current = current?.key;
+		for (const row of rows) {
+			this.drawnRows.get(row.key)?.element.setAttribute('tabindex', row === current ? '0' : '-1');
+		}
+	}
+
+	/** Up and down go along a column, right and left between a goal and its card, or unfold and fold */
+	private onKeyDown(e: KeyboardEvent): void {
+		const target = e.target as HTMLElement;
+		const row = this.rowOf(target);
+		if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || !target.classList.contains('wm-row') && !target.classList.contains('ss-row')) {
+			return;
+		}
+		const onCard = target.classList.contains('ss-row');
+		if (onCard ? !['ArrowLeft', 'ArrowUp', 'ArrowDown'].includes(e.key) : !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'Enter', ' '].includes(e.key)) {
+			return;
+		}
+		e.preventDefault();
+		// eslint-disable-next-line no-restricted-syntax
+		const all = (selector: string) => [...this.list.querySelectorAll<HTMLElement>(selector)];
+		const go = (elements: HTMLElement[], index: number) => elements[index]?.focus();
+		switch (e.key) {
+			case 'ArrowUp':
+			case 'ArrowDown': {
+				// The lists above the tree belong to both columns
+				const column = all(onCard && row ? '.ss-row' : '.wm-sessions .ss-row, .wm-row');
+				go(column, column.indexOf(target) + (e.key === 'ArrowDown' ? 1 : -1));
+				break;
+			}
+			case 'Home': go(all('.wm-row'), 0); break;
+			case 'End': go(all('.wm-row'), all('.wm-row').length - 1); break;
+			case 'Enter':
+			case ' ':
+				if (row) {
+					this.activate(row);
+				}
+				break;
+			case 'ArrowRight':
+				if (row?.type === 'goal' && row.folded || (row?.type === 'finished' || row?.type === 'finishedGoals' || row?.type === 'dropped') && !row.open) {
+					this.fold(row);
+				} else if (row?.type === 'goal' && row.approaches.length && !row.approachesOpen) {
+					this.toggleApproaches(row);
+				} else {
+					// eslint-disable-next-line no-restricted-syntax
+					target.querySelector<HTMLElement>('.ss-row')?.focus();
+				}
+				break;
+			case 'ArrowLeft':
+				if (onCard) {
+					target.closest<HTMLElement>('.wm-row')?.focus();
+				} else if (row?.type === 'goal' && row.approachesOpen) {
+					this.toggleApproaches(row);
+				} else if (row && (row.type === 'goal' ? row.node.kids.length > 0 && !row.folded && row.key !== WORK_MAP_ROOT : 'open' in row && row.open)) {
+					this.fold(row);
+				} else if (row?.parent !== undefined) {
+					this.elementOf(row.parent)?.focus();
+				}
+				break;
+		}
+	}
+}

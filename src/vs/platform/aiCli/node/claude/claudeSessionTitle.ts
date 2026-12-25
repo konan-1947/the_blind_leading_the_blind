@@ -121,7 +121,8 @@ export async function findTranscript(configDir: string, sessionId: string): Prom
 	return undefined;
 }
 
-async function readEnds(file: string): Promise<{ head: string; tail: string }> {
+/** The first 256 KB and, of what follows, the last 64 KB: a transcript can exceed 100 MB */
+export async function readEnds(file: string): Promise<{ head: string; tail: string }> {
 	const handle = await fs.open(file, 'r');
 	try {
 		const { size } = await handle.stat();

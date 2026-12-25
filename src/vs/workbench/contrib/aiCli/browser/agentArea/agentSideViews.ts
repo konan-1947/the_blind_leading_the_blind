@@ -17,9 +17,10 @@ import { IActivityService, NumberBadge } from '../../../../services/activity/com
 import { IAiCliDiffService } from '../diff/aiCliDiffService.js';
 import { IAgentPopupContent } from './agentPopups.js';
 import { PendingPopup } from './pendingPopup.js';
-import { SessionsPopup } from './sessionsPopup.js';
+import { WorkMapView } from '../workMap/workMapView.js';
+import { TEXT as WORK_MAP_TEXT } from '../workMap/workMapStrings.js';
 
-/** The "Agent" container of the activity bar: the Sessions and Pending Files lists, always there */
+/** The "Agent" container of the activity bar: the work map with the sessions, and Pending Files, always there */
 export const AGENT_VIEW_CONTAINER_ID = 'workbench.view.aiCliAgent';
 export const AGENT_SESSIONS_VIEW_ID = 'aiCli.sessionsView';
 export const AGENT_PENDING_VIEW_ID = 'aiCli.pendingView';
@@ -28,17 +29,15 @@ export const AGENT_PENDING_VIEW_ID = 'aiCli.pendingView';
 const agentViewIcon = FileAccess.asBrowserUri('vs/workbench/contrib/aiCli/browser/agentArea/media/agent-view.svg');
 
 /**
- * A side view showing what a tab bar popup shows (the same content class, so the same data and
- * actions); its requests to close are ignored, a view stays.
+ * The Pending Files popup as a side view (the same content class, so the same data and actions);
+ * its requests to close are ignored, a view stays.
  */
-abstract class AgentListView extends ViewPane {
+class AgentPendingView extends ViewPane {
 	private readonly content = this._register(new MutableDisposable<IAgentPopupContent>());
-
-	protected abstract createContent(): IAgentPopupContent;
 
 	protected override renderBody(container: HTMLElement): void {
 		super.renderBody(container);
-		const content = this.content.value = this.createContent();
+		const content = this.content.value = this.instantiationService.createInstance(PendingPopup);
 		content.element.classList.add('aicli-popup', 'aicli-in-view');
 		dom.append(container, content.element);
 	}
@@ -58,18 +57,6 @@ abstract class AgentListView extends ViewPane {
 	}
 }
 
-class AgentSessionsView extends AgentListView {
-	protected createContent(): IAgentPopupContent {
-		return this.instantiationService.createInstance(SessionsPopup);
-	}
-}
-
-class AgentPendingView extends AgentListView {
-	protected createContent(): IAgentPopupContent {
-		return this.instantiationService.createInstance(PendingPopup);
-	}
-}
-
 export function registerAgentSideViews(): void {
 	const container = Registry.as<IViewContainersRegistry>(ViewExtensions.ViewContainersRegistry).registerViewContainer({
 		id: AGENT_VIEW_CONTAINER_ID,
@@ -82,11 +69,12 @@ export function registerAgentSideViews(): void {
 
 	Registry.as<IViewsRegistry>(ViewExtensions.ViewsRegistry).registerViews([{
 		id: AGENT_SESSIONS_VIEW_ID,
-		name: localize2('aiCli.sessionsView', "Sessions"),
-		ctorDescriptor: new SyncDescriptor(AgentSessionsView),
+		name: { value: WORK_MAP_TEXT.title, original: 'Work Map' },
+		ctorDescriptor: new SyncDescriptor(WorkMapView),
 		canToggleVisibility: true,
 		canMoveView: true,
 		order: 1,
+		weight: 75,
 	}, {
 		id: AGENT_PENDING_VIEW_ID,
 		name: localize2('aiCli.pendingView', "Pending Files"),
@@ -94,6 +82,7 @@ export function registerAgentSideViews(): void {
 		canToggleVisibility: true,
 		canMoveView: true,
 		order: 2,
+		weight: 25,
 	}], container);
 }
 

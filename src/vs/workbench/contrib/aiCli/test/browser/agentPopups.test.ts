@@ -16,6 +16,7 @@ import { IConfigurationService } from '../../../../../platform/configuration/com
 import { TestConfigurationService } from '../../../../../platform/configuration/test/common/testConfigurationService.js';
 import { IContextMenuDelegate } from '../../../../../base/browser/contextmenu.js';
 import { IContextMenuService } from '../../../../../platform/contextview/browser/contextView.js';
+import { IDialogService } from '../../../../../platform/dialogs/common/dialogs.js';
 import { TestInstantiationService } from '../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
 import { ILabelService } from '../../../../../platform/label/common/label.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
@@ -234,6 +235,7 @@ suite('AiCli agent area popups', () => {
 		instantiation.stub(IConfigurationService, testConfiguration({ aiCli: { agentMode: { style } } }));
 		instantiation.stub(ICommandService, { executeCommand: async () => undefined } as unknown as ICommandService);
 		let menu: IAction[] = [];
+		instantiation.stub(IDialogService, { info: async () => { calls.push('dialog'); } } as unknown as IDialogService);
 		instantiation.stub(IContextMenuService, { showContextMenu: (delegate: IContextMenuDelegate) => { menu = delegate.getActions() as IAction[]; } } as unknown as IContextMenuService);
 		const inputs: IInputOptions[] = [];
 		instantiation.stub(IQuickInputService, { input: async (options: IInputOptions) => (inputs.push(options), 'New name') } as unknown as IQuickInputService);
@@ -282,9 +284,9 @@ suite('AiCli agent area popups', () => {
 		assert.deepStrictEqual(calls.slice(1), ['open /work/proj/src/a.ts']);
 		cards[1].click();
 		assert.deepStrictEqual(calls.slice(2), ['reveal chat-b']);
-		// A session outside this window has no tab to bring to front
+		// A session outside this window has no tab to bring to front: a dialog says where it is
 		cards[3].click();
-		assert.strictEqual(calls.length, 3);
+		assert.deepStrictEqual(calls.slice(3), ['dialog']);
 		assert.strictEqual(closed, 2);
 
 		// Right click: its tab's actions, its result to the other chats
@@ -298,7 +300,7 @@ suite('AiCli agent area popups', () => {
 		await menu()[6].run();
 		await menu()[1].run();
 		await flush();
-		assert.deepStrictEqual(calls.slice(3), ['send terminal:4 chat-b', 'wait terminal:4 chat-a', 'close terminal:4', 'rename terminal:4 New name']);
+		assert.deepStrictEqual(calls.slice(4), ['send terminal:4 chat-b', 'wait terminal:4 chat-a', 'close terminal:4', 'rename terminal:4 New name']);
 		// Rename starts from the tab's title, as the extension's
 		assert.deepStrictEqual(inputs.map(o => [o.title, o.value, o.prompt]), [['Rename tab', 'terminal:4', 'Leave empty to go back to the automatic name']]);
 	});

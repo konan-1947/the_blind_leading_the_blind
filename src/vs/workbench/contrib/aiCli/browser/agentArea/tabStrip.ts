@@ -5,6 +5,8 @@
 
 import * as dom from '../../../../../base/browser/dom.js';
 import { StandardMouseEvent } from '../../../../../base/browser/mouseEvent.js';
+import { mainWindow } from '../../../../../base/browser/window.js';
+import { Emitter } from '../../../../../base/common/event.js';
 import { Disposable, DisposableStore, IDisposable, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { FileAccess } from '../../../../../base/common/network.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
@@ -19,6 +21,7 @@ import { GroupDirection, GroupsOrder } from '../../../../services/editor/common/
 import { ITerminalInstance, ITerminalService } from '../../../terminal/browser/terminal.js';
 import { TerminalEditorInput } from '../../../terminal/browser/terminalEditorInput.js';
 import { WebviewInput } from '../../../webviewPanel/browser/webviewEditorInput.js';
+import { CLAUDE_CHAT_VIEW_TYPE } from '../claudeUi/claudeChats.js';
 import { svg } from './popupParts.js';
 import { refreshTerminalTabLabels, TAB_STATUS_CLASS } from './tabStatus.js';
 
@@ -32,6 +35,8 @@ import { refreshTerminalTabLabels, TAB_STATUS_CLASS } from './tabStatus.js';
  * - right click: Split Right/Down/Left/Up, Move to Next Group and Join All Groups (2+ groups), Close;
  * - no middle click close, no double click action;
  * - a narrow group: the tab row gives way to a Tabs button whose menu lists the tabs.
+ *
+ * Not the extension's: Claude UI chats have no tab while the side bar's Sessions view shows them.
  */
 
 /** The extension's `CLAUDE_CLI_TITLE`: Claude Code titles its terminal "✳ Claude Code" / "<spinner> <topic>" */
@@ -76,6 +81,23 @@ export function terminalRunsClaude(raw: string, launchedAgent: string | undefine
 
 function terminalOf(editor: EditorInput): ITerminalInstance | undefined {
 	return editor instanceof TerminalEditorInput ? terminalService?.getInstanceFromResource(editor.resource) : undefined;
+}
+
+/** The Sessions view is in sight: it lists the Claude UI chats, their tabs would repeat it */
+let chatTabsHidden = false;
+const onDidChangeHiddenTabs = new Emitter<void>();
+
+/** Hides the tabs of the Claude UI chats, or brings them back. The chats stay open in their groups. */
+export function setChatTabsHidden(hidden: boolean): void {
+	if (hidden !== chatTabsHidden) {
+		chatTabsHidden = hidden;
+		onDidChangeHiddenTabs.fire();
+	}
+}
+
+/** Editor windows of their own keep the chats' tabs: the side bar is not beside them */
+export function isTabHidden(group: IEditorGroupView, editor: EditorInput): boolean {
+	return chatTabsHidden && editor instanceof WebviewInput && editor.viewType === CLAUDE_CHAT_VIEW_TYPE && group.groupsView.windowId === mainWindow.vscodeWindowId;
 }
 
 type TabKind = 'clawd' | 'terminal' | 'file' | undefined;
@@ -298,6 +320,7 @@ class TabsButton extends Disposable implements IEditorTabsBarDecoration {
 			this.toggleMenu();
 		}));
 		this._register(group.onDidModelChange(() => this.scheduleSync()));
+		this._register(onDidChangeHiddenTabs.event(() => this.scheduleSync()));
 		const keys = new Set([IsTopRightEditorGroupContext.key, EditorPartMultipleEditorGroupsContext.key]);
 		this._register(group.scopedContextKeyService.onDidChangeContext(e => {
 			if (e.affectsSome(keys)) {
@@ -337,16 +360,19 @@ class TabsButton extends Disposable implements IEditorTabsBarDecoration {
 		}
 	}
 
+	/** The editors that have a tab */
 	private editors(): readonly EditorInput[] {
-		return this.group.getEditors(EditorsOrder.SEQUENTIAL);
+		return this.group.getEditors(EditorsOrder.SEQUENTIAL).filter(editor => !isTabHidden(this.group, editor));
 	}
 
 	private sync(): void {
 		const editors = this.editors();
+		// Only chats, shown in the side bar: nothing to list
+		this.button.classList.toggle('no-tabs', !editors.length);
 		this.count.textContent = editors.length > 1 ? String(editors.length) : '';
 		this.button.classList.toggle('has-done', editors.some(editor => editor.getLabelExtraClasses().includes(DONE_CLASS)));
 		const active = this.group.activeEditor;
-		const title = active ? tabName(active) : '';
+		const title = active && editors.includes(active) ? tabName(active) : '';
 		this.button.title = title ? localize('aiCli.tabsOf', "Tabs: {0}", title) : localize('aiCli.tabs', "Tabs");
 		if (this.menu) {
 			if (editors.length) {
@@ -438,6 +464,8 @@ export function registerAgentAreaTabStrip(): IDisposable {
 		plainMouse: true,
 		tabLabel,
 		showTabContextMenu,
+		isTabHidden,
+		onDidChangeHiddenTabs: onDidChangeHiddenTabs.event,
 		decorateTabsBar: (group, titleContainer, tabsAndActionsContainer) => new TabsButton(group, titleContainer, tabsAndActionsContainer),
 	});
 	return toDisposable(() => setEditorTabsHook(undefined));
