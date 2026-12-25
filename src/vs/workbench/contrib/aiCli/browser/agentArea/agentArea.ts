@@ -11,32 +11,33 @@ import { Event } from '../../../../../base/common/event.js';
 import { Disposable, DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { localize, localize2 } from '../../../../../nls.js';
 import { Action2, MenuId, registerAction2 } from '../../../../../platform/actions/common/actions.js';
+import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { ContextKeyExpr, IContextKeyService } from '../../../../../platform/contextkey/common/contextkey.js';
 import { ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
 import { ILogService } from '../../../../../platform/log/common/log.js';
 import { registerIcon } from '../../../../../platform/theme/common/iconRegistry.js';
 import { EditorTabsControl } from '../../../../browser/parts/editor/editorTabsControl.js';
 import { IWorkbenchContribution } from '../../../../common/contributions.js';
-import { IsTopRightEditorGroupContext } from '../../../../common/contextkeys.js';
+import { EditorPartMultipleEditorGroupsContext, IsTopRightEditorGroupContext } from '../../../../common/contextkeys.js';
 import { IViewDescriptorService, ViewContainerLocation } from '../../../../common/views.js';
-import { IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
+import { GroupDirection, IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
 import { IExtensionService } from '../../../../services/extensions/common/extensions.js';
 import { IHostService } from '../../../../services/host/browser/host.js';
 import { ILifecycleService, LifecyclePhase } from '../../../../services/lifecycle/common/lifecycle.js';
 import { IWorkbenchLayoutService, Parts } from '../../../../services/layout/browser/layoutService.js';
 import { IPaneCompositePartService } from '../../../../services/panecomposite/browser/panecomposite.js';
-import { IViewsService } from '../../../../services/views/common/viewsService.js';
 import { ITerminalService } from '../../../terminal/browser/terminal.js';
 import { AiCliAgentModeActive } from '../../common/aiCli.js';
+import { IAiCliClaudeChats } from '../claudeUi/claudeChats.js';
 import { IAiCliAgentPopups, registerAgentPopup } from './agentPopups.js';
-import { AGENT_SESSIONS_VIEW_ID } from './agentSideViews.js';
-import { createShellTerminal } from './agentTerminals.js';
+import { contextGroup, createShellTerminal, NEW_CLAUDE_UI_COMMAND_ID } from './agentTerminals.js';
 import { IntroducePopup } from './introducePopup.js';
 import { PendingPopup } from './pendingPopup.js';
 import { SessionsPopup } from './sessionsPopup.js';
 import { SettingsPopup } from './settingsPopup.js';
+import { ISplitArguments, SPLIT_CHAT_COMMAND_ID, splitTab } from './splitChat.js';
 import { alwaysShownEditorActionIds } from '../../../../browser/parts/editor/editor.js';
-import { registerAgentAreaTabStrip, setChatTabsHidden, setTabStripTerminalService } from './tabStrip.js';
+import { registerAgentAreaTabStrip, setTabStripTerminalService } from './tabStrip.js';
 
 /** On every workbench container: the editor area is the Agent panel, its tab bar styled as the extension's (agentArea.css) */
 export const AGENT_AREA_CLASS = 'aicli-agent-area';
@@ -72,7 +73,6 @@ export class AiCliAgentAreaStartup extends Disposable implements IWorkbenchContr
 		@ILogService private readonly logService: ILogService,
 		@ILifecycleService private readonly lifecycleService: ILifecycleService,
 		@IHostService private readonly hostService: IHostService,
-		@IViewsService viewsService: IViewsService,
 	) {
 		super();
 		// The editor area is always the Agent panel (Watch, the keys and the buttons check it)
@@ -89,11 +89,6 @@ export class AiCliAgentAreaStartup extends Disposable implements IWorkbenchContr
 		// The terminal tabs' names and icons follow their terminals
 		setTabStripTerminalService(terminalService);
 		this._register(toDisposable(() => setTabStripTerminalService(undefined)));
-		// Claude UI chats have tabs only while the Sessions view is out of sight, so one is always in reach
-		const updateChatTabs = () => setChatTabsHidden(viewsService.isViewVisible(AGENT_SESSIONS_VIEW_ID));
-		this._register(Event.filter(viewsService.onDidChangeViewVisibility, e => e.id === AGENT_SESSIONS_VIEW_ID)(updateChatTabs));
-		this._register(toDisposable(() => setChatTabsHidden(false)));
-		updateChatTabs();
 		void editorGroupsService.mainPart.whenRestored.then(() => this.openTerminalWhenEmpty());
 		// Once every view is known (extensions contribute some)
 		void Promise.all([layoutService.whenRestored, extensionService.whenInstalledExtensionsRegistered()]).then(() => this.closeEmptyAuxiliaryBar());
@@ -167,6 +162,9 @@ export class AiCliAgentAreaStartup extends Disposable implements IWorkbenchContr
 // --- The buttons right of the tabs (the extension's header buttons)
 
 const sessionsIcon = registerIcon('aicli-tab-sessions', Codicon.listTree, localize('aiCli.sessionsIcon', "Icon of the agent area's Sessions button."));
+// Ids of their own: agentArea.css hides VS Code's split button by its icon
+const splitIcon = registerIcon('aicli-tab-split', Codicon.splitHorizontal, localize('aiCli.splitIcon', "Icon of the agent area's Split button."));
+const joinIcon = registerIcon('aicli-tab-join', Codicon.combine, localize('aiCli.joinIcon', "Icon of the agent area's Join All Groups button."));
 const pendingIcon = registerIcon('aicli-tab-pending', Codicon.diffMultiple, localize('aiCli.pendingIcon', "Icon of the agent area's Pending files button."));
 const introduceIcon = registerIcon('aicli-tab-introduce', Codicon.info, localize('aiCli.introduceIcon', "Icon of the agent area's Introduce button."));
 const settingsIcon = registerIcon('aicli-tab-settings', Codicon.settingsGear, localize('aiCli.settingsIcon', "Icon of the agent area's Settings button."));
@@ -176,6 +174,7 @@ const tabBarButtons = ContextKeyExpr.and(AiCliAgentModeActive, IsTopRightEditorG
 const category = localize2('aiCli', "AI CLI");
 
 export const AGENT_AREA_SESSIONS_COMMAND_ID = 'aiCli.agentArea.sessions';
+export const AGENT_AREA_JOIN_COMMAND_ID = 'aiCli.agentArea.joinGroups';
 export const AGENT_AREA_PENDING_COMMAND_ID = 'aiCli.agentArea.pendingFiles';
 export const AGENT_AREA_INTRODUCE_COMMAND_ID = 'aiCli.agentArea.introduce';
 export const AGENT_AREA_SETTINGS_COMMAND_ID = 'aiCli.agentArea.settings';
@@ -190,7 +189,7 @@ export function registerAgentAreaPopups(): void {
 
 export function registerAgentAreaButtons(): void {
 	// The buttons stay when another group is active: the top right group carries them for the whole tab bar
-	for (const id of [AGENT_AREA_SESSIONS_COMMAND_ID, AGENT_AREA_PENDING_COMMAND_ID, AGENT_AREA_INTRODUCE_COMMAND_ID, AGENT_AREA_SETTINGS_COMMAND_ID]) {
+	for (const id of [AGENT_AREA_SESSIONS_COMMAND_ID, AGENT_AREA_PENDING_COMMAND_ID, AGENT_AREA_INTRODUCE_COMMAND_ID, AGENT_AREA_SETTINGS_COMMAND_ID, SPLIT_CHAT_COMMAND_ID, AGENT_AREA_JOIN_COMMAND_ID]) {
 		alwaysShownEditorActionIds.add(id);
 	}
 	registerAction2(class extends Action2 {
@@ -205,6 +204,41 @@ export function registerAgentAreaButtons(): void {
 		}
 		run(accessor: ServicesAccessor): void {
 			accessor.get(IAiCliAgentPopups).toggle('sessions');
+		}
+	});
+	// The chats' tabs, and with them their menu, are hidden beside the work map: splitting stays in reach here and on the cards
+	registerAction2(class extends Action2 {
+		constructor() {
+			super({
+				id: SPLIT_CHAT_COMMAND_ID,
+				title: localize2('aiCli.agentArea.split', "Split Right"),
+				category,
+				icon: splitIcon,
+				f1: true,
+				menu: { id: MenuId.EditorTitle, group: 'navigation', order: 999, when: AiCliAgentModeActive },
+			});
+		}
+		run(accessor: ServicesAccessor, context?: ISplitArguments): void {
+			const groups = accessor.get(IEditorGroupsService);
+			const chat = context?.chat !== undefined ? accessor.get(IAiCliClaudeChats).editorOf(context.chat) : undefined;
+			const group = chat?.group !== undefined ? groups.getGroup(chat.group) : undefined;
+			splitTab(groups, group ?? contextGroup(groups, context), chat, context?.down ? GroupDirection.DOWN : GroupDirection.RIGHT, groupId => void accessor.get(ICommandService).executeCommand(NEW_CLAUDE_UI_COMMAND_ID, { groupId }));
+		}
+	});
+	registerAction2(class extends Action2 {
+		constructor() {
+			super({
+				id: AGENT_AREA_JOIN_COMMAND_ID,
+				title: localize2('aiCli.agentArea.joinGroups', "Join All Groups"),
+				category,
+				icon: joinIcon,
+				f1: true,
+				menu: { id: MenuId.EditorTitle, group: 'navigation', order: 1000, when: ContextKeyExpr.and(tabBarButtons, EditorPartMultipleEditorGroupsContext) },
+			});
+		}
+		run(accessor: ServicesAccessor): void {
+			const groups = accessor.get(IEditorGroupsService);
+			groups.mergeAllGroups(groups.activeGroup);
 		}
 	});
 	registerAction2(class extends Action2 {

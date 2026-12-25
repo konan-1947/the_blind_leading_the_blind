@@ -29,7 +29,7 @@ const TRANSCRIPT_DELAY_MS = 2000;
 /** The rows change all the time while agents work: a read that failed is not repeated for each change */
 const RETRY_DELAY_MS = 2000;
 
-/** Where a conversation is shown best, when several sessions run it */
+/** Where a conversation is shown best, when several sessions run it and none is in front */
 const KIND_ORDER: readonly SessionRowKind[] = ['claude', 'terminal', 'external'];
 
 export class AiCliWorkMapService extends Disposable implements IAiCliWorkMapService {
@@ -162,17 +162,22 @@ export class AiCliWorkMapService extends Disposable implements IAiCliWorkMapServ
 		}
 	}
 
+	/** One session for each conversation: the one in front, else the best kind, else the one it was before */
 	private rowsByConversation(): Map<string, ISessionRow> {
+		const active = this.sessions.activeKey;
+		const rank = (sessionId: string, row: ISessionRow) =>
+			row.key === active ? -1 : KIND_ORDER.indexOf(row.kind) + (row.key === this.openRows.get(sessionId)?.key ? 0 : 0.5);
 		const rows = new Map<string, ISessionRow>();
 		for (const row of this.sessions.rows()) {
 			const sessionId = this.sessions.conversationOf(row.key);
 			const other = sessionId && rows.get(sessionId);
-			if (sessionId && (!other || KIND_ORDER.indexOf(row.kind) < KIND_ORDER.indexOf(other.kind))) {
+			if (sessionId && (!other || rank(sessionId, row) < rank(sessionId, other))) {
 				rows.set(sessionId, row);
 			}
 		}
 		return rows;
 	}
+
 
 	/** Puts what the host said and the sessions of the window together */
 	private update(mapChanged: boolean): void {
@@ -192,11 +197,14 @@ export class AiCliWorkMapService extends Disposable implements IAiCliWorkMapServ
 			this.transcriptsSoon.schedule();
 		}
 		const conversations = new Map<string, IWorkMapConversation>();
-		for (const sessionId of new Set([...map.journal.map(line => line.sessionId), ...rows.keys()])) {
+		// Those no goal names: only once something was said in them
+		const others = known.filter(transcript => transcript.canResume && (transcript.title || transcript.prompt)).map(transcript => transcript.sessionId);
+		for (const sessionId of new Set([...map.journal.map(line => line.sessionId), ...rows.keys(), ...others])) {
 			const transcript = transcripts.get(sessionId);
 			conversations.set(sessionId, {
 				sessionId,
 				title: transcript?.title,
+				...transcript?.prompt ? { prompt: transcript.prompt } : {},
 				startedAt: transcript?.startedAt,
 				lastActivityAt: transcript?.lastActivityAt,
 				rowKey: rows.get(sessionId)?.key,

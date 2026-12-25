@@ -70,6 +70,8 @@ export interface IAiCliClaudeChats {
 	open(options?: IClaudeChatStart): void;
 	/** Brings an open chat to front */
 	reveal(id: string): void;
+	/** The editor of an open chat */
+	editorOf(id: string): WebviewInput | undefined;
 	/** Gets a chat running (its editor shown, without the focus); false when it did not start */
 	load(id: string): Promise<boolean>;
 	close(id: string): void;
@@ -411,6 +413,10 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 		// A chat runs once its editor is shown: show it, without taking the focus
 		this.webviewWorkbench.revealWebview(chat.input, chat.input.group ?? ACTIVE_GROUP, true);
 		return ready;
+	}
+
+	editorOf(id: string): WebviewInput | undefined {
+		return this.find(id)?.input;
 	}
 
 	reveal(id: string): void {

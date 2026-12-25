@@ -9,16 +9,18 @@ import { IWorkMapSnapshot } from '../../../../platform/aiCli/common/workMap.js';
 
 export const IAiCliWorkMapService = createDecorator<IAiCliWorkMapService>('aiCliWorkMapService');
 
-/** A Claude conversation the work map mentions, or that is open in this window. */
+/** A Claude conversation the work map mentions, that is open in this window, or that this folder can open again. */
 export interface IWorkMapConversation {
 	/** The CLI's session id, as in the journal */
 	readonly sessionId: string;
 	/** Its title in the transcript; undefined when the transcript is gone or has none */
 	readonly title: string | undefined;
+	/** The start of its first message, when it has no title */
+	readonly prompt?: string;
 	/** Epoch ms; undefined when its transcript is gone */
 	readonly startedAt: number | undefined;
 	readonly lastActivityAt: number | undefined;
-	/** The key of its row in `IAiCliSessionsService.rows()` while it is open in this window (or runs outside it) */
+	/** The key of its row in `IAiCliSessionsService.rows()` while it is open in this window (or runs outside it); of several, the one in front or last in front */
 	readonly rowKey: string | undefined;
 	/** Its transcript exists, so it can be opened again */
 	readonly canOpen: boolean;

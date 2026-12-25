@@ -116,8 +116,19 @@
 .monaco-workbench .aicli-work-map .wm-note { margin: 8px 12px; color: var(--wm-muted); font-size: 12px; line-height: 18px; }
 
 /* The open sessions without a goal on the tree: below it, in the column of the cards */
+.monaco-workbench .aicli-work-map:not(.goals-only):not(.narrow) .wm-sessions[data-row="list:others"],
 .monaco-workbench .aicli-work-map:not(.goals-only):not(.narrow) .wm-sessions.loose { margin-left: calc(100% - var(--wm-cards)); padding: 0 10px 0 24px; }
+.monaco-workbench .aicli-work-map:not(.goals-only):not(.narrow) .wm-sessions[data-row="list:others"] .ss-row:not(.child),
 .monaco-workbench .aicli-work-map:not(.goals-only):not(.narrow) .wm-sessions.loose .ss-row:not(.child) { margin-left: 0; margin-right: 0; }
+
+.monaco-workbench .aicli-work-map .wm-sessions[data-row="list:others"] .wm-list-title { margin-top: 12px; }
+.monaco-workbench .aicli-work-map:not(.goals-only):not(.narrow) .wm-sessions[data-row="list:others"] .wm-list-title { padding-left: 2px; }
+
+/* The chat in front is out of sight: at the edge it is behind */
+.monaco-workbench .aicli-work-map .wm-jump-place { position: relative; flex: none; height: 0; z-index: 10; }
+.monaco-workbench .aicli-work-map .wm-jump { position: absolute; right: 18px; bottom: 8px; height: 26px; padding: 0 12px; border: 1.5px solid var(--wm-sand); border-radius: 13px; background: var(--vscode-editor-background); box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.2)); color: var(--wm-strong); font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.monaco-workbench .aicli-work-map .wm-jump[data-where="above"] { top: 8px; bottom: auto; }
+.monaco-workbench .aicli-work-map .wm-jump:hover { border-color: var(--wm-muted); }
 
 /* As wide as the cards above it */
 .monaco-workbench .aicli-work-map .wm-new { display: block; width: calc(100% - 20px); margin: 6px 10px 0; padding: 0 8px; box-sizing: border-box; border: 1px dashed var(--wm-control); border-radius: 6px; background: none; color: var(--wm-muted); font-size: 12px; line-height: 30px; cursor: pointer; }

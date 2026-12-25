@@ -34,6 +34,7 @@ suite('AiCli work map service', () => {
 		const onSessions = store.add(new Emitter<void>());
 		const sessions: { key: string; kind: SessionRowKind; state: SessionRowState; label: string; conversation?: string }[] = [];
 		const actions: string[] = [];
+		const front: { key?: string } = {};
 		const journal: IWorkMapLine[] = [line('old')];
 		const gone = new Set<string>();
 		host.workMap = async (_folder, ids): Promise<IWorkMapOfFolder> => ({
@@ -51,6 +52,7 @@ suite('AiCli work map service', () => {
 				onDidChange: onSessions.event,
 				rows: () => sessions.map((s): ISessionRow => ({ ...s, since: 0, activity: '', subagents: [], history: [] })),
 				conversationOf: (key: string) => sessions.find(s => s.key === key)?.conversation,
+				get activeKey() { return front.key; },
 				reveal: (key: string) => actions.push(`reveal ${key}`),
 			} as unknown as IAiCliSessionsService,
 			{ open: (start: IClaudeChatStart) => actions.push(`open ${start.resume} ${start.title}`) } as unknown as IAiCliClaudeChats,
@@ -67,7 +69,7 @@ suite('AiCli work map service', () => {
 			await timeout(0);
 		};
 		return {
-			host, sessions, actions, journal, gone, service, enable,
+			host, sessions, actions, front, journal, gone, service, enable,
 			fires: () => { const n = fired; fired = 0; return n; },
 			changed: async (wait = 60) => { onSessions.fire(); await timeout(wait); },
 			reads: () => host.calls.splice(0),
@@ -107,6 +109,18 @@ suite('AiCli work map service', () => {
 		assert.strictEqual(t.reads().length, 1, 'follows the new host, once');
 	}));
 
+	test('the folder\'s other chats are known too, once something was said in them', () => runWithFakedTimers({}, async () => {
+		const t = setup();
+		const answer = t.host.workMap!;
+		t.host.workMap = async (folder, ids) => {
+			const map = await answer(folder, ids);
+			return { ...map, conversations: [...map.conversations, { sessionId: 'stray', prompt: 'Fix it', startedAt: 1, lastActivityAt: 2, canResume: true }, { sessionId: 'empty', canResume: true }] };
+		};
+		await t.service.load();
+		assert.deepStrictEqual(t.rowKeys(), ['old:-', 'stray:-']);
+		assert.strictEqual(t.service.state?.conversations.get('stray')?.prompt, 'Fix it');
+	}));
+
 	test('open sessions are matched to conversations, also after /clear', () => runWithFakedTimers({}, async () => {
 		const t = setup();
 		t.sessions.push(
@@ -138,10 +152,26 @@ suite('AiCli work map service', () => {
 		await t.changed(3000);
 		assert.strictEqual(t.reads().length, 1);
 
-		// A closed chat the journal does not know is left out
+		// Closed chats the journal does not know stay known
 		t.sessions.splice(1, 2);
 		await t.changed();
-		assert.deepStrictEqual(t.rowKeys(), ['old:terminal:1']);
+		assert.deepStrictEqual(t.rowKeys(), ['old:terminal:1', 'cleared:-', 'second:-'], 'closed chats can still be found');
+	}));
+
+	test('a conversation open in two tabs is at the one in front, and stays there when another chat comes to front', () => runWithFakedTimers({}, async () => {
+		const t = setup();
+		t.sessions.push(...['c1', 'c2'].map(key => ({ key, kind: 'claude' as const, state: 'idle' as const, label: 'A', conversation: 'old' })), { key: 'c3', kind: 'claude', state: 'idle', label: 'B', conversation: 'other' });
+		await t.service.load();
+		const at: (string | undefined)[] = [t.rowKeys()?.[0]];
+		for (const key of ['c2', 'c3', 'c1']) {
+			t.front.key = key;
+			await t.changed();
+			at.push(t.rowKeys()?.[0]);
+		}
+		assert.deepStrictEqual(at, ['old:c1', 'old:c2', 'old:c2', 'old:c1']);
+		t.sessions.shift();
+		await t.changed();
+		assert.strictEqual(t.rowKeys()?.[0], 'old:c2');
 	}));
 
 	test('open: the open tab, else a chat resuming the conversation', () => runWithFakedTimers({}, async () => {

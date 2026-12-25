@@ -27,6 +27,7 @@ import { ago, pendingFileTree, PendingTreeNode, toolSteps } from '../../common/p
 import { IAiCliDiffEditorService } from '../diff/aiCliDiffEditorService.js';
 import { IAiCliDiffService } from '../diff/aiCliDiffService.js';
 import { IAiCliSessionsService } from '../sessions/aiCliCoreSessions.js';
+import { ISplitArguments, SPLIT_CHAT_COMMAND_ID } from './splitChat.js';
 import { chevron, codicon, fileIcon, isWatch, openPendingFile, svg } from './popupParts.js';
 
 const STATE_LABEL: Record<string, string> = {
@@ -556,6 +557,16 @@ export class SessionCards extends Disposable {
 			toAction({ id: 'aiCli.sessions.open', label: localize('aiCli.sessions.openTab', "Open tab"), run: () => this.focusTab(key) }),
 			toAction({ id: 'aiCli.sessions.rename', label: localize('aiCli.sessions.rename', "Rename\u2026"), run: () => this.rename(key) }),
 		];
+		// Beside the work map: Split as in the tab's menu, for the chats
+		if (row.kind === 'claude') {
+			const split = (down: boolean) => {
+				const target: ISplitArguments = { chat: key, down };
+				return () => this.commandService.executeCommand(SPLIT_CHAT_COMMAND_ID, target);
+			};
+			actions.push(new Separator(),
+				toAction({ id: 'aiCli.sessions.splitRight', label: localize('aiCli.tab.splitRight', "Split Right"), run: split(false) }),
+				toAction({ id: 'aiCli.sessions.splitDown', label: localize('aiCli.tab.splitDown', "Split Down"), run: split(true) }));
+		}
 		if (chats.length) {
 			actions.push(new Separator(),
 				new SubmenuAction('aiCli.sessions.send', localize('aiCli.sessions.sendResult', "Send Result To"), chats.map(chat =>
