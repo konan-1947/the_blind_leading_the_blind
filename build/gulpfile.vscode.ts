@@ -52,7 +52,17 @@ const stripSourceMapsInPackagingTasks = process.env['TBLTB_KEEP_SOURCEMAPS'] !==
 // en-US is mandatory: Chromium refuses to start without it.
 const keptChromiumLocales = new Set(['en-US', 'vi']);
 
+// The Claude chat UI is a bundle of its own, not in git: without this a package gets whatever was built there before, or none
+const compileChatUiTask = task.define('compile-ai-cli-ui', async () => {
+	const npm = cp.spawn('npm', ['run', 'compile-ai-cli-ui'], { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' });
+	const code = await new Promise<number | null>((resolve, reject) => npm.on('error', reject).on('close', resolve));
+	if (code !== 0) {
+		throw new Error(`compile-ai-cli-ui failed with exit code ${code}`);
+	}
+});
+
 task.task(task.define('core-ci', task.series(
+	compileChatUiTask,
 	checkApiProposalNamesTask,
 	copyCodiconsTask,
 	compileNonNativeExtensionsBuildTask,
@@ -536,6 +546,7 @@ BUILD_TARGETS.forEach(buildTarget => {
 			)
 		);
 		const vscodeTask = task.define(`vscode${dashed(platform)}${dashed(arch)}${dashed(minified)}`, task.series(
+			compileChatUiTask,
 			copyCodiconsTask,
 			cleanExtensionsBuildTask,
 			compileNonNativeExtensionsBuildTask,
