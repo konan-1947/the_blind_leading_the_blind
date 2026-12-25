@@ -201,7 +201,7 @@
 .monaco-workbench .aicli-work-map .wm-counts { flex: none; display: inline-flex; align-items: center; gap: 5px; color: var(--wm-muted); font-size: 11px; }
 .monaco-workbench .aicli-work-map .wm-counts b { display: inline-flex; align-items: center; gap: 2px; color: var(--wm-strong); }
 /* The room the connector is drawn in: from the end of the name to the cards */
-.monaco-workbench .aicli-work-map .wm-line { flex: 1 1 0; min-width: 18px; height: 0; }
+.monaco-workbench .aicli-work-map .wm-line { flex: 1 1 0; min-width: 22px; height: 0; }
 
 .monaco-workbench .aicli-work-map .wm-cards { flex: none; width: var(--wm-cards); min-width: 0; padding: 0 10px 0 24px; }
 .monaco-workbench .aicli-work-map .wm-cards .ss-row { margin: 3px 0; }
