@@ -1,0 +1,356 @@
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:flex;font:13px/1.45 system-ui,sans-serif;background:#ffffff;color:#47423a;overflow:hidden}
+.act{width:48px;background:#f4efe5;flex:none;display:flex;flex-direction:column;align-items:center;padding-top:10px;gap:14px}
+.act i{width:24px;height:24px;border-radius:4px;background:#d8cfbd;display:block}.act i.on{background:#a8987a}
+#side{background:#fffdf9;flex:none;display:flex;flex-direction:column;border-right:1px solid #e6dece;transition:width .25s;min-width:150px}
+#side.narrow{width:9vw}#side.wide{width:50vw}
+.hd{height:35px;display:flex;align-items:center;gap:6px;padding:0 8px 0 12px;font-size:11px;letter-spacing:.06em;color:#47423a;flex:none}
+.hd b{flex:1;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hd button{white-space:nowrap;flex:none;background:#f6f1e6;border:1px solid #dcd2bf;color:#47423a;border-radius:4px;cursor:pointer;padding:1px 7px;font-size:12px}
+.hd button.on{background:#a8987a;color:#111;border-color:#ddd;font-weight:600}
+.hd button:hover{filter:brightness(.96)}
+#body{flex:1;display:flex;min-height:0}
+.editor{flex:1;display:flex;align-items:center;justify-content:center;color:#6e675c;font-size:14px;text-align:center;padding:20px}
+.sub{color:#6e675c;font-size:12px}
+/* bản hẹp */
+#nar{flex:1;overflow-y:auto;overflow-x:hidden;position:relative;padding:4px 0 20px}
+#nar > svg{position:absolute;left:0;top:0;pointer-events:none}
+.nr{position:relative;height:26px;display:flex;align-items:center;gap:5px;padding-right:6px;cursor:pointer;white-space:nowrap}
+.nr:hover{background:#f8f3e8}
+.nr .t{overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.nr.d1 .t{font-weight:600;color:#2b2823}
+.mk{flex:none;display:block}
+.wt{font-weight:700;color:#2b2823}
+.chips{display:flex;gap:2px;flex:none}
+.chip{min-width:16px;height:16px;padding:0 3px;border-radius:8px;background:#ebe4d4;color:#47423a;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.chip.live{background:#4a4034;color:#111;animation:pl 1.8s infinite}
+.chip:hover{outline:2px solid #8a7f6c}
+@keyframes pl{50%{opacity:.45}}
+/* bản rộng: cột cây | cột phiên, mỗi việc nối thẳng sang phiên của nó; nội dung nằm ở vùng editor */
+#mp{flex:1;overflow:auto;min-width:0;--sw:36%}
+#in{position:relative;min-height:100%;min-width:520px;padding:10px 0 40px}
+#in > svg{position:absolute;left:0;top:0;pointer-events:none;z-index:1}
+#in > svg path{fill:none;stroke:#b3a68e;stroke-width:2.5}
+#in > svg path.done{stroke:#ddd4c3}
+#dvd{position:absolute;top:0;bottom:0;right:var(--sw);width:1px;background:#e6dece}
+.rw{position:relative;display:flex;cursor:pointer}
+.rw:hover{background:#faf5ea}
+.rw.sel{background:#4ea1ff1f;box-shadow:inset 3px 0 #4ea1ff}
+.nm{flex:1;min-width:0;height:var(--h);display:flex;align-items:center;gap:9px}
+.nm .mk{position:relative;z-index:2}
+.nm .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#47423a}
+.rw.d0 .t{font-size:17px;font-weight:700;color:#2b2823}
+.rw.d1 .t{font-size:14px;font-weight:600;color:#2b2823}
+.rw.done .t{color:#6e675c}
+.rw.sel .t{color:#2b2823}
+.nm .cnt{flex:none;color:#6e675c;font-size:11px}
+.ln{flex:1;min-width:20px;height:0;border-top:2px solid #a9b4be}
+.rw.done .ln,.rw.done .bx::before,.rw.done .bx + .bx::after{border-color:#5d646b}
+.ss{width:var(--sw);flex:none;padding:0 14px 0 24px}
+.bx{position:relative;height:38px;margin:5px 0 10px;padding:0 10px;border:1.5px solid #8b959e;border-radius:4px;display:flex;flex-direction:column;justify-content:center;line-height:1.3;cursor:pointer}
+.bx:last-child{margin-bottom:5px}
+.bx::before{content:"";position:absolute;right:calc(100% + 1.5px);top:16.5px;width:23px;border-top:2px solid #a9b4be}
+.bx + .bx::before{width:12px}
+.bx + .bx::after{content:"";position:absolute;left:-14.5px;top:-31.5px;height:49px;border-left:2px solid #a9b4be}
+.bx b,.bx small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bx.mg{line-height:1.15}
+.bx b{font-weight:600;color:#2b2823;font-size:12.5px}.bx small{color:#6e675c;font-size:11px}
+.bx u{color:#2b2823;font-weight:600;margin-left:6px}
+.bx.live small{color:#2b2823;font-weight:600}
+.bx.mg{outline:1px solid #8b959e;outline-offset:-4px}.bx.mg.live{box-shadow:none;outline-color:#e6e6e6}
+.editor.det{display:block;overflow:auto;text-align:left;color:#47423a;font-size:13px;padding:22px 28px 50px}
+.det h2{margin:0 0 2px;font-size:18px;color:#2b2823}
+.det #edtxt{max-width:640px}
+.chat{margin-top:14px;border:1.5px dashed #cdc1a9;border-radius:4px;padding:40px 16px;text-align:center;color:#6e675c}
+/* hướng xử lý: là nhánh trong cây; đóng lại thì còn dãy ký hiệu */
+:root{color-scheme:light}
+.ds:hover{border-color:#8a7f6c}
+.tt{min-width:0;display:flex;flex-direction:column;line-height:1.3}
+.tt .t{line-height:1.3}
+.tt small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#6e675c;font-size:11px}
+.ds{cursor:pointer;border:1px solid #dcd2bf;border-radius:9px;padding:1px 6px;flex:none;display:flex;align-items:center;gap:2px;font-size:11px;font-weight:700;color:#47423a}
+.rw.dir .t{color:#2b2823;font-weight:600}.rw.dir.drop .t{color:#6e675c;font-weight:400}
+.rw .t em{font-style:normal;font-weight:400;color:#6e675c;margin-right:5px}
+.rw.old{color:#6e675c}.rw.old .nm{font-size:12px}.rw.old:hover{color:#2b2823}
+#in > svg path.use{stroke:#7fa172;stroke-width:4}
+.path{color:#6e675c;font-size:12px;margin-bottom:8px}
+.pill{display:inline-block;font-size:11px;font-weight:600;padding:1px 8px;border-radius:9px}
+.sec{margin-top:14px;font-size:11px;letter-spacing:.06em;color:#6e675c;text-transform:uppercase;border-bottom:1px solid #e6dece;padding-bottom:3px;margin-bottom:6px}
+.srow{display:flex;gap:8px;align-items:flex-start;margin:6px 0}
+.srow .chip{animation:none}
+.bar{height:6px;background:#f6f1e6;border-radius:3px;overflow:hidden;margin-top:4px}.bar i{display:block;height:100%;background:#a9c19c}
+.kid{cursor:pointer;padding:1px 0;display:flex;gap:6px;align-items:center}.kid:hover{color:#2b2823}
+a{color:#2f6690}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#4a4034;color:#fff;padding:6px 14px;border-radius:4px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none}
+.legend{position:fixed;right:12px;bottom:10px;font-size:11px;color:#6e675c;display:flex;gap:10px;align-items:center}
+.det ~ .legend{max-width:calc(50vw - 72px);background:#ffffff;flex-wrap:wrap}.det ~ .legend .nx{display:none}
+.legend .dot{display:inline-block;width:9px;height:9px;vertical-align:-1px;margin-right:3px}
+/* màu giấy theo trạng thái; màu chỉ là lớp phụ, nghĩa vẫn nằm ở ký hiệu và chữ */
+.s-done{--bg:#e8f0e1;--bd:#a9c19c;--ln:#c3d3b9}
+.s-doing{--bg:#e1ebf3;--bd:#8fb0c8;--ln:#8fb0c8}
+.s-wait{--bg:#fbeecb;--bd:#d6b362;--ln:#d6b362}
+.s-unk{--bg:#eee8f4;--bd:#b7a8cb;--ln:#b7a8cb}
+.s-todo{--bg:#f7f2e7;--bd:#cdc1a9;--ln:#cdc1a9}
+.s-drop{--bg:#f7e8e2;--bd:#d6aea2;--ln:#e0c4bb}
+.s-use{--bg:#dbe9d2;--bd:#7fa172;--ln:#7fa172}
+.bx{background:var(--bg,#f7f2e7);border-color:var(--bd,#cdc1a9)}
+.bx:hover{background:var(--bg,#f7f2e7);filter:brightness(.97)}
+.ln,.bx::before,.bx + .bx::after,.rw.done .ln,.rw.done .bx::before,.rw.done .bx + .bx::after{border-color:var(--ln,#b9ad97)}
+.bx.live{border-color:#4f7c9f;box-shadow:inset 0 0 0 1.5px #4f7c9f}
+.bx.on{border-color:#4a4034;box-shadow:0 0 0 2px #4a403455}
+.rw.sel{background:#f8efd8;box-shadow:inset 3px 0 #c39a4c}
+.chip.live{background:#4f7c9f;color:#fff}
+.hd button.on{background:#efe3c8;border-color:#c9b78f;color:#3a3225}
+</style></head><body>
+<div class="act"><i></i><i></i><i class="on" title="Tiến độ dự án"></i><i></i></div>
+<div id="side" class="narrow">
+  <div class="hd"><b title="Tiến độ dự án">CÂY DO AI SINH</b><span id="flt"></span><button id="ph" style="display:none" title="Xem khung mẫu: thay dữ liệu bằng mô tả từng thành phần">Khung mẫu</button><button id="tog" title="Mở rộng / thu gọn">⇔</button></div>
+  <div id="body"></div>
+</div>
+<div class="editor"><div id="edtxt">Vùng editor<br><span class="sub">Nút ⇔: chuyển giữa chế độ thu gọn (~9%) và mở rộng (50%).<br>Chế độ mở rộng: bấm nút tròn để mở/đóng nhánh, bấm tên việc để xem chi tiết, bấm khung phiên để mở phiên.</span></div></div>
+<div id="toast"></div>
+<div class="legend" id="legend"></div>
+<script>
+// Cây do Sonnet tự vá dần từ nhật ký phiên (chạy thử 24/12/2026), chưa ai sửa tay.
+const TODAY = 24;
+const SES = {"1": ["874959d9", "Telemetry và Copilot trong microsoft/vscode", "07/12", "07/12"], "2": ["e87af2bb", "Gỡ GitHub Copilot khỏi VS Code", "07/12", "07/12"], "3": ["27da0094", "Subsession thiếu ở session bên cạnh", "07/12", "07/12"], "4": ["114fbd2b", "Telemetry trong vscodium/vscode", "07/12", "07/12"], "5": ["635230a6", "Tắt dịch vụ Microsoft trong VS Code", "07/12", "07/12"], "6": ["177f6802", "Lỗi khi chạy npm i", "07/12", "07/12"], "7": ["7f7b1264", "Gỡ đăng nhập và dọn VS Code", "07/12", "07/12"], "8": ["6c828e0b", "Xoá nhóm 1 công cụ nội bộ Microsoft", "07/12", "07/12"], "9": ["50d3be5d", "Xoá nhóm 2 test và công cụ phát triển", "07/12", "07/12"], "10": ["36869f15", "Gỡ MCP và agentHost khỏi VS Code", "07/12", "07/12"], "11": ["b18fd501", "Hạ tầng chat AI VS Code", "07/12", "07/12"], "12": ["c6e3557a", "Kiểm thử khói VS Code fork", "07/12", "07/12"], "13": ["ed342f21", "Lỗi còn dang dở chiều nay", "07/12", "08/12"], "14": ["1e539e21", "Sửa lỗi _chat.editSessions trong Git extension", "07/12", "07/12"], "15": ["4967b19f", "Fix js-debug browser proposal và Lỗi 3 AI CLI Diff", "07/12", "07/12"], "16": ["3c55fb3c", "Gỡ AI/Copilot còn sót trong VS Code", "07/12", "07/12"], "17": ["9f77fdbe", "Telemetry UI và code chết", "07/12", "07/12"], "18": ["9de9fc05", "Dependency không dùng trong vscodium", "07/12", "07/12"], "19": ["fc8daba2", "Build/azure-pipelines và test thừa", "07/12", "07/12"], "20": ["66a5eafb", "Code chết VS Code fork", "07/12", "07/12"], "21": ["dc88692f", "Contribution telemetry trong VS Code", "07/12", "07/12"], "22": ["b3c676df", "EmergencyAlert và vscode-cdn.net", "07/12", "08/12"], "23": ["e10d0858", "The_blind_leading_the_blind smoke test IDE", "08/12", "08/12"], "24": ["11b0bb21", "Chưa push git", "08/12", "08/12"], "25": ["55782c66", "Nhắc lại mục tiêu người dùng", "08/12", "09/12"], "26": ["191e4444", "Phân tích khả năng tích hợp native", "09/12", "09/12"], "27": ["ea7e60b4", "Triết lý tác giả tiện ích", "09/12", "09/12"], "28": ["990f8b0d", "Tìm nền tảng theo dõi session Claude", "09/12", "09/12"], "29": ["57ca6a56", "Nhánh main", "09/12", "09/12"], "30": ["d47dead9", "Commit theo nhánh và PR tự duyệt", "09/12", "10/12"], "31": ["466b886b", "Commit theo nhánh và PR tự duyệt", "10/12", "10/12"], "32": ["1a4aaa4a", "Hỏi lại công việc vừa làm", "11/12", "11/12"], "33": ["ad81bf78", "Công việc hôm qua", "11/12", "11/12"], "34": ["646cabd9", "So sánh hiệu năng với VSCode", "11/12", "12/12"], "35": ["996bb719", "(không tên)", "12/12", "12/12"], "36": ["c8fdd128", "Màn hình khởi động app trống trơn", "12/12", "12/12"], "37": ["f109258d", "Font và cài đặt kế thừa từ VSCode", "12/12", "12/12"], "38": ["cace5ae4", "Ứng dụng orca-linux.AppImage", "12/12", "13/12"], "39": ["b3bd77b2", "Nguyên nhân máy bị lag", "13/12", "13/12"], "40": ["0515e292", "Lệnh Claude Code trong Orca", "13/12", "18/12"], "41": ["b2308c17", "(không tên)", "18/12", "18/12"], "42": ["d2a838af", "Commit mới nhất", "18/12", "19/12"], "43": ["92d86309", "Commit mới nhất", "18/12", "18/12"], "44": ["86f3f8f1", "Các quy tắc cần ghi nhớ", "18/12", "18/12"], "45": ["6b37f703", "Ý tưởng trong ảnh chat ngoài dự án", "22/12", "22/12"], "46": ["7f8704fc", "Đọc phiên gần đây của omp", "24/12", "24/12", true], "47": ["01a2a744", "Giải thích mục đích dự án (OMP)", "24/12", "24/12"]};
+// Cấp bậc: Dự án → Epic → Task → Sub-task.
+// s: doing | todo | done | unk (chưa xác định) ; d: ngày hoạt động cuối (tháng 12) ; pr: số PR ; ses: số session
+const N = [{"id": "root", "t": "tbltb", "s": "doing", "d": 22, "sum": "", "ses": []}, {"id": "ben-le", "t": "Bên lề", "s": "unk", "d": 22, "sum": "Đã cài Orca và hook resource-guard (chưa kiểm trong sub agent); nghiên cứu trí nhớ người cho AI nay thử thuật toán 'trí nhớ tham lam' (bài báo có Phần hai, mới agent tự chạy thử), còn lỗi đánh thức đè ký ức cũ, không biế", "ses": [1, 3, 6, 32, 38, 39, 40, 45], "p": "root"}, {"id": "chua-xep", "t": "Chưa xếp", "s": "unk", "d": 7, "sum": "", "ses": [1, 4], "p": "root"}, {"id": "ide-doc-lap", "t": "IDE gọn, không cần đăng nhập", "s": "doing", "d": 12, "sum": "Các đợt dọn đã push lên main (đến a606116); agent báo compile đạt, unit test 8517 pass/2 fail, smoke test 11/11, nhưng không build/test lại ngay trước khi commit và bản đóng gói chưa thử.", "ses": [1], "p": "root"}, {"id": "go-dich-vu-ms", "t": "Gỡ dịch vụ online Microsoft", "s": "done", "d": 8, "sum": "Đã push; còn Export Profile dùng GitHub gist.", "ses": [5, 13, 22, 23], "p": "ide-doc-lap"}, {"id": "go-dang-nhap", "t": "Gỡ đăng nhập, giữ git", "s": "done", "d": 8, "sum": "Đã push; agent trả lời app không còn bắt đăng nhập.", "ses": [7, 13, 23], "p": "ide-doc-lap"}, {"id": "go-copilot", "t": "Gỡ Copilot và AI Microsoft", "s": "done", "d": 8, "sum": "Đã push; còn telemetry chuyển tiếp Copilot.", "ses": [2, 13, 16], "p": "ide-doc-lap"}, {"id": "ide-chay-duoc", "t": "IDE biên dịch và mở được", "s": "done", "d": 9, "sum": "Người dùng từng gặp lỗi Electron khi chạy trên máy mình; agent đã sửa scripts/code.sh và báo chạy lại được, người dùng chưa xác nhận lại.", "ses": [1, 25], "p": "ide-doc-lap"}, {"id": "xoa-phan-thua", "t": "Xoá phần thừa ngoài lõi", "s": "done", "d": 8, "sum": "Đã push; còn 3 setting sót, sandbox agent, isMachineScoped và các phần sót đã ghi trước đó.", "ses": [1, 8, 9, 13, 18, 19, 20, 22], "p": "ide-doc-lap"}, {"id": "go-chat-mcp", "t": "Gỡ chat AI, MCP, agentHost", "s": "done", "d": 7, "sum": "Đã gỡ chat, inlineChat, MCP, agentHost và Integrated Browser, agent báo tsc 0 lỗi và compile được; còn 5 gói npm chưa gỡ.", "ses": [1, 10, 11], "p": "ide-doc-lap"}, {"id": "kiem-thu-sua-loi", "t": "IDE chạy ổn qua kiểm thử", "s": "done", "d": 8, "sum": "Agent báo smoke test IDE 11/11, log chính sạch; unit test còn 2 fail (có nhắc settingsMerge), tab diff trắng chưa rõ nguyên nhân.", "ses": [1, 12, 13, 14, 15, 23], "p": "ide-doc-lap"}, {"id": "go-telemetry", "t": "Gỡ telemetry khỏi IDE", "s": "done", "d": 8, "sum": "Đã gỡ thêm Issue Reporter và các contribution thu thập telemetry, agent báo tsc 0 lỗi nhưng chưa compile hay chạy app; còn errorTelemetry phía browser, telemetry debugger/inline completion và vài chuỗi, riêng notificatio", "ses": [13, 17, 20, 21], "p": "ide-doc-lap"}, {"id": "go-phan-web", "t": "Gỡ phần chỉ dành cho web", "s": "todo", "d": 8, "sum": "Đã lập bảng các phần chỉ dùng cho web nhưng chưa xoá, đang chờ quyết định có gỡ hay không.", "ses": [13, 22], "p": "ide-doc-lap"}, {"id": "settings-tu-vscode", "t": "Dùng lại settings từ VS Code", "s": "wait", "d": 12, "sum": "Mặc định gần như y nguyên VS Code nhưng settings cá nhân không được mang sang; đề nghị chép sang chưa được trả lời.", "ses": [37], "p": "ide-doc-lap"}, {"id": "mot-repo-git", "t": "Gộp thành một repo git", "s": "done", "d": 18, "sum": "Main local được báo còn chậm so với origin/main; đề nghị bỏ khác biệt local ở .vscode/settings.json và chuyển sang main mới nhất trước đó chưa được trả lời.", "ses": [1, 23, 24, 40, 42], "p": "root"}, {"id": "tich-hop-ai-cli", "t": "AI CLI Diff View làm lõi", "s": "doing", "d": 18, "sum": "Phần lớn CP2–CP10 và OMP đã merge vào core; còn PR #8, CP11–CP12, gỡ Claude UI của extension (8.5) và thu hồi khoá API lộ.", "ses": [1, 12, 13, 15, 25, 26, 28, 29], "p": "root"}, {"id": "aicli-diff-core", "t": "Duyệt thay đổi AI trong core", "s": "done", "d": 12, "sum": "Đổi hướng ở CP13: giao diện diff native được thay lại bằng trang Agent và diff Monaco cũ chạy trong core.", "ses": [30, 34], "p": "tich-hop-ai-cli"}, {"id": "aicli-phim-tat", "t": "Chốt phím tắt AI CLI", "s": "done", "d": 10, "sum": "Đã chốt phím tắt và merge PR #8, nên CP11 không còn bị chặn.", "ses": [30], "p": "tich-hop-ai-cli"}, {"id": "aicli-chat-claude", "t": "Chat Claude chạy trong core", "s": "done", "d": 10, "sum": "Chat Claude đã chạy trong core; lựa chọn giữ cả hai giao diện trước đây không còn vì extension đã bị xoá ở CP11.", "ses": [30], "p": "tich-hop-ai-cli"}, {"id": "aicli-agent-terminal", "t": "CLI agent chạy trong core", "s": "done", "d": 11, "sum": "Menu '+' đã được chép từ extension theo yêu cầu người dùng và sửa lỗi nút bị khuất khi tab tràn (PR #79, agent thử trên app dev).", "ses": [30, 33], "p": "tich-hop-ai-cli"}, {"id": "aicli-omp", "t": "OMP và dữ liệu cũ vào core", "s": "done", "d": 10, "sum": "OMP đã chạy trong core, nhưng còn lỗi tab mở lại bị kẹt 'working'; phím tắt, lệnh / và card chưa thấy chạy lại đầy đủ.", "ses": [30, 31], "p": "tich-hop-ai-cli"}, {"id": "thu-hoi-khoa-api", "t": "Thu hồi khoá API bị lộ", "s": "todo", "d": 10, "sum": "", "ses": [30, 31], "p": "tich-hop-ai-cli"}, {"id": "aicli-go-extension", "t": "Gỡ extension cũ, kiểm lại", "s": "done", "d": 10, "sum": "CP11–CP12 xong (PR #51–#54, 160 unit test và 27 node test qua, âm thanh đã vào core); còn lỗi lint vscodium/font-size, hạn bỏ phần nhập dữ liệu cũ 2027-03-10, baseline >20 MB hoãn, chưa thử macOS/Windows và test-browser ", "ses": [30, 31], "p": "tich-hop-ai-cli"}, {"id": "aicli-giao-dien-cu", "t": "Giữ giao diện extension trong core", "s": "done", "d": 11, "sum": "Người dùng lại yêu cầu khớp với extension: đã sửa khoảng 40 chỗ lệch (PR #80–#83), còn Preview chỉ hỗ trợ .md/.svg và nút 'New Terminal' của core vẫn hiện.", "ses": [30, 31, 33], "p": "tich-hop-ai-cli"}, {"id": "aicli-panel-native", "t": "Panel Agent trên editor native", "s": "done", "d": 11, "sum": "Bốn nút Agent nay vẫn hiện ở group không active (PR #78, agent thử trên app dev); còn lỗi chặn do thứ tự build, smoke N6 và thử với OMP, Claude thật.", "ses": [31, 33], "p": "tich-hop-ai-cli"}, {"id": "sua-loi-giao-dien", "t": "Giao diện hết lỗi gây khó chịu", "s": "done", "d": 18, "sum": "Đã merge PR #93 (tab Claude UI hỏng sau reload) và #94 (phím tắt như Ctrl+- không nhận), agent test trên bản dev và cài bản 28fbe9c; cần tắt hẳn app rồi mở lại, các mục a–e trước đó vẫn chờ chọn.", "ses": [36, 37, 43], "p": "tich-hop-ai-cli"}, {"id": "doi-thuong-hieu", "t": "App mang thương hiệu riêng", "s": "done", "d": 9, "sum": "Thay đổi đổi thương hiệu đã push (e272db8); các việc còn lại như icon loại file, AppxManifest, giấy phép ảnh gốc và thử đóng gói chưa thấy làm.", "ses": [25, 26, 29], "p": "root"}, {"id": "quy-trinh-agent", "t": "Định hình quy trình làm việc với agent", "s": "wait", "d": 19, "sum": "Đã xem T3 Code và so với Orca, agent nhận xét cả hai chưa có bản đồ việc; đang tự thử dựng bản đồ riêng, không đi theo Mem-PMO.", "ses": [27, 40, 44], "p": "root"}, {"id": "ban-do-tien-do", "t": "Bản đồ trực quan tiến độ agent", "s": "doing", "d": 24, "sum": "Đã có demo tree-sidebar.html dạng cây Epic/Task với dữ liệu thật (chưa commit, mới có ảnh chụp của agent); hướng đã đổi sang task theo ngữ nghĩa thay vì gắn với PR/branch, còn chưa rõ AI xếp session vào task có đủ đúng k", "ses": [40, 42, 47, 46], "p": "quy-trinh-agent"}, {"id": "quan-ly-session", "t": "Quản lý session agent rõ ràng", "s": "doing", "d": 12, "sum": "Thanh bên đã có lại danh sách qua icon Agent với hai view Sessions và Pending Files kèm badge (PR #77, agent thử trên app dev); chưa rõ giải quyết được bao nhiêu trong 12 nhược điểm, kéo-thả thẻ chưa thử trong app.", "ses": [28, 30, 33, 36], "p": "root"}, {"id": "hieu-nang-app", "t": "App nhẹ, nhanh hơn VS Code", "s": "done", "d": 12, "sum": "Sau PR #89–#91, kịch bản S1–S5 đều hiện diff, PSS đo lại 770 MB; nguyên nhân tsserver tốn CPU được cho là do máy thiếu RAM, đã sửa thêm lỗi watcherExclude, còn Quick Open chậm hơn cần xem lại.", "ses": [34], "p": "root"}, {"id": "phat-hanh-tu-dung", "t": "Phát hành và cài để tự dùng", "s": "unk", "d": 12, "sum": "Agent báo đã tạo release v0.0.1 và sau đó cài bản d9b5261 vào máy; người dùng bỏ qua smoke test trước phát hành, còn chưa thử với Claude Code thật, Accept/Reject và hồ sơ cũ.", "ses": [34, 36, 37], "p": "root"}];
+// ===== Chế độ khung mẫu: thay dữ liệu thật bằng mô tả vai trò từng thành phần =====
+const PH = location.hash==='#khung';
+if (PH){
+  for (const k in SES) delete SES[k];
+  Object.assign(SES, {
+    1:['…','[Tên session — đang chạy]','[ngày bắt đầu]','[hôm nay]',true],
+    2:['…','[Tên session — tạm dừng, chờ quyết định]','[ngày bắt đầu]','[ngày dừng]'],
+    3:['…','[Tên session — đang chạy]','[ngày bắt đầu]','[hôm nay]',true],
+    4:['…','[Tên session — đã kết thúc]','[ngày bắt đầu]','[ngày kết thúc]'],
+    5:['…','[Tên session — đã kết thúc]','[ngày bắt đầu]','[ngày kết thúc]'],
+    6:['…','[Tên phiên quản lý — đang chạy]','[ngày bắt đầu]','[hôm nay]',true],
+    7:['…','[Tên phiên quản lý — đã dừng]','[ngày bắt đầu]','[ngày dừng]'],
+  });
+  N.length=0;
+  N.push(
+   {id:'root', t:'[Dự án]', f:'[Dự án — gốc của cây]'},
+   {id:'a', p:'root', t:'[Epic A]', mg:[6], f:'[Epic A — một mục tiêu lớn của dự án]'},
+    {id:'a1', p:'a', t:'[Task đang thực hiện]', s:'doing', d:19, ses:[1], sum:'[Mô tả ngắn: đang làm gì, còn lại gì]'},
+    {id:'a2', p:'a', t:'[Task cần quyết định]', s:'wait', d:19, ses:[2], sum:'[Mô tả: tiến độ tại thời điểm dừng]', dec:'[Câu hỏi session đang chờ bạn trả lời]'},
+    {id:'a3', p:'a', t:'[Task có sub-task]', f:'[Task lớn, chia thành các sub-task]'},
+     {id:'a31', p:'a3', t:'[Sub-task đang thực hiện]', s:'doing', d:19, ses:[3], sum:'[Mô tả sub-task]'},
+     {id:'a32', p:'a3', t:'[Sub-task chưa bắt đầu]', s:'todo', d:17, sum:'[Việc đã xác định, chưa có session nào]'},
+    {id:'a4', p:'a', t:'[Task hoàn thành gần đây]', s:'done', d:18, ses:[4], sum:'[Kết quả đạt được]'},
+   {id:'b', p:'root', t:'[Epic B]', mg:[7], f:'[Epic B]'},
+    {id:'b1', p:'b', t:'[Task chưa xác định]', f:'[Task chưa xác định — session dừng khi chưa có kết luận]', s:'unk', d:16, ses:[5], sum:'[Session dừng giữa chừng, chưa rõ đã hoàn thành hay chưa]'},
+    {id:'b2', p:'b', t:'[Task chưa bắt đầu]', s:'todo', d:15, sum:'[Việc đã xác định]'},
+   {id:'c', p:'root', t:'[Epic hoàn thành 1]'},
+    {id:'c1', p:'c', t:'[Task hoàn thành]', s:'done', d:10, sum:'[Kết quả]'},
+    {id:'c2', p:'c', t:'[Task hoàn thành]', s:'done', d:10, sum:'[Kết quả]'},
+   {id:'e', p:'root', t:'[Epic hoàn thành 2]'},
+    {id:'e1', p:'e', t:'[Task hoàn thành]', s:'done', d:8, sum:'[Kết quả]'},
+  );
+}
+const byId = Object.fromEntries(N.map(n=>[n.id,n]));
+N.forEach(n=>n.kids=[]); N.forEach(n=>n.p&&byId[n.p].kids.push(n));
+const ORDER = {wait:0, doing:1, unk:2, todo:3, done:4};
+// Trạng thái phân biệt bằng hình + ký hiệu, không chỉ dựa vào màu.
+const KEYS = ['wait','doing','unk','todo','done'];
+function svgMark(k, cx, cy, r, extra=''){
+  const t = (ch, fill, fs=r*1.5) => `<text x="${cx}" y="${cy+fs*0.36}" text-anchor="middle" style="stroke:none;fill:${fill};font-size:${fs}px;font-weight:800;pointer-events:none">${ch}</text>`;
+  switch(k){
+    case 'wait':  return `<rect ${extra} x="${cx-r-.5}" y="${cy-r-.5}" width="${2*r+1}" height="${2*r+1}" rx="2" fill="#f5d583" stroke="#a8771c" stroke-width="1.2"/>`+t('!','#4a3300');
+    case 'doing': return `<circle ${extra} cx="${cx}" cy="${cy}" r="${r}" fill="#5f8db0" stroke="#4f7c9f"/><path d="M${cx-r*0.35} ${cy-r*0.5} L${cx+r*0.55} ${cy} L${cx-r*0.35} ${cy+r*0.5}Z" fill="#fff" style="pointer-events:none"/>`;
+    case 'unk':   return `<circle ${extra} cx="${cx}" cy="${cy}" r="${r}" fill="#eee8f4" stroke="#8a76a6" stroke-width="1.5"/>`+t('?','#5f4c7c');
+    case 'todo':  return `<circle ${extra} cx="${cx}" cy="${cy}" r="${r}" fill="#fff" stroke="#8f8370" stroke-width="1.5" stroke-dasharray="2 2"/>`;
+    case 'done':  return `<circle ${extra} cx="${cx}" cy="${cy}" r="${r}" fill="#c5dab9" stroke="#7b9f6c"/>`+t('✓','#2f4a26',r*1.4);
+    case 'group': return `<circle ${extra} cx="${cx}" cy="${cy}" r="${r}" fill="#fff" stroke="#6b604e" stroke-width="2"/>`;
+  }
+}
+const mk = (k, size=14) => `<svg class="mk" width="${size}" height="${size}">${svgMark(k,size/2,size/2,size/2-2)}</svg>`;
+const WORD = {wait:'Cần quyết định', doing:'Đang thực hiện', unk:'Agent báo xong, chưa có bằng chứng', todo:'Chưa bắt đầu', done:'Đã commit/merge'};
+const st = n => { if (!n.kids.length) return n.s; const ks=n.kids.map(st); return ks.every(s=>s==='done')?'done':ks.filter(s=>s!=='done').sort((a,b)=>ORDER[a]-ORDER[b])[0]; };
+const last = n => n.kids.length ? Math.max(...n.kids.map(last)) : n.d;
+const leaves = n => n.kids.length ? n.kids.flatMap(leaves) : [n];
+const sesOf = n => [...new Set(leaves(n).flatMap(l=>l.ses||[]))].sort((a,b)=>a-b);
+const live = id => SES[id][4];
+const path = n => { const a=[]; let x=byId[n.p]; while(x&&x.id!=='root'){a.unshift(x.t);x=byId[x.p];} return a.join(' › '); };
+const esc = s => String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const byStatus = (a,b) => ORDER[st(a)]-ORDER[st(b)];
+const root = byId.root;
+// các epic đã hoàn thành gộp vào một nút
+const openDirs = root.kids.filter(d=>st(d)!=='done').sort(byStatus);
+const doneDirs = root.kids.filter(d=>st(d)==='done');
+const DG = {id:'dg', p:'root', t:`Epic hoàn thành (${doneDirs.length})`, kids:doneDirs, fold:1};
+byId.dg = DG;
+
+let mode='wide', sel='ban-do-tien-do', days=0;
+const collapsed = new Set(['dg', ...N.filter(n=>n.kids.length && n.id!=='root' && st(n)==='done').map(n=>n.id)]);
+const side=document.getElementById('side'), body=document.getElementById('body');
+const chipHtml = ids => ids.length ? `<span class="chips">${ids.map(i=>`<span class="chip ${live(i)?'live':''}" data-s="${i}" title="Session ${i}: ${esc(SES[i][1])} (${SES[i][2]}–${SES[i][3]})">${i}</span>`).join('')}</span>` : '';
+const kidsOf = n => n.id==='root' ? [...openDirs, ...(doneDirs.length?[DG]:[])] : n.kids;
+const recent = n => n.fold || days===0 || TODAY-last(n)<=days || st(n)!=='done';
+
+// ===== Chế độ thu gọn: 3 cấp, có nhánh nối; chỉ hiện task chưa hoàn thành =====
+function narrow(){
+  const rows=[]; const add=(n,depth,parent)=>{ rows.push({n,depth,parent}); return rows.length-1; };
+  const r0=add(root,0,-1);
+  for (const d of openDirs){ const i=add(d,1,r0);
+    leaves(d).filter(l=>l.s!=='done').sort(byStatus).forEach(l=>add(l,2,i)); }
+  if (doneDirs.length){ const g=add(DG,1,r0); if(!collapsed.has('dg')) doneDirs.forEach(d=>add(d,2,g)); }
+  const H=26, X=d=>10+d*14;
+  let lines='';
+  rows.forEach((r,i)=>{ if (r.parent<0) return; const p=rows[r.parent];
+    const x0=X(p.depth)+5, y0=r.parent*H+H/2+4+5, x1=X(r.depth), y1=i*H+H/2+4;
+    lines+=`<path d="M${x0} ${y0} V${y1-6} Q${x0} ${y1} ${x0+6} ${y1} H${x1}" stroke="${st(r.n)==='done'?'#cfc5b1':'#9c8f78'}" stroke-width="1.5" ${st(r.n)==='done'?'stroke-dasharray="3 3"':''} fill="none"/>`; });
+  const html=rows.map(r=>{ const s=st(r.n);
+    const own = r.depth===2 && !r.n.kids.length ? (r.n.ses||[]) : sesOf(r.n).filter(live);
+    return `<div class="nr d${r.depth}" data-id="${r.n.id}" style="padding-left:${X(r.depth)}px" title="${esc((path(r.n)?path(r.n)+' › ':'')+(r.n.f||r.n.t))} — ${WORD[s]}">
+      ${mk(r.n.kids.length||r.n.fold?'group':s)}
+      <span class="t ${s==='wait'&&!r.n.kids.length?'wt':''}">${esc(r.n.id==='dg'?`Epic hoàn thành (${doneDirs.length})`:r.n.t)}</span>${chipHtml(own)}</div>`; }).join('');
+  body.innerHTML=`<div id="nar"><svg width="200" height="${rows.length*H+10}">${lines}</svg>${html}</div>`;
+}
+
+// ===== Chế độ mở rộng: cây bên trái, phiên ở giữa, nội dung ở vùng editor =====
+let selSes=null, first=true;
+// ===== Hướng xử lý =====
+// Lấy từ nhật ký phiên 07–24/12 (lời người dùng đổi hướng); Claude chọn và ghi tay, chưa tự động.
+// r: use = chốt dùng, drop = đã bỏ, try = đang thử, idea = chưa thử. g: đã qua các chặng [nghĩ ra, làm thử, bạn xem]. a–b: ngày (tháng 12)
+const DIRS = {
+ 'ban-do-tien-do':[
+  {n:'Checklist', r:'drop', w:'Không thấy được luồng làm việc', g:'111', a:15, b:15, s:40},
+  {n:'Đồ thị kiểu git', r:'drop', w:'Xếp theo thời gian, không theo cấu trúc việc', g:'111', a:15, b:18, s:40},
+  {n:'Bản đồ dạng hình, tuyến tàu', r:'drop', w:'Nhìn như danh sách, các hình rời rạc', g:'111', a:18, b:18, s:40},
+  {n:'Các hướng rẽ từ nhánh main', r:'drop', w:'Không muốn gắn việc với PR và nhánh git', g:'111', a:18, b:18, s:40},
+  {n:'Sơ đồ nút–nhánh ngang', r:'drop', w:'Khó nhìn', g:'111', a:19, b:24, s:42},
+  {n:'Danh sách thụt lề', r:'drop', w:'Mất mạch cây', g:'111', a:24, b:24, s:47},
+  {n:'Canvas hộp', r:'drop', w:'Bạn vẽ lại bố cục khác', g:'111', a:24, b:24, s:47},
+  {n:'Cây + cột phiên', r:'try', w:'Theo hình bạn vẽ; đang thử thêm sơ đồ hướng xử lý', g:'111', a:24, b:24, s:46}],
+ 'aicli-panel-native':[
+  {n:'Giao diện native viết mới', r:'drop', w:'Khác extension cũ mà không hỏi trước', g:'111', a:9, b:10, s:30},
+  {n:'Giữ y hệt trang của extension', r:'drop', w:'Bạn muốn file mở bằng editor thật, có Go to Definition', g:'111', a:10, b:10, s:31},
+  {n:'Panel Agent trên editor native', r:'use', w:'PR #70–#75 đã merge', g:'111', a:10, b:10, s:31}],
+ 'tich-hop-ai-cli':[
+  {n:'Giữ dạng extension', r:'drop', w:'Extension đã archive, không phát hành trên marketplace', g:'101', a:7, b:9, s:26},
+  {n:'Chuyển hẳn vào core', r:'use', w:'Chốt trong ROADMAP, đã làm xong CP2–CP12', g:'111', a:9, b:10, s:26}],
+ 'doi-thuong-hieu':[
+  {n:'Vẽ logo mới kiểu hài hước', r:'drop', w:'“Thôi dùng logo gốc”', g:'111', a:9, b:9, s:25},
+  {n:'Dùng logo gốc', r:'use', w:'Đã dựng bản vector và bộ icon', g:'111', a:9, b:9, s:25}],
+ 'go-chat-mcp':[
+  {n:'Giữ API chat, cho chạy rỗng', r:'drop', w:'Agent đề xuất, bạn chọn gỡ hẳn', g:'101', a:7, b:7, s:11},
+  {n:'Gỡ hẳn chat và API AI', r:'use', w:'Đã commit', g:'111', a:7, b:7, s:11}],
+ 'quy-trinh-agent':[
+  {n:'Agent làm tech lead', r:'drop', w:'Sợ bị lấn át', g:'101', a:13, b:13, s:40},
+  {n:'Bạn quyết định kỹ thuật', r:'use', w:'Bạn đã nói rõ; chưa có quy trình cụ thể', g:'101', a:13, b:13, s:40}],
+};
+const RW={use:'Chốt dùng',drop:'Đã bỏ',try:'Đang thử',idea:'Chưa thử'};
+function dm(r,cx,cy,q){ // ký hiệu: khác nhau cả về hình, không chỉ màu
+  const c=f=>`<circle cx="${cx}" cy="${cy}" r="${q}" ${f}/>`, k=q*0.42;
+  if(r==='use') return c('fill="#5f8a51"')+`<path d="M${cx-k} ${cy+q*.05} L${cx-q*.1} ${cy+k} L${cx+q*.5} ${cy-k}" fill="none" stroke="#fff" stroke-width="${q*.28}"/>`;
+  if(r==='drop') return c('fill="#f7e8e2" stroke="#bb8577" stroke-width="1.5"')+`<path d="M${cx-k} ${cy-k} L${cx+k} ${cy+k} M${cx+k} ${cy-k} L${cx-k} ${cy+k}" stroke="#8f4c3c" stroke-width="${q*.24}"/>`;
+  if(r==='try') return c('fill="#e1ebf3" stroke="#4f7c9f" stroke-width="2"')+`<path d="M${cx-q*.28} ${cy-k} L${cx+q*.5} ${cy} L${cx-q*.28} ${cy+k}Z" fill="#33607f"/>`;
+  return c('fill="#fff" stroke="#8f8370" stroke-width="1.5" stroke-dasharray="2 2"');
+}
+const dmk=(r,z=14)=>`<svg width="${z}" height="${z}" style="flex:none"><title>${RW[r]}</title>${dm(r,z/2,z/2,z/2-1)}</svg>`;
+const openDir=new Set(Object.keys(DIRS).filter(i=>DIRS[i].some(d=>d.r==='try'))), openOld=new Set();
+// hướng của một việc → các dòng trong cây; bỏ nhiều thì gộp những hướng cũ, chừa 2 hướng bỏ gần nhất
+function dirRows(id){ const D=DIRS[id].map((d,i)=>({...d,k:i+1})), x=D.filter(d=>d.r==='drop'), o=D.filter(d=>d.r!=='drop');
+  const hide=x.length>3?x.length-2:0, full=openOld.has(id);
+  return [...(hide?[{old:hide,full,id}]:[]), ...(full?x:x.slice(hide)), ...o]; }
+function dirStrip(id){ const D=DIRS[id]; if(!D) return '';
+  const x=D.filter(d=>d.r==='drop'), o=D.filter(d=>d.r!=='drop');
+  return `<span class="ds" data-dir="${id}" title="${openDir.has(id)?'Đóng':'Mở'} các hướng xử lý\n${D.map(d=>RW[d.r]+': '+d.n).join('\n')}">${x.length>3?dmk('drop')+x.length:x.map(d=>dmk(d.r)).join('')}${o.map(d=>dmk(d.r)).join('')} ${openDir.has(id)?'▾':'▸'}</span>`; }
+function dirSub(id){ if(openDir.has(id)) return ''; const d=(DIRS[id]||[]).find(d=>d.r!=='drop'); return d?`<small>${d.r==='use'?'đã chốt':'đang thử'}: ${esc(d.n)}</small>`:''; }
+const edt=document.getElementById('edtxt');
+const openSes=new Set();
+const boxHtml = (i,mg,mid,more) => `<div class="bx ${live(i)?'live':''}${mg?' mg':''}${selSes===i?' on':''}" data-box="${i}" title="Phiên ${i}: ${esc(SES[i][1])} (${SES[i][2]}–${SES[i][3]})"><b>${PH?(mg?'Phiên quản lý':'Sub session'):esc(SES[i][1])}</b><small>${mg&&!PH?'quản lý · ':''}#${i} · ${live(i)?'▶ đang chạy':'đã dừng '+SES[i][3]}${mid?` <u data-more="${mid}">${openSes.has(mid)?'thu lại':`+${more} phiên`}</u>`:''}</small></div>`;
+function wide(){
+  const top=body.querySelector('#mp')?.scrollTop||0, rows=[];
+  (function walk(n,depth,parent){ const r={n,depth,parent,closed:n.id!=='root'&&collapsed.has(n.id)}; rows.push(r);
+    if(!r.closed&&openDir.has(n.id)) dirRows(n.id).forEach(d=>rows.push({dir:d,depth:depth+1,parent:r,n:{id:'',kids:[],s:d.r==='drop'||d.old?'done':'doing'}}));
+    if(!r.closed) kidsOf(n).filter(recent).slice().sort(byStatus).forEach(k=>walk(k,depth+1,r)); })(root,0,null);
+  const X=d=>24+d*26, R=9; let y=10;   // X: tâm nút tròn theo cấp; R: bán kính
+  const html=rows.map(r=>{
+    if(r.dir){ const d=r.dir, h=d.old?30:48; r.x=X(r.depth); r.y=y+h/2; y+=h; const pad=`style="padding-left:${r.x-R}px"`;
+      if(d.old) return `<div class="rw old" data-old="${d.id}" style="--h:${h}px"><div class="nm" ${pad}>${dmk('drop',18).replace('<svg','<svg class="mk"')}${d.full?'Thu gọn các hướng đã bỏ':`${d.old} hướng đã bỏ trước đó`} ${d.full?'▾':'▸'}</div><div class="ss"></div></div>`;
+      return `<div class="rw dir s-${d.r==='try'?'doing':d.r==='idea'?'todo':d.r} ${d.r==='drop'?'drop done':''}" data-box="${d.s}" style="--h:${h}px" title="${esc(RW[d.r]+': '+d.n+' — '+d.w)}"><div class="nm" ${pad}>${dmk(d.r,18).replace('<svg','<svg class="mk"')}<div class="tt"><span class="t"><em>Hướng ${d.k}</em>${esc(d.n)}</span><small>${RW[d.r]}: ${esc(d.w)}</small></div><i class="ln"></i></div><div class="ss">${boxHtml(d.s)}</div></div>`; }
+    const n=r.n, s=st(n), grp=n.id==='root'||kidsOf(n).length>0;
+    const all=(n.id==='root'?[]:n.ses||[]).slice().reverse(), own=openSes.has(n.id)?all:all.slice(0,1), more=all.length-1;
+    const h=own.length?48:36; r.x=X(r.depth); r.y=y+h/2; y+=Math.max(h,own.length*48);
+    const mark = !grp ? mk(s,18) : `<svg class="mk" width="18" height="18" ${n.id==='root'?'':`data-t="${n.id}"`}><title>${r.closed?'Mở':'Đóng'} nhánh</title><circle cx="9" cy="9" r="7" fill="${s==='done'?'#e8f0e1':'#fff'}" stroke="${s==='done'?'#7b9f6c':'#6b604e'}" stroke-width="2.5"/>${r.closed?'<path d="M9 5.8V12.2M5.8 9H12.2" stroke="#47423a" stroke-width="1.8"/>':''}</svg>`;
+    return `<div class="rw s-${s} d${r.depth} ${s==='done'?'done':''}${n.id===sel&&!selSes?' sel':''}" data-id="${n.id}" style="--h:${h}px" title="${esc(n.f||n.t)} — ${WORD[s]}">
+      <div class="nm" style="padding-left:${r.x-R}px">${mark}<div class="tt"><span class="t ${s==='wait'&&!grp?'wt':''}">${esc(n.t)}</span>${dirSub(n.id)}</div>${dirStrip(n.id)}${r.closed&&!n.fold?`<span class="cnt">${leaves(n).length} việc</span>`:''}${own.length?'<i class="ln"></i>':''}</div>
+      <div class="ss">${own.map((i,k)=>boxHtml(i,!!n.mg,k===0&&more>0?n.id:'',more)).join('')}</div></div>`; }).join('');
+  // nhánh đã xong vẽ trước để nhánh còn việc nằm đè lên
+  const lines=rows.filter(r=>r.parent).sort((a,b)=>(st(b.n)==='done')-(st(a.n)==='done')).map(r=>{ const p=r.parent;
+    return `<path class="${r.dir&&r.dir.r==='use'?'use':st(r.n)==='done'?'done':''}" d="M${p.x} ${p.y+R-1} V${r.y-9} Q${p.x} ${r.y} ${p.x+9} ${r.y} H${r.x-R+1}"/>`; }).join('');
+  body.innerHTML=`<div id="mp"><div id="in"><div id="dvd"></div><svg width="200" height="${y}">${lines}</svg>${html}</div></div>`;
+  const mp=body.querySelector('#mp'); mp.scrollTop=top;
+  if(first){ first=false; const e=mp.querySelector('.rw.sel'); if(e) mp.scrollTop=e.offsetTop-180; }
+  edt.innerHTML = selSes ? sesDetail(selSes) : sel ? detail(byId[sel]) : INTRO;
+}
+function sesDetail(i){
+  const x=SES[i], own=N.filter(n=>(n.ses||[]).includes(i)||(n.mg||[]).includes(i));
+  return `<h2>${esc(x[1])}</h2><div class="path">Phiên #${i} · ${x[2]}–${x[3]} · ${live(i)?'▶ đang chạy':'đã dừng'}</div>
+    <div class="sec">Việc của phiên này (${own.length})</div>${own.map(n=>`<div class="kid" data-id="${n.id}">${mk(n.kids.length?'group':st(n),14)}${esc((path(n)?path(n)+' › ':'')+n.t)}</div>`).join('')}
+    <div class="chat">Đoạn chat của phiên sẽ mở ở đây</div>`;
+}
+function detail(n){
+  const s=st(n);
+  let h=`<h2>${esc(n.f||n.t)}</h2><div class="path">${esc(path(n)||(n.id==='root'?'Dự án':'Epic'))}</div><span class="pill" style="background:#f6f1e6;color:#47423a;border:1px solid #e0d6c2;display:inline-flex;gap:5px;align-items:center">${mk(s,12)}${WORD[s]}</span>`;
+  const ks=kidsOf(n);
+  if (ks.length){ const L=leaves(n.id==='root'?{kids:root.kids}:n), done=L.filter(l=>l.s==='done').length;
+    h+=`<div class="sec">Tiến độ</div><div>${done}/${L.length} task hoàn thành (${Math.round(100*done/L.length)}%)</div><div class="bar"><i style="width:${100*done/L.length}%"></i></div>`;
+    h+=`<div class="sec">${n.id==='root'?'Epic':'Hạng mục con'}</div>`+ks.slice().sort(byStatus).map(k=>`<div class="kid" data-id="${k.id}">${mk(st(k),12)}${esc(k.t)}</div>`).join('');
+  }
+  if (n.sum) h+=`<div class="sec">Mô tả</div><div>${esc(n.sum)}</div>`;
+  if (n.dec) h+=`<div class="sec">Cần quyết định</div><div style="background:#fbeecb;color:#4a3300;border-radius:4px;padding:8px 10px">${esc(n.dec)}</div>`;
+  if (PH) h+=`<div class="sec">Pull request đã merge</div><div class="sub">[Danh sách PR thuộc ${ks.length?'hạng mục':'task'} này, liên kết tới GitHub]</div>`;
+  const prs = n.pr || (ks.length ? [...new Set(leaves(n.id==='root'?{kids:root.kids}:n).flatMap(l=>l.pr||[]))].sort((a,b)=>a-b) : []);
+  if (prs.length) h+=`<div class="sec">Pull request đã merge (${prs.length})</div><div>${prs.map(p=>`<a href="https://github.com/konan-1947/the_blind_leading_the_blind/pull/${p}" target="_blank">#${p}</a>`).join(' ')}</div>`;
+  const ss = ks.length ? sesOf(n.id==='root'?{kids:root.kids}:n) : (n.ses||[]);
+  if (n.mg) h+=`<div class="sec">Phiên quản lý</div>`+n.mg.map(i=>`<div class="srow">${chipHtml([i])}<div>${esc(SES[i][1])}</div></div>`).join('');
+  h+=`<div class="sec">Session liên quan (${ss.length})</div>`+(ss.map(i=>`<div class="srow">${chipHtml([i])}<div>${esc(SES[i][1])}<br><span class="sub">${SES[i][2]}–${SES[i][3]}${live(i)?' · đang hoạt động':''}</span></div></div>`).join('')||'<div class="sub">Chưa có session.</div>');
+  if (n.id==='cl'||n.p==='cl') h+=`<div class="sub" style="margin-top:6px">Ngoài ra có khoảng 20 session ngắn ngày 07/12 không có tiêu đề trong log, chưa được phân loại.</div>`;
+  return h;
+}
+function render(){
+  side.className=mode; edt.parentElement.classList.toggle('det',mode==='wide');
+  document.getElementById('flt').innerHTML = mode==='wide' ? [3,7,0].map(d=>`<button data-days="${d}" class="${days===d?'on':''}">${d?d+' ngày qua':'Toàn bộ'}</button>`).join(' ')+` <button data-alldir class="${Object.keys(DIRS).every(i=>openDir.has(i))?'on':''}" title="Mở hoặc đóng hướng xử lý của mọi việc">Mọi hướng</button>` : '';
+  if (mode==='narrow'){ narrow(); edt.innerHTML=INTRO; } else wide();
+}
+function toast(t){ const e=document.getElementById('toast'); e.textContent=t; e.style.opacity=1; clearTimeout(toast.h); toast.h=setTimeout(()=>e.style.opacity=0,1800); }
+document.getElementById('legend').innerHTML = KEYS.map(k=>`<span style="display:inline-flex;gap:4px;align-items:center">${mk(k,13)}${WORD[k]}</span>`).join('')+'<span class="nx">· Số = session Claude (nền xanh, nhấp nháy: đang hoạt động)</span>';
+const phb=document.getElementById('ph'); if (PH){ phb.classList.add('on'); phb.textContent='Dữ liệu';
+  document.getElementById('edtxt').innerHTML=`<div style="text-align:left;max-width:520px;color:#47423a;line-height:1.7">
+  <b>Chế độ khung mẫu</b>: mỗi thành phần được thay bằng mô tả vai trò của nó. Bấm “Dữ liệu” để quay lại dữ liệu thật.<br><br>
+  <b>Cấp bậc</b>: Dự án → Epic → Task → Sub-task.<br>
+  <b>Dự án</b>: nút gốc của cây.<br>
+  <b>Epic</b>: mục tiêu lớn, kéo dài qua nhiều session. Epic đã hoàn thành được gộp vào nút <b>Epic hoàn thành</b>.<br>
+  <b>Task có sub-task</b>: nút tròn rỗng, bấm để mở/đóng nhánh; dấu + là nhánh đang đóng.<br>
+  <b>Trạng thái task</b> (phân biệt bằng hình): ${KEYS.map(k=>`<span style="display:inline-flex;gap:3px;align-items:center;vertical-align:-2px">${mk(k,13)}${WORD[k]}</span>`).join(' · ')}.<br>
+  <b>Nhánh</b>: nét sáng = còn việc; nét tối = đã hoàn thành (chế độ thu gọn: nét đứt).<br>
+  <b>Số</b> sau tên task (chế độ thu gọn): session Claude liên quan. Nền sáng, nhấp nháy = đang hoạt động. Bấm để mở session.<br>
+  <b>Chế độ thu gọn</b>: chỉ hiển thị task chưa hoàn thành, đặt trực tiếp dưới epic.<br>
+  <b>Chế độ mở rộng</b>: cột trái là cây ngữ nghĩa do agent sinh ra, chỉ để đọc tiến độ; cột giữa là các phiên, đường nối cho biết phần việc đó diễn ra ở phiên nào (viền đôi: phiên quản lý; ký hiệu ▶ và viền sáng: đang chạy), bên phải là chi tiết việc hoặc phiên được bấm. Việc chưa có phiên thì không có đường nối.<br>
+  <b>Bộ lọc thời gian</b>: ẩn task đã hoàn thành ngoài khoảng chọn; task chưa hoàn thành luôn hiển thị.</div>`; }
+phb.onclick=()=>{ location.hash = PH?'':'khung'; location.reload(); };
+document.getElementById('tog').onclick=()=>{ mode=mode==='narrow'?'wide':'narrow'; render(); };
+document.getElementById('flt').onclick=e=>{ const b=e.target.closest('[data-days]'); if(b){ days=+b.dataset.days; render(); } };
+document.addEventListener('click', e=>{
+  const di=e.target.closest('[data-dir]'); if (di){ const i=di.dataset.dir; openDir.has(i)?openDir.delete(i):openDir.add(i); return render(); }
+  const ol=e.target.closest('[data-old]'); if (ol){ const i=ol.dataset.old; openOld.has(i)?openOld.delete(i):openOld.add(i); return render(); }
+  if (e.target.closest('[data-alldir]')){ const all=Object.keys(DIRS), on=all.every(i=>openDir.has(i)); all.forEach(i=>on?openDir.delete(i):openDir.add(i)); return render(); }
+  const mo=e.target.closest('[data-more]'); if (mo){ const i=mo.dataset.more; openSes.has(i)?openSes.delete(i):openSes.add(i); return render(); }
+  const bx=e.target.closest('[data-box]'); if (bx){ selSes=+bx.dataset.box; return render(); }
+  const s=e.target.closest('[data-s]'); if (s){ const x=SES[s.dataset.s]; toast(`Mở session ${s.dataset.s}: ${x[1]} (${x[0]}) — demo`); return; }
+  const cv=e.target.closest('[data-t]'); if (cv){ const id=cv.dataset.t; collapsed.has(id)?collapsed.delete(id):collapsed.add(id); return render(); }
+  const r=e.target.closest('[data-id]'); if (!r) return;
+  const id=r.dataset.id; selSes=null;
+  if (mode==='narrow'){ if (id==='dg'){ collapsed.has('dg')?collapsed.delete('dg'):collapsed.add('dg'); return render(); }
+    mode='wide'; sel=id; if (byId[id].p==='dg'||doneDirs.includes(byId[id])) { collapsed.delete('dg'); days=0; } return render(); }
+  sel=id; render();
+});
+const INTRO=edt.innerHTML;
+render();
+</script></body></html>
