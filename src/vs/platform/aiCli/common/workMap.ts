@@ -1,0 +1,139 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/**
+ * The work map: a tree of a project's goals, kept by the coding agents themselves through the
+ * `workmap` MCP tools, so the user reads progress there instead of in the chats. Read-only for the user.
+ */
+
+/** Where a goal stands. `merged` needs merged code, `confirmed` needs the user's own words. */
+export const WORK_MAP_STATUSES = ['todo', 'doing', 'needs_user', 'unchecked', 'merged', 'confirmed', 'dropped', 'unknown'] as const;
+export type WorkMapStatus = typeof WORK_MAP_STATUSES[number];
+
+/**
+ * Where an approach (one way to reach a goal) stands. `rejected` needs the user's own words;
+ * `agent_dropped`: the agent gave it up and the user has not decided; `replaced`: was chosen, no longer.
+ */
+export const WORK_MAP_APPROACH_STATUSES = ['idea', 'trying', 'chosen', 'rejected', 'agent_dropped', 'replaced'] as const;
+export type WorkMapApproachStatus = typeof WORK_MAP_APPROACH_STATUSES[number];
+
+/** What came out of the work an agent reports. */
+export const WORK_MAP_OUTCOMES = ['done', 'agent_says_done', 'unfinished', 'waiting_user', 'dropped'] as const;
+export type WorkMapOutcome = typeof WORK_MAP_OUTCOMES[number];
+
+export const WORK_MAP_OPS = ['add', 'attach', 'status', 'note', 'approach'] as const;
+export type WorkMapOpKind = typeof WORK_MAP_OPS[number];
+
+/** The root goal (the project) and the place for work that fits no goal yet: always there. */
+export const WORK_MAP_ROOT = 'root';
+export const WORK_MAP_UNSORTED = 'unsorted';
+
+export const WORK_MAP_NOTE_MAX_CHARS = 220;
+export const WORK_MAP_TITLE_MAX_WORDS = 8;
+/** Levels of goals under the root */
+export const WORK_MAP_MAX_DEPTH = 3;
+
+export interface IWorkMapEvidence {
+	/** `user`: words the user wrote in this conversation; `git`: a PR number or a commit */
+	readonly kind: 'user' | 'git';
+	/** kind=user: verbatim */
+	readonly quote?: string;
+	/** kind=git: `#83` or a commit hash */
+	readonly ref?: string;
+}
+
+/** What an agent did, with its evidence. Kept as one journal line. */
+export interface IWorkMapWork {
+	readonly goal: string;
+	readonly result: string;
+	readonly outcome: WorkMapOutcome;
+	readonly evidence?: readonly IWorkMapEvidence[];
+	/** What is still open; empty when nothing is */
+	readonly remaining: string;
+	/** What the user changed their mind about, and why */
+	readonly changedMind?: string;
+}
+
+/** One change of the tree, based on the work reported with it. */
+export interface IWorkMapOp {
+	readonly op: WorkMapOpKind;
+	/** The goal, `lower-case-with-dashes` */
+	readonly id: string;
+	/** add: the parent goal */
+	readonly parent?: string;
+	/** add: the goal's title; approach: the approach's name */
+	readonly title?: string;
+	readonly status?: WorkMapStatus;
+	readonly note?: string;
+	/** Needed for status=dropped and approachStatus=chosen/rejected/agent_dropped/replaced */
+	readonly reason?: string;
+	/** Marking done while `remaining` is not empty: the goal that holds it, or `skip: <why>` */
+	readonly remainingGoal?: string;
+	/** approach: its id within the goal */
+	readonly approach?: string;
+	readonly approachStatus?: WorkMapApproachStatus;
+	/** approach: the user's words that decided it, verbatim */
+	readonly quote?: string;
+	/** approachStatus=replaced: `goal` or `goal/approach` */
+	readonly replacedBy?: string;
+}
+
+export interface IWorkMapUpdate {
+	readonly work: IWorkMapWork;
+	readonly ops: readonly IWorkMapOp[];
+}
+
+/** The conversation an update comes from. */
+export interface IWorkMapSession {
+	readonly sessionId: string;
+	/** The CLI's transcript (.jsonl); quotes are looked up in it */
+	readonly transcriptPath: string;
+	/** A sub session: its first message was written by the parent agent, not by the user */
+	readonly startedByAgent: boolean;
+}
+
+/** The tree as the UI reads it. */
+export interface IWorkMapApproach {
+	readonly id: string;
+	readonly title: string;
+	readonly status: WorkMapApproachStatus;
+	readonly reason: string;
+	readonly quote: string;
+	readonly replacedBy: string;
+	/** Journal lines */
+	readonly lines: readonly number[];
+}
+
+export interface IWorkMapGoal {
+	readonly id: string;
+	readonly parent: string | undefined;
+	readonly title: string;
+	readonly status: WorkMapStatus;
+	readonly note: string;
+	readonly approaches: readonly IWorkMapApproach[];
+	readonly lines: readonly number[];
+}
+
+export interface IWorkMapLine extends IWorkMapWork {
+	/** 1-based */
+	readonly line: number;
+	/** ISO time */
+	readonly at: string;
+	readonly sessionId: string;
+}
+
+export interface IWorkMapSnapshot {
+	readonly goals: readonly IWorkMapGoal[];
+	readonly journal: readonly IWorkMapLine[];
+}
+
+/** The part of the store the MCP server uses. Both throw an Error whose message the agent reads. */
+export interface IWorkMapStore {
+	/** The tree as text: all of it in short, or one goal in detail */
+	view(goal?: string): Promise<string>;
+	/** Checks everything first; writes all of it or nothing. Answers with what to look at next. */
+	update(update: IWorkMapUpdate, session: IWorkMapSession): Promise<string>;
+	snapshot(): Promise<IWorkMapSnapshot>;
+}
