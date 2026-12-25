@@ -26,10 +26,13 @@ const HEAD_BYTES = 256 * 1024;
 const NEEDLE = Buffer.from('"entrypoint":"sdk-ts"');
 const REPLACEMENT = Buffer.from('"entrypoint":"cli"   ');
 
+export function claudeConfigDir(): string {
+	return process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude');
+}
+
 /** ~/.claude/projects/<cwd as the CLI names it> (same rule as ClaudeSessionService) */
 export function projectHistoryDir(cwd: string): string {
-	const configDir = process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude');
-	return path.join(configDir, 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'));
+	return path.join(claudeConfigDir(), 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'));
 }
 
 /** True when the transcript now (or already) shows in `claude --resume` */

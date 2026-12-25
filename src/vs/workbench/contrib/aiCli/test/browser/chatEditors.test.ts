@@ -271,6 +271,17 @@ suite('AiCli Claude UI and OMP editors', () => {
 		await flush();
 		assert.ok(host.calls.includes('update c1 Fix tests undefined'));
 		assert.ok(host.calls.includes('update c2 Copy 2 c1'));
+
+		// A copy stays one until something is said in it: its new conversation is not on disk before
+		webview.send({ type: 'frame', message: { type: 'init' } });
+		await flush();
+		const say = (type: string) => host.onClaudeUiMessage.fire({ tabId: 'c2', payload: { type: 'from-extension', message: { type: 'io_message', message: { type, session_id: 'conv-4' } } } });
+		say('system');
+		assert.strictEqual(JSON.parse(fork.webview.state!).forkOf, 'conv-0');
+		assert.strictEqual(chats.conversationOf('c2'), undefined);
+		say('assistant');
+		assert.strictEqual(JSON.parse(fork.webview.state!).forkOf, undefined);
+		assert.strictEqual(chats.conversationOf('c2'), 'conv-4');
 	});
 
 	test('an OMP tab: omp starts once the page is sized, its title and session are kept', async () => {

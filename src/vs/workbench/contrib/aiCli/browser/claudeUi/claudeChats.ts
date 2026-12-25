@@ -363,9 +363,11 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 		}
 		void chat.input.webview.postMessage({ type: 'post', payload });
 		// Remember the conversation shown, so a reload reopens it
-		const message = (payload as { message?: { type?: string; message?: { session_id?: unknown } } } | undefined)?.message;
+		const message = (payload as { message?: { type?: string; message?: { type?: string; session_id?: unknown } } } | undefined)?.message;
 		const sessionId = message?.type === 'io_message' ? message.message?.session_id : undefined;
-		if (typeof sessionId === 'string' && sessionId && sessionId !== chat.state.resume) {
+		// A copy is only on disk once something was said in it: until then a reload copies again
+		const saved = !chat.state.forkOf || message?.message?.type === 'user' || message?.message?.type === 'assistant';
+		if (saved && typeof sessionId === 'string' && sessionId && sessionId !== chat.state.resume) {
 			this.update(chat, { ...chat.state, resume: sessionId, forkOf: undefined });
 		}
 	}
