@@ -33,6 +33,8 @@ export interface IChatEditorBootstrap {
 	readonly page: ChatEditorPage;
 	/** Claude: the conversation to open (a copy of it with `fork`) */
 	readonly resume?: string;
+	/** Claude: its title, so that the page need not look for it in the history */
+	readonly resumeTitle?: string;
 	readonly fork?: boolean;
 	/** Claude: first message to send */
 	readonly prompt?: string;
@@ -165,6 +167,7 @@ ${script('mermaid.js')}
 		page: boot.page,
 		title: omp ? 'OMP (experimental)' : 'Claude UI',
 		resume: boot.resume,
+		resumeTitle: boot.resumeTitle,
 		fork: boot.fork,
 		prompt: boot.prompt,
 		onMessage: message => vscode.postMessage({ type: 'frame', message }),

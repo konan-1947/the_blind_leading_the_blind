@@ -308,6 +308,9 @@ export class Session {
     await this.launchClaude();
   }
 
+  /** Known by its id only (a restored tab, an older conversation): its transcript may be gone */
+  mayHaveNoTranscript = false;
+
   /** The history load in progress or done (loadFromServer), for whenLoaded */
   private historyLoad?: Promise<void>;
 
@@ -343,6 +346,11 @@ export class Session {
       // ReadCoalesced merging removed
       // this.messages(mergeConsecutiveReadMessages(accumulator));
       this.messages(accumulator);
+      if (this.mayHaveNoTranscript && accumulator.length === 0) {
+        // The CLI refuses to resume it: start a new conversation
+        this.sessionId(undefined);
+        this.summary(undefined);
+      }
       this.applyResumedSettings(response?.settings, connection);
       await this.launchClaude();
       // Show the resumed conversation's context before its first turn

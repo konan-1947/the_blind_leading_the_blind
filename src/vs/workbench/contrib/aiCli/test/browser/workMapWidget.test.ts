@@ -1,0 +1,277 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+import assert from 'assert';
+import { mainWindow } from '../../../../../base/browser/window.js';
+import { IContextMenuDelegate } from '../../../../../base/browser/contextmenu.js';
+import { Emitter, Event } from '../../../../../base/common/event.js';
+import { toDisposable } from '../../../../../base/common/lifecycle.js';
+import { URI } from '../../../../../base/common/uri.js';
+import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
+import { ILanguageService } from '../../../../../editor/common/languages/language.js';
+import { IModelService } from '../../../../../editor/common/services/model.js';
+import { IWorkMapGoal, IWorkMapLine } from '../../../../../platform/aiCli/common/workMap.js';
+import { ICommandService } from '../../../../../platform/commands/common/commands.js';
+import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
+import { TestConfigurationService } from '../../../../../platform/configuration/test/common/testConfigurationService.js';
+import { IContextMenuService } from '../../../../../platform/contextview/browser/contextView.js';
+import { IDialogService } from '../../../../../platform/dialogs/common/dialogs.js';
+import { TestInstantiationService } from '../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
+import { ILabelService } from '../../../../../platform/label/common/label.js';
+import { IQuickInputService } from '../../../../../platform/quickinput/common/quickInput.js';
+import { IStorageService } from '../../../../../platform/storage/common/storage.js';
+import { IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
+import { testWorkspace } from '../../../../../platform/workspace/test/common/testWorkspace.js';
+import { IEditorService } from '../../../../services/editor/common/editorService.js';
+import { TestContextService, TestStorageService } from '../../../../test/common/workbenchTestServices.js';
+import { IAiCliDiffEditorService } from '../../browser/diff/aiCliDiffEditorService.js';
+import { IAiCliDiffService } from '../../browser/diff/aiCliDiffService.js';
+import { IAiCliSessionsService } from '../../browser/sessions/aiCliCoreSessions.js';
+import { ISessionRow } from '../../browser/sessions/sessionMonitor.js';
+import { TEXT } from '../../browser/workMap/workMapStrings.js';
+import { WorkMapWidget } from '../../browser/workMap/workMapWidget.js';
+import { IAiCliWorkMapService, IWorkMapConversation, IWorkMapState } from '../../common/workMapService.js';
+
+const settle = () => new Promise(resolve => setTimeout(resolve, 70));
+
+suite('AiCli work map widget', () => {
+	const store = ensureNoDisposablesAreLeakedInTestSuite();
+
+	const goal = (id: string, parent: string | undefined, status: IWorkMapGoal['status'], lines: number[] = []): IWorkMapGoal => ({ id, parent, title: id, status, note: `note of ${id}`, approaches: [], lines });
+	const line = (n: number, sessionId: string): IWorkMapLine => ({ line: n, at: `2026-12-0${n}T00:00:00.000Z`, sessionId, goal: `goal ${n}`, result: '', outcome: 'done', remaining: '' });
+	const row = (key: string, extra: Partial<ISessionRow> = {}): ISessionRow => ({ key, tabId: key, kind: 'claude', label: key, state: 'idle', since: Date.now(), activity: '', subagents: [], history: [], ...extra });
+	const conversation = (sessionId: string, rowKey?: string, canOpen = true): [string, IWorkMapConversation] => [sessionId, { sessionId, title: `title ${sessionId}`, startedAt: 1, lastActivityAt: 1, rowKey, canOpen }];
+
+	const goals = [goal('root', undefined, 'doing'), goal('big', 'root', 'doing', [1]), goal('one', 'big', 'todo', [1]), goal('two', 'big', 'doing', [2]), goal('three', 'big', 'todo', [3])];
+	const fullState = (): IWorkMapState => ({
+		projectName: 'p',
+		map: { goals, journal: [line(1, 's1'), line(2, 's2'), line(3, 's3')] },
+		conversations: new Map([conversation('s1', 'chat-1'), conversation('s2'), conversation('s3', undefined, false)]),
+	});
+
+	function setup(options: { state?: IWorkMapState; rows?: ISessionRow[]; enabled?: boolean; noFolder?: boolean; failed?: boolean; storage?: TestStorageService } = {}) {
+		const calls: string[] = [];
+		const onRows = store.add(new Emitter<void>()), onMap = store.add(new Emitter<void>());
+		const data = { state: 'state' in options ? options.state : fullState(), rows: options.rows ?? [row('chat-1'), row('new'), row('omp', { kind: 'omp' }), row('ext:1', { kind: 'external', tabId: undefined })] };
+		const instantiation = store.add(new TestInstantiationService());
+		const storage = options.storage ?? store.add(new TestStorageService());
+		let menu: string[] = [];
+		instantiation.stub(IAiCliSessionsService, {
+			onDidChange: onRows.event, rows: () => data.rows, activeKey: 'chat-1', reveal: (key: string) => calls.push(`reveal ${key}`),
+			waitsFor: () => [], isChat: (key: string) => key !== 'omp',
+		} as unknown as IAiCliSessionsService);
+		instantiation.stub(IAiCliWorkMapService, { onDidChange: onMap.event, get state() { return data.state; }, failed: !!options.failed, load: async () => { }, open: async (id: string) => { calls.push(`open ${id}`); } } as unknown as IAiCliWorkMapService);
+		instantiation.stub(IAiCliDiffService, { onDidChangeDiffs: Event.None, onDidChangeAttribution: Event.None, getStats: async () => [], sessionsOf: () => [], pendingFilesOf: () => [] } as unknown as IAiCliDiffService);
+		instantiation.stub(IAiCliDiffEditorService, {} as IAiCliDiffEditorService);
+		instantiation.stub(IEditorService, {} as IEditorService);
+		instantiation.stub(IConfigurationService, new TestConfigurationService({ aiCli: { workMap: { enabled: options.enabled ?? true } } }));
+		instantiation.stub(ICommandService, {} as ICommandService);
+		instantiation.stub(IContextMenuService, { showContextMenu: (delegate: IContextMenuDelegate) => { menu = delegate.getActions().map(action => action.label); } } as unknown as IContextMenuService);
+		instantiation.stub(IQuickInputService, {} as IQuickInputService);
+		instantiation.stub(IDialogService, { info: async () => { calls.push('dialog'); } } as unknown as IDialogService);
+		instantiation.stub(ILabelService, {} as ILabelService);
+		instantiation.stub(IModelService, {} as IModelService);
+		instantiation.stub(ILanguageService, {} as ILanguageService);
+		instantiation.stub(IWorkspaceContextService, new TestContextService(testWorkspace(...options.noFolder ? [] : [URI.file('/p')])));
+		instantiation.stub(IStorageService, storage);
+		const host = mainWindow.document.createElement('div');
+		host.className = 'monaco-workbench';
+		// The view's CSS is not in effect in this test: without this rule the lines would push the tree they are drawn over
+		const style = mainWindow.document.createElement('style');
+		style.textContent = '.wm-lines { position: absolute; }';
+		host.append(style);
+		mainWindow.document.body.append(host);
+		store.add(toDisposable(() => host.remove()));
+		const widget = store.add(instantiation.createInstance(WorkMapWidget));
+		widget.element.classList.add('aicli-popup');
+		host.append(widget.element);
+		const all = (selector: string) => [...widget.element.querySelectorAll<HTMLElement>(selector)];
+		const mapRow = (key: string) => all('.wm-row').find(el => el.dataset.row === key)!;
+		const card = (key: string) => all('.ss-row').find(el => el.dataset.key === key)!;
+		return { widget, calls, data, onRows, onMap, storage, menu: () => menu, all, mapRow, card, click: (el: HTMLElement) => el.click(), listed: (id: string) => all(`.wm-sessions[data-row="list:${id}"] .ss-row`).map(el => el.dataset.key) };
+	}
+
+	test('every open session is shown: on its goal, or above the tree', () => {
+		const t = setup();
+		assert.deepStrictEqual(t.all('.wm-row').map(el => el.dataset.row), ['root', 'big', 'two', 'one', 'three']);
+		assert.deepStrictEqual(t.listed('new'), ['new', 'omp', 'ext:1']);
+		assert.ok(t.mapRow('one').contains(t.all('.wm-row .ss-row[data-key="chat-1"]')[1]));
+		// Folded away: listed above
+		t.click(t.mapRow('big').querySelector<HTMLElement>('.wm-twist')!);
+		assert.deepStrictEqual(t.listed('hidden'), []); // still on "big" itself
+		t.data.state = { ...fullState(), map: { ...fullState().map, goals: goals.map(g => g.id === 'big' ? { ...g, lines: [] } : g) } };
+		t.onMap.fire();
+		assert.deepStrictEqual(t.listed('hidden'), ['chat-1']);
+	});
+
+	test('clicks: a goal opens its text in place, a card its chat', () => {
+		const t = setup();
+		t.click(t.mapRow('one'));
+		assert.strictEqual(t.mapRow('one').nextElementSibling?.textContent, 'one\nChưa bắt đầu. note of one');
+		assert.deepStrictEqual(t.calls, []);
+		t.click(t.card('chat-1'));
+		t.click(t.card('closed:s2'));
+		// Outside this window: where it is, not a second copy of it
+		t.click(t.card('ext:1'));
+		assert.deepStrictEqual(t.calls, ['reveal chat-1', 'open s2', 'dialog']);
+		assert.ok(t.card('closed:s3').classList.contains('cannot-open') && t.card('closed:s3').title.includes(TEXT.cannotOpen));
+		assert.ok(t.all('.wm-text').length === 1);
+		t.card('omp').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+		assert.deepStrictEqual(t.menu(), ['Open tab', 'Rename…', '', 'Send Result To', 'Send Result When Done To', '', 'Close tab']);
+	});
+
+	test('updates keep what is open and focused, and the untouched cards', async () => {
+		const t = setup();
+		await settle();
+		t.click(t.mapRow('one'));
+		t.mapRow('two').focus();
+		const kept = t.card('closed:s2');
+		t.data.state = { ...fullState(), map: { ...fullState().map, goals: goals.map(g => g.id === 'one' ? { ...g, status: 'merged' } : g) } };
+		t.onMap.fire();
+		assert.ok(t.all('.wm-text')[0].textContent!.includes('Đã merge'));
+		assert.strictEqual(mainWindow.document.activeElement, t.mapRow('two'));
+		assert.strictEqual(t.card('closed:s2'), kept);
+		// While the button is held nothing is replaced
+		t.data.rows = [...t.data.rows, row('later')];
+		const pressed = t.card('new');
+		pressed.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+		t.onRows.fire();
+		await settle();
+		assert.strictEqual(t.card('later'), undefined);
+		pressed.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+		await settle();
+		assert.ok(t.card('later'));
+	});
+
+	test('columns, level and folding are remembered; one column always stays', () => {
+		const t = setup();
+		const column = (which: string) => t.all(`[data-column="${which}"]`)[0];
+		t.click(column('goals'));
+		assert.strictEqual(t.all('.wm-row').length, 0);
+		assert.deepStrictEqual(t.listed('open'), ['chat-1', 'new', 'omp', 'ext:1']);
+		t.click(column('sessions'));
+		assert.strictEqual(column('sessions').getAttribute('aria-pressed'), 'true');
+		t.click(column('goals'));
+		t.click(column('sessions'));
+		assert.deepStrictEqual(t.all('.wm-row .wm-sessions-of').map(el => el.textContent), [TEXT.openSession, '1 phiên', TEXT.openSession, '1 phiên']);
+		t.click(t.all('[data-level="goals"]')[0]);
+		assert.deepStrictEqual(t.all('.wm-row').map(el => el.dataset.row), ['root', 'big']);
+		const again = setup({ storage: t.storage });
+		assert.deepStrictEqual(again.all('.wm-row').map(el => el.dataset.row), ['root', 'big']);
+		assert.strictEqual(again.widget.shownColumns, 'goals');
+	});
+
+	test('keyboard: arrows move, fold and reach the card, Enter opens', () => {
+		const t = setup();
+		const press = (key: string) => mainWindow.document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+		const at = () => (mainWindow.document.activeElement as HTMLElement).dataset.row ?? (mainWindow.document.activeElement as HTMLElement).dataset.key;
+		t.mapRow('root').focus();
+		press('ArrowDown');
+		press('ArrowDown');
+		assert.strictEqual(at(), 'two');
+		press('ArrowRight');
+		assert.strictEqual(at(), 'closed:s2');
+		press('Enter');
+		assert.deepStrictEqual(t.calls, ['open s2']);
+		press('ArrowDown');
+		assert.strictEqual(at(), 'chat-1');
+		press('ArrowLeft');
+		assert.strictEqual(at(), 'one');
+		press('Enter');
+		assert.strictEqual(t.all('.wm-text').length, 1);
+		press('ArrowLeft');
+		assert.strictEqual(at(), 'big');
+		press('ArrowLeft');
+		assert.strictEqual(t.mapRow('big').getAttribute('aria-expanded'), 'false');
+		assert.strictEqual(at(), 'big');
+	});
+
+	test('without a map: why, and the sessions', () => {
+		const note = (t: ReturnType<typeof setup>) => [t.all('.wm-note').map(el => el.textContent), t.listed('open').length, t.all('.wm-bar')[0].hidden];
+		assert.deepStrictEqual(note(setup({ state: undefined })), [[TEXT.loading], 4, true]);
+		assert.deepStrictEqual(note(setup({ state: undefined, failed: true })), [[TEXT.notRead], 4, true]);
+		assert.deepStrictEqual(note(setup({ state: undefined, noFolder: true })), [[TEXT.noFolder], 4, true]);
+		assert.deepStrictEqual(note(setup({ state: undefined, enabled: false })), [[], 4, true]);
+		assert.deepStrictEqual(note(setup({ state: undefined, enabled: false, rows: [] })), [[TEXT.noSessions], 0, true]);
+		assert.deepStrictEqual(note(setup({ state: { projectName: 'p', map: { goals: [goals[0]], journal: [] }, conversations: new Map() } })), [[TEXT.noMap], 4, true]);
+	});
+
+	/** A branch of 60 goals in a view of 400px, scrolled into its middle */
+	async function scrolled() {
+		const state = (status: (i: number) => IWorkMapGoal['status']): IWorkMapState => ({
+			projectName: 'p', conversations: new Map(),
+			map: { journal: [], goals: [goal('root', undefined, 'doing'), goal('big', 'root', 'doing'), ...Array.from({ length: 60 }, (_, i) => goal(`g${i}`, 'big', status(i)))] },
+		});
+		const t = setup({ state: state(i => i < 2 ? 'merged' : 'todo'), rows: [] });
+		const scroller = t.all('.wm-scroll')[0];
+		scroller.style.height = '400px';
+		scroller.style.overflow = 'auto';
+		await settle();
+		// The first drawing in a laid out view scrolls to the chat in front
+		t.onMap.fire();
+		scroller.scrollTop = 1000;
+		const view = scroller.getBoundingClientRect();
+		const inSight = t.all('.wm-row').filter(el => el.getBoundingClientRect().top >= view.top && el.getBoundingClientRect().top < view.bottom).map(el => el.dataset.row!);
+		assert.ok(inSight.length > 3 && inSight[0] !== 'root');
+		return { t, inSight, top: (key: string) => t.mapRow(key).getBoundingClientRect().top, set: (status: (i: number) => IWorkMapGoal['status']) => { t.data.state = state(status); t.onMap.fire(); } };
+	}
+
+	for (const [name, status] of [['finished', 'merged'], ['moved to the top', 'needs_user']] as const) {
+		test(`the view stays where it is when its first row is ${name}`, async () => {
+			const { t, inSight, top, set } = await scrolled();
+			const before = top(inSight[1]);
+			set(i => i < 2 ? 'merged' : `g${i}` === inSight[0] ? status : 'todo');
+			assert.strictEqual(t.all('.wm-row').some(el => el.dataset.row === inSight[0]), status === 'needs_user');
+			assert.ok(Math.abs(top(inSight[1]) - before) < 1, `${before} -> ${top(inSight[1])}`);
+		});
+	}
+
+	test('nothing in sight is left: the branch it was in', async () => {
+		const { t, inSight, set } = await scrolled();
+		const gone = new Set(inSight);
+		set(i => i < 2 || gone.has(`g${i}`) ? 'merged' : 'todo');
+		const view = t.all('.wm-scroll')[0].getBoundingClientRect();
+		const { top } = t.mapRow('big').getBoundingClientRect();
+		assert.ok(top >= view.top - 1 && top < view.bottom);
+	});
+
+	test('a focused row keeps the focus when it moves', async () => {
+		const { t, inSight, set } = await scrolled();
+		t.mapRow(inSight[2]).focus();
+		set(i => i < 2 ? 'merged' : `g${i}` === inSight[2] ? 'needs_user' : 'todo');
+		assert.strictEqual(mainWindow.document.activeElement, t.mapRow(inSight[2]));
+	});
+
+	test('the buttons of the bar and the menu are not replaced by an update', () => {
+		const t = setup();
+		t.widget.toggleMenu(true);
+		const buttons = t.all('.wm-bar button, .wm-menu button');
+		t.data.state = { ...fullState(), projectName: 'q' };
+		t.onMap.fire();
+		assert.deepStrictEqual(buttons.map(button => button.isConnected), buttons.map(() => true));
+		// They follow what they show
+		t.click(t.all('[data-level="all"]')[0]);
+		t.click(t.all('[data-action="days"][data-value="3"]')[0]);
+		assert.deepStrictEqual(t.all('[aria-pressed="true"]').map(el => el.dataset.column ?? el.dataset.level ?? el.dataset.value), ['goals', 'sessions', 'all', '3']);
+	});
+
+	test('goals only: the open sessions without a button are listed', () => {
+		const full = fullState();
+		const state: IWorkMapState = {
+			...full, conversations: new Map([conversation('s1', 'chat-1'), conversation('s2', 'chat-2'), conversation('s3', 'chat-3')]),
+			map: { ...full.map, goals: [goal('root', undefined, 'doing'), goal('one', 'root', 'todo', [1, 2]), goal('branch', 'root', 'doing'), goal('kid', 'branch', 'todo', [3])] },
+		};
+		const t = setup({ state, rows: ['chat-1', 'chat-2', 'chat-3', 'new'].map(key => row(key)) });
+		const reachable = () => [...t.all('[data-action="open"]').map(el => el.dataset.value), ...t.all('.ss-row').map(el => el.dataset.key)].sort();
+		t.click(t.all('.wm-more button')[0]);
+		t.click(t.all('[data-column="sessions"]')[0]);
+		assert.strictEqual(t.listed('hidden').length, 1);
+		assert.deepStrictEqual(reachable(), ['chat-1', 'chat-2', 'chat-3', 'new']);
+		t.click(t.mapRow('branch').querySelector<HTMLElement>('.wm-twist')!);
+		assert.strictEqual(t.listed('hidden').length, 2);
+		assert.deepStrictEqual(reachable(), ['chat-1', 'chat-2', 'chat-3', 'new']);
+		assert.ok(t.all('[data-list="hidden"]')[0].textContent!.includes(TEXT.noButton));
+	});
+});

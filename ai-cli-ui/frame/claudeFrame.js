@@ -421,6 +421,7 @@
         // 'chat' (Claude UI) or 'omp' (OMP tab: omp's TSP document drawn by the same app)
         page: options.page || 'chat',        id: id,
         resume: options.resume || undefined,
+        resumeTitle: options.resumeTitle || undefined,
         // /fork: open a copy of `resume`, and send `prompt` as its first message
         fork: options.fork || undefined,
         prompt: options.prompt || undefined,

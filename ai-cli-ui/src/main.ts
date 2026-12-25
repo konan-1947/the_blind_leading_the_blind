@@ -17,6 +17,8 @@ declare global {
       id?: string;
       /** Claude session id to reopen when the tab is rebuilt (webview reload, Agent mode toggle). */
       resume?: string;
+      /** The title of `resume`, as the tab has it */
+      resumeTitle?: string;
       /** `/fork`: `resume` is a conversation to open a copy of, not this tab's own */
       fork?: boolean;
       /** First message to send once the tab's conversation is open (`/fork <prompt>`) */

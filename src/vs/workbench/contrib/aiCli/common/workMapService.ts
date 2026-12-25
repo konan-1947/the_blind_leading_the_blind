@@ -1,0 +1,55 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+import { Event } from '../../../../base/common/event.js';
+import { createDecorator } from '../../../../platform/instantiation/common/instantiation.js';
+import { IWorkMapSnapshot } from '../../../../platform/aiCli/common/workMap.js';
+
+export const IAiCliWorkMapService = createDecorator<IAiCliWorkMapService>('aiCliWorkMapService');
+
+/** A Claude conversation the work map mentions, or that is open in this window. */
+export interface IWorkMapConversation {
+	/** The CLI's session id, as in the journal */
+	readonly sessionId: string;
+	/** Its title in the transcript; undefined when the transcript is gone or has none */
+	readonly title: string | undefined;
+	/** Epoch ms; undefined when its transcript is gone */
+	readonly startedAt: number | undefined;
+	readonly lastActivityAt: number | undefined;
+	/** The key of its row in `IAiCliSessionsService.rows()` while it is open in this window (or runs outside it) */
+	readonly rowKey: string | undefined;
+	/** Its transcript exists, so it can be opened again */
+	readonly canOpen: boolean;
+}
+
+export interface IWorkMapState {
+	readonly projectName: string;
+	readonly map: IWorkMapSnapshot;
+	/** By session id */
+	readonly conversations: ReadonlyMap<string, IWorkMapConversation>;
+}
+
+/** The work map of the window's project, for the sidebar: read only, the agents write it. */
+export interface IAiCliWorkMapService {
+	readonly _serviceBrand: undefined;
+
+	/** The map, the open sessions or their conversations changed. */
+	readonly onDidChange: Event<void>;
+
+	/**
+	 * What is known now; undefined until loaded, without a folder, or with the work map turned off.
+	 * Nothing is loaded (and no host process started) before the first `load`.
+	 */
+	readonly state: IWorkMapState | undefined;
+
+	/** The last read failed: `state` is what was known before, if anything. It is read again on later changes. */
+	readonly failed: boolean;
+
+	/** Called by the view when it becomes visible: loads the map and follows its changes from then on. */
+	load(): Promise<void>;
+
+	/** Shows the conversation's chat: its open tab, else a new chat that resumes it. */
+	open(sessionId: string): Promise<void>;
+}

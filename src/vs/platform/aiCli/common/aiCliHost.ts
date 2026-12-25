@@ -10,6 +10,7 @@ import { LogLevel } from '../../log/common/log.js';
 import { IAiCliRendererRequest, IAiCliRendererResponse } from './rendererRequests.js';
 import { IAiCliOmpEvent, IAiCliOmpStart, IAiCliOmpUp } from './omp.js';
 import { IAiCliFontInstallResult, IAiCliInstallableFont } from './fonts.js';
+import { IWorkMapOfFolder } from './workMap.js';
 
 /** Module the AI CLI host process runs (a utility process per window). */
 export const AI_CLI_HOST_MODULE = 'vs/platform/aiCli/node/aiCliHostMain';
@@ -240,4 +241,9 @@ export interface IAiCliHost {
 	/** Downloads and installs a font for the current user (Settings popover); progress in `onFontInstallProgress` */
 	installFont(font: IAiCliInstallableFont): Promise<IAiCliFontInstallResult>;
 	readonly onFontInstallProgress: Event<string>;
+
+	/** The work map of the project `folder` belongs to, with its conversations and those of `sessionIds`; follows that map from then on */
+	readWorkMap(folder: string, sessionIds: readonly string[]): Promise<IWorkMapOfFolder>;
+	/** The map read last changed, whichever window's agent wrote it (coalesced) */
+	readonly onDidChangeWorkMap: Event<void>;
 }

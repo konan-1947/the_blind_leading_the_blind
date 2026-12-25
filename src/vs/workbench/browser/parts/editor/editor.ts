@@ -62,6 +62,13 @@ export interface IEditorTabsHook {
 	showTabContextMenu?(group: IEditorGroupView, editor: EditorInput, anchor: HTMLElement | StandardMouseEvent): boolean;
 	/** Middle click closes no tab, double clicks open no untitled file and pin or maximize nothing */
 	readonly plainMouse?: boolean;
+	/**
+	 * This editor gets no tab in the tab bar of `group`: it is shown elsewhere. It stays open, at
+	 * its index in the group. Asked whenever tabs are drawn.
+	 */
+	isTabHidden?(group: IEditorGroupView, editor: EditorInput): boolean;
+	/** `isTabHidden` may answer differently now */
+	readonly onDidChangeHiddenTabs?: Event<void>;
 	/** Adds to the multi-tab bar of `group` (created with it, disposed with it) */
 	decorateTabsBar?(group: IEditorGroupView, titleContainer: HTMLElement, tabsAndActionsContainer: HTMLElement): IEditorTabsBarDecoration;
 }

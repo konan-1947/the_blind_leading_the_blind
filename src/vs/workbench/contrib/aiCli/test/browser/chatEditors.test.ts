@@ -207,15 +207,19 @@ suite('AiCli Claude UI and OMP editors', () => {
 
 		host.onClaudeUiMessage.fire({ tabId: id, payload: { type: 'from-extension', message: { type: 'io_message', message: { session_id: 'conv-1' } } } });
 		host.onClaudeUiMessage.fire({ tabId: 'other', payload: 'lost' });
-		assert.deepStrictEqual(webview.posted, [{ type: 'post', payload: { type: 'from-extension', message: { type: 'io_message', message: { session_id: 'conv-1' } } } }]);
+		const titles = () => webview.posted.map(message => (message as { payload: { type: string; title?: string } }).payload).filter(payload => payload.type === 'tab_title').map(payload => payload.title);
+		assert.deepStrictEqual(webview.posted.filter(message => (message as { payload: { type: string } }).payload.type !== 'tab_title'), [{ type: 'post', payload: { type: 'from-extension', message: { type: 'io_message', message: { session_id: 'conv-1' } } } }]);
 		assert.strictEqual(JSON.parse(webview.state!).resume, 'conv-1');
 
 		// Titles: the chat's own, then the user's, which later automatic ones leave
 		host.onClaudeUiTabRequest.fire({ kind: 'rename', tabId: id, title: 'Fix tests' });
 		assert.strictEqual(input.getName(), 'Fix tests');
+		assert.strictEqual(titles().at(-1), 'Fix tests');
 		chats.rename(id, 'Mine');
 		chats.rename(id, 'Later', true);
 		assert.deepStrictEqual(JSON.parse(webview.state!), { id, resume: 'conv-1', title: 'Mine', userTitle: true });
+		// The page shows the title kept, also after one of its own was refused
+		assert.deepStrictEqual(titles().slice(-2), ['Mine', 'Mine']);
 
 		// A sub session opens in the background, in its parent's group
 		host.onClaudeUiTabRequest.fire({ kind: 'new', tabId: id, newTabId: 'sub-1', parentId: id, title: 'Docs', initialPrompt: 'write' });
@@ -250,10 +254,17 @@ suite('AiCli Claude UI and OMP editors', () => {
 		const loaded = chats.load('c1');
 		assert.deepStrictEqual(revealed, ['restored true']);
 		await resolve(input);
-		assert.deepStrictEqual(webview.boot(), { id: 'c1', page: 'chat', resume: 'conv-1', appearance: null });
+		assert.deepStrictEqual(webview.boot(), { id: 'c1', page: 'chat', resume: 'conv-1', resumeTitle: 'Fix tests', appearance: null });
 		assert.strictEqual(input.getName(), 'Fix tests');
 		webview.send({ type: 'frame', message: { type: 'init' } });
 		assert.strictEqual(await loaded, true);
+
+		// Another conversation resumed in the chat is its own at once; a copy of one is not
+		assert.strictEqual(chats.conversationOf('c1'), 'conv-1');
+		webview.send({ type: 'frame', message: { type: 'launch_claude', channelId: 'a', resume: 'conv-2' } });
+		webview.send({ type: 'frame', message: { type: 'launch_claude', channelId: 'b', resume: 'conv-3', forkSession: true } });
+		assert.strictEqual(chats.conversationOf('c1'), 'conv-2');
+		assert.strictEqual(chats.conversationOf('c2'), undefined);
 
 		await resolve(fork.input);
 		assert.deepStrictEqual(fork.webview.boot(), { id: 'c2', page: 'chat', resume: 'conv-0', fork: true, appearance: null });

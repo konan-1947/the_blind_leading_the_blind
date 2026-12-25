@@ -18,7 +18,7 @@ import { IMenu, IMenuService, MenuId, MenuItemAction } from '../../../../../plat
 import { ColorScheme } from '../../../../../platform/theme/common/theme.js';
 import { IThemeService } from '../../../../../platform/theme/common/themeService.js';
 import { TestColorTheme, TestThemeService } from '../../../../../platform/theme/test/common/testThemeService.js';
-import { DEFAULT_EDITOR_PART_OPTIONS, IEditorGroupMenuIds, IEditorGroupsView, IEditorGroupView, IEditorPartsView } from '../../../../browser/parts/editor/editor.js';
+import { DEFAULT_EDITOR_PART_OPTIONS, IEditorGroupMenuIds, IEditorGroupsView, IEditorGroupView, IEditorPartsView, setEditorTabsHook } from '../../../../browser/parts/editor/editor.js';
 import { MultiEditorTabsControl } from '../../../../browser/parts/editor/multiEditorTabsControl.js';
 import { MultiRowEditorControl } from '../../../../browser/parts/editor/multiRowEditorTabsControl.js';
 import { EditorInputCapabilities, EditorsOrder, IEditorPartOptions, Verbosity } from '../../../../common/editor.js';
@@ -211,6 +211,55 @@ suite('MultiEditorTabsControl', () => {
 				: indicator.getBoundingClientRect().top - fill.getBoundingClientRect().top,
 		};
 	}
+
+	test('fork hook: an editor without a tab keeps its index, the other tabs lay out and navigate without it', async () => {
+		const hidden = new Set<EditorInput>();
+		const onDidChangeHiddenTabs = disposables.add(new Emitter<void>());
+		setEditorTabsHook({ isTabHidden: (_group, editor) => hidden.has(editor), onDidChangeHiddenTabs: onDidChangeHiddenTabs.event });
+		disposables.add(toDisposable(() => setEditorTabsHook(undefined)));
+		const opened: EditorInput[] = [];
+		groupView.openEditor = async editor => { opened.push(editor); return undefined; };
+		const group = connectedGroup();
+		const [a, b, c, d] = openNamedEditors(['a.ts', 'b.ts', 'c.ts', 'd.ts']);
+		control.dispose();
+		reset(container);
+		const oldOptions = partOptions;
+		partOptions = { ...partOptions, pinnedTabSizing: 'compact' };
+		control = createControl();
+		control.updateOptions(oldOptions, partOptions);
+		model.stick(a);
+		model.stick(b);
+		const tabs = Array.from(container.querySelectorAll<HTMLElement>('.tabs-container > .tab'));
+		const shown = () => tabs.map(tab => tab.offsetWidth > 0);
+		const lastTab = () => tabs.map(tab => tab.classList.contains('last-tab')).indexOf(true);
+
+		// The active, sticky first one, and the last one
+		model.setActive(a);
+		hidden.add(a).add(d);
+		onDidChangeHiddenTabs.fire();
+		await layoutConnectedGroup(group, 600);
+		assert.deepStrictEqual({ shown: shown(), last: lastTab(), stickyLeft: tabs[1].style.left }, { shown: [false, true, true, false], last: 2, stickyLeft: '0px' });
+
+		// Arrow keys stay in the strip: right of the last tab there is nothing
+		const press = (tab: HTMLElement, key: string, keyCode: number) => tab.dispatchEvent(new KeyboardEvent(EventType.KEY_UP, { key, code: key, keyCode, bubbles: true }));
+		press(tabs[1], 'ArrowRight', 39);
+		press(tabs[2], 'ArrowRight', 39);
+		press(tabs[1], 'ArrowLeft', 37);
+		press(tabs[1], 'End', 35);
+		press(tabs[2], 'Home', 36);
+		assert.deepStrictEqual(opened, [c, c, b]);
+
+		// "Close Others" (Alt) would close editors unseen
+		hoverTab(1);
+		alt(true);
+		assert.notStrictEqual(tabActions()[1], 'closeOthers');
+		alt(false);
+
+		hidden.clear();
+		onDidChangeHiddenTabs.fire();
+		await layoutConnectedGroup(group, 600);
+		assert.deepStrictEqual({ shown: shown(), last: lastTab() }, { shown: [true, true, true, true], last: 3 });
+	});
 
 	test('keeps connected layout current when an Add Tab toolbar follows the editor tabs', async () => {
 		const group = connectedGroup();

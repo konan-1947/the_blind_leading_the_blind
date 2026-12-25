@@ -123,6 +123,11 @@
 	outline-offset: -2px;
 }
 
+/* Fork hook (IEditorTabsHook.isTabHidden): no tab for this editor */
+.monaco-workbench .part.editor > .content .editor-group-container > .title .tabs-container > .tab.tab-hidden {
+	display: none !important;
+}
+
 .monaco-workbench .part.editor > .content .editor-group-container > .title .tabs-container > .tab > .tab-connected-edge {
 	display: none;
 }

@@ -1,7 +1,11 @@
 <template>
   <div class="chat-page">
-    <!-- Top bar: session actions only (tabs live in the host terminal tab strip) -->
+    <!-- Top bar: the chat's title (it may have no tab in the window) and the session actions -->
     <div class="chat-header">
+      <div class="header-left">
+        <span class="header-title" :title="chatTitle">{{ chatTitle }}</span>
+        <span class="header-state">● đang mở</span>
+      </div>
       <div class="header-right">
         <button class="header-btn" title="New conversation" @click="createNew">
           <span class="codicon codicon-add"></span>
@@ -226,6 +230,7 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
   import { useSignal } from '@gn8/alien-signals-vue';
   import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk';
   import { useModelCatalog } from '../composables/useModelCatalog';
+  import { useTabTitle } from '../composables/useTabTitle';
   import { useCompactWelcome } from '../composables/useCompactWelcome';
   import { availableModes, nextMode } from '../utils/permissionModes';
 
@@ -257,6 +262,8 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
     const raw = activeSessionRaw.value;
     return raw ? useSession(raw) : null;
   });
+
+  const chatTitle = useTabTitle(() => session.value?.summary.value);
 
   // All access now goes through Vue Refs (.value)
   const messages = computed<any[]>(() => session.value?.messages.value ?? []);
@@ -794,7 +801,12 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
   async function handleSubmit(content: string) {
     const s = session.value;
     const trimmed = (content || '').trim();
-    if (!s || (!trimmed && attachments.value.length === 0) || isBusy.value) return;
+    if (!s) {
+      // The conversation is still being opened, and the input cleared itself on Enter
+      chatInputRef.value?.setContent(content);
+      return;
+    }
+    if ((!trimmed && attachments.value.length === 0) || isBusy.value) return;
     if (coldResume.value || checkingCold) {
       chatInputRef.value?.setContent(content);
       return;
@@ -1299,7 +1311,7 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
   /* Slim action bar: 35px, hairline below */
   .chat-header {
     display: flex;
-    justify-content: flex-end;
+    justify-content: space-between;
     align-items: stretch;
     height: 35px;
     flex-shrink: 0;
@@ -1307,8 +1319,34 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
     border-bottom: 1px solid var(--vscode-editorGroupHeader-tabsBorder, var(--cs-fg-12));
   }
 
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding-left: 14px;
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  .header-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 600;
+    color: var(--vscode-editor-foreground);
+  }
+
+  .header-state {
+    flex: none;
+    font-size: 12px;
+    color: var(--vscode-descriptionForeground);
+  }
+
   .header-right {
     display: flex;
+    flex: none;
     align-items: center;
     gap: 2px;
     padding: 0 8px;

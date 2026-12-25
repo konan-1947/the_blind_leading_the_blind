@@ -65,6 +65,8 @@ export interface IAiCliClaudeChats {
 	chats(): readonly IClaudeChatInfo[];
 	/** The chat in front, if one is */
 	readonly activeChatId: string | undefined;
+	/** The conversation (session id) an open chat shows; undefined before a new chat's first message */
+	conversationOf(id: string): string | undefined;
 	open(options?: IClaudeChatStart): void;
 	/** Brings an open chat to front */
 	reveal(id: string): void;
@@ -206,6 +208,10 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 		return chats;
 	}
 
+	conversationOf(id: string): string | undefined {
+		return this.find(id)?.state.resume;
+	}
+
 	private find(id: string) {
 		return this.allChats().find(chat => chat.state.id === id);
 	}
@@ -267,13 +273,19 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 				return;
 			}
 			this.markReady(chat.state.id);
+			// `/resume` in the chat: messages carry the conversation's id only once something is sent
+			const launch = up.message as { readonly type?: string; readonly resume?: unknown; readonly forkSession?: boolean } | undefined;
+			const resume = launch?.type === 'launch_claude' && !launch.forkSession ? optional(launch.resume) : undefined;
+			if (resume && resume !== chat.state.resume) {
+				this.update(chat, { ...chat.state, resume, forkOf: undefined });
+			}
 			void this.hostService.host().then(async host => {
 				await this.listenToHost();
 				await host.sendClaudeUiMessage(chat.state.id, up.message);
 			}).catch(error => this.logService.error('[aiCli] Claude UI message not delivered', error));
 		}));
 		store.add(input.onWillDispose(() => this.detach(chat)));
-		input.webview.setHtml(chatEditorHtml({ id: state.id, page: 'chat', resume: start.resume, fork: start.fork || undefined, prompt: start.prompt || undefined }, undefined));
+		input.webview.setHtml(chatEditorHtml({ id: state.id, page: 'chat', resume: start.resume, resumeTitle: start.resume && !start.fork ? state.title : undefined, fork: start.fork || undefined, prompt: start.prompt || undefined }, undefined));
 		void this.appearance.current().then(appearance => this.postAppearance(chat, appearance));
 		this.listenToHost().catch(error => this.logService.error('[aiCli] Claude UI: no AI CLI host', error));
 	}
@@ -416,10 +428,14 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 	rename(id: string, title: string, auto = false): void {
 		const chat = this.find(id);
 		const next = title.trim();
+		const attached = this.attached.get(id);
 		if (!chat || !next || (auto && chat.state.userTitle)) {
+			if (attached) {
+				// A page that (re)loaded reports its own title: it gets the one kept
+				this.postTitle(attached);
+			}
 			return;
 		}
-		const attached = this.attached.get(id);
 		const state: IClaudeChatState = { ...chat.state, title: next, userTitle: chat.state.userTitle || !auto || undefined };
 		if (attached) {
 			this.update(attached, state);
@@ -438,6 +454,12 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 		if (chat.input.getName() !== title) {
 			chat.input.setWebviewTitle(title);
 		}
+		this.postTitle(chat);
 		this._onDidChangeChats.fire();
+	}
+
+	/** The page shows the chat's title in its top row */
+	private postTitle(chat: IChat): void {
+		void chat.input.webview.postMessage({ type: 'post', payload: { type: 'tab_title', title: claudeChatTitle(chat.state) } });
 	}
 }

@@ -52,6 +52,8 @@ export interface IAiCliSessionsService {
 	waitsFor(target: string): readonly string[];
 	/** Whether the session is a Claude chat (only chats take a result) */
 	isChat(key: string): boolean;
+	/** The Claude conversation (session id) a session runs: a chat's, or that of a CLI in a terminal or outside */
+	conversationOf(key: string): string | undefined;
 	/** The `claude` CLIs under process `pid` are tracked by someone else (the extension's chats): not listed here */
 	/** Sub session mailboxes of an older version (the extension's chats) */
 	importLegacyMail(mail: IClaudeSubSessionMail): Promise<void>;
@@ -231,6 +233,10 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 
 	isChat(key: string): boolean {
 		return this.links.isChat(key);
+	}
+
+	conversationOf(key: string): string | undefined {
+		return this.claudeChats.conversationOf(key) ?? this.terminals.sessionIdOf(key);
 	}
 
 	reveal(key: string): void {
