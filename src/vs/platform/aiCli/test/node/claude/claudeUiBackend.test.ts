@@ -14,6 +14,8 @@ import { getRandomTestPath } from '../../../../../base/test/node/testUtils.js';
 import { ClaudeUiLogLevel, IClaudeUiHost, IClaudeUiWorkspaceFolder } from '../../../node/claude/services/claudeUiHost.js';
 import { FileSystemService } from '../../../node/claude/services/fileSystemService.js';
 import { IWebViewService } from '../../../node/claude/services/webViewService.js';
+import { IClaudeAgentService } from '../../../node/claude/services/claude/ClaudeAgentService.js';
+import { IClaudeSdkService } from '../../../node/claude/services/claude/ClaudeSdkService.js';
 import { createClaudeUiServices } from '../../../node/claude/services/serviceRegistry.js';
 import { ClaudeUiBackend } from '../../../node/claude/claudeUiBackend.js';
 import { ClaudeChatTabs, ClaudeSubSessions } from '../../../node/claude/claudeSubSessions.js';
@@ -104,6 +106,35 @@ suite('AiCli Claude UI backend', () => {
 		} finally {
 			process.env.HOME = oldHome;
 			await fs.rm(home, { recursive: true, force: true });
+		}
+	});
+
+	test('a chat whose conversation was never written starts anew instead of failing to resume', async () => {
+		const configDir = getRandomTestPath(await fs.realpath(tmpdir()), 'vsctests', 'aicli-claude-config');
+		await fs.mkdir(join(configDir, 'projects', '-p'), { recursive: true });
+		await fs.writeFile(join(configDir, 'projects', '-p', 'said.jsonl'), '');
+		const oldConfigDir = process.env.CLAUDE_CONFIG_DIR;
+		process.env.CLAUDE_CONFIG_DIR = configDir;
+		const instantiation = createClaudeUiServices(new TestHost());
+		try {
+			const { agent, sdk } = instantiation.invokeFunction(accessor => ({ agent: accessor.get(IClaudeAgentService), sdk: accessor.get(IClaudeSdkService) }));
+			const started: unknown[] = [];
+			sdk.query = async params => {
+				started.push([params.resume, params.resumeSessionAt, params.forkSession]);
+				throw new Error('not run in tests');
+			};
+			for (const [id, fork] of [['said', false], ['said', true], ['empty', false], ['empty', true]] as const) {
+				await assert.rejects(agent.launchClaude(`${id}-${fork}`, id, '/p', null, undefined, null, null, [], 'm1', fork), /not run in tests/);
+			}
+			assert.deepStrictEqual(started, [['said', 'm1', false], ['said', 'm1', true], [null, undefined, false], [null, undefined, false]]);
+		} finally {
+			instantiation.dispose();
+			if (oldConfigDir === undefined) {
+				delete process.env.CLAUDE_CONFIG_DIR;
+			} else {
+				process.env.CLAUDE_CONFIG_DIR = oldConfigDir;
+			}
+			await fs.rm(configDir, { recursive: true, force: true });
 		}
 	});
 

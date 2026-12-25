@@ -35,7 +35,8 @@ import { HandlerContext } from './handlers/types.js';
 import { IWebViewService } from '../webViewService.js';
 import { readConfigValues } from './configValues.js';
 import { memoryFiles, settingsFiles } from './claudeFiles.js';
-import { showSessionInCliResume } from './resumeVisibility.js';
+import { claudeConfigDir, showSessionInCliResume } from './resumeVisibility.js';
+import { findTranscript } from '../../claudeSessionTitle.js';
 import { cacheKeepaliveWindowMs, computeColdResumeQuota } from '../../coldResumePricing.js';
 
 // Message type imports
@@ -500,6 +501,15 @@ export class ClaudeAgentService implements IClaudeAgentService {
 		if (this.channels.has(channelId)) {
 			this.logService.error(`Channel already exists: ${channelId}`);
 			throw new Error(`Channel already exists: ${channelId}`);
+		}
+
+		// The CLI gives a chat its id at start-up but writes the transcript with the first
+		// message. A tab reopened before that has nothing to resume, and `--resume` would fail.
+		if (resume && !await findTranscript(claudeConfigDir(), resume)) {
+			this.logService.warn(`[ClaudeAgentService] ${resume} has no transcript: starting a new conversation`);
+			resume = null;
+			resumeSessionAt = undefined;
+			forkSession = false;
 		}
 
 		try {
