@@ -357,7 +357,7 @@
 	transition: background 0.12s, color 0.12s, opacity 0.12s;
 }
 
-.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title.tabs.aicli-tabs-narrow .aicli-tabs-btn:not(.no-tabs) {
+.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title.tabs.aicli-tabs-narrow .aicli-tabs-btn {
 	display: inline-flex;
 }
 

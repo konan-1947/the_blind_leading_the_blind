@@ -51,7 +51,7 @@ suite('AiCli work map widget', () => {
 		conversations: new Map([conversation('s1', 'chat-1'), conversation('s2'), conversation('s3', undefined, false)]),
 	});
 
-	function setup(options: { state?: IWorkMapState; rows?: ISessionRow[]; enabled?: boolean; noFolder?: boolean; failed?: boolean; storage?: TestStorageService } = {}) {
+	function setup(options: { state?: IWorkMapState; rows?: ISessionRow[]; conversationOf?: (key: string) => string | undefined; enabled?: boolean; noFolder?: boolean; failed?: boolean; storage?: TestStorageService } = {}) {
 		const calls: string[] = [];
 		const onRows = store.add(new Emitter<void>()), onMap = store.add(new Emitter<void>());
 		const data = { state: 'state' in options ? options.state : fullState(), rows: options.rows ?? [row('chat-1'), row('new'), row('omp', { kind: 'omp' }), row('ext:1', { kind: 'external', tabId: undefined })] };
@@ -60,7 +60,7 @@ suite('AiCli work map widget', () => {
 		let menu: string[] = [];
 		instantiation.stub(IAiCliSessionsService, {
 			onDidChange: onRows.event, rows: () => data.rows, activeKey: 'chat-1', reveal: (key: string) => calls.push(`reveal ${key}`),
-			waitsFor: () => [], isChat: (key: string) => key !== 'omp',
+			conversationOf: options.conversationOf ?? (() => undefined), waitsFor: () => [], isChat: (key: string) => key !== 'omp',
 		} as unknown as IAiCliSessionsService);
 		instantiation.stub(IAiCliWorkMapService, { onDidChange: onMap.event, get state() { return data.state; }, failed: !!options.failed, load: async () => { }, open: async (id: string) => { calls.push(`open ${id}`); } } as unknown as IAiCliWorkMapService);
 		instantiation.stub(IAiCliDiffService, { onDidChangeDiffs: Event.None, onDidChangeAttribution: Event.None, getStats: async () => [], sessionsOf: () => [], pendingFilesOf: () => [] } as unknown as IAiCliDiffService);
@@ -110,6 +110,17 @@ suite('AiCli work map widget', () => {
 		assert.ok(t.all('.wm-list > *').at(-1)!.classList.contains('wm-new'));
 		t.click(t.all('.wm-new')[0]);
 		assert.strictEqual(t.calls.at(-1), 'command aiCli.claudeUi.new');
+	});
+
+	test('a conversation open in two tabs has one card, on its goal', () => {
+		const rows = [row('copy'), row('chat-1'), row('new')];
+		const conversationOf = (key: string) => key === 'new' ? undefined : 's1';
+		const t = setup({ rows, conversationOf });
+		assert.deepStrictEqual(t.listed('loose'), ['new']);
+		assert.deepStrictEqual(t.all('.ss-row[data-key="chat-1"]').map(el => el.closest<HTMLElement>('.wm-row')?.dataset.row), ['one']);
+		assert.strictEqual(t.card('copy'), undefined);
+		// The tab the map knew was just closed: the other one is not lost meanwhile
+		assert.deepStrictEqual(setup({ rows: [rows[0], rows[2]], conversationOf }).listed('loose'), ['copy', 'new']);
 	});
 
 	test('clicks: a goal opens its text in place, a card its chat', () => {

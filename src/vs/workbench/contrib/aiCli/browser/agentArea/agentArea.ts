@@ -25,18 +25,16 @@ import { IHostService } from '../../../../services/host/browser/host.js';
 import { ILifecycleService, LifecyclePhase } from '../../../../services/lifecycle/common/lifecycle.js';
 import { IWorkbenchLayoutService, Parts } from '../../../../services/layout/browser/layoutService.js';
 import { IPaneCompositePartService } from '../../../../services/panecomposite/browser/panecomposite.js';
-import { IViewsService } from '../../../../services/views/common/viewsService.js';
 import { ITerminalService } from '../../../terminal/browser/terminal.js';
 import { AiCliAgentModeActive } from '../../common/aiCli.js';
 import { IAiCliAgentPopups, registerAgentPopup } from './agentPopups.js';
-import { AGENT_SESSIONS_VIEW_ID } from './agentSideViews.js';
 import { createShellTerminal } from './agentTerminals.js';
 import { IntroducePopup } from './introducePopup.js';
 import { PendingPopup } from './pendingPopup.js';
 import { SessionsPopup } from './sessionsPopup.js';
 import { SettingsPopup } from './settingsPopup.js';
 import { alwaysShownEditorActionIds } from '../../../../browser/parts/editor/editor.js';
-import { registerAgentAreaTabStrip, setChatTabsHidden, setTabStripTerminalService } from './tabStrip.js';
+import { registerAgentAreaTabStrip, setTabStripTerminalService } from './tabStrip.js';
 
 /** On every workbench container: the editor area is the Agent panel, its tab bar styled as the extension's (agentArea.css) */
 export const AGENT_AREA_CLASS = 'aicli-agent-area';
@@ -72,7 +70,6 @@ export class AiCliAgentAreaStartup extends Disposable implements IWorkbenchContr
 		@ILogService private readonly logService: ILogService,
 		@ILifecycleService private readonly lifecycleService: ILifecycleService,
 		@IHostService private readonly hostService: IHostService,
-		@IViewsService viewsService: IViewsService,
 	) {
 		super();
 		// The editor area is always the Agent panel (Watch, the keys and the buttons check it)
@@ -89,11 +86,6 @@ export class AiCliAgentAreaStartup extends Disposable implements IWorkbenchContr
 		// The terminal tabs' names and icons follow their terminals
 		setTabStripTerminalService(terminalService);
 		this._register(toDisposable(() => setTabStripTerminalService(undefined)));
-		// Claude UI chats have tabs only while the Sessions view is out of sight, so one is always in reach
-		const updateChatTabs = () => setChatTabsHidden(viewsService.isViewVisible(AGENT_SESSIONS_VIEW_ID));
-		this._register(Event.filter(viewsService.onDidChangeViewVisibility, e => e.id === AGENT_SESSIONS_VIEW_ID)(updateChatTabs));
-		this._register(toDisposable(() => setChatTabsHidden(false)));
-		updateChatTabs();
 		void editorGroupsService.mainPart.whenRestored.then(() => this.openTerminalWhenEmpty());
 		// Once every view is known (extensions contribute some)
 		void Promise.all([layoutService.whenRestored, extensionService.whenInstalledExtensionsRegistered()]).then(() => this.closeEmptyAuxiliaryBar());

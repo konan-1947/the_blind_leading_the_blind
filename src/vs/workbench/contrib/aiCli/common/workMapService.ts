@@ -18,7 +18,7 @@ export interface IWorkMapConversation {
 	/** Epoch ms; undefined when its transcript is gone */
 	readonly startedAt: number | undefined;
 	readonly lastActivityAt: number | undefined;
-	/** The key of its row in `IAiCliSessionsService.rows()` while it is open in this window (or runs outside it) */
+	/** The key of its row in `IAiCliSessionsService.rows()` while it is open in this window (or runs outside it); of several, the one in front or last in front */
 	readonly rowKey: string | undefined;
 	/** Its transcript exists, so it can be opened again */
 	readonly canOpen: boolean;

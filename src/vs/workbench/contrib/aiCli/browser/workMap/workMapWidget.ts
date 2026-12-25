@@ -15,7 +15,7 @@ import { WORK_MAP_APPROACH_STATUSES, WORK_MAP_ROOT, WORK_MAP_UNSORTED, WorkMapSt
 import { AiCliSetting } from '../../common/aiCliConfiguration.js';
 import { IPageSessionRow } from '../../common/sessionRows.js';
 import { cardOfConversation, closedConversation, closedSessionRows, FINISHED_GOALS, foldedByLevel, isPastApproach, isRecentlyClosed, openSessionRows, IWorkMapApproachRow, IWorkMapFolding, IWorkMapGoalRow, IWorkMapNode, visitGoals, WORK_MAP_DAYS, WorkMapColumns, WorkMapDays, WorkMapLevel, WorkMapRow, workMapRows, WorkMapSessions, workMapTree } from '../../common/workMapModel.js';
-import { IAiCliWorkMapService } from '../../common/workMapService.js';
+import { IAiCliWorkMapService, IWorkMapState } from '../../common/workMapService.js';
 import { NEW_CLAUDE_UI_COMMAND_ID } from '../agentArea/agentTerminals.js';
 import { SessionCards, sessionRowName } from '../agentArea/sessionCards.js';
 import { childOf } from '../agentArea/sessionsPopup.js';
@@ -409,8 +409,9 @@ export class WorkMapWidget extends Disposable {
 
 	// ---- Drawing
 
-	private draw(open: readonly IPageSessionRow[]): void {
+	private draw(all: readonly IPageSessionRow[]): void {
 		const state = this.enabled ? this.workMapService.state : undefined;
+		const open = state ? this.oneOfEachConversation(state, all) : all;
 		const openKeys = new Set(open.map(row => row.key));
 		const closed = state ? closedSessionRows(state, openKeys, TEXT.untitled) : [];
 		this.cardRows = new Map([...state ? openSessionRows(state, open) : open, ...closed].map(row => [row.key, row]));
@@ -459,6 +460,16 @@ export class WorkMapWidget extends Disposable {
 		if (active && knownCards && !knownCards.has(active.key)) {
 			this.scroller.scrollTop = this.scroller.scrollHeight;
 		}
+	}
+
+	/** A conversation open in several tabs has one card: that of the tab the map knows it by */
+	private oneOfEachConversation(state: IWorkMapState, open: readonly IPageSessionRow[]): readonly IPageSessionRow[] {
+		const keys = new Set(open.map(row => row.key));
+		return open.filter(row => {
+			const sessionId = this.sessionsService.conversationOf(row.key);
+			const shown = sessionId && state.conversations.get(sessionId)?.rowKey;
+			return !shown || shown === row.key || !keys.has(shown);
+		});
 	}
 
 	/** The open sessions the tree does not show: not at any goal of this level yet, or (without their column) without a button of their own */

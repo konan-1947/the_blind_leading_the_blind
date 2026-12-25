@@ -306,38 +306,11 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 		if (this.tabsBarDecoration) {
 			this._register(this.tabsBarDecoration);
 		}
-		if (editorTabsHook?.onDidChangeHiddenTabs) {
-			this._register(editorTabsHook.onDidChangeHiddenTabs(() => this.redraw({ forceRevealActiveTab: true })));
-		}
 
 		// Set tabs control visibility
 		this.updateTabsControlVisibility();
 
 		return this.tabsAndActionsContainer;
-	}
-
-	/** Fork hook: the tab is not displayed (CSS), its element stays so that tab and editor indexes match */
-	private isTabHidden(editor: EditorInput): boolean {
-		return !!editorTabsHook?.isTabHidden?.(this.groupView, editor);
-	}
-
-	/** The next editor from `index` in `direction` that has a tab */
-	private findEditorWithTab(index: number, direction: 1 | -1): EditorInput | undefined {
-		let editor = this.groupView.getEditorByIndex(index);
-		while (editor && this.isTabHidden(editor)) {
-			editor = this.groupView.getEditorByIndex(index += direction);
-		}
-		return editor;
-	}
-
-	private getDisplayedTabs(): HTMLElement[] {
-		const tabs: HTMLElement[] = [];
-		this.forEachTab((editor, _index, tab) => {
-			if (!this.isTabHidden(editor)) {
-				tabs.push(tab);
-			}
-		});
-		return tabs;
 	}
 
 	private get tabCount(): number {
@@ -620,7 +593,7 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 			this.lastMouseWheelEventTime = now;
 
 			// Figure out scrolling direction but ignore it if too subtle
-			let tabSwitchDirection: 1 | -1;
+			let tabSwitchDirection: number;
 			if (e.deltaX + e.deltaY < - MultiEditorTabsControl.MOUSE_WHEEL_DISTANCE_THRESHOLD) {
 				tabSwitchDirection = -1;
 			} else if (e.deltaX + e.deltaY > MultiEditorTabsControl.MOUSE_WHEEL_DISTANCE_THRESHOLD) {
@@ -629,7 +602,7 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 				return;
 			}
 
-			const nextEditor = this.findEditorWithTab(this.groupView.getIndexOfEditor(activeEditor) + tabSwitchDirection, tabSwitchDirection);
+			const nextEditor = this.groupView.getEditorByIndex(this.groupView.getIndexOfEditor(activeEditor) + tabSwitchDirection);
 			if (!nextEditor) {
 				return;
 			}
@@ -1138,9 +1111,7 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 			// Open tabs editor
 			const editor = this.tabsModel.getEditorByIndex(tabIndex);
 			if (editor) {
-				const activeEditor = this.groupView.activeEditor;
-				const canSelectMultiple = !activeEditor || !this.isTabHidden(activeEditor); // the active editor joins a selection: not unseen
-				if (canSelectMultiple && e.shiftKey) {
+				if (e.shiftKey) {
 					let anchor: EditorInput;
 					if (this.lastSingleSelectSelectedEditor && this.tabsModel.isSelected(this.lastSingleSelectSelectedEditor)) {
 						// The last selected editor is the anchor
@@ -1152,7 +1123,7 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 						anchor = activeEditor;
 					}
 					await this.selectEditorsBetween(editor, anchor);
-				} else if (canSelectMultiple && ((e.ctrlKey && !isMacintosh) || (e.metaKey && isMacintosh))) {
+				} else if ((e.ctrlKey && !isMacintosh) || (e.metaKey && isMacintosh)) {
 					if (this.tabsModel.isSelected(editor)) {
 						await this.unselectEditor(editor);
 					} else {
@@ -1273,20 +1244,17 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 			// Navigate in editors
 			else if ([KeyCode.LeftArrow, KeyCode.RightArrow, KeyCode.UpArrow, KeyCode.DownArrow, KeyCode.Home, KeyCode.End].some(kb => event.equals(kb))) {
 				let editorIndex = this.toEditorIndex(tabIndex);
-				let direction: 1 | -1 = -1;
 				if (event.equals(KeyCode.LeftArrow) || event.equals(KeyCode.UpArrow)) {
 					editorIndex = editorIndex - 1;
 				} else if (event.equals(KeyCode.RightArrow) || event.equals(KeyCode.DownArrow)) {
 					editorIndex = editorIndex + 1;
-					direction = 1;
 				} else if (event.equals(KeyCode.Home)) {
 					editorIndex = 0;
-					direction = 1;
 				} else {
 					editorIndex = this.groupView.count - 1;
 				}
 
-				const target = this.findEditorWithTab(editorIndex, direction);
+				const target = this.groupView.getEditorByIndex(editorIndex);
 				if (target) {
 					handled = true;
 					this.groupView.openEditor(target, { preserveFocus: true }, { focusTabControl: true });
@@ -1499,7 +1467,7 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 		let dropTarget;
 		if (isDND) {
 			if (isTab) {
-				dropTarget = this.computeDropTarget(e, element);
+				dropTarget = this.computeDropTarget(e, tabIndex, element);
 			} else {
 				dropTarget = { leftElement: element.lastElementChild as HTMLElement, rightElement: undefined };
 			}
@@ -1540,12 +1508,10 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 		return offsetXRelativeToParent <= rect.width / 2 ? 'left' : 'right';
 	}
 
-	private computeDropTarget(e: DragEvent, targetTab: HTMLElement): { leftElement: HTMLElement | undefined; rightElement: HTMLElement | undefined } | undefined {
+	private computeDropTarget(e: DragEvent, tabIndex: number, targetTab: HTMLElement): { leftElement: HTMLElement | undefined; rightElement: HTMLElement | undefined } | undefined {
 		const isLeftSideOfTab = this.getTabDragOverLocation(e, targetTab) === 'left';
-		const tabs = this.getDisplayedTabs();
-		const index = tabs.indexOf(targetTab);
-		const isLastTab = index === tabs.length - 1;
-		const isFirstTab = index === 0;
+		const isLastTab = tabIndex === this.tabsModel.count - 1;
+		const isFirstTab = tabIndex === 0;
 
 		// Before first tab
 		if (isLeftSideOfTab && isFirstTab) {
@@ -1558,10 +1524,10 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 		}
 
 		// Between two tabs
-		const tabBefore = isLeftSideOfTab ? tabs[index - 1] : targetTab;
-		const tabAfter = isLeftSideOfTab ? targetTab : tabs[index + 1];
+		const tabBefore = isLeftSideOfTab ? targetTab.previousElementSibling : targetTab;
+		const tabAfter = isLeftSideOfTab ? targetTab : targetTab.nextElementSibling;
 
-		return { leftElement: tabBefore, rightElement: tabAfter };
+		return { leftElement: tabBefore as HTMLElement, rightElement: tabAfter as HTMLElement };
 	}
 
 	private async selectEditor(editor: EditorInput): Promise<void> {
@@ -1608,7 +1574,7 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 
 		const editorsToSelect = this.groupView.getEditors(EditorsOrder.SEQUENTIAL).slice(fromEditorIndex, toEditorIndex + 1);
 		for (const editor of editorsToSelect) {
-			if (!this.groupView.isSelected(editor) && !this.isTabHidden(editor)) {
+			if (!this.groupView.isSelected(editor)) {
 				selection.push(editor);
 			}
 		}
@@ -1812,7 +1778,7 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 
 		// Alt swaps a visible Close action to Close Others, but only for the
 		// currently hovered tab; Unpin is unaffected.
-		const wantsCloseOthersAction = hasCloseAction && this.isAltPressed && tabIndex === this.hoveredTabIndex && !this.groupView.getEditors(EditorsOrder.SEQUENTIAL).some(editor => this.isTabHidden(editor)) /* fork hook: closes no editor unseen */;
+		const wantsCloseOthersAction = hasCloseAction && this.isAltPressed && tabIndex === this.hoveredTabIndex;
 		this.closeOtherEditorTabsInGroupAction.enabled = this.groupView.count > 1;
 
 		let tabAction;
@@ -1845,8 +1811,6 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 	private redrawTab(editor: EditorInput, tabIndex: number, tabContainer: HTMLElement, tabLabelWidget: IResourceLabel, tabLabel: IEditorInputLabel, tabActionBar: ActionBar): void {
 		const isTabSticky = this.tabsModel.isSticky(tabIndex);
 		const options = this.groupsView.partOptions;
-
-		tabContainer.classList.toggle('tab-hidden', this.isTabHidden(editor));
 
 		// Label
 		this.redrawTabLabel(editor, tabIndex, tabContainer, tabLabelWidget, tabLabel);
@@ -2164,10 +2128,9 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 		const topTabBar = firstVisibleTabBar === this.tabsAndActionsContainer;
 		const upperTabBar = this.parent.classList.contains('two-tab-bars') && topTabBar;
 		this.tabsAndActionsContainer?.classList.toggle('connected-tab-upper-bar', connected && upperTabBar);
-		const lastTab = this.getLastTab();
-		this.forEachTab((_editor, _index, tab) => {
-			tab.classList.toggle('last-tab', tab === lastTab);
-			tab.classList.toggle('connected-tab-last', connected && tab === lastTab);
+		this.forEachTab((_editor, index, tab) => {
+			tab.classList.toggle('last-tab', index === this.tabsModel.count - 1);
+			tab.classList.toggle('connected-tab-last', connected && index === this.tabsModel.count - 1);
 		});
 		this.tabsAndActionsContainer?.classList.toggle('has-add-tab', Boolean(this.addTabContainer && !this.addTabContainer.classList.contains('hidden')));
 		if (connected && upperTabBar) {
@@ -2186,7 +2149,7 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 		// if wrapping is enabled in settings, there are cases where
 		// wrapping is disabled (e.g. due to space constraints)
 		const tabsWrapMultiLine = this.doLayoutTabsWrapping(dimensions);
-		const top = this.getDisplayedTabs().at(0)?.offsetTop;
+		const top = this.getTabAtIndex(0)?.offsetTop;
 		const bottom = tabsWrapMultiLine && this.addTabContainer && !this.addTabContainer.classList.contains('hidden') ? this.addTabContainer.offsetTop : this.getLastTab()?.offsetTop;
 		this.forEachTab((_editor, _index, tab) => {
 			tab.classList.toggle('connected-tab-upper-row', connected && (upperTabBar || tab.offsetTop !== bottom));
@@ -2217,12 +2180,12 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 		}
 
 		const tabs: HTMLElement[] = [];
-		for (const tab of this.getDisplayedTabs()) {
+		this.forEachTab((_editor, _index, tab) => {
 			if (tab.classList.contains('sizing-fit') && !tab.style.getPropertyValue('--tab-sizing-fit-width')) {
 				tab.classList.toggle('tab-action-sizing-rest', !tab.classList.contains('dirty') && !tab.classList.contains('sticky'));
 				tabs.push(tab);
 			}
-		}
+		});
 		const widths = this.getFitTabWidths(tabs);
 		for (const [index, tab] of tabs.entries()) {
 			const width = widths[index];
@@ -2404,7 +2367,11 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 
 			let currentTabsPosY: number | undefined = undefined;
 			let lastTab: HTMLElement | undefined = undefined;
-			for (const tab of this.getDisplayedTabs()) {
+			for (const child of tabsContainer.children) {
+				if (child === this.addTabContainer) {
+					continue;
+				}
+				const tab = child as HTMLElement;
 				const tabPosY = tab.offsetTop;
 
 				// Marks a new or the first row of tabs
@@ -2443,7 +2410,8 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 			return;
 		}
 
-		const tabs = this.getDisplayedTabs();
+		const tabs: HTMLElement[] = [];
+		this.forEachTab((_editor, _index, tab) => tabs.push(tab));
 		const addTabTop = addTabContainer.offsetTop;
 		const precedingRowTop = Math.max(...tabs.map(tab => tab.offsetTop).filter(top => top < addTabTop));
 		const precedingRowTabs = tabs.filter(tab => tab.offsetTop === precedingRowTop);
@@ -2507,10 +2475,6 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 			const stickyTabWidth = this.getStickyTabWidth(this.groupsView.partOptions.pinnedTabSizing);
 
 			for (let tabIndex = 0; tabIndex < this.tabsModel.stickyCount; tabIndex++) {
-				const editor = this.tabsModel.getEditorByIndex(tabIndex);
-				if (editor && this.isTabHidden(editor)) {
-					continue;
-				}
 				const tab = this.getTabAtIndex(tabIndex);
 				if (tab) {
 					tab.style.left = `${stickyTabsWidth}px`;
@@ -2519,7 +2483,7 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 			}
 		}
 
-		const activeTabAndIndex = this.tabsModel.activeEditor && !this.isTabHidden(this.tabsModel.activeEditor) ? this.getTabAndIndex(this.tabsModel.activeEditor) : undefined;
+		const activeTabAndIndex = this.tabsModel.activeEditor ? this.getTabAndIndex(this.tabsModel.activeEditor) : undefined;
 		const [activeTab, activeTabIndex] = activeTabAndIndex ?? [undefined, undefined];
 
 		// Figure out if active tab is positioned static which has an
@@ -2770,7 +2734,7 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 	}
 
 	private getLastTab(): HTMLElement | undefined {
-		return this.getDisplayedTabs().at(-1);
+		return this.getTabAtIndex(this.tabsModel.count - 1);
 	}
 
 	private blockRevealActiveTabOnce(): void {
