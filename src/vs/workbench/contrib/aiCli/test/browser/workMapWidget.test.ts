@@ -51,15 +51,15 @@ suite('AiCli work map widget', () => {
 		conversations: new Map([conversation('s1', 'chat-1'), conversation('s2'), conversation('s3', undefined, false)]),
 	});
 
-	function setup(options: { state?: IWorkMapState; rows?: ISessionRow[]; enabled?: boolean; noFolder?: boolean; failed?: boolean; storage?: TestStorageService } = {}) {
+	function setup(options: { state?: IWorkMapState; rows?: ISessionRow[]; enabled?: boolean; noFolder?: boolean; failed?: boolean; storage?: TestStorageService; active?: string } = {}) {
 		const calls: string[] = [];
 		const onRows = store.add(new Emitter<void>()), onMap = store.add(new Emitter<void>());
-		const data = { state: 'state' in options ? options.state : fullState(), rows: options.rows ?? [row('chat-1'), row('new'), row('omp', { kind: 'omp' }), row('ext:1', { kind: 'external', tabId: undefined })] };
+		const data = { active: options.active ?? 'chat-1' as string | undefined, state: 'state' in options ? options.state : fullState(), rows: options.rows ?? [row('chat-1'), row('new'), row('omp', { kind: 'omp' }), row('ext:1', { kind: 'external', tabId: undefined })] };
 		const instantiation = store.add(new TestInstantiationService());
 		const storage = options.storage ?? store.add(new TestStorageService());
 		let menu: string[] = [];
 		instantiation.stub(IAiCliSessionsService, {
-			onDidChange: onRows.event, rows: () => data.rows, activeKey: 'chat-1', reveal: (key: string) => calls.push(`reveal ${key}`),
+			onDidChange: onRows.event, rows: () => data.rows, get activeKey() { return data.active; }, reveal: (key: string) => calls.push(`reveal ${key}`),
 			waitsFor: () => [], isChat: (key: string) => key !== 'omp',
 		} as unknown as IAiCliSessionsService);
 		instantiation.stub(IAiCliWorkMapService, { onDidChange: onMap.event, get state() { return data.state; }, failed: !!options.failed, load: async () => { }, open: async (id: string) => { calls.push(`open ${id}`); } } as unknown as IAiCliWorkMapService);
@@ -126,6 +126,9 @@ suite('AiCli work map widget', () => {
 		assert.ok(t.all('.wm-text').length === 1);
 		t.card('omp').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
 		assert.deepStrictEqual(t.menu(), ['Open tab', 'Rename…', '', 'Send Result To', 'Send Result When Done To', '', 'Close tab']);
+		// A chat has no tab beside the tree: its Split is here
+		t.card('chat-1').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+		assert.deepStrictEqual(t.menu().slice(3, 5), ['Split Right', 'Split Down']);
 	});
 
 	test('updates keep what is open and focused, and the untouched cards', async () => {
@@ -260,6 +263,104 @@ suite('AiCli work map widget', () => {
 		t.mapRow(inSight[2]).focus();
 		set(i => i < 2 ? 'merged' : `g${i}` === inSight[2] ? 'needs_user' : 'todo');
 		assert.strictEqual(mainWindow.document.activeElement, t.mapRow(inSight[2]));
+	});
+
+	/** 60 goals in a view of 400px; `chat-1` works at `g50`, `chat-2` at `g5` */
+	async function far(active = 'chat-1') {
+		const state = (at: string): IWorkMapState => ({
+			projectName: 'p', conversations: new Map([conversation('s1', 'chat-1'), conversation('s2', 'chat-2')]),
+			map: { journal: [line(1, 's1'), line(2, 's2')], goals: [goal('root', undefined, 'doing'), goal('big', 'root', 'doing'), ...Array.from({ length: 60 }, (_, i) => goal(`g${i}`, 'big', 'todo', `g${i}` === at ? [1] : i === 5 ? [2] : []))] },
+		});
+		const t = setup({ state: state('g50'), rows: [row('chat-1'), row('chat-2')], active });
+		const scroller = t.all('.wm-scroll')[0];
+		scroller.style.height = '400px';
+		scroller.style.overflow = 'auto';
+		await settle();
+		const seen = (key: string) => {
+			const view = scroller.getBoundingClientRect(), rect = t.card(key).getBoundingClientRect();
+			return rect.top >= view.top && rect.bottom <= view.bottom;
+		};
+		const jump = () => { const button = t.all('.wm-jump')[0]; return button.hidden ? undefined : button.textContent; };
+		return { t, scroller, seen, jump, moveTo: (goal: string) => { t.data.state = state(goal); t.onMap.fire(); }, touch: () => scroller.dispatchEvent(new WheelEvent('wheel', { bubbles: true })) };
+	}
+
+	test('the chat in front stays in sight: at the start, when another comes to front, when its goal changes', async () => {
+		const { t, seen, jump, moveTo } = await far();
+		assert.deepStrictEqual([seen('chat-1'), jump()], [true, undefined]);
+		t.data.active = 'chat-2';
+		t.onRows.fire();
+		await settle();
+		assert.deepStrictEqual([seen('chat-2'), seen('chat-1'), jump()], [true, false, undefined]);
+		t.data.active = 'chat-1';
+		t.onRows.fire();
+		await settle();
+		moveTo('g20');
+		assert.deepStrictEqual([seen('chat-1'), jump()], [true, undefined]);
+	});
+
+	test('reading elsewhere: the view stays, a button leads back to the chat', async () => {
+		const { t, scroller, seen, jump, moveTo, touch } = await far();
+		touch();
+		scroller.scrollTop = 0;
+		moveTo('g40');
+		await settle();
+		assert.deepStrictEqual([scroller.scrollTop, seen('chat-1'), jump()], [0, false, TEXT.chatBelow]);
+		// A file in front for a while is not another chat
+		t.data.active = undefined;
+		t.onRows.fire();
+		await settle();
+		assert.strictEqual(jump(), undefined);
+		t.data.active = 'chat-1';
+		t.onRows.fire();
+		await settle();
+		assert.strictEqual(scroller.scrollTop, 0);
+		scroller.scrollTop = scroller.scrollHeight;
+		moveTo('g3');
+		await settle();
+		assert.strictEqual(jump(), TEXT.chatAbove);
+		t.click(t.all('.wm-jump')[0]);
+		assert.deepStrictEqual([seen('chat-1'), jump()], [true, undefined]);
+	});
+
+	test('hiding the tree and showing it again keeps its place', async () => {
+		const { t, scroller, touch } = await far();
+		touch();
+		scroller.scrollTop = 700;
+		t.click(t.all('[data-column="goals"]')[0]);
+		assert.strictEqual(scroller.scrollTop, 0);
+		t.click(t.all('[data-column="goals"]')[0]);
+		assert.strictEqual(scroller.scrollTop, 700);
+	});
+
+	test('closed chats no goal names are below the tree, folded; not among the unfinished work', () => {
+		const full = fullState();
+		const state = { ...full, conversations: new Map([...full.conversations, conversation('stray')]) };
+		const t = setup({ state });
+		assert.strictEqual(t.all('[data-list="others"]').length, 0);
+		t.click(t.all('[data-level="all"]')[0]);
+		assert.deepStrictEqual([t.all('[data-list="others"]')[0].textContent, t.listed('others')], [`▸ ${TEXT.otherChats} (1)`, []]);
+		t.click(t.all('[data-list="others"]')[0]);
+		assert.deepStrictEqual(t.listed('others'), ['closed:stray']);
+		t.click(t.card('closed:stray'));
+		assert.deepStrictEqual(t.calls, ['open stray']);
+	});
+
+	test('each level keeps its folding; choosing it again starts it over', () => {
+		const t = setup();
+		const level = (name: string) => t.click(t.all(`[data-level="${name}"]`)[0]);
+		const folded = () => t.mapRow('big').getAttribute('aria-expanded') === 'false';
+		level('all');
+		t.click(t.mapRow('big').querySelector<HTMLElement>('.wm-twist')!);
+		assert.strictEqual(folded(), true);
+		level('open');
+		assert.strictEqual(folded(), false);
+		const again = setup({ storage: t.storage });
+		again.click(again.all('[data-level="all"]')[0]);
+		assert.strictEqual(again.mapRow('big').getAttribute('aria-expanded'), 'false');
+		level('all');
+		assert.strictEqual(folded(), true);
+		level('all');
+		assert.strictEqual(folded(), false);
 	});
 
 	test('the buttons of the bar and the menu are not replaced by an update', () => {

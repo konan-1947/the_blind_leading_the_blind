@@ -101,7 +101,7 @@ suite('AiCli WorkMapFollower', () => {
 		const read = async () => (await follower.read(folder, ['other', 'gone', 'mine'])).conversations;
 		assert.deepStrictEqual(await read(), [
 			{ sessionId: 'mine', title: 'Late', startedAt: Date.parse(at(1)), lastActivityAt: Date.parse(at(9)), canResume: true },
-			{ sessionId: 'other', title: undefined, startedAt: Date.parse(at(3)), lastActivityAt: Date.parse(at(3)), canResume: false },
+			{ sessionId: 'other', title: undefined, prompt: 'hi', startedAt: Date.parse(at(3)), lastActivityAt: Date.parse(at(3)), canResume: false },
 			{ sessionId: 'gone', canResume: false },
 		]);
 
@@ -112,5 +112,15 @@ suite('AiCli WorkMapFollower', () => {
 			['other', 'Named', Date.parse(at(3)), false],
 			['gone', undefined, undefined, false],
 		]);
+	});
+
+	test('the other chats of the folder in which something was said come after those asked for', async () => {
+		await transcript(own(), 'asked', { type: 'mode' });
+		await transcript(own(), 'empty', { type: 'mode' });
+		await transcript(own(), 'named', { type: 'ai-title', aiTitle: 'Named' });
+		await transcript(own(), 'said', { type: 'user', message: { content: 'Fix the build.\nThen more' } });
+		await transcript('-elsewhere', 'foreign', { type: 'ai-title', aiTitle: 'Not here' });
+		const { conversations } = await follower.read(folder, ['asked']);
+		assert.deepStrictEqual(conversations.map(c => [c.sessionId, c.title ?? c.prompt, c.canResume]), [['asked', undefined, true], ['named', 'Named', true], ['said', 'Fix the build', true]]);
 	});
 });

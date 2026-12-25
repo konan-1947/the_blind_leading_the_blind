@@ -192,11 +192,14 @@ export class AiCliWorkMapService extends Disposable implements IAiCliWorkMapServ
 			this.transcriptsSoon.schedule();
 		}
 		const conversations = new Map<string, IWorkMapConversation>();
-		for (const sessionId of new Set([...map.journal.map(line => line.sessionId), ...rows.keys()])) {
+		// Those no goal names: only once something was said in them
+		const others = known.filter(transcript => transcript.canResume && (transcript.title || transcript.prompt)).map(transcript => transcript.sessionId);
+		for (const sessionId of new Set([...map.journal.map(line => line.sessionId), ...rows.keys(), ...others])) {
 			const transcript = transcripts.get(sessionId);
 			conversations.set(sessionId, {
 				sessionId,
 				title: transcript?.title,
+				...transcript?.prompt ? { prompt: transcript.prompt } : {},
 				startedAt: transcript?.startedAt,
 				lastActivityAt: transcript?.lastActivityAt,
 				rowKey: rows.get(sessionId)?.key,
