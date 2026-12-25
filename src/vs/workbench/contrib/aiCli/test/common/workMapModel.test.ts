@@ -54,9 +54,32 @@ suite('AiCli work map model', () => {
 			['root', '.big', '..ask', '..todo', '..big/*finished', '..done1', '..done2', `.${FINISHED_GOALS}`, '..old']);
 	});
 
+	test('an open session keeps its goal in sight, also in a folded branch', () => {
+		// "c" worked on old1, in the finished goals
+		assert.deepStrictEqual(outline(rowsOf(map, { level: 'goals' }, ['c'])), ['root', '.big', `.${FINISHED_GOALS}`, '..old', '...old1']);
+		assert.deepStrictEqual(outline(rowsOf(map, { level: 'all', folded: new Map([[FINISHED_GOALS, true]]), days: 3 }, ['c'])), ['root', '.big', '..ask', '..todo', '..done2', `.${FINISHED_GOALS}`, '..old', '...old1']);
+		// Only what is not finished: not there
+		assert.deepStrictEqual(outline(rowsOf(map, {}, ['c'])), ['root', '.big', '..ask', '..todo']);
+		// "a" worked on "ask" last; at the level of what is left also when it finished something since
+		assert.deepStrictEqual(outline(rowsOf(map, { level: 'goals' }, ['a'])), ['root', '.big', '..ask', `.${FINISHED_GOALS}`]);
+		const later = { goals: map.goals.map(g => g.id === 'done1' ? { ...g, lines: [1, 5] } : g), journal: [...map.journal, line(5, 'a', 26)] };
+		assert.deepStrictEqual(outline(rowsOf(later, { level: 'goals' }, ['a'])), ['root', '.big', '..done1', `.${FINISHED_GOALS}`]);
+		assert.deepStrictEqual(outline(rowsOf(later, { folded: new Map([['big', true]]) }, ['a'])), ['root', '.big', '..ask']);
+	});
+
+	test('an open session has one card, other rows name it', () => {
+		const twice = { goals: [goal('root', undefined, 'doing'), goal('x', 'root', 'todo', [1]), goal('y', 'root', 'todo', [2]), goal('z', 'root', 'todo', [3])], journal: [line(1, 'a', 1), line(2, 'b', 2), line(3, 'a', 3)] };
+		const cards = (open: string[]) => rowsOf(twice, {}, open).flatMap(row => row.type === 'goal' && row.cards.length ? [[row.key, row.cards.join(), row.named.join()]] : []);
+		assert.deepStrictEqual(cards(['a']), [['x', 'a', 'a'], ['y', 'b', ''], ['z', 'a', '']]);
+		assert.deepStrictEqual(cards([]), [['x', 'a', ''], ['y', 'b', ''], ['z', 'a', '']]);
+		// A line at many goals says little: what was done before counts
+		const tidied = { goals: ['a1', 'a2', 'a3', 'a4', 'a5', 'a6'].map(id => goal(id, 'root', 'todo', id === 'a4' ? [1, 2] : [2])).concat(goal('root', undefined, 'doing')), journal: [line(1, 'a', 1), line(2, 'a', 2)] };
+		assert.strictEqual(new WorkMapSessions(tidied, id => id).home('a', () => 1), 'a4');
+	});
+
 	test('levels "goals" and "all", and what a folded branch counts', () => {
 		const goals = rowsOf(map, { level: 'goals' }, ['a']);
-		assert.deepStrictEqual(outline(goals), ['root', '.big', `.${FINISHED_GOALS}`]);
+		assert.deepStrictEqual(outline(goals), ['root', '.big', '..ask', `.${FINISHED_GOALS}`]);
 		assert.deepStrictEqual(goals[1].type === 'goal' && goals[1].counts, { done: 2, total: 4, needsUser: 1, open: true });
 		assert.deepStrictEqual(outline(rowsOf(map, { level: 'all' })), ['root', '.big', '..ask', '..todo', '..done1', '..done2', `.${FINISHED_GOALS}`, '..old', '...old1']);
 	});

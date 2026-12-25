@@ -67,7 +67,7 @@ suite('AiCli work map widget', () => {
 		instantiation.stub(IAiCliDiffEditorService, {} as IAiCliDiffEditorService);
 		instantiation.stub(IEditorService, {} as IEditorService);
 		instantiation.stub(IConfigurationService, new TestConfigurationService({ aiCli: { workMap: { enabled: options.enabled ?? true } } }));
-		instantiation.stub(ICommandService, {} as ICommandService);
+		instantiation.stub(ICommandService, { executeCommand: async (id: string) => { calls.push(`command ${id}`); } } as unknown as ICommandService);
 		instantiation.stub(IContextMenuService, { showContextMenu: (delegate: IContextMenuDelegate) => { menu = delegate.getActions().map(action => action.label); } } as unknown as IContextMenuService);
 		instantiation.stub(IQuickInputService, {} as IQuickInputService);
 		instantiation.stub(IDialogService, { info: async () => { calls.push('dialog'); } } as unknown as IDialogService);
@@ -93,23 +93,29 @@ suite('AiCli work map widget', () => {
 		return { widget, calls, data, onRows, onMap, storage, menu: () => menu, all, mapRow, card, click: (el: HTMLElement) => el.click(), listed: (id: string) => all(`.wm-sessions[data-row="list:${id}"] .ss-row`).map(el => el.dataset.key) };
 	}
 
-	test('every open session is shown: on its goal, or above the tree', () => {
+	test('every open session is shown: on its goal, or below the tree', () => {
 		const t = setup();
 		assert.deepStrictEqual(t.all('.wm-row').map(el => el.dataset.row), ['root', 'big', 'two', 'one', 'three']);
-		assert.deepStrictEqual(t.listed('new'), ['new', 'omp', 'ext:1']);
-		assert.ok(t.mapRow('one').contains(t.all('.wm-row .ss-row[data-key="chat-1"]')[1]));
-		// Folded away: listed above
+		assert.deepStrictEqual(t.listed('loose'), ['new', 'omp', 'ext:1']);
+		// One card; the other goal it worked on names it
+		assert.deepStrictEqual(t.all('.ss-row[data-key="chat-1"]').map(el => el.closest<HTMLElement>('.wm-row')?.dataset.row), ['one']);
+		assert.deepStrictEqual(t.all('.ss-row[data-key="chat-1"] .wm-tag, .ss-row[data-key="new"] .wm-tag').map(el => el.textContent), [TEXT.shownSession, TEXT.openSession]);
+		t.click(t.mapRow('big').querySelector<HTMLElement>('.wm-named')!);
+		assert.deepStrictEqual(t.calls, ['reveal chat-1']);
+		// Folded away: still there
 		t.click(t.mapRow('big').querySelector<HTMLElement>('.wm-twist')!);
-		assert.deepStrictEqual(t.listed('hidden'), []); // still on "big" itself
-		t.data.state = { ...fullState(), map: { ...fullState().map, goals: goals.map(g => g.id === 'big' ? { ...g, lines: [] } : g) } };
-		t.onMap.fire();
-		assert.deepStrictEqual(t.listed('hidden'), ['chat-1']);
+		assert.deepStrictEqual(t.all('.wm-row').map(el => el.dataset.row), ['root', 'big', 'one']);
+		// Neighbours with the same single session share its card
+		assert.ok(t.mapRow('big').contains(t.card('chat-1')));
+		assert.ok(t.all('.wm-list > *').at(-1)!.classList.contains('wm-new'));
+		t.click(t.all('.wm-new')[0]);
+		assert.strictEqual(t.calls.at(-1), 'command aiCli.claudeUi.new');
 	});
 
 	test('clicks: a goal opens its text in place, a card its chat', () => {
 		const t = setup();
 		t.click(t.mapRow('one'));
-		assert.strictEqual(t.mapRow('one').nextElementSibling?.textContent, 'one\nChưa bắt đầu. note of one');
+		assert.strictEqual(t.mapRow('one').nextElementSibling?.textContent, 'one\nNot started. note of one');
 		assert.deepStrictEqual(t.calls, []);
 		t.click(t.card('chat-1'));
 		t.click(t.card('closed:s2'));
@@ -130,7 +136,7 @@ suite('AiCli work map widget', () => {
 		const kept = t.card('closed:s2');
 		t.data.state = { ...fullState(), map: { ...fullState().map, goals: goals.map(g => g.id === 'one' ? { ...g, status: 'merged' } : g) } };
 		t.onMap.fire();
-		assert.ok(t.all('.wm-text')[0].textContent!.includes('Đã merge'));
+		assert.ok(t.all('.wm-text')[0].textContent!.includes('Merged'));
 		assert.strictEqual(mainWindow.document.activeElement, t.mapRow('two'));
 		assert.strictEqual(t.card('closed:s2'), kept);
 		// While the button is held nothing is replaced
@@ -155,11 +161,11 @@ suite('AiCli work map widget', () => {
 		assert.strictEqual(column('sessions').getAttribute('aria-pressed'), 'true');
 		t.click(column('goals'));
 		t.click(column('sessions'));
-		assert.deepStrictEqual(t.all('.wm-row .wm-sessions-of').map(el => el.textContent), [TEXT.openSession, '1 phiên', TEXT.openSession, '1 phiên']);
+		assert.deepStrictEqual(t.all('.wm-row .wm-sessions-of').map(el => el.textContent), [TEXT.shownSession, '1 session', TEXT.shownSession, '1 session']);
 		t.click(t.all('[data-level="goals"]')[0]);
-		assert.deepStrictEqual(t.all('.wm-row').map(el => el.dataset.row), ['root', 'big']);
+		assert.deepStrictEqual(t.all('.wm-row').map(el => el.dataset.row), ['root', 'big', 'one']);
 		const again = setup({ storage: t.storage });
-		assert.deepStrictEqual(again.all('.wm-row').map(el => el.dataset.row), ['root', 'big']);
+		assert.deepStrictEqual(again.all('.wm-row').map(el => el.dataset.row), ['root', 'big', 'one']);
 		assert.strictEqual(again.widget.shownColumns, 'goals');
 	});
 
@@ -204,7 +210,7 @@ suite('AiCli work map widget', () => {
 		const seen = () => [t.all('.wm-row').map(el => el.dataset.row), t.all('.wm-note').map(el => el.textContent)];
 		assert.deepStrictEqual(seen(), [['root'], [TEXT.allFinished]]);
 		// The session at work there is still reachable
-		assert.deepStrictEqual(t.listed('hidden'), ['chat-1']);
+		assert.ok(t.listed('loose').includes('chat-1'));
 		t.click(t.all('[data-level="all"]')[0]);
 		assert.deepStrictEqual(t.all('.wm-note').length, 0);
 		assert.ok(t.all('.wm-row').length > 5);
@@ -277,13 +283,11 @@ suite('AiCli work map widget', () => {
 		};
 		const t = setup({ state, rows: ['chat-1', 'chat-2', 'chat-3', 'new'].map(key => row(key)) });
 		const reachable = () => [...t.all('[data-action="open"]').map(el => el.dataset.value), ...t.all('.ss-row').map(el => el.dataset.key)].sort();
-		t.click(t.all('.wm-more button')[0]);
 		t.click(t.all('[data-column="sessions"]')[0]);
-		assert.strictEqual(t.listed('hidden').length, 1);
+		assert.strictEqual(t.listed('loose').length, 2);
 		assert.deepStrictEqual(reachable(), ['chat-1', 'chat-2', 'chat-3', 'new']);
 		t.click(t.mapRow('branch').querySelector<HTMLElement>('.wm-twist')!);
-		assert.strictEqual(t.listed('hidden').length, 2);
+		assert.strictEqual(t.listed('loose').length, 2);
 		assert.deepStrictEqual(reachable(), ['chat-1', 'chat-2', 'chat-3', 'new']);
-		assert.ok(t.all('[data-list="hidden"]')[0].textContent!.includes(TEXT.noButton));
 	});
 });

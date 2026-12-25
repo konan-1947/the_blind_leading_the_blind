@@ -103,22 +103,38 @@
 .monaco-workbench .aicli-work-map .wm-scroll::-webkit-scrollbar-track { background: transparent; }
 .monaco-workbench .aicli-work-map .wm-scroll::-webkit-scrollbar-thumb { background: var(--vscode-scrollbarSlider-background); border-radius: 4px; }
 .monaco-workbench .aicli-work-map .wm-scroll::-webkit-scrollbar-thumb:hover { background: var(--vscode-scrollbarSlider-hoverBackground); }
-.monaco-workbench .aicli-work-map .wm-list { --ss-bg: var(--wm-bg); min-height: 100%; padding-bottom: 20px; }
+.monaco-workbench .aicli-work-map .wm-list { --ss-bg: var(--wm-bg); --wm-cards: 41%; min-height: 100%; padding-bottom: 20px; }
 .monaco-workbench .aicli-work-map .ss-row[data-kind="closed"] { cursor: pointer; }
 /* Its hover text says why */
 .monaco-workbench .aicli-work-map .ss-row.cannot-open { cursor: default; }
 .monaco-workbench .aicli-work-map .ss-row.cannot-open .ss-name { color: var(--ss-fg-66); font-style: italic; }
 .monaco-workbench .aicli-work-map .wm-sessions { padding-top: 4px; }
-.monaco-workbench .aicli-work-map .wm-sessions + .wm-tree { border-top: 1px solid var(--wm-border); }
 .monaco-workbench .aicli-work-map .wm-list-title { display: block; margin: 4px 0 2px; padding: 2px 12px; border: 0; background: none; color: var(--wm-muted); font-size: 11.5px; font-weight: 600; line-height: 16px; text-align: left; }
 .monaco-workbench .aicli-work-map p.wm-list-title { font-size: 11px; font-weight: 400; }
 .monaco-workbench .aicli-work-map button.wm-list-title { cursor: pointer; }
 .monaco-workbench .aicli-work-map button.wm-list-title:hover { color: var(--wm-fg); }
 .monaco-workbench .aicli-work-map .wm-note { margin: 8px 12px; color: var(--wm-muted); font-size: 12px; line-height: 18px; }
 
+/* The open sessions without a goal on the tree: below it, in the column of the cards */
+.monaco-workbench .aicli-work-map:not(.goals-only):not(.narrow) .wm-sessions.loose { margin-left: calc(100% - var(--wm-cards)); padding: 0 10px 0 24px; }
+.monaco-workbench .aicli-work-map:not(.goals-only):not(.narrow) .wm-sessions.loose .ss-row:not(.child) { margin-left: 0; margin-right: 0; }
+
+/* As wide as the cards above it */
+.monaco-workbench .aicli-work-map .wm-new { display: block; width: calc(100% - 20px); margin: 6px 10px 0; padding: 0 8px; box-sizing: border-box; border: 1px dashed var(--wm-control); border-radius: 6px; background: none; color: var(--wm-muted); font-size: 12px; line-height: 30px; cursor: pointer; }
+.monaco-workbench .aicli-work-map:not(.goals-only):not(.narrow) .wm-new { width: calc(var(--wm-cards) - 34px); margin-left: calc(100% - var(--wm-cards) + 24px); }
+.monaco-workbench .aicli-work-map .wm-new:hover { border-color: var(--wm-muted); background: color-mix(in srgb, var(--wm-fg) 5%, transparent); color: var(--wm-fg); }
+.monaco-workbench .aicli-work-map .wm-new:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+
+/* An open session: a strip at its edge and a word, the one being read stronger */
+.monaco-workbench .aicli-work-map .ss-row.open { box-shadow: inset 2px 0 var(--wm-control); }
+.monaco-workbench .aicli-work-map .ss-row.open.current { box-shadow: inset 4px 0 var(--wm-strong); background: var(--ss-fg-12); }
+.monaco-workbench .aicli-work-map .ss-row.open .ss-doing { padding-right: 68px; }
+.monaco-workbench .aicli-work-map .wm-tag { position: absolute; top: 26px; right: 8px; color: var(--wm-muted); font-size: 11px; line-height: 16px; white-space: nowrap; }
+.monaco-workbench .aicli-work-map .ss-row.current > .wm-tag { color: var(--wm-strong); font-weight: 600; }
+
 /* ---- The tree ---- */
 
-.monaco-workbench .aicli-work-map .wm-tree { --wm-cards: 41%; position: relative; padding: 10px 0 20px; }
+.monaco-workbench .aicli-work-map .wm-tree { position: relative; padding: 10px 0 20px; }
 /* The edge between the columns */
 .monaco-workbench .aicli-work-map:not(.goals-only):not(.narrow) .wm-tree::before { content: ''; position: absolute; top: 0; bottom: 0; right: var(--wm-cards); width: 1px; background: var(--wm-border); }
 .monaco-workbench .aicli-work-map .wm-lines { position: absolute; z-index: 1; left: 0; top: 0; pointer-events: none; }
@@ -179,6 +195,8 @@
 .monaco-workbench .aicli-work-map .wm-cards { flex: none; width: var(--wm-cards); min-width: 0; padding: 0 10px 0 24px; }
 .monaco-workbench .aicli-work-map .wm-cards .ss-row { margin: 3px 0; }
 .monaco-workbench .aicli-work-map .wm-cards .ss-row + .ss-row { margin-top: 6px; }
+.monaco-workbench .aicli-work-map .wm-named { display: block; max-width: 100%; margin: 6px 0; padding: 0 8px; overflow: hidden; border: 1px solid var(--wm-border); border-radius: 4px; background: var(--wm-bg); color: var(--wm-muted); font-size: 11.5px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.monaco-workbench .aicli-work-map .wm-named:hover { background: color-mix(in srgb, var(--wm-fg) 8%, var(--wm-bg)); color: var(--wm-fg); }
 .monaco-workbench .aicli-work-map .wm-more { display: flex; align-items: center; height: 20px; padding-left: 4px; }
 .monaco-workbench .aicli-work-map .wm-more button { padding: 0 6px; border: 0; border-radius: 4px; background: none; color: var(--wm-muted); font-size: 11.5px; line-height: 18px; cursor: pointer; }
 .monaco-workbench .aicli-work-map .wm-more button:hover { background: color-mix(in srgb, var(--wm-fg) 8%, transparent); color: var(--wm-fg); }

@@ -4,7 +4,7 @@
     <div class="chat-header">
       <div class="header-left">
         <span class="header-title" :title="chatTitle">{{ chatTitle }}</span>
-        <span class="header-state">● đang mở</span>
+        <span class="header-state">● open</span>
       </div>
       <div class="header-right">
         <button class="header-btn" title="New conversation" @click="createNew">
