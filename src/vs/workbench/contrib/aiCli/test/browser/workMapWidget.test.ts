@@ -93,13 +93,18 @@ suite('AiCli work map widget', () => {
 		return { widget, calls, data, onRows, onMap, storage, menu: () => menu, all, mapRow, card, click: (el: HTMLElement) => el.click(), listed: (id: string) => all(`.wm-sessions[data-row="list:${id}"] .ss-row`).map(el => el.dataset.key) };
 	}
 
-	test('every open session is shown: on its goal, or below the tree', () => {
+	test('open sessions: on their goal; the others below the tree, only at "all"', () => {
 		const t = setup();
 		assert.deepStrictEqual(t.all('.wm-row').map(el => el.dataset.row), ['root', 'big', 'two', 'one', 'three']);
-		assert.deepStrictEqual(t.listed('loose'), ['new', 'omp', 'ext:1']);
+		const listedAt = (level: string) => {
+			t.click(t.all(`[data-level="${level}"]`)[0]);
+			assert.ok(t.card('chat-1') && t.all('.wm-new').length === 1, level);
+			return t.listed('loose');
+		};
+		assert.deepStrictEqual(['goals', 'all', 'open'].map(listedAt), [[], ['new', 'omp', 'ext:1'], []]);
 		// One card; the other goal it worked on names it
 		assert.deepStrictEqual(t.all('.ss-row[data-key="chat-1"]').map(el => el.closest<HTMLElement>('.wm-row')?.dataset.row), ['one']);
-		assert.deepStrictEqual(t.all('.ss-row[data-key="chat-1"] .wm-tag, .ss-row[data-key="new"] .wm-tag').map(el => el.textContent), [TEXT.shownSession, TEXT.openSession]);
+		assert.deepStrictEqual(t.all('.ss-row[data-key="chat-1"] .wm-tag').map(el => el.textContent), [TEXT.shownSession]);
 		t.click(t.mapRow('big').querySelector<HTMLElement>('.wm-named')!);
 		assert.deepStrictEqual(t.calls, ['reveal chat-1']);
 		// Folded away: still there
@@ -115,12 +120,17 @@ suite('AiCli work map widget', () => {
 	test('a conversation open in two tabs has one card, on its goal', () => {
 		const rows = [row('copy'), row('chat-1'), row('new')];
 		const conversationOf = (key: string) => key === 'new' ? undefined : 's1';
-		const t = setup({ rows, conversationOf });
+		const atAll = (options: Parameters<typeof setup>[0]) => {
+			const t = setup(options);
+			t.click(t.all('[data-level="all"]')[0]);
+			return t;
+		};
+		const t = atAll({ rows, conversationOf });
 		assert.deepStrictEqual(t.listed('loose'), ['new']);
 		assert.deepStrictEqual(t.all('.ss-row[data-key="chat-1"]').map(el => el.closest<HTMLElement>('.wm-row')?.dataset.row), ['one']);
 		assert.strictEqual(t.card('copy'), undefined);
 		// The tab the map knew was just closed: the other one is not lost meanwhile
-		assert.deepStrictEqual(setup({ rows: [rows[0], rows[2]], conversationOf }).listed('loose'), ['copy', 'new']);
+		assert.deepStrictEqual(atAll({ rows: [rows[0], rows[2]], conversationOf }).listed('loose'), ['copy', 'new']);
 	});
 
 	test('clicks: a goal opens its text in place, a card its chat', () => {
@@ -131,6 +141,7 @@ suite('AiCli work map widget', () => {
 		t.click(t.card('chat-1'));
 		t.click(t.card('closed:s2'));
 		// Outside this window: where it is, not a second copy of it
+		t.click(t.all('[data-level="all"]')[0]);
 		t.click(t.card('ext:1'));
 		assert.deepStrictEqual(t.calls, ['reveal chat-1', 'open s2', 'dialog']);
 		assert.ok(t.card('closed:s3').classList.contains('cannot-open') && t.card('closed:s3').title.includes(TEXT.cannotOpen));
@@ -144,6 +155,7 @@ suite('AiCli work map widget', () => {
 
 	test('updates keep what is open and focused, and the untouched cards', async () => {
 		const t = setup();
+		t.click(t.all('[data-level="all"]')[0]);
 		await settle();
 		t.click(t.mapRow('one'));
 		t.mapRow('two').focus();
@@ -223,9 +235,10 @@ suite('AiCli work map widget', () => {
 		const t = setup({ state: { ...full, map: { ...full.map, goals: goals.map(g => g.id === 'root' ? g : { ...g, status: 'confirmed' }) } } });
 		const seen = () => [t.all('.wm-row').map(el => el.dataset.row), t.all('.wm-note').map(el => el.textContent)];
 		assert.deepStrictEqual(seen(), [['root'], [TEXT.allFinished]]);
-		// The session at work there is still reachable
-		assert.ok(t.listed('loose').includes('chat-1'));
+		// Its chat is hidden with it, and is at its goal again at "all"
+		assert.deepStrictEqual([t.listed('loose'), t.card('chat-1')], [[], undefined]);
 		t.click(t.all('[data-level="all"]')[0]);
+		assert.ok(t.card('chat-1').closest('.wm-row'));
 		assert.deepStrictEqual(t.all('.wm-note').length, 0);
 		assert.ok(t.all('.wm-row').length > 5);
 	});
@@ -405,6 +418,10 @@ suite('AiCli work map widget', () => {
 		const t = setup({ state, rows: ['chat-1', 'chat-2', 'chat-3', 'new'].map(key => row(key)) });
 		const reachable = () => [...t.all('[data-action="open"]').map(el => el.dataset.value), ...t.all('.ss-row').map(el => el.dataset.key)].sort();
 		t.click(t.all('[data-column="sessions"]')[0]);
+		// The second chat of a goal has no button there; one without a goal is only at "all"
+		assert.strictEqual(t.listed('loose').length, 1);
+		assert.deepStrictEqual(reachable(), ['chat-1', 'chat-2', 'chat-3']);
+		t.click(t.all('[data-level="all"]')[0]);
 		assert.strictEqual(t.listed('loose').length, 2);
 		assert.deepStrictEqual(reachable(), ['chat-1', 'chat-2', 'chat-3', 'new']);
 		t.click(t.mapRow('branch').querySelector<HTMLElement>('.wm-twist')!);
