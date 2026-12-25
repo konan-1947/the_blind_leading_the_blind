@@ -30,6 +30,9 @@ import { dirname, join } from '../../../../../../base/common/path.js';
 import { locateClaudeCli } from '../../../claudeCliLocator.js';
 import { IClaudeUiHost } from '../claudeUiHost.js';
 import { fileCheckpointingEnabled } from './configValues.js';
+import { AgentStartedSessions } from '../../../workMap/workMapAgentSessions.js';
+import { workMapOpener } from '../../../workMap/workMapLocation.js';
+import { WORK_MAP_SERVER, WORK_MAP_SETTING, WORK_MAP_TOOL_MATCHER, WorkMapServer } from '../../../workMap/workMapServer.js';
 
 // SDK type imports
 import type {
@@ -485,6 +488,14 @@ export class ClaudeSdkService implements IClaudeSdkService {
 			includePartialMessages: true
 		};
 
+		// Chats only: a query without a channel just reads the CLI's config
+		const workMap = channelId ? this.workMapServer(channelId, cwd, resume) : undefined;
+		if (workMap) {
+			options.canUseTool = workMap.withoutAsking(canUseTool);
+			options.hooks!.PreToolUse!.push({ matcher: WORK_MAP_TOOL_MATCHER, hooks: [workMap.beforeTool] });
+			options.hooks!.UserPromptSubmit!.push({ hooks: [workMap.beforePrompt] });
+		}
+
 		// Call the SDK
 		this.logService.info('');
 		this.logService.info('Preparing to call the Claude Agent SDK');
@@ -502,6 +513,9 @@ export class ClaudeSdkService implements IClaudeSdkService {
 			const { query } = sdk;
 			if (this.subSessions && channelId) {
 				options.mcpServers = { ...options.mcpServers, tabs: this.tabsServer(sdk, (await import('zod')).z, channelId, this.subSessions) };
+			}
+			if (workMap) {
+				options.mcpServers = { ...options.mcpServers, [WORK_MAP_SERVER]: workMap.create(sdk, (await import('zod')).z) };
 			}
 
 			this.logService.info(`  - Options: [configured: ${Object.keys(options).join(', ')}]`);
@@ -806,6 +820,20 @@ export class ClaudeSdkService implements IClaudeSdkService {
 			name: 'tabs', version: '1.0.0', alwaysLoad: true,
 			instructions: PARENT_INSTRUCTIONS,
 			tools: [spawnTool, readTool],
+		});
+	}
+
+	/** The work map tools of one chat; undefined when the user turned the work map off. */
+	private workMapServer(channelId: string, cwd: string, resume: string | null): WorkMapServer | undefined {
+		if (this.host.getSetting<boolean>(WORK_MAP_SETTING) === false) {
+			return undefined;
+		}
+		return new WorkMapServer({
+			store: workMapOpener(cwd, this.host.env),
+			isSubSession: () => this.subSessions?.isSubSession(channelId) ?? false,
+			resumed: resume ?? undefined,
+			agentStarted: new AgentStartedSessions(),
+			logError: message => this.logService.error(message),
 		});
 	}
 

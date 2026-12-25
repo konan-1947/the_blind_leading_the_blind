@@ -1,0 +1,288 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+import { promises as fs } from 'fs';
+import { Sequencer } from '../../../../base/common/async.js';
+import { LRUCache } from '../../../../base/common/map.js';
+
+const CHUNK_BYTES = 1024 * 1024;
+/** How much of what was already read is compared to notice a replaced file */
+const FINGERPRINT_BYTES = 1024;
+const NEWLINE = 10;
+/** Shorter quotes ("ok") are found in too many messages: they must be a whole one */
+export const MIN_PARTIAL_QUOTE_CHARS = 8;
+
+/** What the permission prompts and the CLI answer a tool call with when the user turns it down with words of their own */
+const REJECTION = /^The user doesn't want to proceed with this (?:tool use|plan yet)\.[^\n]* the user said:\n([\s\S]+)$/i;
+/** A slash command the user typed; those the agent runs have no slash in the name */
+const SLASH_COMMAND = /^\s*<command-(?:name|message)>[\s\S]*?<command-name>\/|^\s*<command-name>\//;
+const CLEAR_COMMAND = /^\s*(?:<command-message>[^<]*<\/command-message>\s*)?<command-name>\/(?:clear|reset|new)<\/command-name>/;
+/** Messages the CLI, the editor or this app write as the user. Not every tag: users write about `<Button>` too */
+const WRAPPED = /^(?:\[Request interrupted by user|<(?:command-|local-command-|bash-|ide_|system-|mcp-|task-notification|tab-result|cross-session-message|agent-message|teammate-message|user-prompt-submit-hook|user-memory-input|remote-review|fork-boilerplate|persisted-output|tool_use_error|browser_instruction|browser tabGroupId=|terminal name=|channel source=|event nonce=))/;
+
+/** The part of a transcript line that matters here; all of it may be missing. */
+interface ITranscriptEntry {
+	readonly type?: string;
+	readonly isSidechain?: boolean;
+	readonly isMeta?: boolean;
+	readonly isCompactSummary?: boolean;
+	/** Who wrote it; missing in most entries */
+	readonly origin?: IOrigin;
+	readonly message?: { readonly content?: Content };
+	/** type=attachment: among others, a message sent while a turn was running */
+	readonly attachment?: { readonly type?: string; readonly commandMode?: string; readonly prompt?: Content; readonly origin?: IOrigin };
+	readonly toolUseResult?: {
+		readonly answers?: Record<string, unknown>;
+		readonly annotations?: Record<string, { readonly notes?: string; readonly unanswered?: string } | null>;
+		/** Typed instead of choosing an option */
+		readonly response?: string;
+		readonly afkTimeoutMs?: number;
+	};
+	readonly sourceToolUseID?: string;
+	readonly planContent?: string;
+	readonly planFeedback?: string;
+}
+
+type Content = string | readonly (IContentBlock | null)[];
+
+interface IOrigin {
+	readonly kind?: string;
+}
+
+interface IContentBlock {
+	readonly type?: string;
+	readonly text?: string;
+	readonly id?: string;
+	readonly name?: string;
+	readonly tool_use_id?: string;
+	readonly is_error?: boolean;
+	readonly content?: Content;
+}
+
+interface IUserText {
+	/** Normalized */
+	readonly text: string;
+	/** Part of the first message, which a parent agent writes in a sub session */
+	readonly opening: boolean;
+}
+
+interface ITranscriptState {
+	/** Up to where the file was read, always after a whole line */
+	offset: number;
+	/** The bytes before `offset` */
+	fingerprint: Buffer;
+	hasOpening: boolean;
+	readonly questionIds: Set<string>;
+	readonly texts: IUserText[];
+}
+
+/** Quotes are compared without quotation marks, case and white space differences. */
+export function normalizeQuote(text: string): string {
+	return text.normalize('NFC').toLowerCase().replace(/[“”"'‘’]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+/** Looks up what the user typed in Claude transcripts, reading only what was added since the last time. */
+export class WorkMapTranscripts {
+
+	private readonly states = new LRUCache<string, ITranscriptState>(20);
+	private readonly reads = new Sequencer();
+
+	/** Whether the user wrote `quote` in the conversation; undefined when there is no transcript. */
+	async userWrote(transcriptPath: string, startedByAgent: boolean, quote: string): Promise<boolean | undefined> {
+		const state = await this.reads.queue(() => this.read(transcriptPath));
+		const wanted = normalizeQuote(quote);
+		return state && wanted.length > 0 && state.texts.some(({ text, opening }) =>
+			!(opening && startedByAgent) && (wanted.length >= MIN_PARTIAL_QUOTE_CHARS ? containsWords(text, wanted) : text === wanted));
+	}
+
+	private async read(file: string): Promise<ITranscriptState | undefined> {
+		let handle: fs.FileHandle;
+		try {
+			handle = await fs.open(file, 'r');
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+				this.states.delete(file);
+				return undefined;
+			}
+			throw error;
+		}
+		try {
+			let state = this.states.get(file);
+			if (!state || !state.fingerprint.equals(await readBefore(handle, state.offset))) {
+				state = { offset: 0, fingerprint: Buffer.alloc(0), hasOpening: false, questionIds: new Set(), texts: [] };
+			}
+			// Not kept while half read: an error below must not leave offset and fingerprint apart
+			this.states.delete(file);
+			await readNewLines(handle, state);
+			state.fingerprint = await readBefore(handle, state.offset);
+			this.states.set(file, state);
+			return state;
+		} finally {
+			await handle.close();
+		}
+	}
+}
+
+/** The last bytes before `offset`; fewer when the file is shorter now. */
+async function readBefore(handle: fs.FileHandle, offset: number): Promise<Buffer> {
+	const start = Math.max(0, offset - FINGERPRINT_BYTES);
+	const buffer = Buffer.alloc(offset - start);
+	const { bytesRead } = await handle.read(buffer, 0, buffer.length, start);
+	return buffer.subarray(0, bytesRead);
+}
+
+async function readNewLines(handle: fs.FileHandle, state: ITranscriptState): Promise<void> {
+	const chunk = Buffer.allocUnsafe(CHUNK_BYTES);
+	let position = state.offset;
+	let partial: Buffer[] = [];
+	while (true) {
+		const { bytesRead } = await handle.read(chunk, 0, chunk.length, position);
+		if (bytesRead === 0) {
+			break;
+		}
+		const data = chunk.subarray(0, bytesRead);
+		let start = 0;
+		for (let end = data.indexOf(NEWLINE); end >= 0; end = data.indexOf(NEWLINE, start)) {
+			addLine(state, Buffer.concat([...partial, data.subarray(start, end)]));
+			partial = [];
+			start = end + 1;
+			state.offset = position + start;
+		}
+		if (start < bytesRead) {
+			partial.push(Buffer.from(data.subarray(start)));
+		}
+		position += bytesRead;
+	}
+	// The last line may be complete without its newline, or still being written: then it is read again next time
+	if (partial.length && addLine(state, Buffer.concat(partial))) {
+		state.offset = position;
+	}
+}
+
+/** Returns whether the line was a whole entry that matters. */
+function addLine(state: ITranscriptState, line: Buffer): boolean {
+	// Most of a big transcript is tool traffic: don't parse what cannot matter
+	if (!line.includes('"user"') && !line.includes('AskUserQuestion') && !line.includes('"queued_command"')) {
+		return false;
+	}
+	let entry: ITranscriptEntry | null;
+	try {
+		entry = JSON.parse(line.toString('utf8'));
+	} catch {
+		return false;
+	}
+	if (entry && !entry.isSidechain && !entry.isMeta && !entry.isCompactSummary && isHuman(entry.origin)) {
+		if (entry.type === 'user') {
+			addUserEntry(state, entry);
+		} else if (entry.type === 'assistant') {
+			for (const block of blocksOf(entry.message?.content)) {
+				if (block?.type === 'tool_use' && block.name === 'AskUserQuestion' && block.id) {
+					state.questionIds.add(block.id);
+				}
+			}
+		} else if (entry.type === 'attachment') {
+			const queued = entry.attachment;
+			if (queued?.type === 'queued_command' && queued.commandMode === 'prompt' && isHuman(queued.origin)) {
+				textsOf(queued.prompt).forEach(text => addText(state, typedPart(text)));
+			}
+		}
+	}
+	return true;
+}
+
+function addUserEntry(state: ITranscriptState, entry: ITranscriptEntry): void {
+	const content = entry.message?.content;
+	for (const block of blocksOf(content)) {
+		if (block?.type !== 'tool_result') {
+			continue;
+		}
+		if (block.is_error) {
+			addText(state, REJECTION.exec(textsOf(block.content).join('\n'))?.[1]);
+		} else if (block.tool_use_id && state.questionIds.has(block.tool_use_id)) {
+			addAnswers(state, entry.toolUseResult);
+		}
+	}
+	if (typeof entry.planContent === 'string') {
+		// "Clear context and implement the plan": a new conversation that starts with the agent's plan
+		state.hasOpening = true;
+		addText(state, entry.planFeedback);
+		return;
+	}
+	if (entry.sourceToolUseID) {
+		return; // written by a tool, for example a skill the agent started
+	}
+	const texts = textsOf(content);
+	if (texts.some(text => CLEAR_COMMAND.test(text))) {
+		// The conversation a parent agent opened ended there
+		state.hasOpening = true;
+	}
+	const opening = !state.hasOpening;
+	for (const text of texts) {
+		const typed = typedPart(text);
+		addText(state, typed, opening);
+		if (typed || SLASH_COMMAND.test(text)) {
+			state.hasOpening = true;
+		}
+	}
+}
+
+function addAnswers(state: ITranscriptState, result: ITranscriptEntry['toolUseResult']): void {
+	if (!result || result.afkTimeoutMs !== undefined) {
+		return; // the dialog closed by itself
+	}
+	const annotations = result.annotations ?? {};
+	for (const [question, answer] of Object.entries(result.answers ?? {})) {
+		if (!annotations[question]?.unanswered) {
+			addText(state, answer);
+		}
+	}
+	Object.values(annotations).forEach(annotation => addText(state, annotation?.notes));
+	addText(state, result.response);
+}
+
+function addText(state: ITranscriptState, text: unknown, opening = false): void {
+	const normalized = typeof text === 'string' ? normalizeQuote(text) : '';
+	if (normalized) {
+		state.texts.push({ text: normalized, opening });
+	}
+}
+
+function isHuman(origin: IOrigin | undefined): boolean {
+	return !origin || origin.kind === 'human';
+}
+
+function blocksOf(content: Content | undefined): readonly (IContentBlock | null)[] {
+	return typeof content === 'string' ? [{ type: 'text', text: content }] : Array.isArray(content) ? content : [];
+}
+
+function textsOf(content: Content | undefined): string[] {
+	return blocksOf(content).flatMap(block => block?.type === 'text' && typeof block.text === 'string' ? [block.text] : []);
+}
+
+/** The user's own words in a message, without what they pasted and what the CLI and the app put around them. */
+function typedPart(message: string): string {
+	const text = message
+		.replace(/<(pasted_content\b[^>]*)>[\s\S]*?(?:<\/\1>|$)/g, ' ')
+		.replace(/<(system-reminder|ide_[a-z_]+)>[\s\S]*?<\/\1>/g, '')
+		.trim();
+	if (SLASH_COMMAND.test(text)) {
+		return /<command-args>([\s\S]*)<\/command-args>/.exec(text)?.[1].trim() ?? '';
+	}
+	return WRAPPED.test(text) ? '' : text;
+}
+
+/** Whether `quote` is in `text` as whole words: "approved" is not in "disapproved". */
+function containsWords(text: string, quote: string): boolean {
+	const startsInWord = /^[\p{L}\p{N}\p{M}]/u.test(quote);
+	const endsInWord = /[\p{L}\p{N}]\p{M}*$/u.test(quote);
+	for (let at = text.indexOf(quote); at >= 0; at = text.indexOf(quote, at + 1)) {
+		const end = at + quote.length;
+		if (!(startsInWord && /[\p{L}\p{N}\p{M}]$/u.test(text.slice(Math.max(0, at - 2), at)))
+			&& !(endsInWord && /^[\p{L}\p{N}\p{M}]/u.test(text.slice(end, end + 2)))) {
+			return true;
+		}
+	}
+	return false;
+}

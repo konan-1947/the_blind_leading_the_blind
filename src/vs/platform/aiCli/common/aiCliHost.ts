@@ -90,6 +90,7 @@ export interface IAiCliClaudeUiState {
 export const CLAUDE_UI_SETTINGS: readonly string[] = [
 	'aiCli.claude.cliPath',
 	'aiCli.claude.allowBypassPermissions',
+	'aiCli.workMap.enabled',
 	'search.exclude',
 	'files.exclude',
 	'search.useIgnoreFiles',

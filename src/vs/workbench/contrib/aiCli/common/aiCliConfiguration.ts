@@ -25,6 +25,7 @@ export const enum AiCliSetting {
 	RevealInExplorer = 'aiCli.revealInExplorer',
 	ClaudeCliPath = 'aiCli.claude.cliPath',
 	ClaudeAllowBypassPermissions = 'aiCli.claude.allowBypassPermissions',
+	WorkMapEnabled = 'aiCli.workMap.enabled',
 	SessionsRecap = 'aiCli.sessions.recap',
 	SoundNotifications = 'aiCli.soundNotifications',
 	OmpEnabled = 'aiCli.omp.enabled',
@@ -134,6 +135,12 @@ export function registerAiCliConfiguration(): void {
 				default: false,
 				scope: ConfigurationScope.MACHINE,
 				markdownDescription: localize('aiCli.claude.allowBypassPermissions', "Offer **Bypass permissions** in the mode picker of Claude chats (Claude runs every tool without asking). Only use it in isolated environments. Takes effect for conversations started after the change."),
+			},
+			[AiCliSetting.WorkMapEnabled]: {
+				type: 'boolean',
+				default: true,
+				scope: ConfigurationScope.MACHINE,
+				markdownDescription: localize('aiCli.workMap.enabled', "Let Claude chats keep a work map: a tree of the project's goals and where each stands, updated by Claude itself at the end of a turn. It is stored on this computer outside the project and may quote your messages. Takes effect for conversations started after the change."),
 			},
 			[AiCliSetting.SessionsRecap]: {
 				type: 'boolean',
