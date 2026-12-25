@@ -67,10 +67,14 @@ suite('AiCli work map model', () => {
 		assert.deepStrictEqual(outline(rowsOf(later, { folded: new Map([['big', true]]) }, ['a'])), ['root', '.big', '..ask']);
 	});
 
-	test('an open session has one card, other rows name it', () => {
+	test('an open session has one card, other rows link to it', () => {
 		const twice = { goals: [goal('root', undefined, 'doing'), goal('x', 'root', 'todo', [1]), goal('y', 'root', 'todo', [2]), goal('z', 'root', 'todo', [3])], journal: [line(1, 'a', 1), line(2, 'b', 2), line(3, 'a', 3)] };
-		const cards = (open: string[]) => rowsOf(twice, {}, open).flatMap(row => row.type === 'goal' && row.cards.length ? [[row.key, row.cards.join(), row.named.join()]] : []);
-		assert.deepStrictEqual(cards(['a']), [['x', 'a', 'a'], ['y', 'b', ''], ['z', 'a', '']]);
+		const cards = (open: string[]) => rowsOf(twice, {}, open).flatMap(row => row.type === 'goal' && row.cards.length ? [[row.key, row.cards.join(), row.elsewhere.map(link => link.row).join()]] : []);
+		assert.deepStrictEqual(cards(['a']), [['x', 'a', 'z'], ['y', 'b', ''], ['z', 'a', '']]);
+		// Two neighbours that would share a card, but its place is further down
+		const goals = [goal('root', undefined, 'doing'), goal('x', 'root', 'todo', [1]), goal('x2', 'root', 'todo', [1]), goal('y', 'root', 'todo', [2]), goal('z', 'root', 'todo', [3])];
+		assert.deepStrictEqual(rowsOf({ ...twice, goals }, {}, ['a']).flatMap(row => row.type === 'goal' && row.cards.length ? [[row.key, row.elsewhere.map(link => link.row).join(), row.sharedWith]] : []),
+			[['x', 'z', undefined], ['x2', 'z', undefined], ['y', '', undefined], ['z', '', undefined]]);
 		assert.deepStrictEqual(cards([]), [['x', 'a', ''], ['y', 'b', ''], ['z', 'a', '']]);
 		// A line at many goals says little: what was done before counts
 		const tidied = { goals: ['a1', 'a2', 'a3', 'a4', 'a5', 'a6'].map(id => goal(id, 'root', 'todo', id === 'a4' ? [1, 2] : [2])).concat(goal('root', undefined, 'doing')), journal: [line(1, 'a', 1), line(2, 'a', 2)] };

@@ -93,15 +93,16 @@ suite('AiCli work map widget', () => {
 		return { widget, calls, data, onRows, onMap, storage, menu: () => menu, all, mapRow, card, click: (el: HTMLElement) => el.click(), listed: (id: string) => all(`.wm-sessions[data-row="list:${id}"] .ss-row`).map(el => el.dataset.key) };
 	}
 
-	test('every open session is shown: on its goal, or below the tree', () => {
+	test('every open session is shown: on its goal, or below the tree', async () => {
 		const t = setup();
+		await settle();
 		assert.deepStrictEqual(t.all('.wm-row').map(el => el.dataset.row), ['root', 'big', 'two', 'one', 'three']);
 		assert.deepStrictEqual(t.listed('loose'), ['new', 'omp', 'ext:1']);
-		// One card; the other goal it worked on names it
+		// One card; from the other goal it worked on a line goes to it
 		assert.deepStrictEqual(t.all('.ss-row[data-key="chat-1"]').map(el => el.closest<HTMLElement>('.wm-row')?.dataset.row), ['one']);
 		assert.deepStrictEqual(t.all('.ss-row[data-key="chat-1"] .wm-tag, .ss-row[data-key="new"] .wm-tag').map(el => el.textContent), [TEXT.shownSession, TEXT.openSession]);
-		t.click(t.mapRow('big').querySelector<HTMLElement>('.wm-named')!);
-		assert.deepStrictEqual(t.calls, ['reveal chat-1']);
+		assert.strictEqual(t.mapRow('big').textContent?.includes('chat-1'), false);
+		assert.deepStrictEqual(t.all('.wm-lines .link').map(el => el.dataset.card), ['chat-1']);
 		// Folded away: still there
 		t.click(t.mapRow('big').querySelector<HTMLElement>('.wm-twist')!);
 		assert.deepStrictEqual(t.all('.wm-row').map(el => el.dataset.row), ['root', 'big', 'one']);
