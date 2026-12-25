@@ -109,6 +109,18 @@ suite('AiCli work map service', () => {
 		assert.strictEqual(t.reads().length, 1, 'follows the new host, once');
 	}));
 
+	test('the folder\'s other chats are known too, once something was said in them', () => runWithFakedTimers({}, async () => {
+		const t = setup();
+		const answer = t.host.workMap!;
+		t.host.workMap = async (folder, ids) => {
+			const map = await answer(folder, ids);
+			return { ...map, conversations: [...map.conversations, { sessionId: 'stray', prompt: 'Fix it', startedAt: 1, lastActivityAt: 2, canResume: true }, { sessionId: 'empty', canResume: true }] };
+		};
+		await t.service.load();
+		assert.deepStrictEqual(t.rowKeys(), ['old:-', 'stray:-']);
+		assert.strictEqual(t.service.state?.conversations.get('stray')?.prompt, 'Fix it');
+	}));
+
 	test('open sessions are matched to conversations, also after /clear', () => runWithFakedTimers({}, async () => {
 		const t = setup();
 		t.sessions.push(
@@ -140,10 +152,10 @@ suite('AiCli work map service', () => {
 		await t.changed(3000);
 		assert.strictEqual(t.reads().length, 1);
 
-		// A closed chat the journal does not know is left out
+		// Closed chats the journal does not know stay known
 		t.sessions.splice(1, 2);
 		await t.changed();
-		assert.deepStrictEqual(t.rowKeys(), ['old:terminal:1']);
+		assert.deepStrictEqual(t.rowKeys(), ['old:terminal:1', 'cleared:-', 'second:-'], 'closed chats can still be found');
 	}));
 
 	test('a conversation open in two tabs is at the one in front, and stays there when another chat comes to front', () => runWithFakedTimers({}, async () => {

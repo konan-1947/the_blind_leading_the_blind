@@ -142,6 +142,8 @@ export interface IWorkMapStore {
 export interface IWorkMapTranscript {
 	readonly sessionId: string;
 	readonly title?: string;
+	/** The start of its first message, when it has no title */
+	readonly prompt?: string;
 	/** Epoch ms; undefined when there is no transcript (any more) */
 	readonly startedAt?: number;
 	readonly lastActivityAt?: number;
@@ -153,6 +155,6 @@ export interface IWorkMapTranscript {
 export interface IWorkMapOfFolder {
 	readonly projectName: string;
 	readonly map: IWorkMapSnapshot;
-	/** The conversations of the journal and those asked for */
+	/** The conversations of the journal and those asked for, then the folder's others in which something was said */
 	readonly conversations: readonly IWorkMapTranscript[];
 }

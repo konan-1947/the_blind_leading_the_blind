@@ -439,13 +439,19 @@ export function closedSessionRows(state: IWorkMapState, openKeys: ReadonlySet<st
 	return [...ids].filter(id => closedConversation(cardOf(id)) !== undefined).map((id): IPageSessionRow => ({
 		key: cardOf(id),
 		kind: CLOSED_SESSION_KIND,
-		label: state.conversations.get(id)?.title || untitled,
+		label: state.conversations.get(id)?.title || state.conversations.get(id)?.prompt || untitled,
 		state: 'ended',
 		since: state.conversations.get(id)?.lastActivityAt ?? (Date.parse(last.get(id)?.at ?? '') || 0),
 		activity: last.get(id)?.goal ?? '',
 		subagents: [],
 		history: [],
 	})).sort((a, b) => b.since - a.since);
+}
+
+/** Of the closed conversations, those no journal line names: the tree has no place for them */
+export function closedOffTheMap(state: IWorkMapState, closed: readonly IPageSessionRow[]): IPageSessionRow[] {
+	const named = new Set(state.map.journal.map(line => line.sessionId));
+	return closed.filter(row => !named.has(closedConversation(row.key)!));
 }
 
 export function isRecentlyClosed(row: IPageSessionRow, now: number): boolean {
