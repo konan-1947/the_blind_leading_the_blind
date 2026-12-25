@@ -154,7 +154,6 @@
 .monaco-workbench .aicli-work-map .wm-lines .branch.past { stroke: var(--wm-tree-past); }
 .monaco-workbench .aicli-work-map .wm-lines .branch.chosen { stroke-width: 4; stroke: color-mix(in srgb, var(--wm-green) 88%, var(--wm-bg)); }
 .monaco-workbench .aicli-work-map .wm-lines .connector { stroke: color-mix(in srgb, var(--wm-hue, var(--wm-sand)) 72%, var(--wm-bg)); }
-.monaco-workbench .aicli-work-map .wm-lines .link-gap { stroke-width: 7; stroke: var(--wm-bg); }
 
 .monaco-workbench .aicli-work-map .goal-needs_user { --wm-hue: var(--wm-yellow); }
 .monaco-workbench .aicli-work-map .goal-doing,
@@ -202,7 +201,7 @@
 .monaco-workbench .aicli-work-map .wm-counts { flex: none; display: inline-flex; align-items: center; gap: 5px; color: var(--wm-muted); font-size: 11px; }
 .monaco-workbench .aicli-work-map .wm-counts b { display: inline-flex; align-items: center; gap: 2px; color: var(--wm-strong); }
 /* The room the connector is drawn in: from the end of the name to the cards */
-.monaco-workbench .aicli-work-map .wm-line { flex: 1 1 0; min-width: 10px; height: 0; }
+.monaco-workbench .aicli-work-map .wm-line { flex: 1 1 0; min-width: 18px; height: 0; }
 
 .monaco-workbench .aicli-work-map .wm-cards { flex: none; width: var(--wm-cards); min-width: 0; padding: 0 10px 0 24px; }
 .monaco-workbench .aicli-work-map .wm-cards .ss-row { margin: 3px 0; }

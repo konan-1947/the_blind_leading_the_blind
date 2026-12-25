@@ -103,6 +103,13 @@ suite('AiCli work map widget', () => {
 		assert.deepStrictEqual(t.all('.ss-row[data-key="chat-1"] .wm-tag, .ss-row[data-key="new"] .wm-tag').map(el => el.textContent), [TEXT.shownSession, TEXT.openSession]);
 		assert.strictEqual(t.mapRow('big').textContent?.includes('chat-1'), false);
 		assert.deepStrictEqual(t.all('.wm-lines .link').map(el => el.dataset.card), ['chat-1']);
+		// With the columns side by side it passes the line of "two" on its way: in a half circle
+		const columns = mainWindow.document.createElement('style');
+		columns.textContent = '.wm-row, .wm-name { display: flex; } .wm-name, .wm-line { flex: 1 1 0; } .wm-cards { flex: none; width: 200px; padding-left: 24px; }';
+		t.widget.element.before(columns);
+		t.onMap.fire();
+		await settle();
+		assert.strictEqual(t.all('.wm-lines .link')[0].getAttribute('d')!.split('A').length - 1, 1);
 		// Folded away: still there
 		t.click(t.mapRow('big').querySelector<HTMLElement>('.wm-twist')!);
 		assert.deepStrictEqual(t.all('.wm-row').map(el => el.dataset.row), ['root', 'big', 'one']);

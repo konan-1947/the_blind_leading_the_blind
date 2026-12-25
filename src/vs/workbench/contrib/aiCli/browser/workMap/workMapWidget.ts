@@ -922,46 +922,67 @@ export class WorkMapWidget extends Disposable {
 		return svg('path', { class: `connector ${sharing.length ? 'shared' : row.type === 'goal' ? `goal-${row.node.status}` : `approach-${row.approach.status}`}`, d });
 	}
 
-	/** From the rows whose session has its card elsewhere, to that card; in a gap where they pass over the lines of the rows between */
+	/** From the rows whose session has its card elsewhere, to that card; in a half circle over each line they only cross */
 	private links(middle: Map<string, { y: number; lineX: number | undefined }>, base: DOMRect): SVGElement[] {
-		const byCard = new Map<string, { row: string; from: { y: number; lineX: number }[] }>();
+		const found = new Map<string, { target: string; from: Set<string>; laneX: number; x: number; y: number; isFirst: boolean }>();
 		for (const row of this.rows) {
-			for (const link of hasCards(row) ? row.elsewhere : []) {
-				const from = middle.get(row.key);
-				if (from?.lineX !== undefined) {
-					const known = byCard.get(link.card) ?? { row: link.row, from: [] };
-					known.from.push({ y: from.y, lineX: from.lineX });
-					byCard.set(link.card, known);
+			for (const { card: key, row: target } of hasCards(row) ? row.elsewhere : []) {
+				const element = this.drawnCards.get(`${target}\n${key}`)?.element, at = middle.get(target);
+				if (middle.get(row.key)?.lineX === undefined || !element?.isConnected || !at) {
+					continue;
 				}
+				const known = found.get(key);
+				if (known) {
+					known.from.add(row.key);
+					continue;
+				}
+				const card = element.getBoundingClientRect(), isFirst = element === element.parentElement?.firstElementChild;
+				const y = isFirst ? at.y : card.top - base.top + Math.min(card.height / 2, OPEN_CARD_HEIGHT / 2);
+				found.set(key, { target, from: new Set([row.key]), laneX: 0, x: card.left - base.left, y, isFirst });
 			}
 		}
-		const bend = 5, gaps: SVGElement[] = [], paths: SVGElement[] = [];
+		// Side by side where several go past the same rows, as far as there is room
 		const lanes: { top: number; bottom: number }[][] = [];
-		for (const [key, { row, from }] of byCard) {
-			const element = this.drawnCards.get(`${row}\n${key}`)?.element, target = middle.get(row);
-			if (!element?.isConnected || !target) {
-				continue;
-			}
-			const card = element.getBoundingClientRect();
-			const isFirst = element === element.parentElement?.firstElementChild;
-			const x = card.left - base.left, y = isFirst ? target.y : card.top - base.top + Math.min(card.height / 2, OPEN_CARD_HEIGHT / 2);
-			const span = { top: Math.min(y, ...from.map(f => f.y)), bottom: Math.max(y, ...from.map(f => f.y)) };
-			// Lines side by side where several go past the same rows, as far as there is room
+		for (const link of found.values()) {
+			const ys = [link.y, ...[...link.from].map(key => middle.get(key)!.y)];
+			const span = { top: Math.min(...ys), bottom: Math.max(...ys) };
 			let lane = lanes.findIndex(taken => taken.every(other => other.bottom < span.top || other.top > span.bottom));
 			if (lane < 0) {
 				lane = lanes.length < MAX_LINK_LANES ? lanes.push([]) - 1 : MAX_LINK_LANES - 1;
 			}
 			lanes[lane].push(span);
-			const laneX = x - 18 - lane * 6;
-			let d = '';
-			for (const { y: fromY, lineX } of from) {
-				const down = fromY < y ? 1 : -1;
-				d += `M${lineX} ${fromY}H${laneX - bend}Q${laneX} ${fromY} ${laneX} ${fromY + down * bend}V${y - down * bend}Q${laneX} ${y} ${laneX + bend} ${y}H${isFirst ? laneX + bend + 1 : x}`;
-				gaps.push(svg('path', { class: 'link-gap', d: `M${laneX} ${fromY + down * (bend + 3)}V${y - down * (bend + 3)}` }));
-			}
-			paths.push(svg('path', { class: `connector link${this.isShown(key) ? ' current' : ''}`, 'data-card': key, d }));
+			link.laneX = link.x - 18 - lane * 7;
 		}
-		return [...gaps, ...paths];
+		// The lines across the lanes: from the rows to their cards or lanes, and from a lane to a card that is not its row's first
+		const across: { row?: string; y: number; left: number; right: number }[] = [];
+		for (const row of this.rows) {
+			const from = middle.get(row.key);
+			if (hasCards(row) && from?.lineX !== undefined) {
+				const right = row.sharedWith || ownCards(row).length ? Infinity : Math.max(...row.elsewhere.map(link => found.get(link.card)?.laneX ?? 0));
+				across.push({ row: row.key, y: from.y, left: from.lineX, right });
+			}
+		}
+		for (const { isFirst, y, laneX, x } of found.values()) {
+			if (!isFirst) {
+				across.push({ y, left: laneX, right: x });
+			}
+		}
+		const bend = 5, hop = 5;
+		return [...found].map(([key, { target, from, laneX, x, y, isFirst }]) => {
+			const crossed = across.filter(line => line.row !== target && !(line.row && from.has(line.row)) && line.left < laneX && line.right > laneX).map(line => line.y);
+			let d = '';
+			for (const source of from) {
+				const { y: fromY, lineX } = middle.get(source)!;
+				const down = fromY < y ? 1 : -1;
+				d += `M${lineX} ${fromY}H${laneX - bend}Q${laneX} ${fromY} ${laneX} ${fromY + down * bend}`;
+				const passed = crossed.filter(at => (at - fromY) * down > bend + hop && (y - at) * down > bend + hop).sort((a, b) => (a - b) * down);
+				for (const at of passed) {
+					d += `V${at - down * hop}A${hop} ${hop} 0 0 ${down > 0 ? 0 : 1} ${laneX} ${at + down * hop}`;
+				}
+				d += `V${y - down * bend}Q${laneX} ${y} ${laneX + bend} ${y}H${isFirst ? laneX + bend + 1 : x}`;
+			}
+			return svg('path', { class: `connector link`, 'data-card': key, d });
+		});
 	}
 
 	// ---- Scroll position and focus over a redraw
