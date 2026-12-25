@@ -170,6 +170,9 @@ export class AiCliAgentAreaStartup extends Disposable implements IWorkbenchContr
 // --- The buttons right of the tabs (the extension's header buttons)
 
 const sessionsIcon = registerIcon('aicli-tab-sessions', Codicon.listTree, localize('aiCli.sessionsIcon', "Icon of the agent area's Sessions button."));
+// Ids of their own: agentArea.css hides VS Code's split button by its icon
+const splitIcon = registerIcon('aicli-tab-split', Codicon.splitHorizontal, localize('aiCli.splitIcon', "Icon of the agent area's Split button."));
+const joinIcon = registerIcon('aicli-tab-join', Codicon.combine, localize('aiCli.joinIcon', "Icon of the agent area's Join All Groups button."));
 const pendingIcon = registerIcon('aicli-tab-pending', Codicon.diffMultiple, localize('aiCli.pendingIcon', "Icon of the agent area's Pending files button."));
 const introduceIcon = registerIcon('aicli-tab-introduce', Codicon.info, localize('aiCli.introduceIcon', "Icon of the agent area's Introduce button."));
 const settingsIcon = registerIcon('aicli-tab-settings', Codicon.settingsGear, localize('aiCli.settingsIcon', "Icon of the agent area's Settings button."));
@@ -218,7 +221,7 @@ export function registerAgentAreaButtons(): void {
 				id: SPLIT_CHAT_COMMAND_ID,
 				title: localize2('aiCli.agentArea.split', "Split Right"),
 				category,
-				icon: Codicon.splitHorizontal,
+				icon: splitIcon,
 				f1: true,
 				menu: { id: MenuId.EditorTitle, group: 'navigation', order: 999, when: AiCliAgentModeActive },
 			});
@@ -236,7 +239,7 @@ export function registerAgentAreaButtons(): void {
 				id: AGENT_AREA_JOIN_COMMAND_ID,
 				title: localize2('aiCli.agentArea.joinGroups', "Join All Groups"),
 				category,
-				icon: Codicon.combine,
+				icon: joinIcon,
 				f1: true,
 				menu: { id: MenuId.EditorTitle, group: 'navigation', order: 1000, when: ContextKeyExpr.and(tabBarButtons, EditorPartMultipleEditorGroupsContext) },
 			});

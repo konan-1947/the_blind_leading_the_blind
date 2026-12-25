@@ -330,6 +330,12 @@ suite('AiCli work map widget', () => {
 		assert.strictEqual(scroller.scrollTop, 0);
 		t.click(t.all('[data-column="goals"]')[0]);
 		assert.strictEqual(scroller.scrollTop, 700);
+		// The rows get other heights once the side bar has its width back
+		const top = () => Math.round(t.mapRow('g20').getBoundingClientRect().top);
+		const before = top();
+		t.mapRow('g2').style.paddingBottom = '50px';
+		await settle();
+		assert.strictEqual(top(), before);
 	});
 
 	test('closed chats no goal names are below the tree, folded; not among the unfinished work', () => {

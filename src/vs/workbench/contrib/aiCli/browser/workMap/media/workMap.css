@@ -127,6 +127,7 @@
 /* The chat in front is out of sight: at the edge it is behind */
 .monaco-workbench .aicli-work-map .wm-jump-place { position: relative; flex: none; height: 0; z-index: 10; }
 .monaco-workbench .aicli-work-map .wm-jump { position: absolute; right: 18px; bottom: 8px; height: 26px; padding: 0 12px; border: 1.5px solid var(--wm-sand); border-radius: 13px; background: var(--vscode-editor-background); box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.2)); color: var(--wm-strong); font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.monaco-workbench .aicli-work-map .wm-jump[data-where="above"] { top: 8px; bottom: auto; }
 .monaco-workbench .aicli-work-map .wm-jump:hover { border-color: var(--wm-muted); }
 
 /* As wide as the cards above it */

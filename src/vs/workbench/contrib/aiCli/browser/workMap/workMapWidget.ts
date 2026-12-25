@@ -130,8 +130,9 @@ export class WorkMapWidget extends Disposable {
 	/** Below everything: where a new chat's card appears */
 	private readonly newSession: HTMLElement;
 	private readonly legend: HTMLElement;
-	/** "↑ Current chat", while its card is scrolled out of sight */
+	/** "↑ Current chat", while its card is scrolled out of sight; in a holder without a height, at the edge the card is behind */
 	private readonly jump: HTMLElement;
+	private readonly jumpPlace: HTMLElement;
 	private readonly cards: SessionCards;
 
 	private readonly _onDidChangeColumns = this._register(new Emitter<{ readonly from: WorkMapColumns; readonly to: WorkMapColumns }>());
@@ -174,9 +175,8 @@ export class WorkMapWidget extends Disposable {
 	private lastActive: string | undefined;
 	/** The view goes where the card of the chat in front goes: from when it came to front until the user touches the list */
 	private following = true;
-	/** Where the tree was scrolled when its column was hidden, and to put back at the next drawing */
-	private treeTop = 0;
-	private restoreTop: number | undefined;
+	/** What was at the top of the view when the tree was hidden. Put back until the user touches the list: the side bar's width, and with it the rows' heights, change after the drawing. */
+	private kept: { readonly key: string; readonly offset: number } | undefined;
 	/** Where the next drawing keeps the view: the clicked row, else the first one in sight */
 	private anchor: string | undefined;
 
@@ -202,13 +202,16 @@ export class WorkMapWidget extends Disposable {
 			...LEGEND_STATUSES.map(status => dom.$('span', undefined, goalMark(status, 14) as Element as HTMLElement, strings.STATUS_WORD[status])),
 			...LEGEND_APPROACHES.map(status => dom.$('span', undefined, approachMark(status) as Element as HTMLElement, strings.approachLegend(status)))));
 		this.menu = dom.append(this.element, dom.$('.wm-menu', { hidden: 'hidden' }));
-		// Without a height of its own, between the scrolled part and the legend
 		this.jump = dom.$('button.wm-jump', { type: 'button', hidden: 'hidden', title: TEXT.chatOutOfSight });
-		this.scroller.after(dom.$('.wm-jump-place', undefined, this.jump));
+		this.jumpPlace = dom.$('.wm-jump-place', undefined, this.jump);
+		this.scroller.after(this.jumpPlace);
 		this._register(dom.addDisposableListener(this.jump, dom.EventType.CLICK, () => this.showActive()));
 		this._register(dom.addDisposableListener(this.scroller, 'scroll', () => this.updateJump()));
 		for (const touch of [dom.EventType.POINTER_DOWN, dom.EventType.WHEEL, dom.EventType.KEY_DOWN]) {
-			this._register(dom.addDisposableListener(this.scroller, touch, () => this.following = false, { capture: true, passive: true }));
+			this._register(dom.addDisposableListener(this.scroller, touch, () => {
+				this.following = false;
+				this.kept = undefined;
+			}, { capture: true, passive: true }));
 		}
 
 		// Before the cards' own listeners: the arrows also go between cards and goals
@@ -334,10 +337,10 @@ export class WorkMapWidget extends Disposable {
 		const from = this.columns;
 		this.columns = to;
 		if (to === 'sessions') {
-			this.treeTop = this.scroller.scrollTop;
-			this.restoreTop = 0;
-		} else if (from === 'sessions') {
-			this.restoreTop = this.treeTop;
+			const top = this.scroller.getBoundingClientRect().top;
+			const first = this.rows.map(row => ({ key: row.key, rect: this.elementOf(row.key)?.getBoundingClientRect() })).find(({ rect }) => rect && rect.bottom > top);
+			this.kept = first && { key: first.key, offset: first.rect!.top - top };
+			this.scroller.scrollTop = 0;
 		}
 		this.changed();
 		this._onDidChangeColumns.fire({ from, to });
@@ -504,10 +507,6 @@ export class WorkMapWidget extends Disposable {
 		this.setCurrent(this.current);
 		this.drawLines();
 		keep();
-		if (this.restoreTop !== undefined) {
-			this.scroller.scrollTop = this.restoreTop;
-			this.restoreTop = undefined;
-		}
 		// Another chat in front (not: a file for a while, then the same chat)
 		const active = this.sessionsService.activeKey;
 		if (active !== undefined && active !== this.lastActive) {
@@ -1008,7 +1007,10 @@ export class WorkMapWidget extends Disposable {
 	private follow(): void {
 		const element = this.following ? this.activeElement() : undefined;
 		const view = this.scroller.getBoundingClientRect();
-		if (element && view.height > 0) {
+		const kept = this.kept && !element ? this.elementOf(this.kept.key) : undefined;
+		if (kept?.isConnected && view.height > 0) {
+			this.scroller.scrollTop += kept.getBoundingClientRect().top - view.top - this.kept!.offset;
+		} else if (element && view.height > 0) {
 			const rect = element.getBoundingClientRect();
 			if (rect.top < view.top || rect.bottom > view.bottom) {
 				this.scroller.scrollTop += rect.top - view.top - Math.max(0, (view.height - rect.height) / 2);
@@ -1025,6 +1027,12 @@ export class WorkMapWidget extends Disposable {
 		if (where && this.jump.dataset.where !== where) {
 			this.jump.dataset.where = where;
 			this.jump.textContent = where === 'above' ? TEXT.chatAbove : TEXT.chatBelow;
+			// Never over the button for a new session, at the very bottom
+			if (where === 'above') {
+				this.scroller.before(this.jumpPlace);
+			} else {
+				this.scroller.after(this.jumpPlace);
+			}
 		}
 	}
 
