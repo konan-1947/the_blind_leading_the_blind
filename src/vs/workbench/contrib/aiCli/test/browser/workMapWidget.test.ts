@@ -93,8 +93,9 @@ suite('AiCli work map widget', () => {
 		return { widget, calls, data, onRows, onMap, storage, menu: () => menu, all, mapRow, card, click: (el: HTMLElement) => el.click(), listed: (id: string) => all(`.wm-sessions[data-row="list:${id}"] .ss-row`).map(el => el.dataset.key) };
 	}
 
-	test('open sessions: on their goal; the others below the tree, only at "all"', () => {
+	test('open sessions: on their goal; the others below the tree, only at "all"', async () => {
 		const t = setup();
+		await settle();
 		assert.deepStrictEqual(t.all('.wm-row').map(el => el.dataset.row), ['root', 'big', 'two', 'one', 'three']);
 		const listedAt = (level: string) => {
 			t.click(t.all(`[data-level="${level}"]`)[0]);
@@ -102,11 +103,19 @@ suite('AiCli work map widget', () => {
 			return t.listed('loose');
 		};
 		assert.deepStrictEqual(['goals', 'all', 'open'].map(listedAt), [[], ['new', 'omp', 'ext:1'], []]);
-		// One card; the other goal it worked on names it
+		// One card; from the other goal it worked on a line goes to it
 		assert.deepStrictEqual(t.all('.ss-row[data-key="chat-1"]').map(el => el.closest<HTMLElement>('.wm-row')?.dataset.row), ['one']);
 		assert.deepStrictEqual(t.all('.ss-row[data-key="chat-1"] .wm-tag').map(el => el.textContent), [TEXT.shownSession]);
-		t.click(t.mapRow('big').querySelector<HTMLElement>('.wm-named')!);
-		assert.deepStrictEqual(t.calls, ['reveal chat-1']);
+		assert.strictEqual(t.mapRow('big').textContent?.includes('chat-1'), false);
+		assert.deepStrictEqual(t.all('.wm-lines .link').map(el => el.dataset.card), ['chat-1']);
+		// With the columns side by side it passes the line of "two" on its way: that one goes over it in a bow
+		const columns = mainWindow.document.createElement('style');
+		columns.textContent = '.wm-row, .wm-name { display: flex; } .wm-name, .wm-line { flex: 1 1 0; } .wm-cards { flex: none; width: 200px; padding-left: 24px; }';
+		t.widget.element.before(columns);
+		t.onMap.fire();
+		await settle();
+		assert.strictEqual(t.all('.wm-lines .link')[0].getAttribute('d')!.includes('A'), false);
+		assert.deepStrictEqual(t.all('.wm-lines .connector').filter(el => el.getAttribute('d')!.includes('A')).map(el => el.getAttribute('class')), ['connector goal-doing']);
 		// Folded away: still there
 		t.click(t.mapRow('big').querySelector<HTMLElement>('.wm-twist')!);
 		assert.deepStrictEqual(t.all('.wm-row').map(el => el.dataset.row), ['root', 'big', 'one']);

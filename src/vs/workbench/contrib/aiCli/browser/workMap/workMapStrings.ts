@@ -84,7 +84,6 @@ export const finishedGoals = (count: number) => localize('aiCli.workMap.finished
 export const finishedCount = (count: number, open: boolean) => open ? localize('aiCli.workMap.hideFinished', "Hide finished ({0})", count) : localize('aiCli.workMap.finished', "{0} finished", count);
 export const droppedCount = (count: number, open: boolean) => open ? localize('aiCli.workMap.hideDropped', "Hide dropped approaches") : localize('aiCli.workMap.droppedBefore', "Dropped approaches ({0})", count);
 export const moreSessions = (count: number) => localize('aiCli.workMap.moreSessions', "▾ {0} more", count);
-export const goToSession = (name: string) => localize('aiCli.workMap.goToSession', "Open this chat: {0}", name);
 export const sessionCount = (count: number) => count === 1 ? localize('aiCli.workMap.oneSession', "1 session") : localize('aiCli.workMap.sessionCount', "{0} sessions", count);
 export const openMainSession = (name: string) => localize('aiCli.workMap.openMainSession', "Open the main session of this work: {0}", name);
 export const groupTitle = (title: string, count: number) => `${title} (${count})`;

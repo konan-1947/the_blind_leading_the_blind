@@ -70,8 +70,8 @@ interface IRowBase {
 export interface IWorkMapCardSlot {
 	/** The cards beside the row: the open sessions that belong here, then the main session */
 	readonly cards: readonly string[];
-	/** Of `cards`: open sessions whose card is at another row; here only their name */
-	readonly named: readonly string[];
+	/** Of `cards`: open sessions whose one card is at another row; from here a line goes to it */
+	readonly elsewhere: readonly { readonly card: string; readonly row: string }[];
 	/** Further sessions behind the "n more" button, and whether they are shown */
 	readonly more: number;
 	readonly moreOpen: boolean;
@@ -286,7 +286,7 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 		const here = cards.filter(card => homeOf.get(card) === goal && goal !== undefined);
 		const all = [...here, ...cards.filter(card => !here.includes(card))];
 		const first = Math.max(1, here.length);
-		return { cards: moreOpen ? all : all.slice(0, first), named: [], more: goal === undefined ? 0 : Math.max(0, all.length - first), moreOpen, sharedWith: undefined };
+		return { cards: moreOpen ? all : all.slice(0, first), elsewhere: [], more: goal === undefined ? 0 : Math.max(0, all.length - first), moreOpen, sharedWith: undefined };
 	};
 
 	const addApproaches = (goal: IWorkMapGoal, depth: number) => {
@@ -362,11 +362,11 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 		}
 	};
 	add(tree, 0, undefined);
-	return nameRepeated(shareCards(rows), homeOf, isOpen);
+	return linkRepeated(shareCards(rows), homeOf, isOpen);
 }
 
-/** An open session has one card, where it belongs (else at the first row that has it); the other rows only name it */
-function nameRepeated(rows: readonly WorkMapRow[], homeOf: ReadonlyMap<string, string>, isOpen: (card: string) => boolean): WorkMapRow[] {
+/** An open session has one card, where it belongs (else at the first row that has it); the other rows link to it */
+function linkRepeated(rows: readonly WorkMapRow[], homeOf: ReadonlyMap<string, string>, isOpen: (card: string) => boolean): WorkMapRow[] {
 	const cardAt = new Map<string, string>();
 	const slots = rows.filter(row => row.type === 'goal' || row.type === 'approach');
 	for (const row of slots) {
@@ -377,8 +377,33 @@ function nameRepeated(rows: readonly WorkMapRow[], homeOf: ReadonlyMap<string, s
 			}
 		}
 	}
-	return rows.map(row => row.type === 'goal' || row.type === 'approach'
-		? { ...row, named: row.sharedWith ? [] : row.cards.filter(card => isOpen(card) && cardAt.get(card) !== row.key) } : row);
+	return rows.map(row => {
+		if (row.type !== 'goal' && row.type !== 'approach') {
+			return row;
+		}
+		const elsewhere = row.cards.filter(isOpen).map(card => ({ card, row: cardAt.get(card)! })).filter(link => link.row !== (row.sharedWith ?? row.key));
+		// The row above it has no card to share either
+		return { ...row, elsewhere, sharedWith: elsewhere.length ? undefined : row.sharedWith };
+	});
+}
+
+/**
+ * The lanes of the lines that run up or down to a card, 0 the nearest to the cards. One that ends at a card
+ * is nearer than those that only pass it: they are crossed first, apart from where the line ends.
+ * @param links from `top` to `bottom`, to the card at `y`
+ */
+export function linkLanes(links: readonly { readonly y: number; readonly top: number; readonly bottom: number }[], max: number): number[] {
+	const lanes = new Map<number, number>();
+	const left = new Set(links.keys());
+	const passes = (i: number) => [...left].filter(other => other !== i && links[other].y > links[i].top && links[other].y < links[i].bottom).length;
+	const length = (i: number) => links[i].bottom - links[i].top;
+	while (left.size) {
+		const [next] = [...left].sort((a, b) => passes(a) - passes(b) || length(a) - length(b));
+		const beside = [...lanes].filter(([other]) => links[other].bottom >= links[next].top && links[other].top <= links[next].bottom);
+		lanes.set(next, Math.min(max - 1, Math.max(-1, ...beside.map(([, lane]) => lane)) + 1));
+		left.delete(next);
+	}
+	return links.map((_, i) => lanes.get(i)!);
 }
 
 /** Neighbouring rows with the same single session share the card of the first */
