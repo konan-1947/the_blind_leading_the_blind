@@ -534,10 +534,15 @@ export class WorkMapWidget extends Disposable {
 		});
 	}
 
-	/** The open sessions the tree does not show: not at any goal of this level yet, or (without their column) without a button of their own */
+	/**
+	 * The open sessions without a card (or, without their column, a button) on the tree. Those at no goal
+	 * shown are listed only at `all`: elsewhere a card nothing leads to looks like a missing link.
+	 */
 	private notOnTree(open: readonly IPageSessionRow[]): readonly IPageSessionRow[] {
-		const shown = new Set(this.rows.flatMap(row => !hasCards(row) ? [] : this.columns === 'goals' ? row.cards.slice(0, 1) : row.cards));
-		return open.filter(row => !shown.has(row.key));
+		const atGoals = this.rows.flatMap(row => hasCards(row) ? [row.cards] : []);
+		const shown = new Set(atGoals.flatMap(cards => this.columns === 'goals' ? cards.slice(0, 1) : cards));
+		const listed = this.level === 'all' ? undefined : new Set(atGoals.flat());
+		return open.filter(row => !shown.has(row.key) && (!listed || listed.has(row.key)));
 	}
 
 	/** Without the tree: every session, the open ones first */
