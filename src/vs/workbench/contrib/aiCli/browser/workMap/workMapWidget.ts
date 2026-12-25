@@ -6,6 +6,7 @@
 import * as dom from '../../../../../base/browser/dom.js';
 import { Emitter } from '../../../../../base/common/event.js';
 import { Disposable, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
@@ -15,6 +16,7 @@ import { AiCliSetting } from '../../common/aiCliConfiguration.js';
 import { IPageSessionRow } from '../../common/sessionRows.js';
 import { cardOfConversation, closedConversation, closedSessionRows, FINISHED_GOALS, foldedByLevel, isPastApproach, isRecentlyClosed, openSessionRows, IWorkMapApproachRow, IWorkMapFolding, IWorkMapGoalRow, IWorkMapNode, visitGoals, WORK_MAP_DAYS, WorkMapColumns, WorkMapDays, WorkMapLevel, WorkMapRow, workMapRows, WorkMapSessions, workMapTree } from '../../common/workMapModel.js';
 import { IAiCliWorkMapService } from '../../common/workMapService.js';
+import { NEW_CLAUDE_UI_COMMAND_ID } from '../agentArea/agentTerminals.js';
 import { SessionCards, sessionRowName } from '../agentArea/sessionCards.js';
 import { childOf } from '../agentArea/sessionsPopup.js';
 import { IAiCliSessionsService } from '../sessions/aiCliCoreSessions.js';
@@ -37,6 +39,8 @@ const NO_CARD_HEIGHT = 36;
 const GOALS_ONLY_HEIGHT = 38;
 const APPROACH_HEIGHT = 40;
 const SMALL_ROW_HEIGHT = 32;
+/** Beside an open session's name, whose card is at another row */
+const NAMED_HEIGHT = 34;
 
 /** The middle of a mark, and its radius */
 const markX = (depth: number) => 18 + depth * 18;
@@ -97,17 +101,19 @@ function toggle<T>(set: Set<T>, value: T): boolean {
 /**
  * The work map beside its sessions: goals and approaches as a tree on the left, the cards of the
  * sessions that worked on them on the right, joined by lines. Read-only: a click opens a goal's
- * text below it, or a session's chat. Every open session is on it: those the tree does not show
- * are listed above it.
+ * text below it, or a session's chat. Every open session is on it: at the goal it belongs to, also
+ * in a folded branch, or below the tree while it has none there.
  */
 export class WorkMapWidget extends Disposable {
 	readonly element: HTMLElement;
 	private readonly bar: HTMLElement;
 	private readonly menu: HTMLElement;
 	private readonly scroller: HTMLElement;
-	/** Everything with session cards in it: the lists above the tree, then the tree */
+	/** Everything with session cards in it: the tree and the list below it, or the lists of all sessions */
 	private readonly list: HTMLElement;
 	private readonly tree: HTMLElement;
+	/** Below everything: where a new chat's card appears */
+	private readonly newSession: HTMLElement;
 	private readonly legend: HTMLElement;
 	private readonly cards: SessionCards;
 
@@ -134,7 +140,7 @@ export class WorkMapWidget extends Disposable {
 	private node: IWorkMapNode | undefined;
 	private rows: readonly WorkMapRow[] = [];
 	private readonly drawnRows = new Map<string, IDrawnRow>();
-	/** The lists above the tree, by id */
+	/** The lists of sessions, by id */
 	private readonly drawnLists = new Map<string, HTMLElement>();
 	private readonly drawnCards = new Map<string, { readonly drawn: string; readonly element: HTMLElement }>();
 	/** What the bar and the menu were built from: a button replaced between press and release loses its click */
@@ -147,6 +153,8 @@ export class WorkMapWidget extends Disposable {
 	private current: string | undefined;
 	private narrow = false;
 	private firstDraw = true;
+	/** The open sessions at the last drawing */
+	private knownCards: ReadonlySet<string> | undefined;
 	/** Where the next drawing keeps the view: the clicked row, else the first one in sight */
 	private anchor: string | undefined;
 
@@ -157,6 +165,7 @@ export class WorkMapWidget extends Disposable {
 		@IConfigurationService private readonly configurationService: IConfigurationService,
 		@IWorkspaceContextService private readonly workspaceService: IWorkspaceContextService,
 		@IStorageService private readonly storageService: IStorageService,
+		@ICommandService commandService: ICommandService,
 	) {
 		super();
 		this.restore();
@@ -165,6 +174,8 @@ export class WorkMapWidget extends Disposable {
 		this.scroller = dom.append(this.element, dom.$('.wm-scroll'));
 		this.list = dom.append(this.scroller, dom.$('.wm-list.ss-list'));
 		this.tree = dom.$('.wm-tree', { role: 'tree', 'aria-label': TEXT.title });
+		this.newSession = dom.$('button.wm-new', { type: 'button', title: TEXT.newSessionTitle }, TEXT.newSession);
+		this._register(dom.addDisposableListener(this.newSession, dom.EventType.CLICK, () => void commandService.executeCommand(NEW_CLAUDE_UI_COMMAND_ID)));
 		this.legend = dom.append(this.element, dom.$('.wm-legend', { hidden: 'hidden' },
 			...LEGEND_STATUSES.map(status => dom.$('span', undefined, goalMark(status, 14) as Element as HTMLElement, strings.STATUS_WORD[status])),
 			...LEGEND_APPROACHES.map(status => dom.$('span', undefined, approachMark(status) as Element as HTMLElement, strings.approachLegend(status)))));
@@ -259,7 +270,8 @@ export class WorkMapWidget extends Disposable {
 
 	private folding(): IWorkMapFolding {
 		return {
-			level: this.level, days: this.days, folded: new Map([...this.foldedAtFirst, ...this.folded]), approaches: this.approaches,
+			level: this.level, days: this.days, folded: new Map([...this.foldedAtFirst, ...this.folded]),
+			unfolded: new Set([...this.folded].flatMap(([goal, folded]) => folded ? [] : [goal])), approaches: this.approaches,
 			finished: this.finished, dropped: this.dropped, sessions: this.moreSessions, expanded: this.expanded,
 		};
 	}
@@ -403,6 +415,8 @@ export class WorkMapWidget extends Disposable {
 		const closed = state ? closedSessionRows(state, openKeys, TEXT.untitled) : [];
 		this.cardRows = new Map([...state ? openSessionRows(state, open) : open, ...closed].map(row => [row.key, row]));
 		this.usedCards = new Set();
+		const knownCards = this.knownCards;
+		this.knownCards = openKeys;
 		this.node = state && workMapTree(state.map);
 
 		const showTree = !!this.node && this.columns !== 'sessions';
@@ -426,29 +440,31 @@ export class WorkMapWidget extends Disposable {
 		this.bar.hidden = !this.node;
 		this.drawBar();
 		this.drawMenu();
-		const lists = showTree && sessions ? this.listsAboveTree(open, sessions) : this.sessionLists(open, closed);
+		const lists = showTree ? [] : this.sessionLists(open, closed);
 		if (showTree) {
 			this.drawTree();
 		}
-		const below = showTree && this.level === 'open' && this.node?.kids.every(kid => kid.finished) ? [this.note('all-finished', TEXT.allFinished)] : [];
-		place(this.list, [...lists, ...showTree ? [this.tree] : [], ...below]);
+		const loose = showTree ? this.notOnTree(open) : [];
+		const below = [
+			...showTree && this.level === 'open' && this.node?.kids.every(kid => kid.finished) ? [this.note('all-finished', TEXT.allFinished)] : [],
+			...this.sessionList('loose', undefined, loose),
+		];
+		place(this.list, [...lists, ...showTree ? [this.tree] : [], ...below, ...showTree ? [this.newSession] : []]);
 		this.forgetUnused([...lists, ...below]);
 		this.setCurrent(this.current);
 		this.drawLines();
 		keep();
+		// A chat just opened is at the bottom, maybe out of sight
+		const active = loose.find(row => row.key === this.sessionsService.activeKey);
+		if (active && knownCards && !knownCards.has(active.key)) {
+			this.scroller.scrollTop = this.scroller.scrollHeight;
+		}
 	}
 
-	/** The open sessions the tree does not show: not on any goal yet, at one that is folded away, or without a button of their own */
-	private listsAboveTree(open: readonly IPageSessionRow[], sessions: WorkMapSessions): HTMLElement[] {
-		const inMap = new Set(sessions.all);
-		// Without the sessions column a row has one button, for its main session
-		const onlyGoals = this.columns === 'goals';
-		const shown = new Set(this.rows.flatMap(row => !hasCards(row) ? [] : onlyGoals ? row.cards.slice(0, 1) : row.cards));
-		const hidden = open.filter(row => inMap.has(row.key) && !shown.has(row.key));
-		return [
-			...this.sessionList('new', TEXT.notInMap, open.filter(row => !inMap.has(row.key))),
-			...this.sessionList('hidden', strings.groupTitle(onlyGoals ? TEXT.noButton : TEXT.notShown, hidden.length), hidden, true),
-		];
+	/** The open sessions the tree does not show: not at any goal of this level yet, or (without their column) without a button of their own */
+	private notOnTree(open: readonly IPageSessionRow[]): readonly IPageSessionRow[] {
+		const shown = new Set(this.rows.flatMap(row => !hasCards(row) ? [] : this.columns === 'goals' ? row.cards.slice(0, 1) : row.cards));
+		return open.filter(row => !shown.has(row.key));
 	}
 
 	/** Without the tree: every session, the open ones first */
@@ -482,14 +498,19 @@ export class WorkMapWidget extends Disposable {
 		return element;
 	}
 
-	private sessionList(id: string, title: string, rows: readonly IPageSessionRow[], foldable = false): HTMLElement[] {
+	/** @param title none: the list says what it is only to a screen reader */
+	private sessionList(id: string, title: string | undefined, rows: readonly IPageSessionRow[], foldable = false): HTMLElement[] {
 		if (!rows.length) {
 			return [];
 		}
 		const element = this.listElement(id);
 		const folded = foldable && this.foldedLists.has(id);
 		const drawn = JSON.stringify([title, folded]);
-		if (element.dataset.drawn !== drawn) {
+		if (title === undefined) {
+			element.classList.add('loose');
+			element.setAttribute('role', 'group');
+			element.setAttribute('aria-label', TEXT.notOnTree);
+		} else if (element.dataset.drawn !== drawn) {
 			element.dataset.drawn = drawn;
 			const focused = !!element.firstElementChild?.contains(dom.getActiveElement());
 			const head = foldable
@@ -504,7 +525,7 @@ export class WorkMapWidget extends Disposable {
 		// Sub sessions under their parents, when both are in the list
 		const keys = new Set(rows.map(row => row.key));
 		const nested = rows.map(row => row.parentKey && !keys.has(row.parentKey) ? { ...row, parentKey: undefined } : row);
-		place(element, [element.firstElementChild!, ...folded ? [] : rows.map((row, i) => this.card(row.key, `list:${id}`, childOf(nested, i)))]);
+		place(element, [...title === undefined ? [] : [element.firstElementChild!], ...folded ? [] : rows.map((row, i) => this.card(row.key, `list:${id}`, childOf(nested, i)))]);
 		return [element];
 	}
 
@@ -513,7 +534,7 @@ export class WorkMapWidget extends Disposable {
 		const id = `${where}\n${key}`;
 		const row = this.cardRows.get(key)!;
 		const waits = row.waitsFor?.map(other => this.cardRows.get(other)?.label);
-		const drawn = JSON.stringify([row, child, waits, this.canOpen(key), this.sessionsService.activeKey === key || this.sessionsService.activeKey === row.tabId, this.configurationService.getValue(AiCliSetting.AgentModeStyle)]);
+		const drawn = JSON.stringify([row, child, waits, this.canOpen(key), this.isShown(key), this.configurationService.getValue(AiCliSetting.AgentModeStyle)]);
 		let card = this.drawnCards.get(id);
 		if (card?.drawn !== drawn) {
 			card = { drawn, element: this.cards.card(row, { place: where, child }) };
@@ -521,10 +542,31 @@ export class WorkMapWidget extends Disposable {
 				card.element.classList.add('cannot-open');
 				card.element.title = `${sessionRowName(row)}\n${TEXT.cannotOpen}`;
 			}
+			// One outside this window says so itself
+			if (this.isOpenCard(key) && row.kind !== 'external') {
+				const current = card.element.classList.contains('current');
+				card.element.classList.add('open');
+				card.element.append(dom.$('span.wm-tag', undefined, current ? TEXT.shownSession : TEXT.openSession));
+			}
 			this.drawnCards.set(id, card);
 		}
 		this.usedCards.add(id);
 		return card.element;
+	}
+
+	/** The name of an open session whose card is at another row */
+	private named(key: string, where: string): HTMLElement {
+		const id = `${where}\n${key}`;
+		const name = this.cardName(key);
+		const current = this.isShown(key);
+		const drawn = JSON.stringify([name, current]);
+		let button = this.drawnCards.get(id);
+		if (button?.drawn !== drawn) {
+			const element = dom.$('button.wm-named', { type: 'button', 'data-action': 'open', 'data-value': key, title: strings.goToSession(name) }, `${current ? '◀' : '●'} ${name}`);
+			this.drawnCards.set(id, button = { drawn, element });
+		}
+		this.usedCards.add(id);
+		return button.element;
 	}
 
 	/** A closed conversation without a transcript here cannot be resumed */
@@ -567,7 +609,7 @@ export class WorkMapWidget extends Disposable {
 			return entry.element;
 		}
 		// The goal's sub tree and texts not shown in the row are left out by naming what is
-		const slot = hasCards(row) ? { main: row.cards[0], name: this.cardName(row.cards[0]), count: row.more + row.cards.length, open: this.isOpenCard(row.cards[0]), shared: !!row.sharedWith, more: row.more, moreOpen: row.moreOpen } : undefined;
+		const slot = hasCards(row) ? { main: row.cards[0], name: this.cardName(row.cards[0]), count: row.more + row.cards.length, open: this.isOpenCard(row.cards[0]), current: row.cards.length > 0 && this.isShown(row.cards[0]), shared: !!row.sharedWith, more: row.more, moreOpen: row.moreOpen, named: row.named } : undefined;
 		const shown = row.type === 'goal' ? [row.node.goal.title, row.node.status, row.node.finished, row.node.kids.length > 0, row.folded, row.approaches, row.approachesOpen, row.approach, row.counts]
 			: row.type === 'approach' ? [row.approach, row.number, this.reasonOf(row.approach)] : [row.count, row.open];
 		const isExpanded = this.expanded === row.key;
@@ -577,7 +619,7 @@ export class WorkMapWidget extends Disposable {
 			this.buildRow(row, entry, isExpanded);
 		}
 		if (hasCards(row) && entry.cards) {
-			const beside = this.columns === 'both' && !row.sharedWith ? row.cards.map(card => this.card(card, row.key)) : [];
+			const beside = this.columns === 'both' && !row.sharedWith ? row.cards.map(card => row.named.includes(card) ? this.named(card, row.key) : this.card(card, row.key)) : [];
 			const more = entry.cards.getElementsByClassName('wm-more')[0];
 			place(entry.cards, [...beside, ...more ? [more] : []]);
 		}
@@ -593,6 +635,12 @@ export class WorkMapWidget extends Disposable {
 		return card !== undefined && closedConversation(card) === undefined;
 	}
 
+	/** Its chat is the one in front */
+	private isShown(card: string): boolean {
+		const active = this.sessionsService.activeKey;
+		return active !== undefined && (active === card || active === this.cardRows.get(card)?.tabId);
+	}
+
 	private rowHeight(row: WorkMapRow): number {
 		if (!hasCards(row)) {
 			return row.type === 'finishedGoals' ? NO_CARD_HEIGHT : SMALL_ROW_HEIGHT;
@@ -601,7 +649,7 @@ export class WorkMapWidget extends Disposable {
 			return row.type === 'approach' ? APPROACH_HEIGHT : GOALS_ONLY_HEIGHT;
 		}
 		return !row.cards.length ? (row.type === 'approach' ? APPROACH_HEIGHT : NO_CARD_HEIGHT)
-			: row.sharedWith ? SHARED_CARD_HEIGHT : this.isOpenCard(row.cards[0]) ? OPEN_CARD_HEIGHT : CLOSED_CARD_HEIGHT;
+			: row.sharedWith ? SHARED_CARD_HEIGHT : row.named.includes(row.cards[0]) ? NAMED_HEIGHT : this.isOpenCard(row.cards[0]) ? OPEN_CARD_HEIGHT : CLOSED_CARD_HEIGHT;
 	}
 
 	private buildRow(row: WorkMapRow, entry: IDrawnRow, isExpanded: boolean): void {
@@ -678,7 +726,7 @@ export class WorkMapWidget extends Disposable {
 			if (this.columns === 'goals' || this.narrow && row.sharedWith) {
 				const open = this.isOpenCard(row.cards[0]);
 				name.append(dom.$('button.wm-sessions-of', { type: 'button', 'data-action': 'open', 'data-value': row.cards[0], title: strings.openMainSession(this.cardName(row.cards[0])) },
-					open ? TEXT.openSession : strings.sessionCount(row.more + 1)));
+					open ? this.isShown(row.cards[0]) ? TEXT.shownSession : TEXT.openSession : strings.sessionCount(row.moreOpen ? row.cards.length : row.more + row.cards.length)));
 			} else {
 				name.append(dom.$('i.wm-line'));
 				const cards = entry.cards = dom.$('.wm-cards');
@@ -787,7 +835,7 @@ export class WorkMapWidget extends Disposable {
 
 	/** From a row, and those below that share its card, to its cards */
 	private connector(row: CardRow, middle: Map<string, { y: number; lineX: number | undefined }>, base: DOMRect): SVGElement | undefined {
-		const cards = [...this.drawnRows.get(row.key)?.cards?.getElementsByClassName('ss-row') ?? []].map(card => card.getBoundingClientRect());
+		const cards = [...this.drawnRows.get(row.key)?.cards?.children ?? []].filter(card => !card.classList.contains('wm-more')).map(card => card.getBoundingClientRect());
 		const from = middle.get(row.key);
 		if (!cards.length || from?.lineX === undefined) {
 			return undefined;
@@ -965,9 +1013,15 @@ export class WorkMapWidget extends Disposable {
 					return;
 				}
 				this.folded.set(row.key, !row.folded);
+				if (!row.folded) {
+					this.foldUnder(row.node.kids);
+				}
 				break;
 			case 'finishedGoals':
 				this.folded.set(FINISHED_GOALS, row.open);
+				if (row.open) {
+					this.foldUnder(this.node?.kids.filter(kid => kid.finished) ?? []);
+				}
 				break;
 			case 'finished': toggle(this.finished, row.goal); break;
 			case 'dropped': toggle(this.dropped, row.goal); break;
@@ -978,6 +1032,15 @@ export class WorkMapWidget extends Disposable {
 			this.expanded = undefined;
 		}
 		this.changed(row.key);
+	}
+
+	/** What a branch being folded still shows, the way to an open session, is folded as well */
+	private foldUnder(kids: readonly IWorkMapNode[]): void {
+		kids.forEach(kid => visitGoals(kid, node => {
+			if (this.folded.get(node.goal.id) === false) {
+				this.folded.delete(node.goal.id);
+			}
+		}));
 	}
 
 	private toggleApproaches(row: WorkMapRow): void {
@@ -1021,7 +1084,7 @@ export class WorkMapWidget extends Disposable {
 		switch (e.key) {
 			case 'ArrowUp':
 			case 'ArrowDown': {
-				// The lists above the tree belong to both columns
+				// The lists belong to both columns
 				const column = all(onCard && row ? '.ss-row' : '.wm-sessions .ss-row, .wm-row');
 				go(column, column.indexOf(target) + (e.key === 'ArrowDown' ? 1 : -1));
 				break;
@@ -1041,7 +1104,7 @@ export class WorkMapWidget extends Disposable {
 					this.toggleApproaches(row);
 				} else {
 					// eslint-disable-next-line no-restricted-syntax
-					target.querySelector<HTMLElement>('.ss-row')?.focus();
+					target.querySelector<HTMLElement>('.ss-row, .wm-named')?.focus();
 				}
 				break;
 			case 'ArrowLeft':

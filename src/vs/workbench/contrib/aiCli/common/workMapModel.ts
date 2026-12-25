@@ -29,6 +29,8 @@ export interface IWorkMapFolding {
 	readonly days: WorkMapDays;
 	/** Branches folded (true) or unfolded (false); the others follow `foldedByLevel` */
 	readonly folded: ReadonlyMap<string, boolean>;
+	/** Branches the user unfolded: also open where a folded one shows them because of an open session */
+	readonly unfolded?: ReadonlySet<string>;
 	/** Goals whose approaches are shown (true) or not; the others: only at level `all` */
 	readonly approaches: ReadonlyMap<string, boolean>;
 	/** Goals whose finished sub goals, older dropped approaches, further sessions are shown */
@@ -66,8 +68,10 @@ interface IRowBase {
 }
 
 export interface IWorkMapCardSlot {
-	/** The cards beside the row, the main session first */
+	/** The cards beside the row: the open sessions that belong here, then the main session */
 	readonly cards: readonly string[];
+	/** Of `cards`: open sessions whose card is at another row; here only their name */
+	readonly named: readonly string[];
 	/** Further sessions behind the "n more" button, and whether they are shown */
 	readonly more: number;
 	readonly moreOpen: boolean;
@@ -177,8 +181,9 @@ export class WorkMapSessions {
 	private readonly goalsOfLine = new Map<number, number>();
 	private readonly goalsOfCard = new Map<string, number>();
 	private readonly first = new Map<string, number>();
+	private readonly goalsAtLine = new Map<number, string[]>();
 
-	constructor(map: IWorkMapSnapshot, private readonly cardOf: (sessionId: string) => string) {
+	constructor(private readonly map: IWorkMapSnapshot, private readonly cardOf: (sessionId: string) => string) {
 		this.lines = new Map(map.journal.map(line => [line.line, line]));
 		for (const line of [...map.journal].sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : a.line - b.line)) {
 			const card = cardOf(line.sessionId);
@@ -188,6 +193,7 @@ export class WorkMapSessions {
 		}
 		for (const goal of map.goals) {
 			goal.lines.forEach(line => this.goalsOfLine.set(line, (this.goalsOfLine.get(line) ?? 0) + 1));
+			goal.lines.forEach(line => this.goalsAtLine.set(line, [...this.goalsAtLine.get(line) ?? [], goal.id]));
 			new Set(this.cardsAt(goal.lines)).forEach(card => this.goalsOfCard.set(card, (this.goalsOfCard.get(card) ?? 0) + 1));
 		}
 	}
@@ -209,16 +215,58 @@ export class WorkMapSessions {
 			|| this.first.get(a)! - this.first.get(b)!);
 	}
 
+	/**
+	 * The one goal a card belongs to: what its session worked on last. A line at many goals (a session
+	 * that tidied the map) counts only when there is no other.
+	 * @param rank of a goal, the highest wins; undefined: not this one
+	 */
+	home(card: string, rank: (goal: string) => number | undefined): string | undefined {
+		const lines = this.map.journal.filter(line => this.cardOf(line.sessionId) === card).sort((a, b) => a.at < b.at ? 1 : a.at > b.at ? -1 : b.line - a.line).map(line => line.line);
+		const width = (line: number) => this.goalsOfLine.get(line) ?? 0;
+		for (const line of [...lines.filter(l => width(l) <= FEW_GOALS), ...lines.filter(l => width(l) > FEW_GOALS).sort((a, b) => width(a) - width(b))]) {
+			const best = (this.goalsAtLine.get(line) ?? []).map(goal => ({ goal, rank: rank(goal) })).filter(g => g.rank !== undefined).sort((a, b) => b.rank! - a.rank!)[0];
+			if (best) {
+				return best.goal;
+			}
+		}
+		return undefined;
+	}
+
 	private cardsAt(lines: readonly number[]): string[] {
 		return lines.flatMap(line => this.lines.has(line) ? [this.cardOf(this.lines.get(line)!.sessionId)] : []);
 	}
 }
 
+/** A journal line at more goals than this says little about each */
+const FEW_GOALS = 5;
+
 /** Older dropped approaches shown behind one row, beyond this many */
 const MAX_PAST_APPROACHES = 3;
 
+/** Where the card of each open session is: at the goal it worked on last, if this level shows that one */
+function homes(tree: IWorkMapNode, level: WorkMapLevel, sessions: WorkMapSessions, isOpen: (card: string) => boolean): Map<string, string> {
+	const ranks = new Map<string, number>();
+	const visit = (node: IWorkMapNode, depth: number) => {
+		// What is left to do, then what was done, then what was dropped; of those the most specific
+		if (node.goal.id !== WORK_MAP_ROOT && !(level === 'open' && node.finished)) {
+			ranks.set(node.goal.id, (node.finished ? node.status === 'dropped' ? 0 : 10 : 20) + depth);
+		}
+		node.kids.forEach(kid => visit(kid, depth + 1));
+	};
+	visit(tree, 0);
+	const result = new Map<string, string>();
+	for (const card of sessions.all) {
+		const home = isOpen(card) ? sessions.home(card, goal => ranks.get(goal)) : undefined;
+		if (home !== undefined) {
+			result.set(card, home);
+		}
+	}
+	return result;
+}
+
 /**
- * The rows of the tree, top to bottom.
+ * The rows of the tree, top to bottom. An open session keeps the goal it belongs to in sight:
+ * a folded branch still shows the way to it.
  * @param isOpen whether the card is of an open session
  * @param now for the filter by days
  */
@@ -227,12 +275,18 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 	const since = folding.days === 0 ? '' : new Date(new Date(now).setHours(0, 0, 0, 0) - folding.days * 86_400_000).toISOString();
 	/** The open text is in this branch: folding it away on an update would close it */
 	const holdsExpanded = (node: IWorkMapNode): boolean => folding.expanded === node.goal.id || !!folding.expanded?.startsWith(`${node.goal.id}/`) || node.kids.some(holdsExpanded);
-	const recent = (node: IWorkMapNode) => !node.finished || node.lastAt >= since || holdsExpanded(node);
+	const homeOf = homes(tree, folding.level, sessions, isOpen);
+	const withOpen = new Set(homeOf.values());
+	const holdsOpen = (node: IWorkMapNode): boolean => withOpen.has(node.goal.id) || node.kids.some(holdsOpen);
+	const recent = (node: IWorkMapNode) => !node.finished || node.lastAt >= since || holdsExpanded(node) || holdsOpen(node);
 	const ordered = (kids: readonly IWorkMapNode[]) => kids.filter(recent).sort((a, b) => pressing(a.status) - pressing(b.status));
 	const isFolded = (node: IWorkMapNode) => node.kids.length > 0 && node.goal.id !== WORK_MAP_ROOT && (folding.folded.get(node.goal.id) ?? foldedByLevel(node, folding.level));
 	const slot = (cards: readonly string[], goal?: string): IWorkMapCardSlot => {
 		const moreOpen = goal !== undefined && folding.sessions.has(goal);
-		return { cards: moreOpen ? cards : cards.slice(0, 1), more: goal === undefined ? 0 : Math.max(0, cards.length - 1), moreOpen, sharedWith: undefined };
+		const here = cards.filter(card => homeOf.get(card) === goal && goal !== undefined);
+		const all = [...here, ...cards.filter(card => !here.includes(card))];
+		const first = Math.max(1, here.length);
+		return { cards: moreOpen ? all : all.slice(0, first), named: [], more: goal === undefined ? 0 : Math.max(0, all.length - first), moreOpen, sharedWith: undefined };
 	};
 
 	const addApproaches = (goal: IWorkMapGoal, depth: number) => {
@@ -252,10 +306,11 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 		}
 	};
 
-	const add = (node: IWorkMapNode, depth: number, parent: string | undefined) => {
+	/** @param inFolded shown by a folded branch, for the open session at it or under it */
+	const add = (node: IWorkMapNode, depth: number, parent: string | undefined, inFolded = false) => {
 		const goal = node.goal;
 		const isRoot = goal.id === WORK_MAP_ROOT;
-		const folded = isFolded(node);
+		const folded = isFolded(node) || inFolded && node.kids.length > 0 && !folding.unfolded?.has(goal.id);
 		const several = goal.approaches.length > 1;
 		const approachesOpen = several && !folded && (folding.approaches.get(goal.id) ?? folding.level === 'all');
 		const all = leaves(node);
@@ -278,6 +333,7 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 			addApproaches(goal, depth + 1);
 		}
 		if (folded) {
+			ordered(node.kids).filter(holdsOpen).forEach(kid => add(kid, depth + 1, goal.id, true));
 			return;
 		}
 		if (isRoot) {
@@ -289,15 +345,13 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 			const rest = finished.filter(kid => !read.includes(kid));
 			if (rest.length && folding.level !== 'open') {
 				rows.push({ type: 'finishedGoals', key: FINISHED_GOALS, depth: depth + 1, parent: goal.id, count: rest.length, open });
-				if (open) {
-					ordered(rest).forEach(kid => add(kid, depth + 2, FINISHED_GOALS));
-				}
+				ordered(rest).filter(kid => open || holdsOpen(kid)).forEach(kid => add(kid, depth + 2, FINISHED_GOALS, !open));
 			}
 			return;
 		}
 		const kids = ordered(node.kids);
 		const open = folding.level !== 'open' && folding.finished.has(goal.id);
-		const finished = kids.filter(kid => kid.finished && (open || !holdsExpanded(kid)));
+		const finished = kids.filter(kid => kid.finished && (open || !holdsExpanded(kid) && !holdsOpen(kid)));
 		const group = !node.finished && (folding.level === 'open' || folding.level === 'goals' && finished.length > 1);
 		kids.filter(kid => !group || !finished.includes(kid)).forEach(kid => add(kid, depth + 1, goal.id));
 		if (group && folding.level !== 'open') {
@@ -308,7 +362,23 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 		}
 	};
 	add(tree, 0, undefined);
-	return shareCards(rows);
+	return nameRepeated(shareCards(rows), homeOf, isOpen);
+}
+
+/** An open session has one card, where it belongs (else at the first row that has it); the other rows only name it */
+function nameRepeated(rows: readonly WorkMapRow[], homeOf: ReadonlyMap<string, string>, isOpen: (card: string) => boolean): WorkMapRow[] {
+	const cardAt = new Map<string, string>();
+	const slots = rows.filter(row => row.type === 'goal' || row.type === 'approach');
+	for (const row of slots) {
+		for (const card of row.cards.filter(isOpen)) {
+			const home = homeOf.get(card);
+			if (!cardAt.has(card) || home === row.key) {
+				cardAt.set(card, row.sharedWith ?? row.key);
+			}
+		}
+	}
+	return rows.map(row => row.type === 'goal' || row.type === 'approach'
+		? { ...row, named: row.sharedWith ? [] : row.cards.filter(card => isOpen(card) && cardAt.get(card) !== row.key) } : row);
 }
 
 /** Neighbouring rows with the same single session share the card of the first */

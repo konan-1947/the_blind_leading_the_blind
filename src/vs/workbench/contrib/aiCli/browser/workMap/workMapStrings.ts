@@ -56,9 +56,7 @@ export const TEXT = {
 	legend: localize('aiCli.workMap.legend', "Ý nghĩa ký hiệu"),
 	untitled: localize('aiCli.workMap.untitled', "(chưa có tên)"),
 	unsorted: localize('aiCli.workMap.unsorted', "Chưa xếp vào đâu"),
-	notInMap: localize('aiCli.workMap.notInMap', "Chưa vào cây: agent sẽ gắn vào việc khi có kết quả"),
-	notShown: localize('aiCli.workMap.notShown', "Đang mở, thuộc việc đang ẩn trên cây"),
-	noButton: localize('aiCli.workMap.noButton', "Đang mở, không có nút trên cây"),
+	notOnTree: localize('aiCli.workMap.notOnTree', "Chat đang mở, chưa có việc nào trên cây"),
 	openSessions: localize('aiCli.workMap.openSessions', "Đang mở"),
 	closedRecently: localize('aiCli.workMap.closedRecently', "Đã đóng, trong 7 ngày qua"),
 	closedBefore: localize('aiCli.workMap.closedBefore', "Đã đóng, cũ hơn"),
@@ -72,6 +70,7 @@ export const TEXT = {
 	unfold: localize('aiCli.workMap.unfold', "Mở nhánh"),
 	lessSessions: localize('aiCli.workMap.lessSessions', "▴ thu lại"),
 	openSession: localize('aiCli.workMap.openSession', "● đang mở"),
+	shownSession: localize('aiCli.workMap.shownSession', "◀ đang xem"),
 	cannotOpen: localize('aiCli.workMap.cardCannotOpen', "Không mở lại được ở đây: nội dung chat đã bị xoá, hoặc thuộc thư mục (worktree) khác."),
 };
 
@@ -80,6 +79,7 @@ export const finishedGoals = (count: number) => localize('aiCli.workMap.finished
 export const finishedCount = (count: number, open: boolean) => open ? localize('aiCli.workMap.hideFinished', "Thu gọn {0} việc đã xong", count) : localize('aiCli.workMap.finished', "{0} việc đã xong", count);
 export const droppedCount = (count: number, open: boolean) => open ? localize('aiCli.workMap.hideDropped', "Thu gọn các hướng đã bỏ") : localize('aiCli.workMap.droppedBefore', "{0} hướng đã bỏ trước đó", count);
 export const moreSessions = (count: number) => localize('aiCli.workMap.moreSessions', "▾ {0} phiên nữa", count);
+export const goToSession = (name: string) => localize('aiCli.workMap.goToSession', "Mở chat này: {0}", name);
 export const sessionCount = (count: number) => localize('aiCli.workMap.sessionCount', "{0} phiên", count);
 export const openMainSession = (name: string) => localize('aiCli.workMap.openMainSession', "Mở session chính của việc này: {0}", name);
 export const groupTitle = (title: string, count: number) => `${title} (${count})`;
