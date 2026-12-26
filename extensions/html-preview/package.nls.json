@@ -1,0 +1,12 @@
+{
+	"displayName": "HTML Preview",
+	"description": "Previews HTML files next to their source and reloads when they, or the files they use, change on disk",
+	"workspaceTrust": "Scripts in previewed pages only run in a trusted workspace.",
+	"customEditor.displayName": "HTML Preview",
+	"command.openToSide": "Open Preview to the Side",
+	"command.open": "Open Preview in This Tab",
+	"command.reload": "Reload Preview",
+	"command.showSource": "Show Source",
+	"command.allowExternal": "External Content Is Blocked: Allow It for This Tab…",
+	"command.blockExternal": "External Content Is Allowed: Block It Again"
+}

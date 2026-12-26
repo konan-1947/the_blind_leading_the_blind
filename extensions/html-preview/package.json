@@ -1,0 +1,156 @@
+{
+  "name": "html-preview",
+  "displayName": "%displayName%",
+  "description": "%description%",
+  "extensionKind": [
+    "ui"
+  ],
+  "version": "10.0.0",
+  "publisher": "vscode",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.70.0"
+  },
+  "main": "./out/extension",
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [],
+  "capabilities": {
+    "virtualWorkspaces": true,
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "%workspaceTrust%"
+    }
+  },
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "htmlPreview.editor",
+        "displayName": "%customEditor.displayName%",
+        "priority": "option",
+        "selector": [
+          {
+            "filenamePattern": "*.{html,htm}"
+          }
+        ]
+      }
+    ],
+    "commands": [
+      {
+        "command": "htmlPreview.openToSide",
+        "title": "%command.openToSide%",
+        "category": "HTML Preview",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "htmlPreview.open",
+        "title": "%command.open%",
+        "category": "HTML Preview",
+        "icon": "$(preview)"
+      },
+      {
+        "command": "htmlPreview.reload",
+        "title": "%command.reload%",
+        "category": "HTML Preview",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "htmlPreview.showSource",
+        "title": "%command.showSource%",
+        "category": "HTML Preview",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "htmlPreview.allowExternal",
+        "title": "%command.allowExternal%",
+        "category": "HTML Preview",
+        "icon": "$(shield)"
+      },
+      {
+        "command": "htmlPreview.blockExternal",
+        "title": "%command.blockExternal%",
+        "category": "HTML Preview",
+        "icon": "$(warning)"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "htmlPreview.openToSide",
+          "when": "resourceExtname =~ /^\\.html?$/i && resourceScheme != untitled && activeCustomEditorId != 'htmlPreview.editor'"
+        },
+        {
+          "command": "htmlPreview.open",
+          "when": "resourceExtname =~ /^\\.html?$/i && resourceScheme != untitled && activeCustomEditorId != 'htmlPreview.editor'"
+        },
+        {
+          "command": "htmlPreview.reload",
+          "when": "activeCustomEditorId == 'htmlPreview.editor'"
+        },
+        {
+          "command": "htmlPreview.showSource",
+          "when": "activeCustomEditorId == 'htmlPreview.editor'"
+        },
+        {
+          "command": "htmlPreview.allowExternal",
+          "when": "activeCustomEditorId == 'htmlPreview.editor' && resource not in htmlPreview.externalUris"
+        },
+        {
+          "command": "htmlPreview.blockExternal",
+          "when": "activeCustomEditorId == 'htmlPreview.editor' && resource in htmlPreview.externalUris"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "htmlPreview.openToSide",
+          "when": "activeEditor == workbench.editors.files.textFileEditor && resourceExtname =~ /^\\.html?$/i && resourceScheme != untitled",
+          "group": "navigation@1"
+        },
+        {
+          "command": "htmlPreview.open",
+          "when": "activeEditor == workbench.editors.files.textFileEditor && resourceExtname =~ /^\\.html?$/i && resourceScheme != untitled",
+          "group": "navigation@2"
+        },
+        {
+          "command": "htmlPreview.reload",
+          "when": "activeCustomEditorId == 'htmlPreview.editor'",
+          "group": "navigation@1"
+        },
+        {
+          "command": "htmlPreview.showSource",
+          "when": "activeCustomEditorId == 'htmlPreview.editor'",
+          "group": "navigation@2"
+        },
+        {
+          "command": "htmlPreview.allowExternal",
+          "when": "activeCustomEditorId == 'htmlPreview.editor' && resource not in htmlPreview.externalUris",
+          "group": "navigation@3"
+        },
+        {
+          "command": "htmlPreview.blockExternal",
+          "when": "activeCustomEditorId == 'htmlPreview.editor' && resource in htmlPreview.externalUris",
+          "group": "navigation@3"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "htmlPreview.openToSide",
+          "when": "resourceExtname =~ /^\\.html?$/i",
+          "group": "navigation@30"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "compile": "gulp compile-extension:html-preview && npm run build-webview",
+    "watch": "npm run build-webview && gulp watch-extension:html-preview",
+    "vscode:prepublish": "npm run compile",
+    "build-webview": "node ./esbuild.webview.mts",
+    "test": "node ../../node_modules/mocha/bin/mocha.js --ui tdd \"out/test/**/*.test.js\""
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/microsoft/vscode.git"
+  }
+}
