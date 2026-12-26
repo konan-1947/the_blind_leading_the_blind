@@ -13,14 +13,9 @@ class HtmlPreviewManager implements vscode.CustomReadonlyEditorProvider {
 	/** At most one for each file, as the editor does not support more of them. */
 	private readonly _previews = new Map<string, HtmlPreview>();
 
-	private readonly _statusBarItem = vscode.window.createStatusBarItem('htmlPreview.network', vscode.StatusBarAlignment.Right, 100);
-
-	constructor(private readonly extensionUri: vscode.Uri) {
-		this._statusBarItem.name = vscode.l10n.t("HTML Preview Network Access");
-	}
+	constructor(private readonly extensionUri: vscode.Uri) { }
 
 	dispose(): void {
-		this._statusBarItem.dispose();
 		for (const preview of this._previews.values()) {
 			preview.dispose();
 		}
@@ -36,15 +31,12 @@ class HtmlPreviewManager implements vscode.CustomReadonlyEditorProvider {
 		const preview = new HtmlPreview(document.uri, panel, this.extensionUri);
 		this._previews.get(key)?.dispose();
 		this._previews.set(key, preview);
-		preview.onDidChangeState(() => this.updateState());
 		panel.onDidDispose(() => {
 			preview.dispose();
 			if (this._previews.get(key) === preview) {
 				this._previews.delete(key);
 			}
-			this.updateState();
 		});
-		this.updateState();
 	}
 
 	get activePreview(): HtmlPreview | undefined {
@@ -54,27 +46,6 @@ class HtmlPreviewManager implements vscode.CustomReadonlyEditorProvider {
 	/** The preview whose button was used, or else the active one. */
 	getPreview(uri: unknown): HtmlPreview | undefined {
 		return uri instanceof vscode.Uri ? this._previews.get(uri.toString()) : this.activePreview;
-	}
-
-	private updateState(): void {
-		const allowed = [...this._previews.values()].filter(preview => preview.isExternalAllowed).map(preview => preview.uri.toString());
-		vscode.commands.executeCommand('setContext', 'htmlPreview.externalUris', allowed);
-
-		const active = this.activePreview;
-		if (!active) {
-			this._statusBarItem.hide();
-			return;
-		}
-		if (active.isExternalAllowed) {
-			this._statusBarItem.text = `$(warning) ${vscode.l10n.t("Network: Allowed")}`;
-			this._statusBarItem.tooltip = vscode.l10n.t("The page in the HTML preview can use the internet. Click to block it.");
-			this._statusBarItem.command = 'htmlPreview.blockExternal';
-		} else {
-			this._statusBarItem.text = `$(shield) ${vscode.l10n.t("Network: Blocked")}`;
-			this._statusBarItem.tooltip = vscode.l10n.t("The page in the HTML preview can only use files of its folder. Click to allow the internet for this tab.");
-			this._statusBarItem.command = 'htmlPreview.allowExternal';
-		}
-		this._statusBarItem.show();
 	}
 }
 
@@ -119,7 +90,5 @@ export function activate(context: vscode.ExtensionContext): void {
 				await showSource(preview);
 			}
 		}),
-		vscode.commands.registerCommand('htmlPreview.allowExternal', (uri?: unknown) => manager.getPreview(uri)?.allowExternal()),
-		vscode.commands.registerCommand('htmlPreview.blockExternal', (uri?: unknown) => manager.getPreview(uri)?.setExternalAllowed(false)),
 	);
 }

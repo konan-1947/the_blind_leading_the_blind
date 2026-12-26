@@ -60,18 +60,6 @@
         "title": "%command.showSource%",
         "category": "HTML Preview",
         "icon": "$(go-to-file)"
-      },
-      {
-        "command": "htmlPreview.allowExternal",
-        "title": "%command.allowExternal%",
-        "category": "HTML Preview",
-        "icon": "$(shield)"
-      },
-      {
-        "command": "htmlPreview.blockExternal",
-        "title": "%command.blockExternal%",
-        "category": "HTML Preview",
-        "icon": "$(warning)"
       }
     ],
     "menus": {
@@ -91,14 +79,6 @@
         {
           "command": "htmlPreview.showSource",
           "when": "activeCustomEditorId == 'htmlPreview.editor'"
-        },
-        {
-          "command": "htmlPreview.allowExternal",
-          "when": "activeCustomEditorId == 'htmlPreview.editor' && resource not in htmlPreview.externalUris"
-        },
-        {
-          "command": "htmlPreview.blockExternal",
-          "when": "activeCustomEditorId == 'htmlPreview.editor' && resource in htmlPreview.externalUris"
         }
       ],
       "editor/title": [
@@ -121,16 +101,6 @@
           "command": "htmlPreview.showSource",
           "when": "activeCustomEditorId == 'htmlPreview.editor'",
           "group": "navigation@2"
-        },
-        {
-          "command": "htmlPreview.allowExternal",
-          "when": "activeCustomEditorId == 'htmlPreview.editor' && resource not in htmlPreview.externalUris",
-          "group": "navigation@3"
-        },
-        {
-          "command": "htmlPreview.blockExternal",
-          "when": "activeCustomEditorId == 'htmlPreview.editor' && resource in htmlPreview.externalUris",
-          "group": "navigation@3"
         }
       ],
       "explorer/context": [

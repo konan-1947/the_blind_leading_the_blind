@@ -16,9 +16,9 @@ suite('HTML Preview: server', () => {
 	let server: PreviewServer;
 	let requested: string[];
 
-	const start = (scripts = true, external = false) => PreviewServer.start({
+	const start = (scripts = true) => PreviewServer.start({
 		root: new DiskFileRoot(path.join(folder, 'root')),
-		policy: { scripts, external },
+		scripts,
 		helperScript: '/* helper */',
 		onDidRequestFile: segments => requested.push(segments.join('/')),
 	});
@@ -53,7 +53,7 @@ suite('HTML Preview: server', () => {
 		fs.rmSync(folder, { recursive: true, force: true });
 	});
 
-	test('serves files of the folder with the policy', async () => {
+	test('serves files of the folder, without limits on where they load from', async () => {
 		const page = await get('/index.html');
 		assert.strictEqual(page.status, 200);
 		assert.ok(page.body.startsWith('<!DOCTYPE html><script src="/__html_preview__/'), page.body);
@@ -61,7 +61,7 @@ suite('HTML Preview: server', () => {
 		assert.strictEqual(css.body, 'body { color: red }');
 		assert.strictEqual((await get('/empty.js')).status, 200);
 		for (const { headers } of [page, css, await get('/missing')]) {
-			assert.match(String(headers['content-security-policy']), /connect-src 'self' data: blob:;/);
+			assert.strictEqual(headers['content-security-policy'], undefined);
 			assert.strictEqual(headers['referrer-policy'], 'no-referrer');
 		}
 	});
@@ -83,13 +83,6 @@ suite('HTML Preview: server', () => {
 		const page = await get('/index.html');
 		assert.strictEqual(page.body, '<!DOCTYPE html><p>home</p>');
 		assert.match(String(page.headers['content-security-policy']), /script-src 'none'/);
-	});
-
-	test('takes WebRTC away unless external content is allowed', async () => {
-		assert.match((await get('/__html_preview__/pageHelper.js')).body, /^delete window\.RTCPeerConnection;.*\n\/\* helper \*\/$/s);
-		server.dispose();
-		server = await start(true, true);
-		assert.strictEqual((await get('/__html_preview__/pageHelper.js')).body, '/* helper */');
 	});
 
 	test('stays inside of the folder', async () => {

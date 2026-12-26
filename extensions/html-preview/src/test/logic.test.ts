@@ -4,7 +4,6 @@
  *--------------------------------------------------------------------------------------------*/
 
 import * as assert from 'assert';
-import { buildCsp } from '../csp';
 import { contentTypeOf, injectScript, mimeTypeOf, parseRange } from '../html';
 import { parseRequestPath, relativeSegments, toRequestPath } from '../paths';
 
@@ -32,29 +31,6 @@ suite('HTML Preview: paths', () => {
 		assert.deepStrictEqual(relativeSegments('/', '/b.html'), ['b.html']);
 		assert.deepStrictEqual(relativeSegments('/C:/app', '/c:/app/b.html'), ['b.html']);
 		assert.strictEqual(relativeSegments('/work/app', '/work/app2/b.html'), undefined);
-	});
-});
-
-suite('HTML Preview: content policy', () => {
-	const directive = (csp: string, name: string) => csp.split('; ').find(d => d.startsWith(name + ' '))?.split(' ').slice(1);
-
-	test('blocks other hosts by default', () => {
-		const csp = buildCsp({ scripts: true, external: false });
-		assert.ok(!/https?:|wss?:|\*/.test(csp), csp);
-		assert.deepStrictEqual(directive(csp, 'connect-src'), [`'self'`, 'data:', 'blob:']);
-		assert.deepStrictEqual(directive(csp, 'webrtc'), [`'block'`]);
-	});
-
-	test('no scripts without trust, also with external content', () => {
-		for (const external of [true, false]) {
-			assert.deepStrictEqual(directive(buildCsp({ scripts: false, external }), 'script-src'), [`'none'`]);
-		}
-	});
-
-	test('external content', () => {
-		const csp = buildCsp({ scripts: true, external: true });
-		assert.ok(directive(csp, 'connect-src')?.includes('https:'));
-		assert.deepStrictEqual(directive(csp, 'form-action'), [`'self'`]);
 	});
 });
 

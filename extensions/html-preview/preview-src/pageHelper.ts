@@ -118,11 +118,5 @@
 		});
 	});
 
-	document.addEventListener('securitypolicyviolation', event => {
-		if (/^(https?|wss?)/.test(event.blockedURI) && !event.blockedURI.startsWith(location.origin)) {
-			post({ type: 'blocked' });
-		}
-	});
-
 	post({ type: 'ready', path: location.pathname + location.search });
 })();

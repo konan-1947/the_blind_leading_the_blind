@@ -26,7 +26,7 @@ type PageMessage = { readonly [key: string]: unknown } | null | undefined;
 
 	const element = (id: string) => document.getElementById(id)!;
 
-	const { origin, entry, scripts, external }: { origin: string; entry: string; scripts: boolean; external: boolean } = JSON.parse(element('settings').dataset.settings!);
+	const { origin, entry, scripts }: { origin: string; entry: string; scripts: boolean } = JSON.parse(element('settings').dataset.settings!);
 
 	/** The page that is shown, which is another one than `entry` after following a link, and its scroll position. */
 	const saved = vscode.getState();
@@ -52,7 +52,6 @@ type PageMessage = { readonly [key: string]: unknown } | null | undefined;
 	function load(): void {
 		clearTimeout(reloadTimer);
 		restoreScroll = true;
-		element('blocked').hidden = true;
 		frame?.remove();
 		frame = document.createElement('iframe');
 		frame.title = document.title;
@@ -98,7 +97,6 @@ type PageMessage = { readonly [key: string]: unknown } | null | undefined;
 		switch (message?.type) {
 			case 'reloading':
 				clearTimeout(reloadTimer);
-				element('blocked').hidden = true;
 				break;
 
 			case 'ready': {
@@ -145,10 +143,6 @@ type PageMessage = { readonly [key: string]: unknown } | null | undefined;
 						cancelable: true,
 					}));
 				}
-				break;
-
-			case 'blocked':
-				element('blocked').hidden = external;
 				break;
 		}
 	}

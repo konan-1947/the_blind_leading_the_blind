@@ -7,22 +7,17 @@ import { randomBytes } from 'crypto';
 import * as http from 'http';
 import { AddressInfo } from 'net';
 import { pipeline } from 'stream';
-import { buildCsp, ContentPolicy } from './csp';
 import { FileRoot } from './fileRoot';
 import { contentTypeOf, injectScript, mimeTypeOf, parseRange } from './html';
 import { parseRequestPath, toRequestPath } from './paths';
 
 const helperPath = '/__html_preview__/pageHelper.js';
 
-/**
- * No content policy covers WebRTC. This takes it away from the pages of the folder, but a page that is out to
- * get it still finds it in an empty frame that it adds.
- */
-const removeWebRtc = 'delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection;\n';
-
 export interface PreviewServerOptions {
 	readonly root: FileRoot;
-	readonly policy: ContentPolicy;
+
+	/** Whether scripts of the pages may run. */
+	readonly scripts: boolean;
 
 	/** Added to every page when scripts are on. */
 	readonly helperScript: string;
@@ -34,8 +29,8 @@ export interface PreviewServerOptions {
 /**
  * Serves the folder of one preview to that preview.
  *
- * A page that is put in a webview directly shares its origin with the frame around it, and gets out of its
- * content policy, and at the messages to the extension, through that frame. Here each preview has an origin of
+ * A page that is put in a webview directly shares its origin with the frame around it, and gets at the
+ * messages to the extension through that frame. Here each preview has an origin of
  * its own instead, which also makes relative urls, `<base>`, `url()`, `@import`, modules and `fetch` just work.
  *
  * Only this machine can connect. Other programs and pages on it cannot read the files either, since they do not
@@ -86,24 +81,25 @@ export class PreviewServer {
 			return;
 		}
 
-		response.setHeader('Content-Security-Policy', buildCsp(this.options.policy));
+		if (!this.options.scripts) {
+			response.setHeader('Content-Security-Policy', `script-src 'none'; object-src 'none'`);
+		}
 		response.setHeader('Cache-Control', 'no-store');
 		response.setHeader('Referrer-Policy', 'no-referrer'); // The host name is a secret
 		response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-		response.setHeader('X-DNS-Prefetch-Control', 'off');
 
 		if (request.method !== 'GET' && request.method !== 'HEAD') {
 			return this.fail(response, 405, 'Method Not Allowed');
 		}
 		if (request.headers['service-worker']) {
-			// Would outlive the page, and with it the choice about external content
+			// Would answer in place of this server, with files as they were before
 			return this.fail(response, 403, 'Service workers are not available in the preview');
 		}
 
 		const url = request.url ?? '/';
 		if (url === helperPath) {
 			response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-			response.end((this.options.policy.external ? '' : removeWebRtc) + this.options.helperScript);
+			response.end(this.options.helperScript);
 			return;
 		}
 
@@ -133,7 +129,7 @@ export class PreviewServer {
 		if (mimeTypeOf(name) === 'text/html') {
 			let html = await toBuffer(await this.options.root.read(segments, 0, Math.max(0, stat.size - 1)));
 			response.setHeader('Content-Type', contentTypeOf(name, html));
-			if (this.options.policy.scripts) {
+			if (this.options.scripts) {
 				html = injectScript(html, helperPath);
 			}
 			response.setHeader('Content-Length', html.length);

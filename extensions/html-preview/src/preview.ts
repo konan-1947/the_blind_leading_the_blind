@@ -38,16 +38,12 @@ class WorkspaceFileRoot implements FileRoot {
 
 export class HtmlPreview {
 
-	private readonly _onDidChangeState = new vscode.EventEmitter<void>();
-	readonly onDidChangeState = this._onDidChangeState.event;
-
 	private readonly _watcher = new DependencyWatcher(() => this.onDidChangeFiles());
-	private readonly _disposables: vscode.Disposable[] = [this._onDidChangeState, this._watcher];
+	private readonly _disposables: vscode.Disposable[] = [this._watcher];
 
 	private readonly _root: vscode.Uri;
 	private _server: PreviewServer | undefined;
 	private _updates: Promise<void> = Promise.resolve();
-	private _isExternalAllowed = false;
 	private _isDeleted = false;
 	private _isAsking = false;
 	private _isDisposed = false;
@@ -62,7 +58,6 @@ export class HtmlPreview {
 
 		this._disposables.push(
 			panel.webview.onDidReceiveMessage(message => this.onMessage(message)),
-			panel.onDidChangeViewState(() => this._onDidChangeState.fire()),
 			vscode.workspace.onDidGrantWorkspaceTrust(() => this.render()),
 		);
 		this.render();
@@ -76,10 +71,6 @@ export class HtmlPreview {
 		return this.panel.viewColumn;
 	}
 
-	get isExternalAllowed(): boolean {
-		return this._isExternalAllowed;
-	}
-
 	dispose(): void {
 		this._isDisposed = true;
 		this._server?.dispose();
@@ -90,30 +81,6 @@ export class HtmlPreview {
 
 	reload(): void {
 		this.checkDeleted().then(() => this.panel.webview.postMessage({ type: 'load' }));
-	}
-
-	async allowExternal(): Promise<void> {
-		if (this._isExternalAllowed || this._isAsking) {
-			return;
-		}
-		const allow = vscode.l10n.t("Allow for This Tab");
-		const choice = await this.ask(
-			vscode.l10n.t("Allow this page to use the network?"),
-			vscode.l10n.t("Its scripts can read every file in the folder below, and could then send them to any website. Only allow this for pages you trust.\n\n{0}\n\nThis applies until you close this tab or reload the window.", this._root.scheme === 'file' ? this._root.fsPath : this._root.toString(true)),
-			allow,
-		);
-		if (choice === allow) {
-			this.setExternalAllowed(true);
-		}
-	}
-
-	setExternalAllowed(value: boolean): void {
-		if (this._isDisposed || this._isExternalAllowed === value) {
-			return;
-		}
-		this._isExternalAllowed = value;
-		this.render();
-		this._onDidChangeState.fire();
 	}
 
 	private async ask(message: string, detail: string, action: string): Promise<string | undefined> {
@@ -157,12 +124,6 @@ export class HtmlPreview {
 			case 'reload':
 				this.reload();
 				break;
-			case 'allowExternal':
-				this.allowExternal();
-				break;
-			case 'blockExternal':
-				this.setExternalAllowed(false);
-				break;
 			case 'openLink':
 				if (typeof message.url === 'string') {
 					this.openLink(message.url);
@@ -186,12 +147,11 @@ export class HtmlPreview {
 	private updateTitle(): void {
 		const name = this.uri.path.slice(this.uri.path.lastIndexOf('/') + 1);
 		this.panel.title = this._isDeleted ? vscode.l10n.t("Preview {0} (deleted)", name)
-			: this._isExternalAllowed ? vscode.l10n.t("Preview {0} (network allowed)", name)
-				: vscode.l10n.t("Preview {0}", name);
-		this.panel.iconPath = new vscode.ThemeIcon(this._isExternalAllowed ? 'warning' : 'open-preview');
+			: vscode.l10n.t("Preview {0}", name);
+		this.panel.iconPath = new vscode.ThemeIcon('open-preview');
 	}
 
-	/** Starts over on a new origin, so that nothing of the page before keeps running with the old policy. */
+	/** Starts over on a new origin, so that nothing of the page before stays. */
 	private render(): void {
 		this._updates = this._updates.then(() => this.doRender()).catch(error => {
 			if (!this._isDisposed) {
@@ -205,11 +165,11 @@ export class HtmlPreview {
 			return;
 		}
 
-		const policy = { scripts: vscode.workspace.isTrusted, external: this._isExternalAllowed };
+		const scripts = vscode.workspace.isTrusted;
 		const helperScript = await vscode.workspace.fs.readFile(vscode.Uri.joinPath(this.extensionUri, 'media', 'pageHelper.js'));
 		const server = await PreviewServer.start({
 			root: this._root.scheme === 'file' ? new DiskFileRoot(this._root.fsPath) : new WorkspaceFileRoot(this._root),
-			policy,
+			scripts,
 			helperScript: new TextDecoder().decode(helperScript),
 			onDidRequestFile: segments => {
 				if (!this._isDisposed) {
@@ -231,14 +191,14 @@ export class HtmlPreview {
 			enableCommandUris: false,
 			localResourceRoots: [media], // The page is not loaded through the webview
 		};
-		this.panel.webview.html = this.getHtml(server.origin, policy, media);
+		this.panel.webview.html = this.getHtml(server.origin, scripts, media);
 		this.updateTitle();
 	}
 
-	private getHtml(origin: string, policy: { readonly scripts: boolean; readonly external: boolean }, media: vscode.Uri): string {
+	private getHtml(origin: string, scripts: boolean, media: vscode.Uri): string {
 		const { webview } = this.panel;
 		const nonce = randomBytes(16).toString('hex');
-		const settings = { origin, entry: toRequestPath(relativeSegments(this._root.path, this.uri.path) ?? []), ...policy };
+		const settings = { origin, entry: toRequestPath(relativeSegments(this._root.path, this.uri.path) ?? []), scripts };
 		const t = (message: string) => escapeHtml(message);
 
 		return /* html */`<!DOCTYPE html>
@@ -251,19 +211,9 @@ export class HtmlPreview {
 	<title>${t(vscode.l10n.t("HTML Preview"))}</title>
 </head>
 <body>
-	<div class="bar"${policy.scripts ? ' hidden' : ''}>
+	<div class="bar"${scripts ? ' hidden' : ''}>
 		<span aria-hidden="true">&#x26D4;</span>
 		<span class="text">${t(vscode.l10n.t("Restricted Mode: scripts of this page are turned off, because this workspace is not trusted."))}</span>
-	</div>
-	<div class="bar warning"${policy.external ? '' : ' hidden'}>
-		<span aria-hidden="true">&#x26A0;</span>
-		<span class="text">${t(vscode.l10n.t("NETWORK ALLOWED: this page can load from, and send to, any website."))}</span>
-		<button data-action="blockExternal">${t(vscode.l10n.t("Block"))}</button>
-	</div>
-	<div id="blocked" class="bar" role="status" hidden>
-		<span aria-hidden="true">&#x26D4;</span>
-		<span class="text">${t(vscode.l10n.t("NETWORK BLOCKED: this page tried to use content from the internet, so it may look incomplete."))}</span>
-		<button data-action="allowExternal">${t(vscode.l10n.t("Allow…"))}</button>
 	</div>
 	<div id="deleted" role="alert" hidden>
 		<h2><span aria-hidden="true">&#x2716;</span> ${t(vscode.l10n.t("This file no longer exists"))}</h2>

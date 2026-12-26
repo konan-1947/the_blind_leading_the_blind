@@ -6,7 +6,5 @@
 	"command.openToSide": "Open Preview to the Side",
 	"command.open": "Open Preview in This Tab",
 	"command.reload": "Reload Preview",
-	"command.showSource": "Show Source",
-	"command.allowExternal": "External Content Is Blocked: Allow It for This Tab…",
-	"command.blockExternal": "External Content Is Allowed: Block It Again"
+	"command.showSource": "Show Source"
 }
