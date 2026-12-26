@@ -58,7 +58,7 @@ if defined SHOW_HELP (
 	echo   --help, -h                    show this help
 	echo.
 	echo Available suites:
-	echo   git-base, json
+	echo   git-base, html-preview, json
 	echo.
 	echo All other options are forwarded to the node.js test runner ^(see scripts\test.bat --help^).
 	echo Note: extra options are not forwarded to extension host suites ^(--suite mode^).
@@ -108,12 +108,12 @@ echo Storing log files into '%VSCODELOGSDIR%'.
 :: Validate --suite filter matches at least one known suite
 if defined SUITE_FILTER (
 	set "_any_match="
-	for %%s in (git-base json) do (
+	for %%s in (git-base html-preview json) do (
 		call :should_run_suite %%s && set "_any_match=1"
 	)
 	if not defined _any_match (
 		echo Error: no suites match filter '%SUITE_FILTER%'
-		echo Available suites: git-base json
+		echo Available suites: git-base html-preview json
 		goto :failed
 	)
 )
@@ -162,6 +162,17 @@ if %errorlevel% neq 0 exit /b %errorlevel%
 :skip_git_base
 
 :: Tests standalone (CommonJS)
+
+call :should_run_suite html-preview || goto skip_html_preview
+echo.
+echo ### HTML Preview tests
+if defined GREP_PATTERN (
+	call npm --prefix extensions\html-preview run test -- --grep "%GREP_PATTERN%"
+) else (
+	call npm --prefix extensions\html-preview run test
+)
+if %errorlevel% neq 0 goto :failed
+:skip_html_preview
 
 call :should_run_suite json || goto skip_json
 echo.

@@ -77,7 +77,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 # Known suite names (used for help text and validation)
-KNOWN_SUITES="git-base json"
+KNOWN_SUITES="git-base html-preview json"
 
 if $HELP; then
 	echo "Usage: $0 [options]"
@@ -234,6 +234,11 @@ kill_app
 fi
 
 # Tests standalone (CommonJS)
+
+if should_run_suite html-preview; then
+start_suite "HTML Preview tests"
+npm --prefix "$ROOT/extensions/html-preview" run test -- "${GREP_ARGS[@]}"
+fi
 
 if should_run_suite json; then
 start_suite "JSON tests"

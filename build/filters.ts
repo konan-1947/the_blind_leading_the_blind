@@ -141,6 +141,7 @@ export const indentationFilter = Object.freeze<string[]>([
 	'!extensions/markdown-language-features/media/*.js',
 	'!extensions/markdown-language-features/markdown-editor-out/*.js',
 	'!extensions/markdown-language-features/notebook-out/*.js',
+	'!extensions/html-preview/media/*.js',
 	'!extensions/simple-browser/media/*.js',
 ]);
 
