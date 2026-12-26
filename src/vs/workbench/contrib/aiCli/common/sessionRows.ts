@@ -46,6 +46,8 @@ export interface IPageSessionRow {
 	waitsFor?: string[];
 	/** Titles of its running sub sessions */
 	subSessions?: string[];
+	/** Of these, the ones waiting for the user */
+	subSessionsAsking?: string[];
 	/** Line 3: the pending files the session wrote */
 	files?: number;
 	fileList?: IPendingFileStats[];
@@ -134,7 +136,12 @@ function nestSubSessions(rows: IPageSessionRow[]): IPageSessionRow[] {
 		}
 		out.push(row);
 		const kids = children.get(row.key) ?? [];
-		row.subSessions = kids.filter(k => k.state === 'working' || k.state === 'needs').map(k => k.label.replace(/^\u21b3\s*/, ''));
+		const names = (of: IPageSessionRow[]) => of.map(k => k.label.replace(/^\u21b3\s*/, ''));
+		row.subSessions = names(kids.filter(k => k.state === 'working' || k.state === 'needs'));
+		const asking = names(kids.filter(k => k.state === 'needs'));
+		if (asking.length) {
+			row.subSessionsAsking = asking;
+		}
 		out.push(...kids);
 	}
 	return out;

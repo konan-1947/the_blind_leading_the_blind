@@ -33,7 +33,7 @@ export interface ClaudeUiSink {
 
 export interface ClaudeUiTabRequest {
 	/** `focus`: bring `tabId` to the front */
-	kind: 'new' | 'rename' | 'focus';
+	kind: 'new' | 'rename' | 'focus' | 'load';
 	tabId: string;
 	title?: string;
 	/** `new`: sent by the new tab as its first message */

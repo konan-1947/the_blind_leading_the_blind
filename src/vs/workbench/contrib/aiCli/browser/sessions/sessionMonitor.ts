@@ -539,6 +539,7 @@ export function toolLabel(name: string, input: unknown, where: Pick<ISessionTabs
 		case 'WebFetch': arg = str(i.url); break;
 		case 'WebSearch': arg = str(i.query); break;
 		case 'Agent': case 'Task': arg = str(i.description); break;
+		case 'mcp__tabs__message_sub_session': return firstLine(`Sub session(${str(i.to)})`).slice(0, 120);
 		case 'mcp__tabs__session_spawn': return firstLine(`Sub session(${str(i.title)})`).slice(0, 120);
 		default: arg = file ? baseName(file) : str(i.description);
 	}

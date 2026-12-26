@@ -112,6 +112,8 @@ export type SubSessionSpawner = (request: {
 	channelId: string;
 	title: string;
 	prompt: string;
+	/** It works in a git worktree of its own */
+	worktree?: boolean;
 	signal?: AbortSignal;
 }) => Promise<{ text: string; isError?: boolean }>;
 
@@ -123,6 +125,8 @@ export type SubSessionSpawner = (request: {
  */
 export interface SubSessionHost {
 	spawn: SubSessionSpawner;
+	/** Sends `text` to the open sub session titled `to`; resolves with its answer once that turn ends */
+	message(channelId: string, to: string, text: string, signal?: AbortSignal): Promise<{ text: string; isError?: boolean }>;
 	isSubSession(channelId: string): boolean;
 	/** Leaves `text` in the parent's mailbox (the parent is not started) */
 	sendToParent(channelId: string, text: string): string;
@@ -228,7 +232,9 @@ const PARENT_INSTRUCTIONS =
 	+ 'When the user asks for a sub session (also written sub-session, subsession, "sub session" in any '
 	+ 'language) or a separate tab / session for some work, start it with mcp__tabs__session_spawn - '
 	+ 'NEVER the Agent tool, whose subagents have no tab. Several session_spawn calls in one message run '
-	+ 'in parallel. Messages your sub sessions leave you are read with mcp__tabs__read_sub_sessions.';
+	+ 'in parallel; give each that changes files `worktree: true`, else they overwrite each other\'s work. To '
+	+ 'answer or redirect one that is open, use mcp__tabs__message_sub_session, not a new one. Messages your '
+	+ 'sub sessions leave you are read with mcp__tabs__read_sub_sessions.';
 const SUB_SESSION_INSTRUCTIONS =
 	'You are a sub session: another Claude UI tab (your parent) started you. To report to it without '
 	+ 'interrupting it, use mcp__tabs__send_to_parent; to make it act now, use mcp__tabs__call_parent. '
@@ -805,11 +811,12 @@ export class ClaudeSdkService implements IClaudeSdkService {
 			{
 				title: z.string().describe('Short tab title (3-6 words) saying what the sub session does'),
 				prompt: z.string().describe('The task, complete and self-contained: the sub session starts with no context'),
+				worktree: z.boolean().optional().describe('The sub session works in its own git worktree and commits there, on a branch you then merge. Set it when it changes files while you or other sub sessions work in this folder; needs a git repository, and does not see uncommitted changes'),
 			},
 			async (args, extra) => {
 				const signal = (extra as { signal?: AbortSignal } | undefined)?.signal;
 				try {
-					const result = await spawn({ channelId, title: args.title, prompt: args.prompt, signal });
+					const result = await spawn({ channelId, title: args.title, prompt: args.prompt, worktree: args.worktree, signal });
 					return { content: [{ type: 'text', text: result.text }], isError: result.isError };
 				} catch (error) {
 					return { content: [{ type: 'text', text: `Could not start the sub session: ${error instanceof Error ? error.message : String(error)}` }], isError: true };
@@ -819,10 +826,24 @@ export class ClaudeSdkService implements IClaudeSdkService {
 			// a whole sub session. The call itself changes nothing: the sub session asks for its own permissions.
 			{ annotations: { readOnlyHint: true } },
 		);
+		const messageTool = sdk.tool(
+			'message_sub_session',
+			'Send a message to a sub session you started and that is still open: an answer to what it asked, a '
+			+ 'correction, a further task. It keeps its conversation. Returns its answer when its turn ends.',
+			{
+				to: z.string().describe('Its title'),
+				text: z.string().describe('The message'),
+			},
+			async (args, extra) => {
+				const result = await host.message(channelId, args.to, args.text, (extra as { signal?: AbortSignal } | undefined)?.signal);
+				return { content: [{ type: 'text', text: result.text }], isError: result.isError };
+			},
+			{ annotations: { readOnlyHint: true } },
+		);
 		return sdk.createSdkMcpServer({
 			name: 'tabs', version: '1.0.0', alwaysLoad: true,
 			instructions: PARENT_INSTRUCTIONS,
-			tools: [spawnTool, readTool],
+			tools: [spawnTool, messageTool, readTool],
 		});
 	}
 

@@ -410,6 +410,9 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 			case 'focus':
 				this.reveal(request.tabId);
 				break;
+			case 'load':
+				void this.load(request.tabId);
+				break;
 		}
 	}
 
@@ -449,7 +452,8 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 		const chat = this.find(id);
 		const next = title.trim();
 		const attached = this.attached.get(id);
-		if (!chat || !next || (auto && chat.state.userTitle)) {
+		// A sub session was named by its parent, which knows it by that name
+		if (!chat || !next || (auto && (chat.state.userTitle || chat.state.parentId && chat.state.title))) {
 			if (attached) {
 				// A page that (re)loaded reports its own title: it gets the one kept
 				this.postTitle(attached);

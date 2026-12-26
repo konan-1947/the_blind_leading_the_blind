@@ -78,9 +78,10 @@ suite('AiCli work map widget', () => {
 		instantiation.stub(IStorageService, storage);
 		const host = mainWindow.document.createElement('div');
 		host.className = 'monaco-workbench';
-		// The view's CSS is not in effect in this test: without this rule the lines would push the tree they are drawn over
+		// The view's CSS is not in effect in this test: without these rules the lines would push the tree they are
+		// drawn over, and the mascot would make a card higher than the view
 		const style = mainWindow.document.createElement('style');
-		style.textContent = '.wm-lines { position: absolute; }';
+		style.textContent = '.wm-lines { position: absolute; } .ss-icon svg { width: 20px; height: 20px; }';
 		host.append(style);
 		mainWindow.document.body.append(host);
 		store.add(toDisposable(() => host.remove()));

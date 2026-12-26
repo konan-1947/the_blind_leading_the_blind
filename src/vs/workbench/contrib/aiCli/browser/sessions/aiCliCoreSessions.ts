@@ -12,7 +12,7 @@ import { ITerminalEditorService, ITerminalService } from '../../../terminal/brow
 import { AiCliClaudeTerminals, terminalSessionKey } from './claudeTerminals.js';
 import { AiCliTabLinks } from './tabLinks.js';
 import { ILabelService } from '../../../../../platform/label/common/label.js';
-import { INotificationService } from '../../../../../platform/notification/common/notification.js';
+import { INotificationHandle, INotificationService, Severity } from '../../../../../platform/notification/common/notification.js';
 import { ILogService } from '../../../../../platform/log/common/log.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
@@ -79,6 +79,8 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 
 	readonly monitor: AiCliSessionMonitor;
 	private readonly links: AiCliTabLinks;
+	/** The notifications of sub sessions that ask, by their chat */
+	private readonly asking = new Map<string, INotificationHandle>();
 	readonly onDidChange: Event<void>;
 	private readonly hostListener = this._register(new MutableDisposable());
 	private readonly terminals: AiCliClaudeTerminals;
@@ -152,6 +154,7 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 			Event.map(terminalService.onDidDisposeInstance, () => undefined),
 		);
 		this._register(this.monitor.onDidChange(() => this.diffService.setSessions(this.monitor.sessionStates(), 'core')));
+		this._register(this.monitor.onDidChange(() => this.announceAsking(notificationService)));
 		// A terminal's session is named after its title
 		this._register(terminalService.onAnyInstanceTitleChange(() => this.diffService.setSessions(this.monitor.sessionStates(), 'core')));
 		this._register(this.monitor.onSeen(({ key, at }) => {
@@ -271,6 +274,26 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 			void terminal.rename(title);
 		} else {
 			this.claudeChats.rename(key, title);
+		}
+	}
+
+	/** A sub session in the background that asks something holds up its parent: the user is told, once per question */
+	private announceAsking(notificationService: INotificationService): void {
+		const asking = this.monitor.rows().filter(row => row.state === 'needs' && row.parentKey);
+		for (const [key, notification] of [...this.asking]) {
+			if (!asking.some(row => row.key === key)) {
+				this.asking.delete(key);
+				notification.close();
+			}
+		}
+		for (const row of asking) {
+			if (!this.asking.has(row.key) && row.key !== this.activeKey) {
+				this.asking.set(row.key, notificationService.prompt(
+					Severity.Info,
+					localize('aiCli.subAsks', "Sub session \"{0}\" is waiting for your answer.", row.label.replace(/^\u21b3\s*/, '')),
+					[{ label: localize('aiCli.subAsks.show', "Show"), run: () => this.reveal(row.key) }],
+				));
+			}
 		}
 	}
 

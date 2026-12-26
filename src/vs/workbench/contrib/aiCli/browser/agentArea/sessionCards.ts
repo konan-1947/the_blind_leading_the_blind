@@ -382,6 +382,10 @@ export class SessionCards extends Disposable {
 		if (!row.activity) {
 			return;
 		}
+		if (row.state === 'working' && row.subSessionsAsking?.length) {
+			parent.append(localize('aiCli.sessions.subAsks', "\"{0}\" is waiting for your answer", row.subSessionsAsking[0]));
+			return;
+		}
 		const subs = row.subSessions?.length ?? 0;
 		if (row.state === 'working' && subs && row.activity.startsWith('Sub session(')) {
 			parent.append(subs === 1 ? localize('aiCli.sessions.waitingOneSub', "Waiting for 1 sub session") : localize('aiCli.sessions.waitingSubs', "Waiting for {0} sub sessions", subs));
