@@ -815,6 +815,9 @@ export class ClaudeSdkService implements IClaudeSdkService {
 					return { content: [{ type: 'text', text: `Could not start the sub session: ${error instanceof Error ? error.message : String(error)}` }], isError: true };
 				}
 			},
+			// The CLI runs only tools marked read-only side by side; the others wait for each other, here for
+			// a whole sub session. The call itself changes nothing: the sub session asks for its own permissions.
+			{ annotations: { readOnlyHint: true } },
 		);
 		return sdk.createSdkMcpServer({
 			name: 'tabs', version: '1.0.0', alwaysLoad: true,
