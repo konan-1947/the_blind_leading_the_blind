@@ -81,6 +81,17 @@ suite('AiCli work map model', () => {
 		assert.strictEqual(new WorkMapSessions(tidied, id => id).home('a', () => 1), 'a4');
 	});
 
+	test('a sub session is under the session that started it', () => {
+		const goals = [goal('root', undefined, 'doing'), goal('x', 'root', 'todo', [1]), goal('y', 'root', 'todo', [2])];
+		const map = { goals, journal: [line(1, 'parent'), line(2, 'kid2')] };
+		const cards = (open: string[], parents: [string, string][]) => workMapRows(workMapTree(map)!, folding(), new WorkMapSessions(map, id => id), card => open.includes(card), NOW, new Map(parents))
+			.flatMap(row => row.type === 'goal' && row.cards.length ? [[row.key, row.cards.join(), row.elsewhere.map(link => `${link.card}@${link.row}`).join()]] : []);
+		// "kid" worked on no goal yet; "kid2" on another one, from which a line goes to its card
+		assert.deepStrictEqual(cards(['parent', 'kid', 'kid2'], [['kid', 'parent'], ['kid2', 'parent']]), [['x', 'parent,kid,kid2', ''], ['y', 'kid2', 'kid2@x']]);
+		// The parent is at no goal: each as any session
+		assert.deepStrictEqual(cards(['other', 'kid', 'kid2'], [['kid', 'other'], ['kid2', 'other']]), [['x', 'parent', ''], ['y', 'kid2', '']]);
+	});
+
 	test('a line that ends at a card is nearer to the cards than one that only passes', () => {
 		const passing = { y: 10, top: 10, bottom: 500 }, ending = { y: 200, top: 50, bottom: 200 }, apart = { y: 900, top: 600, bottom: 900 };
 		assert.deepStrictEqual(linkLanes([passing, ending, apart], 3), [1, 0, 0]);

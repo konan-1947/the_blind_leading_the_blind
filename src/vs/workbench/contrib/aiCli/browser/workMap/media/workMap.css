@@ -207,6 +207,7 @@
 .monaco-workbench .aicli-work-map .wm-cards { flex: none; width: var(--wm-cards); min-width: 0; padding: 0 10px 0 24px; }
 .monaco-workbench .aicli-work-map .wm-cards .ss-row { margin: 3px 0; }
 .monaco-workbench .aicli-work-map .wm-cards .ss-row + .ss-row { margin-top: 6px; }
+.monaco-workbench .aicli-work-map .wm-cards .ss-row.child { margin-left: 22px; }
 .monaco-workbench .aicli-work-map .wm-more { display: flex; align-items: center; height: 20px; padding-left: 4px; }
 /* Alone beside a row whose card is elsewhere: at the row's height */
 .monaco-workbench .aicli-work-map:not(.narrow) .wm-more:only-child { margin-top: 12px; }

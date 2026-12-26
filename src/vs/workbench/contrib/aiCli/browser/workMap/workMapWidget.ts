@@ -518,7 +518,8 @@ export class WorkMapWidget extends Disposable {
 				}
 			});
 			if (showTree) {
-				this.rows = workMapRows(this.node, this.folding(), sessions, card => openKeys.has(card), Date.now());
+				this.rows = workMapRows(this.node, this.folding(), sessions, card => openKeys.has(card), Date.now(),
+					new Map(open.flatMap(row => row.parentKey && openKeys.has(row.parentKey) ? [[row.key, row.parentKey]] : [])));
 			}
 		}
 
@@ -635,11 +636,15 @@ export class WorkMapWidget extends Disposable {
 				head.focus();
 			}
 		}
-		// Sub sessions under their parents, when both are in the list
-		const keys = new Set(rows.map(row => row.key));
-		const nested = rows.map(row => row.parentKey && !keys.has(row.parentKey) ? { ...row, parentKey: undefined } : row);
+		const nested = this.nested(rows);
 		place(element, [...title === undefined ? [] : [element.firstElementChild!], ...folded ? [] : rows.map((row, i) => this.card(row.key, `list:${id}`, childOf(nested, i)))]);
 		return [element];
+	}
+
+	/** Sub sessions are drawn under their parents only when both are among the cards */
+	private nested(rows: readonly IPageSessionRow[]): IPageSessionRow[] {
+		const keys = new Set(rows.map(row => row.key));
+		return rows.map(row => row.parentKey && !keys.has(row.parentKey) ? { ...row, parentKey: undefined } : row);
 	}
 
 	/** The card of a session at a place; the one drawn before when nothing changed on it */
@@ -717,7 +722,9 @@ export class WorkMapWidget extends Disposable {
 			this.buildRow(row, entry, isExpanded);
 		}
 		if (hasCards(row) && entry.cards) {
-			const beside = this.columns === 'both' ? ownCards(row).map(card => this.card(card, row.key)) : [];
+			const own = ownCards(row);
+			const nested = this.nested(own.map(card => this.cardRows.get(card)!));
+			const beside = this.columns === 'both' ? own.map((card, i) => this.card(card, row.key, childOf(nested, i))) : [];
 			const more = entry.cards.getElementsByClassName('wm-more')[0];
 			place(entry.cards, [...beside, ...more ? [more] : []]);
 		}
@@ -940,9 +947,9 @@ export class WorkMapWidget extends Disposable {
 		this.tree.prepend(lines);
 	}
 
-	/** From a row, and those below that share its card, to its cards */
+	/** From a row, and those below that share its card, to its cards; a sub session's hangs on its parent's card */
 	private connector(row: CardRow, middle: Map<string, { y: number; lineX: number | undefined }>, base: DOMRect, links: readonly ILink[]): SVGElement | undefined {
-		const cards = [...this.drawnRows.get(row.key)?.cards?.children ?? []].filter(card => !card.classList.contains('wm-more')).map(card => card.getBoundingClientRect());
+		const cards = [...this.drawnRows.get(row.key)?.cards?.children ?? []].filter(card => !card.classList.contains('wm-more') && !card.classList.contains('child')).map(card => card.getBoundingClientRect());
 		const from = middle.get(row.key);
 		if (!cards.length || from?.lineX === undefined) {
 			return undefined;

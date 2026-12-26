@@ -126,6 +126,15 @@ suite('AiCli work map widget', () => {
 		assert.strictEqual(t.calls.at(-1), 'command aiCli.claudeUi.new');
 	});
 
+	test('a sub session that worked on no goal yet is under its parent on the tree, not below it', () => {
+		const t = setup({ rows: [row('chat-1'), row('new'), row('sub', { parentKey: 'chat-1' }), row('sub-new', { parentKey: 'new' })] });
+		t.click(t.all('[data-level="all"]')[0]);
+		const cards = [...t.mapRow('one').querySelectorAll<HTMLElement>('.ss-row')];
+		assert.deepStrictEqual(cards.map(el => [el.dataset.key, el.classList.contains('child'), el.classList.contains('last')]), [['chat-1', false, false], ['sub', true, true]]);
+		assert.deepStrictEqual(t.listed('loose'), ['new', 'sub-new']);
+		assert.ok(t.card('sub-new').classList.contains('child'));
+	});
+
 	test('a conversation open in two tabs has one card, on its goal', () => {
 		const rows = [row('copy'), row('chat-1'), row('new')];
 		const conversationOf = (key: string) => key === 'new' ? undefined : 's1';
