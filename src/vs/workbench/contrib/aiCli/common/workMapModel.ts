@@ -95,8 +95,6 @@ export interface IWorkMapGoalRow extends IRowBase, IWorkMapCardSlot {
 export interface IWorkMapApproachRow extends IRowBase, IWorkMapCardSlot {
 	readonly type: 'approach';
 	readonly approach: IWorkMapApproach;
-	/** 1-based, in the order they were tried */
-	readonly number: number;
 }
 
 export type WorkMapRow = IWorkMapGoalRow | IWorkMapApproachRow
@@ -290,16 +288,15 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 	};
 
 	const addApproaches = (goal: IWorkMapGoal, depth: number) => {
-		const numbered = goal.approaches.map((approach, i) => ({ approach, number: i + 1 }));
-		const past = numbered.filter(a => isPastApproach(a.approach));
+		const past = goal.approaches.filter(isPastApproach);
 		const hidden = past.length > MAX_PAST_APPROACHES ? past.length - 2 : 0;
 		const open = folding.dropped.has(goal.id);
 		if (hidden) {
 			rows.push({ type: 'dropped', key: `${goal.id}/*dropped`, depth, parent: goal.id, goal: goal.id, count: hidden, open });
 		}
-		for (const { approach, number } of [...open ? past : past.slice(hidden), ...numbered.filter(a => !isPastApproach(a.approach))]) {
+		for (const approach of [...open ? past : past.slice(hidden), ...goal.approaches.filter(a => !isPastApproach(a))]) {
 			const key = `${goal.id}/${approach.id}`;
-			rows.push({ type: 'approach', key, depth, parent: goal.id, approach, number, ...slot(sessions.of(approach.lines).slice(0, 1)) });
+			rows.push({ type: 'approach', key, depth, parent: goal.id, approach, ...slot(sessions.of(approach.lines).slice(0, 1)) });
 			if (folding.expanded === key) {
 				rows.push({ type: 'approachText', key: `${key}#text`, depth, parent: undefined, approach });
 			}

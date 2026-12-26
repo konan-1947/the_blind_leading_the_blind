@@ -7,131 +7,128 @@ import { localize } from '../../../../../nls.js';
 import { IWorkMapApproach, WorkMapApproachStatus, WorkMapStatus } from '../../../../../platform/aiCli/common/workMap.js';
 import { IWorkMapCounts, IWorkMapNode, WorkMapColumns, WorkMapDays, WorkMapLevel } from '../../common/workMapModel.js';
 
-/** Every text of the work map view, in one place so that the wording is easy to change */
+/**
+ * Every text of the work map view, in one place so that the wording is easy to change. One word per idea:
+ * "nhu cầu" (need) and "phương án" (solution option) are BABOK's, the states of a phương án
+ * (đề xuất, đã chọn, đã loại, đã thay thế) and "vì" are those of MADR decision records.
+ */
 
 export const STATUS_WORD: Record<WorkMapStatus, string> = {
-	needs_user: localize('aiCli.workMap.needsUser', "Needs your decision"),
-	doing: localize('aiCli.workMap.doing', "In progress"),
-	unchecked: localize('aiCli.workMap.unchecked', "Agent says done, not checked by you"),
-	todo: localize('aiCli.workMap.todo', "Not started"),
-	merged: localize('aiCli.workMap.merged', "Merged"),
-	confirmed: localize('aiCli.workMap.confirmed', "Confirmed by you"),
-	dropped: localize('aiCli.workMap.dropped', "Dropped"),
-	unknown: localize('aiCli.workMap.unknown', "Unclassified"),
+	needs_user: localize('aiCli.workMap.needsUser', "Chờ bạn quyết"),
+	doing: localize('aiCli.workMap.doing', "Đang làm"),
+	unchecked: localize('aiCli.workMap.unchecked', "Agent báo xong, bạn chưa kiểm"),
+	todo: localize('aiCli.workMap.todo', "Chưa làm"),
+	merged: localize('aiCli.workMap.merged', "Đã có trong bản chính"),
+	confirmed: localize('aiCli.workMap.confirmed', "Bạn đã xác nhận"),
+	dropped: localize('aiCli.workMap.dropped', "Đã đóng, không làm"),
+	unknown: localize('aiCli.workMap.unknown', "Chưa phân loại"),
 };
 
 export const APPROACH_WORD: Record<WorkMapApproachStatus, string> = {
-	chosen: localize('aiCli.workMap.chosen', "Chosen"),
-	rejected: localize('aiCli.workMap.rejected', "Rejected by you"),
-	agent_dropped: localize('aiCli.workMap.agentDropped', "Dropped by the agent, not decided by you"),
-	replaced: localize('aiCli.workMap.replaced', "Was chosen, now replaced"),
-	trying: localize('aiCli.workMap.trying', "Being tried"),
-	idea: localize('aiCli.workMap.idea', "Not tried yet"),
+	chosen: localize('aiCli.workMap.chosen', "Đã chọn"),
+	rejected: localize('aiCli.workMap.rejected', "Đã loại"),
+	agent_dropped: localize('aiCli.workMap.agentDropped', "Agent tự bỏ, bạn chưa quyết"),
+	replaced: localize('aiCli.workMap.replaced', "Đã thay thế"),
+	trying: localize('aiCli.workMap.trying', "Đang thử"),
+	idea: localize('aiCli.workMap.idea', "Đề xuất"),
 };
 
 export const LEVELS: readonly { readonly level: WorkMapLevel; readonly label: string; readonly title: string }[] = [
-	{ level: 'goals', label: localize('aiCli.workMap.levelGoals', "Goals"), title: localize('aiCli.workMap.levelGoalsTitle', "Show only the main goals") },
-	{ level: 'open', label: localize('aiCli.workMap.levelOpen', "Unfinished"), title: localize('aiCli.workMap.levelOpenTitle', "Show only unfinished work; finished work is under “All”") },
-	{ level: 'all', label: localize('aiCli.workMap.levelAll', "All"), title: localize('aiCli.workMap.levelAllTitle', "Show all work and every approach tried") },
+	{ level: 'goals', label: localize('aiCli.workMap.levelGoals', "Nhu cầu chính"), title: localize('aiCli.workMap.levelGoalsTitle', "Chỉ hiện các nhu cầu chính") },
+	{ level: 'open', label: localize('aiCli.workMap.levelOpen', "Chưa xong"), title: localize('aiCli.workMap.levelOpenTitle', "Chỉ hiện việc chưa xong; việc đã xong nằm ở “Tất cả”") },
+	{ level: 'all', label: localize('aiCli.workMap.levelAll', "Tất cả"), title: localize('aiCli.workMap.levelAllTitle', "Hiện mọi nhu cầu và mọi phương án đã xét") },
 ];
 
 export const COLUMN_LABEL: Record<Exclude<WorkMapColumns, 'both'>, string> = {
-	goals: localize('aiCli.workMap.goals', "Work"),
-	sessions: localize('aiCli.workMap.sessions', "Sessions"),
+	goals: localize('aiCli.workMap.goals', "Nhu cầu"),
+	sessions: localize('aiCli.workMap.sessions', "Phiên chat"),
 };
 
 export function columnTitle(column: Exclude<WorkMapColumns, 'both'>, columns: WorkMapColumns): string {
-	return columns === column ? localize('aiCli.workMap.lastColumn', "At least one column has to stay visible")
-		: columns === 'both' ? localize('aiCli.workMap.hideColumn', "Hide the {0} column", COLUMN_LABEL[column])
-			: localize('aiCli.workMap.showColumn', "Show the {0} column", COLUMN_LABEL[column]);
+	return columns === column ? localize('aiCli.workMap.lastColumn', "Phải giữ lại ít nhất một cột")
+		: columns === 'both' ? localize('aiCli.workMap.hideColumn', "Ẩn cột {0}", COLUMN_LABEL[column])
+			: localize('aiCli.workMap.showColumn', "Hiện cột {0}", COLUMN_LABEL[column]);
 }
 
 export const TEXT = {
-	title: localize('aiCli.workMap.title', "Project Progress"),
-	more: localize('aiCli.workMap.more', "Filter by date, expand all approaches, legend"),
-	newSession: localize('aiCli.workMap.newSession', "+ New session"),
-	newSessionTitle: localize('aiCli.workMap.newSessionTitle', "Open a new Claude session"),
-	finishedWithin: localize('aiCli.workMap.finishedWithin', "Finished within"),
-	allApproaches: localize('aiCli.workMap.allApproaches', "Expand all approaches"),
-	legend: localize('aiCli.workMap.legend', "Legend"),
-	untitled: localize('aiCli.workMap.untitled', "(untitled)"),
-	unsorted: localize('aiCli.workMap.unsorted', "Unsorted"),
-	notOnTree: localize('aiCli.workMap.notOnTree', "Open chats with no work on the tree yet"),
-	otherChats: localize('aiCli.workMap.otherChats', "Other chats"),
-	otherChatsTitle: localize('aiCli.workMap.otherChatsTitle', "Closed chats that no work on the tree mentions"),
-	chatAbove: localize('aiCli.workMap.chatAbove', "↑ Current chat"),
-	chatBelow: localize('aiCli.workMap.chatBelow', "↓ Current chat"),
-	chatOutOfSight: localize('aiCli.workMap.chatOutOfSight', "Scroll to the chat you are viewing"),
-	openSessions: localize('aiCli.workMap.openSessions', "Open"),
-	closedRecently: localize('aiCli.workMap.closedRecently', "Closed, last 7 days"),
-	closedBefore: localize('aiCli.workMap.closedBefore', "Closed, older"),
-	noSessions: localize('aiCli.workMap.noSessions', "No sessions yet. Click “+ New session” to start."),
-	noFolder: localize('aiCli.workMap.noFolder', "No folder is open. Open your project folder to see its progress tree here."),
-	loading: localize('aiCli.workMap.loading', "Reading the progress tree…"),
-	notRead: localize('aiCli.workMap.notRead', "The progress tree could not be read. The app will try again when something changes. Sessions still work as usual."),
-	noMap: localize('aiCli.workMap.noMap', "No progress tree yet. Just work with Claude as usual: the agent records the work and its results here, you do not have to enter anything."),
-	allFinished: localize('aiCli.workMap.allFinished', "Nothing is unfinished. Click “All” to see the finished work."),
-	fold: localize('aiCli.workMap.fold', "Collapse branch"),
-	unfold: localize('aiCli.workMap.unfold', "Expand branch"),
-	lessSessions: localize('aiCli.workMap.lessSessions', "▴ show less"),
-	openSession: localize('aiCli.workMap.openSession', "● open"),
-	shownSession: localize('aiCli.workMap.shownSession', "◀ viewing"),
-	cannotOpen: localize('aiCli.workMap.cardCannotOpen', "Cannot be reopened here: the chat was deleted, or it belongs to another folder (worktree)."),
+	title: localize('aiCli.workMap.title', "Tiến độ dự án"),
+	more: localize('aiCli.workMap.more', "Lọc theo ngày, mở mọi phương án, chú thích"),
+	newSession: localize('aiCli.workMap.newSession', "+ Phiên mới"),
+	newSessionTitle: localize('aiCli.workMap.newSessionTitle', "Mở một phiên chat Claude mới"),
+	finishedWithin: localize('aiCli.workMap.finishedWithin', "Xong trong vòng"),
+	allApproaches: localize('aiCli.workMap.allApproaches', "Mở mọi phương án"),
+	legend: localize('aiCli.workMap.legend', "Chú thích"),
+	untitled: localize('aiCli.workMap.untitled', "(chưa có tên)"),
+	unsorted: localize('aiCli.workMap.unsorted', "Chưa phân loại"),
+	notOnTree: localize('aiCli.workMap.notOnTree', "Phiên đang mở, chưa có việc nào trên cây"),
+	otherChats: localize('aiCli.workMap.otherChats', "Phiên khác"),
+	otherChatsTitle: localize('aiCli.workMap.otherChatsTitle', "Phiên đã đóng, không việc nào trên cây nhắc tới"),
+	chatAbove: localize('aiCli.workMap.chatAbove', "↑ Phiên đang xem"),
+	chatBelow: localize('aiCli.workMap.chatBelow', "↓ Phiên đang xem"),
+	chatOutOfSight: localize('aiCli.workMap.chatOutOfSight', "Cuộn tới phiên bạn đang xem"),
+	openSessions: localize('aiCli.workMap.openSessions', "Đang mở"),
+	closedRecently: localize('aiCli.workMap.closedRecently', "Đã đóng, 7 ngày qua"),
+	closedBefore: localize('aiCli.workMap.closedBefore', "Đã đóng, cũ hơn"),
+	noSessions: localize('aiCli.workMap.noSessions', "Chưa có phiên nào. Bấm “+ Phiên mới” để bắt đầu."),
+	noFolder: localize('aiCli.workMap.noFolder', "Chưa mở thư mục nào. Mở thư mục dự án để xem cây tiến độ ở đây."),
+	loading: localize('aiCli.workMap.loading', "Đang đọc cây tiến độ…"),
+	notRead: localize('aiCli.workMap.notRead', "Không đọc được cây tiến độ. App sẽ thử lại khi có thay đổi. Các phiên chat vẫn dùng bình thường."),
+	noMap: localize('aiCli.workMap.noMap', "Chưa có cây tiến độ. Cứ làm việc với Claude như thường: agent tự ghi việc và kết quả vào đây, bạn không phải nhập gì."),
+	allFinished: localize('aiCli.workMap.allFinished', "Không còn việc dở dang. Bấm “Tất cả” để xem việc đã xong."),
+	fold: localize('aiCli.workMap.fold', "Thu nhánh"),
+	unfold: localize('aiCli.workMap.unfold', "Mở nhánh"),
+	lessSessions: localize('aiCli.workMap.lessSessions', "▴ thu gọn"),
+	openSession: localize('aiCli.workMap.openSession', "● đang mở"),
+	shownSession: localize('aiCli.workMap.shownSession', "◀ đang xem"),
+	cannotOpen: localize('aiCli.workMap.cardCannotOpen', "Không mở lại được ở đây: phiên đã bị xoá, hoặc thuộc thư mục khác (worktree)."),
 };
 
-export const days = (count: WorkMapDays) => count ? localize('aiCli.workMap.days', "{0} days", count) : localize('aiCli.workMap.allDays', "All");
-export const finishedGoals = (count: number) => localize('aiCli.workMap.finishedGoals', "Finished epics ({0})", count);
-export const finishedCount = (count: number, open: boolean) => open ? localize('aiCli.workMap.hideFinished', "Hide finished ({0})", count) : localize('aiCli.workMap.finished', "{0} finished", count);
-export const droppedCount = (count: number, open: boolean) => open ? localize('aiCli.workMap.hideDropped', "Hide dropped approaches") : localize('aiCli.workMap.droppedBefore', "Dropped approaches ({0})", count);
-export const moreSessions = (count: number) => localize('aiCli.workMap.moreSessions', "▾ {0} more", count);
-export const sessionCount = (count: number) => count === 1 ? localize('aiCli.workMap.oneSession', "1 session") : localize('aiCli.workMap.sessionCount', "{0} sessions", count);
-export const openMainSession = (name: string) => localize('aiCli.workMap.openMainSession', "Open the main session of this work: {0}", name);
+export const days = (count: WorkMapDays) => count ? localize('aiCli.workMap.days', "{0} ngày", count) : localize('aiCli.workMap.allDays', "Tất cả");
+export const finishedGoals = (count: number) => localize('aiCli.workMap.finishedGoals', "Nhu cầu đã xong ({0})", count);
+export const finishedCount = (count: number, open: boolean) => open ? localize('aiCli.workMap.hideFinished', "Ẩn việc đã xong ({0})", count) : localize('aiCli.workMap.finished', "{0} việc đã xong", count);
+export const droppedCount = (count: number, open: boolean) => open ? localize('aiCli.workMap.hideDropped', "Ẩn phương án đã loại") : localize('aiCli.workMap.droppedBefore', "Phương án đã loại ({0})", count);
+export const moreSessions = (count: number) => localize('aiCli.workMap.moreSessions', "▾ thêm {0}", count);
+export const sessionCount = (count: number) => localize('aiCli.workMap.sessionCount', "{0} phiên", count);
+export const openMainSession = (name: string) => localize('aiCli.workMap.openMainSession', "Mở phiên chính của việc này: {0}", name);
 export const groupTitle = (title: string, count: number) => `${title} (${count})`;
-export const approachNumber = (number: number) => localize('aiCli.workMap.approachNumber', "Approach {0}", number);
-export const approachLegend = (status: WorkMapApproachStatus) => localize('aiCli.workMap.approachLegend', "Approach: {0}", APPROACH_WORD[status]);
+export const approachName = (approach: IWorkMapApproach) => `${APPROACH_WORD[approach.status]}: ${approach.title}`;
+export const approachLegend = (status: WorkMapApproachStatus) => localize('aiCli.workMap.approachLegend', "Phương án: {0}", APPROACH_WORD[status]);
 export const approachesTitle = (open: boolean, approaches: readonly IWorkMapApproach[]) =>
-	[open ? localize('aiCli.workMap.closeApproaches', "Collapse approaches") : localize('aiCli.workMap.openApproaches', "Expand approaches"), ...approaches.map(a => `${APPROACH_WORD[a.status]}: ${a.title}`)].join('\n');
+	[open ? localize('aiCli.workMap.closeApproaches', "Thu các phương án") : localize('aiCli.workMap.openApproaches', "Mở các phương án"), ...approaches.map(approachName)].join('\n');
 
-export const doneOf = (counts: IWorkMapCounts) => localize('aiCli.workMap.doneOf', "{0}/{1} done", counts.done, counts.total);
+export const doneOf = (counts: IWorkMapCounts) => localize('aiCli.workMap.doneOf', "xong {0}/{1}", counts.done, counts.total);
 export function countsTitle(counts: IWorkMapCounts): string {
 	return [
-		localize('aiCli.workMap.countsDone', "{0} of {1} done", counts.done, counts.total),
-		...counts.needsUser ? [localize('aiCli.workMap.countsNeedsUser', "{0} waiting for your decision", counts.needsUser)] : [],
-		...counts.open ? [localize('aiCli.workMap.countsOpen', "has an open session")] : [],
+		localize('aiCli.workMap.countsDone', "xong {0} trên {1} việc", counts.done, counts.total),
+		...counts.needsUser ? [localize('aiCli.workMap.countsNeedsUser', "{0} việc chờ bạn quyết", counts.needsUser)] : [],
+		...counts.open ? [localize('aiCli.workMap.countsOpen', "có phiên đang mở")] : [],
 	].join(', ');
 }
 
-/** The line below a goal's title: "chosen: …" */
-export function approachInShort(approach: IWorkMapApproach): string {
-	const word = approach.status === 'chosen' ? localize('aiCli.workMap.chosenShort', "chosen") : approach.status === 'trying' ? localize('aiCli.workMap.tryingShort', "trying") : APPROACH_WORD[approach.status];
-	return `${word}: ${approach.title}`;
+/** The line below a goal's title: how it is now. The approach is told only where there is no note, and never as if a closed goal were still being worked on. */
+export function goalNow(node: IWorkMapNode, approach: IWorkMapApproach | undefined): string {
+	const { note } = node.goal;
+	return `${STATUS_WORD[node.status]}${note ? `. ${note}` : approach && node.status !== 'dropped' ? `. ${approachName(approach)}` : ''}`;
 }
 
 /** Why the approach stands where it does; `nameOf` names what replaced it */
 export function approachReason(approach: IWorkMapApproach, nameOf: (goalOrApproach: string) => string | undefined): string {
 	const by = approach.replacedBy && nameOf(approach.replacedBy);
-	return `${by ? localize('aiCli.workMap.replacedBy', "replaced by “{0}”. ", by) : ''}${approach.reason}`;
+	return `${by ? localize('aiCli.workMap.replacedBy', "Thay bằng “{0}”. ", by) : ''}${approach.reason ? localize('aiCli.workMap.why', "Vì: {0}", approach.reason) : ''}`.trim();
 }
-
-function approachLines(approach: IWorkMapApproach, reason: string): string[] {
-	return [
-		`${APPROACH_WORD[approach.status]}.${reason ? ` ${localize('aiCli.workMap.why', "Why: {0}", withStop(reason))}` : ''}`,
-		...approach.quote ? [localize('aiCli.workMap.youSaid', "You said: “{0}”", approach.quote)] : [],
-	];
-}
-
-const withStop = (text: string) => /[.!?…]$/.test(text) ? text : `${text}.`;
 
 /** The open text of a goal, below its title */
 export function goalText(node: IWorkMapNode, approach: IWorkMapApproach | undefined, reason: string): string {
-	const note = node.goal.note;
-	const lines = approach ? approachLines(approach, reason) : [];
+	const { note } = node.goal;
 	return [
 		`${STATUS_WORD[node.status]}.${note ? ` ${note}` : ''}`,
-		...approach ? [localize('aiCli.workMap.approachIs', "Approach “{0}”: {1}", approach.title, lines[0]), ...lines.slice(1)] : [],
-	].join('\n');
+		...approach ? [approachName(approach), approachText(approach, reason)] : [],
+	].filter(line => line).join('\n');
 }
 
 export function approachText(approach: IWorkMapApproach, reason: string): string {
-	return approachLines(approach, reason).join('\n');
+	return [
+		...reason ? [reason] : [],
+		...approach.quote ? [localize('aiCli.workMap.youSaid', "Bạn nói: “{0}”", approach.quote)] : [],
+	].join('\n');
 }

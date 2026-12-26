@@ -23,7 +23,7 @@ export type WorkMapApproachStatus = typeof WORK_MAP_APPROACH_STATUSES[number];
 export const WORK_MAP_OUTCOMES = ['done', 'agent_says_done', 'unfinished', 'waiting_user', 'dropped'] as const;
 export type WorkMapOutcome = typeof WORK_MAP_OUTCOMES[number];
 
-export const WORK_MAP_OPS = ['add', 'attach', 'status', 'note', 'approach'] as const;
+export const WORK_MAP_OPS = ['add', 'attach', 'status', 'note', 'approach', 'reword'] as const;
 export type WorkMapOpKind = typeof WORK_MAP_OPS[number];
 
 /** The root goal (the project) and the place for work that fits no goal yet: always there. */
@@ -31,7 +31,7 @@ export const WORK_MAP_ROOT = 'root';
 export const WORK_MAP_UNSORTED = 'unsorted';
 
 export const WORK_MAP_NOTE_MAX_CHARS = 220;
-export const WORK_MAP_TITLE_MAX_WORDS = 8;
+export const WORK_MAP_TITLE_MAX_WORDS = 14;
 /** Levels of goals under the root */
 export const WORK_MAP_MAX_DEPTH = 3;
 
@@ -63,7 +63,7 @@ export interface IWorkMapOp {
 	readonly id: string;
 	/** add: the parent goal */
 	readonly parent?: string;
-	/** add: the goal's title; approach: the approach's name */
+	/** add: the goal's title; approach: the approach's name; reword: the new wording of either */
 	readonly title?: string;
 	readonly status?: WorkMapStatus;
 	readonly note?: string;

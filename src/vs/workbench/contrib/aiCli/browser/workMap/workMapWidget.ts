@@ -708,8 +708,8 @@ export class WorkMapWidget extends Disposable {
 		}
 		// The goal's sub tree and texts not shown in the row are left out by naming what is
 		const slot = hasCards(row) ? { main: row.cards[0], name: this.cardName(row.cards[0]), count: row.more + row.cards.length, open: this.isOpenCard(row.cards[0]), current: row.cards.length > 0 && this.isShown(row.cards[0]), shared: !!row.sharedWith, more: row.more, moreOpen: row.moreOpen, own: ownCards(row).map(card => this.isOpenCard(card)) } : undefined;
-		const shown = row.type === 'goal' ? [row.node.goal.title, row.node.status, row.node.finished, row.node.kids.length > 0, row.folded, row.approaches, row.approachesOpen, row.approach, row.counts]
-			: row.type === 'approach' ? [row.approach, row.number, this.reasonOf(row.approach)] : [row.count, row.open];
+		const shown = row.type === 'goal' ? [row.node.goal.title, row.node.status, row.node.finished, row.node.kids.length > 0, row.folded, row.node.goal.note, row.approaches, row.approachesOpen, row.approach, row.counts]
+			: row.type === 'approach' ? [row.approach, this.reasonOf(row.approach)] : [row.count, row.open];
 		const isExpanded = this.expanded === row.key;
 		const drawn = JSON.stringify([row.type, row.depth, shown, slot, isExpanded, this.columns, this.narrow]);
 		if (entry.drawn !== drawn) {
@@ -739,6 +739,7 @@ export class WorkMapWidget extends Disposable {
 		return active !== undefined && (active === card || active === this.cardRows.get(card)?.tabId);
 	}
 
+	/** The least: a title that wraps makes its row higher */
 	private rowHeight(row: WorkMapRow): number {
 		if (!hasCards(row)) {
 			return row.type === 'finishedGoals' ? NO_CARD_HEIGHT : SMALL_ROW_HEIGHT;
@@ -753,7 +754,7 @@ export class WorkMapWidget extends Disposable {
 
 	private buildRow(row: WorkMapRow, entry: IDrawnRow, isExpanded: boolean): void {
 		const { element } = entry;
-		const name = dom.$('.wm-name', { style: `height:${this.rowHeight(row)}px;padding-left:${markX(row.depth) - MARK_RADIUS}px` });
+		const name = dom.$('.wm-name', { style: `min-height:${this.rowHeight(row)}px;padding-left:${markX(row.depth) - MARK_RADIUS}px` });
 		const attributes: Record<string, string> = { role: 'treeitem', 'aria-level': String(row.depth + 1), 'aria-selected': String(isExpanded) };
 		const classes = ['wm-row', `depth-${row.depth}`];
 		switch (row.type) {
@@ -766,7 +767,8 @@ export class WorkMapWidget extends Disposable {
 				if (branch) {
 					attributes['aria-expanded'] = String(!row.folded);
 				}
-				element.title = `${title} — ${strings.STATUS_WORD[status]}`;
+				const now = goal.id === WORK_MAP_ROOT || goal.id === WORK_MAP_UNSORTED ? '' : strings.goalNow(row.node, row.approach);
+				element.title = `${title}\n${now || strings.STATUS_WORD[status]}`;
 				if (!branch) {
 					name.append(goalMark(status));
 				} else if (goal.id === WORK_MAP_ROOT) {
@@ -776,7 +778,7 @@ export class WorkMapWidget extends Disposable {
 					twist.append(branchMark(row.folded, finished));
 					name.append(twist);
 				}
-				name.append(dom.$('.wm-title', undefined, dom.$('span.wm-t', undefined, title), ...row.approach ? [dom.$('small', undefined, strings.approachInShort(row.approach))] : []));
+				name.append(dom.$('.wm-title', undefined, dom.$('span.wm-t', undefined, title), ...now ? [dom.$('small', undefined, now)] : []));
 				if (row.approaches.length) {
 					name.append(this.approachStrip(row));
 				}
@@ -791,11 +793,11 @@ export class WorkMapWidget extends Disposable {
 				const { approach } = row;
 				const reason = this.reasonOf(approach);
 				classes.push('approach', `approach-${approach.status}`, ...isPastApproach(approach) ? ['past'] : []);
-				attributes['aria-label'] = `${strings.approachNumber(row.number)}: ${approach.title}, ${strings.APPROACH_WORD[approach.status]}`;
-				element.title = `${strings.APPROACH_WORD[approach.status]}: ${approach.title}`;
+				attributes['aria-label'] = strings.approachName(approach);
+				element.title = `${strings.approachName(approach)}${reason ? `\n${reason}` : ''}`;
 				name.append(approachMark(approach.status, 18), dom.$('.wm-title', undefined,
-					dom.$('span.wm-t', undefined, dom.$('em', undefined, strings.approachNumber(row.number)), approach.title),
-					dom.$('small', undefined, `${strings.APPROACH_WORD[approach.status]}${reason ? `: ${reason}` : ''}`, ...approach.quote ? [' ', dom.$('q', undefined, approach.quote)] : [])));
+					dom.$('span.wm-t', undefined, dom.$('em', undefined, `${strings.APPROACH_WORD[approach.status]}:`), approach.title),
+					...reason ? [dom.$('small', undefined, reason)] : []));
 				break;
 			}
 			case 'dropped':

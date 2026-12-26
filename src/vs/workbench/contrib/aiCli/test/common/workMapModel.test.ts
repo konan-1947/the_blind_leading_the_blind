@@ -120,7 +120,6 @@ suite('AiCli work map model', () => {
 		const open = { approaches: new Map([['g', true], ['one', true]]) };
 		const rows = rowsOf(several, open);
 		assert.deepStrictEqual(outline(rows), ['root', '.g', '..g/*dropped', '..g/x3', '..g/x4', '..g/use', '..g/ask', '.one']);
-		assert.deepStrictEqual(rows.flatMap(row => row.type === 'approach' ? [row.number] : []), [4, 5, 1, 6]);
 		assert.deepStrictEqual(rows.flatMap(row => row.type === 'goal' ? [[row.approaches.length, row.approach?.id]] : []), [[0, undefined], [6, undefined], [0, 'only']]);
 		assert.deepStrictEqual(outline(rowsOf(several, { ...open, dropped: new Set(['g']), expanded: 'g/use' })), ['root', '.g', '..g/*dropped', '..g/x1', '..g/x2', '..g/x3', '..g/x4', '..g/use', '..g/use#text', '..g/ask', '.one']);
 	});
