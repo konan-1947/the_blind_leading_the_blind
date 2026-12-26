@@ -237,7 +237,7 @@ suite('AiCli WorkMapStore', () => {
 	test('goals: shape, levels, and what done needs', async () => {
 		await write({ evidence: [ref('#7')] }, add('a'), add('a1', { parent: 'a' }), add('a2', { parent: 'a1' }), add('d', { status: 'dropped', reason: 'thôi' }));
 		await refused(write({}, add('Có Dấu')), /lower-case/);
-		await refused(write({}, add('b', { title: 'một hai ba bốn năm sáu bảy tám chín' })), /at most 8 words/);
+		await refused(write({}, add('b', { title: 'một hai ba bốn năm sáu bảy tám chín mười mốt hai ba bốn năm' })), /at most 14 words/);
 		await refused(write({}, add('b', { parent: 'unsorted' })), /under "unsorted"/);
 		await refused(write({}, add('b', { parent: 'a2' })), /at most 3 levels/);
 		await refused(write({}, add('b', { note: 'x'.repeat(221) })), /221 characters/);
@@ -289,6 +289,25 @@ suite('AiCli WorkMapStore', () => {
 		]);
 		assert.match(await store.view(), /- Tên \(a1\) \[doing\] · 3 approaches\n/);
 		assert.match(await store.view('a1'), /^- Tên \(a1\) \[doing\] · journal 1, 2, 4\n[\s\S]*"draft" \(draft\) \[rejected\]: xấu · the user said: "dùng logo gốc"/);
+	});
+
+	test('reword changes the wording only: not the status, the quote or the sessions', async () => {
+		const quote = 'dùng logo gốc';
+		const reword = (rest: Partial<IWorkMapOp>): IWorkMapOp => ({ op: 'reword', id: 'a', ...rest });
+		await write({ evidence: [ref('#7')] }, add('a', { status: 'merged' }), approach('a', 'x', 'rejected', { quote }));
+		await refused(write({}, reword({})), /a title or a note is needed/);
+		await refused(write({}, reword({ approach: 'x' })), /a title or a reason is needed/);
+		await refused(write({}, reword({ approach: 'y', title: 'mới' })), /no approach "y"/);
+		await refused(write({}, reword({ approach: 'x', title: 'mới', approachStatus: 'chosen' })), /changes only title/);
+		await refused(write({}, reword({ id: 'root', title: 'mới' })), /cannot be reworded/);
+		await refused(write({}, reword({ title: 'từ '.repeat(15) })), /at most 14 words/);
+
+		await write({}, reword({ title: 'Có logo riêng', note: 'Đang dùng logo gốc.' }), reword({ approach: 'x', title: 'Vẽ lại', reason: 'không hợp' }));
+		const { title, status, note, lines, approaches } = await goal('a');
+		assert.deepStrictEqual({ title, status, note, lines, approaches }, {
+			title: 'Có logo riêng', status: 'merged', note: 'Đang dùng logo gốc.', lines: [1],
+			approaches: [{ id: 'x', title: 'Vẽ lại', status: 'rejected', reason: 'không hợp', quote, replacedBy: '', lines: [1] }],
+		});
 	});
 
 	test('the journal keeps the work with its evidence, and a new store reads the same map', async () => {

@@ -31,7 +31,11 @@ WHEN: at the end of a turn, just before your answer, at most once per turn, if i
 - a new goal came up.
 NOT for questions and answers, for only reading code, or midway through work. Subagents never call it.
 
-HOW: ${VIEW_TOOL}, then ${UPDATE_TOOL}. Prefer existing goals. A goal is something to ACHIEVE, not an action. Write titles and notes in the language the user writes in.
+HOW: ${VIEW_TOOL}, then ${UPDATE_TOOL}. Prefer existing goals. Unclear old wording: op reword. Write in the user's language, for a reader who has FORGOTTEN the chat:
+- Goal title = a need: what the user can do or no longer suffers, not what you do to the code. Test: could it be met in more than one way? "Jump to a definition from the Agent tab", not "Move view to core".
+- note = how it is now, in one plain sentence. No background known? Leave it out, never guess.
+- Approach title = the way, in plain words. reason = the real why ("cannot jump to definitions"), never "the user chose it"; if they gave none, say so.
+- No code names, PR numbers or jargon.
 
 BE HONEST: you are grading your own work. Done and tested by you is still "unchecked". "merged": the code is in the main branch. "confirmed": only when the user said the RESULT is right; "ok, do it" only permits the work. An approach is "rejected" only by the user's words; one you gave up yourself is "agent_dropped". Quote the user verbatim: quotes are checked against the conversation.
 
@@ -41,13 +45,14 @@ const STATUS_HELP = 'todo: not started; doing: in progress; needs_user: waits fo
 const APPROACH_HELP = 'idea: only considered; trying: being tried; chosen: settled on, needs the user\'s quote or merged git evidence, without them use trying; rejected: the USER turned it down, needs their quote, and only a new quote takes it back; agent_dropped: you gave it up, the user has not decided; replaced: was chosen or trying, no longer';
 
 const VIEW_DESCRIPTION = 'Shows the work map. Without goal: the whole tree in short. With goal: that branch in detail, with notes and approaches.';
-export const WORK_MAP_UPDATE_DESCRIPTION = `Records in the work map what just happened in this conversation. work: a summary with evidence. ops: changes of the tree based on that work, at least one, applied in order. One mistake and nothing is written. Goals cannot be deleted, moved or renamed.
+export const WORK_MAP_UPDATE_DESCRIPTION = `Records in the work map what just happened in this conversation. work: a summary with evidence. ops: changes of the tree based on that work, at least one, applied in order. One mistake and nothing is written. Goals cannot be deleted or moved.
 Fields per op:
 add: id, parent, title, status. At most ${WORK_MAP_MAX_DEPTH} levels under "${WORK_MAP_ROOT}", none under "${WORK_MAP_UNSORTED}"
 attach: id (only links the work to the goal)
 status: id, status. A goal can be merged or confirmed only when all goals under it are finished: put their ops first
 note: id, note
 approach: id, approach, title, approachStatus, reason, quote, replacedBy (for replaced). At most one chosen per goal
+reword: id, title and/or note; or id, approach, title and/or reason. Clearer words for the same meaning
 For outcome done and status merged or confirmed only work.evidence counts, not an op's quote.`;
 
 type Zod = typeof import('zod').z;
@@ -74,10 +79,10 @@ export function workMapUpdateSchema(z: Zod) {
 			op: z.enum(WORK_MAP_OPS),
 			id: z.string().describe(`Goal id in lower-case-with-dashes, e.g. "remove-telemetry". Work that fits no goal: "${WORK_MAP_UNSORTED}"`),
 			parent: z.string().optional().describe(`Id of the parent goal; "${WORK_MAP_ROOT}" is the project`),
-			title: z.string().optional().describe(`At most ${WORK_MAP_TITLE_MAX_WORDS} words`),
+			title: z.string().optional().describe(`Goal: the need, in the user's terms. Approach: the way, in plain words. At most ${WORK_MAP_TITLE_MAX_WORDS} words`),
 			status: z.enum(WORK_MAP_STATUSES).optional().describe(STATUS_HELP),
-			note: z.string().optional().describe(`One sentence: where it stands, what is left. At most ${WORK_MAP_NOTE_MAX_CHARS} characters`),
-			reason: z.string().optional().describe('Required for status dropped and approachStatus chosen, rejected, agent_dropped, replaced'),
+			note: z.string().optional().describe(`One plain sentence: how it is now, what is left. At most ${WORK_MAP_NOTE_MAX_CHARS} characters`),
+			reason: z.string().optional().describe('Why, continuing "because…"; never just "the user chose it". Required for status dropped and approachStatus chosen, rejected, agent_dropped, replaced'),
 			remainingGoal: z.string().optional().describe('When marking done while work.remaining is not empty: the id of the goal that holds the rest, or "skip: <why>"'),
 			approach: z.string().optional().describe('Approach id, unique in the goal'),
 			approachStatus: z.enum(WORK_MAP_APPROACH_STATUSES).optional().describe(APPROACH_HELP),

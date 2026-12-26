@@ -58,7 +58,7 @@ interface IOpsRecord {
 }
 
 interface IStoredOp extends IWorkMapOp {
-	/** Made by the store itself, not asked for by the agent */
+	/** Not work on the goal: made by the store itself, or only a new wording */
 	readonly automatic?: boolean;
 }
 
@@ -75,7 +75,7 @@ interface IApproach {
 interface IGoal {
 	readonly id: string;
 	readonly parent: string | undefined;
-	readonly title: string;
+	title: string;
 	status: WorkMapStatus;
 	note: string;
 	readonly approaches: Map<string, IApproach>;
@@ -387,6 +387,14 @@ function applyOp(goals: Goals, op: IStoredOp, line: number): void {
 			replacedBy: op.replacedBy ?? '',
 			lines: [...new Set([...before?.lines ?? [], line])],
 		});
+	} else if (op.op === 'reword') {
+		const approach = op.approach ? goal.approaches.get(op.approach) : undefined;
+		if (approach) {
+			approach.title = op.title || approach.title;
+			approach.reason = op.reason || approach.reason;
+		} else if (!op.approach) {
+			goal.title = op.title || goal.title;
+		}
 	}
 	if (op.note) {
 		goal.note = op.note;
@@ -424,8 +432,9 @@ function planOps(goals: Goals, asked: readonly IWorkMapOp[], line: ICheckedLine)
 			problems.push(`${opLabel(op, index)}: ${problem}`);
 		}
 		// Also after a problem: the ops after it would complain about what this one did not do
-		applyOp(goals, op, line.line);
-		ops.push(op);
+		const stored: IStoredOp = op.op === 'reword' ? { ...op, automatic: true } : op;
+		applyOp(goals, stored, line.line);
+		ops.push(stored);
 		if ((op.op === 'add' || op.op === 'status') && op.status && !CLOSED.has(op.status)) {
 			for (const goal of ancestorsOf(goals, op.id).filter(goal => CLOSED.has(goal.status))) {
 				const reopen: IStoredOp = { op: 'status', id: goal.id, status: 'doing', reason: `reopened: "${op.id}" is not finished`, automatic: true };
@@ -457,8 +466,6 @@ function* problemsOf(goals: Goals, op: IWorkMapOp, asked: readonly IWorkMapOp[],
 		}
 		if (!op.title?.trim()) {
 			yield 'a title is needed';
-		} else if (op.title.trim().split(/\s+/).length > WORK_MAP_TITLE_MAX_WORDS) {
-			yield `the title may have at most ${WORK_MAP_TITLE_MAX_WORDS} words`;
 		}
 		if (op.parent === undefined || !goals.has(op.parent)) {
 			yield `there is no parent goal "${op.parent ?? ''}"`;
@@ -471,6 +478,9 @@ function* problemsOf(goals: Goals, op: IWorkMapOp, asked: readonly IWorkMapOp[],
 		yield `there is no goal "${op.id}"`;
 		return;
 	}
+	if ((op.op === 'add' || op.op === 'reword') && op.title && op.title.trim().split(/\s+/).length > WORK_MAP_TITLE_MAX_WORDS) {
+		yield `the title may have at most ${WORK_MAP_TITLE_MAX_WORDS} words`;
+	}
 	if (op.op === 'note' && !op.note) {
 		yield 'a note is needed';
 	}
@@ -481,6 +491,31 @@ function* problemsOf(goals: Goals, op: IWorkMapOp, asked: readonly IWorkMapOp[],
 		yield* statusProblems(goals, op, asked, line);
 	} else if (op.op === 'approach') {
 		yield* approachProblems(goals, op, line);
+	} else if (op.op === 'reword') {
+		yield* rewordProblems(goals, op);
+	}
+}
+
+/** A new wording must not pass for a decision: what the user decided and said stays as it is */
+function* rewordProblems(goals: Goals, op: IWorkMapOp): Iterable<string> {
+	if (op.id === WORK_MAP_ROOT || op.id === WORK_MAP_UNSORTED) {
+		yield `"${op.id}" cannot be reworded`;
+	}
+	if (op.status || op.approachStatus || op.quote || op.replacedBy) {
+		yield 'reword changes only title, note and reason; use status or approach for the rest';
+	}
+	if (op.approach) {
+		if (!goals.get(op.id)!.approaches.has(op.approach)) {
+			yield `goal "${op.id}" has no approach "${op.approach}"`;
+		}
+		if (op.note) {
+			yield 'an approach has no note, only a title and a reason';
+		}
+		if (!op.title?.trim() && !op.reason?.trim()) {
+			yield 'a title or a reason is needed';
+		}
+	} else if (!op.title?.trim() && !op.note?.trim()) {
+		yield 'a title or a note is needed';
 	}
 }
 

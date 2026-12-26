@@ -30,7 +30,7 @@ import { IAiCliDiffEditorService } from '../../browser/diff/aiCliDiffEditorServi
 import { IAiCliDiffService } from '../../browser/diff/aiCliDiffService.js';
 import { IAiCliSessionsService } from '../../browser/sessions/aiCliCoreSessions.js';
 import { ISessionRow } from '../../browser/sessions/sessionMonitor.js';
-import { TEXT } from '../../browser/workMap/workMapStrings.js';
+import { sessionCount, STATUS_WORD, TEXT } from '../../browser/workMap/workMapStrings.js';
 import { WorkMapWidget } from '../../browser/workMap/workMapWidget.js';
 import { IAiCliWorkMapService, IWorkMapConversation, IWorkMapState } from '../../common/workMapService.js';
 
@@ -145,7 +145,7 @@ suite('AiCli work map widget', () => {
 	test('clicks: a goal opens its text in place, a card its chat', () => {
 		const t = setup();
 		t.click(t.mapRow('one'));
-		assert.strictEqual(t.mapRow('one').nextElementSibling?.textContent, 'one\nNot started. note of one');
+		assert.strictEqual(t.mapRow('one').nextElementSibling?.textContent, `one\n${STATUS_WORD.todo}. note of one`);
 		assert.deepStrictEqual(t.calls, []);
 		t.click(t.card('chat-1'));
 		t.click(t.card('closed:s2'));
@@ -171,7 +171,7 @@ suite('AiCli work map widget', () => {
 		const kept = t.card('closed:s2');
 		t.data.state = { ...fullState(), map: { ...fullState().map, goals: goals.map(g => g.id === 'one' ? { ...g, status: 'merged' } : g) } };
 		t.onMap.fire();
-		assert.ok(t.all('.wm-text')[0].textContent!.includes('Merged'));
+		assert.ok(t.all('.wm-text')[0].textContent!.includes(STATUS_WORD.merged));
 		assert.strictEqual(mainWindow.document.activeElement, t.mapRow('two'));
 		assert.strictEqual(t.card('closed:s2'), kept);
 		// While the button is held nothing is replaced
@@ -196,7 +196,7 @@ suite('AiCli work map widget', () => {
 		assert.strictEqual(column('sessions').getAttribute('aria-pressed'), 'true');
 		t.click(column('goals'));
 		t.click(column('sessions'));
-		assert.deepStrictEqual(t.all('.wm-row .wm-sessions-of').map(el => el.textContent), [TEXT.shownSession, '1 session', TEXT.shownSession, '1 session']);
+		assert.deepStrictEqual(t.all('.wm-row .wm-sessions-of').map(el => el.textContent), [TEXT.shownSession, sessionCount(1), TEXT.shownSession, sessionCount(1)]);
 		t.click(t.all('[data-level="goals"]')[0]);
 		assert.deepStrictEqual(t.all('.wm-row').map(el => el.dataset.row), ['root', 'big', 'one']);
 		const again = setup({ storage: t.storage });
