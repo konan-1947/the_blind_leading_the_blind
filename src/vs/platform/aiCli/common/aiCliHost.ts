@@ -66,8 +66,9 @@ export interface IAiCliClaudeUiMessage {
 
 /** A chat asks the window for a tab: open a new chat (`/fork`, "new conversation"), rename or focus one. */
 export interface IAiCliClaudeUiTabRequest {
-	readonly kind: 'new' | 'rename' | 'focus';
-	/** `new`: the chat that asked; `rename`/`focus`: the chat to change */
+	/** `load`: gets a chat running that was restored but not shown yet */
+	readonly kind: 'new' | 'rename' | 'focus' | 'load';
+	/** `new`: the chat that asked; else: the chat to change */
 	readonly tabId: string;
 	readonly title?: string;
 	/** `new`: first message of the new chat */
@@ -100,7 +101,7 @@ export const CLAUDE_UI_SETTINGS: readonly string[] = [
 ];
 
 /** Unread messages sub sessions left for their parent chats, by the parent's conversation id. */
-export type IClaudeSubSessionMail = Record<string, readonly { readonly from: string; readonly text: string; readonly at: number; readonly noted?: boolean }[]>;
+export type IClaudeSubSessionMail = Record<string, readonly { readonly from: string; readonly text: string; readonly at: number; readonly noted?: boolean; readonly pending?: string }[]>;
 
 /** A `claude` CLI running in one of the window's terminals (see `setClaudeProcessRoots`). */
 export interface IClaudeProcessSession {

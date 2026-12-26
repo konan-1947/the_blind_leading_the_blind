@@ -111,7 +111,8 @@ export class ClaudeUiBackend extends Disposable {
 		this._register(this.instantiation);
 		this.webViews = this.instantiation.invokeFunction(accessor => accessor.get(IWebViewService));
 		this._register(this.webViews.onTabRequest(request => {
-			if (request.kind === 'rename' && request.title) {
+			// The chat names itself after its first message; a sub session keeps the name its parent knows it by
+			if (request.kind === 'rename' && request.title && !this.tabs.get(request.tabId)?.parentId) {
 				this.tabs.update(request.tabId, { title: request.title });
 			}
 			this._onTabRequest.fire(request);

@@ -252,6 +252,11 @@ suite('AiCli Claude UI and OMP editors', () => {
 		webviews[1].send({ type: 'frame', message: { type: 'init' } });
 		await flush();
 		assert.deepStrictEqual(opened(), ['Claude Code', '\u21b3 sub-1', '\u21b3 sub-2']);
+		// The chat names itself after its first message: not one its parent named
+		host.onClaudeUiTabRequest.fire({ kind: 'rename', tabId: 'sub-1', title: 'go' });
+		assert.strictEqual(opened()[1], '\u21b3 sub-1');
+		chats.rename('sub-1', 'Mine');
+		assert.strictEqual(opened()[1], 'Mine');
 		webviews[2].send({ type: 'frame', message: { type: 'init' } });
 		await flush();
 	});
@@ -267,7 +272,7 @@ suite('AiCli Claude UI and OMP editors', () => {
 			{ id: 'c2', title: 'Copy', parentId: 'c1', userTitle: false },
 		]);
 		// Renaming one not shown yet changes what it saved
-		chats.rename('c2', 'Copy 2', true);
+		chats.rename('c2', 'Copy 2');
 		assert.strictEqual(JSON.parse(fork.webview.state!).title, 'Copy 2');
 
 		// A link sends to it: it is shown (without the focus) and waited for

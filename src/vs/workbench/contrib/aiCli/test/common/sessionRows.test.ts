@@ -51,6 +51,8 @@ suite('AiCli Sessions rows', () => {
 			['ext:abc', 1, 1, 1, undefined, [], undefined, ['/w/d.ts']],
 		]);
 		assert.deepStrictEqual(summary(buildSessionRows(sessions, sessionsOf, metadata, undefined)).map(r => r[0]), ['s1', 's2', 's3', 's4', 's5', 'ext:abc']);
+		const asking = buildSessionRows(sessions.map(s => s.key === 's5' ? { ...s, parentKey: 's1', state: 'needs' } : s), sessionsOf, metadata, undefined);
+		assert.deepStrictEqual(asking.map(r => r.subSessionsAsking?.length), asking.map(r => r.key === 's1' ? 1 : undefined));
 		// The rows passed in are left as they were
 		assert.strictEqual(sessions[4].parentKey, 'gone');
 	});
