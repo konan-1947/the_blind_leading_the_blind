@@ -223,6 +223,7 @@ suite('AiCli Claude UI and OMP editors', () => {
 
 		// A sub session opens in the background, in its parent's group
 		host.onClaudeUiTabRequest.fire({ kind: 'new', tabId: id, newTabId: 'sub-1', parentId: id, title: 'Docs', initialPrompt: 'write' });
+		await flush();
 		assert.deepStrictEqual(editors.opened.map(o => o.preserveFocus), [false, true]);
 		assert.deepStrictEqual(webviews[1].boot(), { id: 'sub-1', page: 'chat', prompt: 'write', appearance: null });
 		assert.deepStrictEqual(chats.chats().find(c => c.id === 'sub-1'), { id: 'sub-1', title: '\u21b3 Docs', parentId: id, userTitle: false });
@@ -234,6 +235,25 @@ suite('AiCli Claude UI and OMP editors', () => {
 		await flush();
 		assert.ok(host.calls.includes(`release ${id}`));
 		assert.deepStrictEqual(chats.chats(), [{ id: 'sub-1', title: '\u21b3 Docs', parentId: undefined, userTitle: false }]);
+	});
+
+	test('sub sessions started together are shown one after the other: one hidden before it started would never run', async () => {
+		const { host, editors, instantiation, webviews } = setup();
+		const chats = store.add(instantiation.createInstance(AiCliClaudeChats));
+		chats.open({ id: 'parent' });
+		webviews[0].send({ type: 'frame', message: { type: 'init' } });
+		await flush();
+		for (const newTabId of ['sub-1', 'sub-2']) {
+			host.onClaudeUiTabRequest.fire({ kind: 'new', tabId: 'parent', newTabId, parentId: 'parent', title: newTabId, initialPrompt: 'go' });
+		}
+		await flush();
+		const opened = () => editors.opened.map(({ input }) => (input as WebviewInput).getName());
+		assert.deepStrictEqual(opened(), ['Claude Code', '\u21b3 sub-1']);
+		webviews[1].send({ type: 'frame', message: { type: 'init' } });
+		await flush();
+		assert.deepStrictEqual(opened(), ['Claude Code', '\u21b3 sub-1', '\u21b3 sub-2']);
+		webviews[2].send({ type: 'frame', message: { type: 'init' } });
+		await flush();
 	});
 
 	test('a restored Claude UI tab is listed before it is shown, and reopens its conversation', async () => {
