@@ -242,7 +242,7 @@ const FEW_GOALS = 5;
 const MAX_PAST_APPROACHES = 3;
 
 /** Where the card of each open session is: at the goal it worked on last, if this level shows that one */
-function homes(tree: IWorkMapNode, level: WorkMapLevel, sessions: WorkMapSessions, isOpen: (card: string) => boolean): Map<string, string> {
+function homes(tree: IWorkMapNode, level: WorkMapLevel, sessions: WorkMapSessions, isOpen: (card: string) => boolean, parents: ReadonlyMap<string, string>): Map<string, string> {
 	const ranks = new Map<string, number>();
 	const visit = (node: IWorkMapNode, depth: number) => {
 		// What is left to do, then what was done, then what was dropped; of those the most specific
@@ -259,7 +259,20 @@ function homes(tree: IWorkMapNode, level: WorkMapLevel, sessions: WorkMapSession
 			result.set(card, home);
 		}
 	}
+	// A sub session is where the session that started it is, also before it worked on a goal itself
+	for (const [card, parent] of parents) {
+		const home = isOpen(card) && card !== parent ? result.get(parent) : undefined;
+		if (home !== undefined) {
+			result.set(card, home);
+		}
+	}
 	return result;
+}
+
+/** Sub sessions right after the session that started them, where that one is among the cards */
+function underParents(cards: readonly string[], parents: ReadonlyMap<string, string>): string[] {
+	const isChild = (card: string) => parents.get(card) !== card && cards.includes(parents.get(card) ?? '');
+	return cards.filter(card => !isChild(card)).flatMap(card => [card, ...cards.filter(kid => isChild(kid) && parents.get(kid) === card)]);
 }
 
 /**
@@ -267,13 +280,14 @@ function homes(tree: IWorkMapNode, level: WorkMapLevel, sessions: WorkMapSession
  * a folded branch still shows the way to it.
  * @param isOpen whether the card is of an open session
  * @param now for the filter by days
+ * @param parents the card of the session that started it, by the card of each sub session
  */
-export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessions: WorkMapSessions, isOpen: (card: string) => boolean, now: number): WorkMapRow[] {
+export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessions: WorkMapSessions, isOpen: (card: string) => boolean, now: number, parents: ReadonlyMap<string, string> = new Map()): WorkMapRow[] {
 	const rows: WorkMapRow[] = [];
 	const since = folding.days === 0 ? '' : new Date(new Date(now).setHours(0, 0, 0, 0) - folding.days * 86_400_000).toISOString();
 	/** The open text is in this branch: folding it away on an update would close it */
 	const holdsExpanded = (node: IWorkMapNode): boolean => folding.expanded === node.goal.id || !!folding.expanded?.startsWith(`${node.goal.id}/`) || node.kids.some(holdsExpanded);
-	const homeOf = homes(tree, folding.level, sessions, isOpen);
+	const homeOf = homes(tree, folding.level, sessions, isOpen, parents);
 	const withOpen = new Set(homeOf.values());
 	const holdsOpen = (node: IWorkMapNode): boolean => withOpen.has(node.goal.id) || node.kids.some(holdsOpen);
 	const recent = (node: IWorkMapNode) => !node.finished || node.lastAt >= since || holdsExpanded(node) || holdsOpen(node);
@@ -281,7 +295,8 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 	const isFolded = (node: IWorkMapNode) => node.kids.length > 0 && node.goal.id !== WORK_MAP_ROOT && (folding.folded.get(node.goal.id) ?? foldedByLevel(node, folding.level));
 	const slot = (cards: readonly string[], goal?: string): IWorkMapCardSlot => {
 		const moreOpen = goal !== undefined && folding.sessions.has(goal);
-		const here = cards.filter(card => homeOf.get(card) === goal && goal !== undefined);
+		const started = [...parents.keys()].filter(card => !cards.includes(card));
+		const here = goal === undefined ? [] : underParents([...cards, ...started].filter(card => homeOf.get(card) === goal), parents);
 		const all = [...here, ...cards.filter(card => !here.includes(card))];
 		const first = Math.max(1, here.length);
 		return { cards: moreOpen ? all : all.slice(0, first), elsewhere: [], more: goal === undefined ? 0 : Math.max(0, all.length - first), moreOpen, sharedWith: undefined };
