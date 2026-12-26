@@ -218,6 +218,9 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 		return this.allChats().find(chat => chat.state.id === id);
 	}
 
+	/** Settles when the sub sessions opened so far have started */
+	private subSessionStarts: Promise<void> = Promise.resolve();
+
 	open(options: IClaudeChatStart = {}): void {
 		const id = options.id && !this.find(options.id) ? options.id : generateUuid();
 		const parent = options.parentId ? this.find(options.parentId) : undefined;
@@ -239,18 +242,27 @@ export class AiCliClaudeChats extends Disposable implements IAiCliClaudeChats {
 		});
 		const input = this.instantiationService.createInstance(WebviewInput, { viewType: CLAUDE_CHAT_VIEW_TYPE, name: title, providedId: undefined, iconPath: chatEditorIcon('chat') }, webview);
 		this.attach(input, state, { resume: options.resume, fork: options.fork, prompt: options.prompt });
-		const background = !!parent || !!options.inactive;
-		const group = this.groupFor(options.groupId) ?? parent?.input.group ?? ACTIVE_GROUP;
-		void this.editorService.openEditor(input, { pinned: true, preserveFocus: background, inactive: !!options.inactive }, group);
-		if (parent && !options.inactive) {
-			// A sub session must be shown to start (its first message): then its parent comes back to front
-			void this.whenReady(id).then(() => {
-				const editorGroup = input.group !== undefined ? this.editorGroupsService.getGroup(input.group) : undefined;
-				if (editorGroup?.activeEditor === input && editorGroup.contains(parent.input)) {
-					void editorGroup.openEditor(parent.input, { preserveFocus: true });
-				}
-			});
+		const show = () => {
+			const group = this.groupFor(options.groupId) ?? parent?.input.group ?? ACTIVE_GROUP;
+			return this.editorService.openEditor(input, { pinned: true, preserveFocus: !!parent || !!options.inactive, inactive: !!options.inactive }, group);
+		};
+		if (!parent || options.inactive) {
+			void show();
+			return;
 		}
+		// A sub session must be shown to start (its first message): then its parent comes back to front.
+		// One after the other: of several shown at once only the last would start.
+		this.subSessionStarts = this.subSessionStarts.then(async () => {
+			if (this._store.isDisposed || input.isDisposed()) {
+				return;
+			}
+			await show();
+			await this.whenReady(id);
+			const editorGroup = input.group !== undefined ? this.editorGroupsService.getGroup(input.group) : undefined;
+			if (editorGroup?.activeEditor === input && editorGroup.contains(parent.input)) {
+				await editorGroup.openEditor(parent.input, { preserveFocus: true });
+			}
+		}).catch(error => this.logService.error('[aiCli] Claude UI: sub session not shown', error));
 	}
 
 	private groupFor(groupId: number | undefined): number | undefined {
