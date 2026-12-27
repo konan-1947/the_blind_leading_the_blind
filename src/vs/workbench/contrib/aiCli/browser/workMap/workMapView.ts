@@ -56,6 +56,7 @@ export class WorkMapView extends ViewPane {
 		this._register(this.onDidChangeBodyVisibility(visible => {
 			if (visible) {
 				void this.workMapService.load();
+				this.widget.value?.showEnd();
 			}
 		}));
 	}

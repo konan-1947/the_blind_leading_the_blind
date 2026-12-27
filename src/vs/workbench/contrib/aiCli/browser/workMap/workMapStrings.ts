@@ -111,6 +111,16 @@ export function countsTitle(counts: IWorkMapCounts): string {
 	].join(', ');
 }
 
+/** The day of the last work, "26/12"; '' without any */
+export function lastDay(node: IWorkMapNode, now = new Date()): string {
+	const at = new Date(node.lastAt);
+	if (isNaN(at.getTime())) {
+		return '';
+	}
+	const day = localize('aiCli.workMap.day', "{0}/{1}", at.getDate(), at.getMonth() + 1);
+	return at.getFullYear() === now.getFullYear() ? day : `${day}/${at.getFullYear()}`;
+}
+
 /** The line below a goal's title: how it is now. The approach is told only where there is no note, and never as if a closed goal were still being worked on. */
 export function goalNow(node: IWorkMapNode, approach: IWorkMapApproach | undefined): string {
 	const { note } = node.goal;

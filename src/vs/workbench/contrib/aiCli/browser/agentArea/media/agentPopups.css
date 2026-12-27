@@ -633,7 +633,6 @@
 }
 
 .monaco-workbench .aicli-popup.aicli-sessions-menu.aicli-in-view { padding: 0; }
-.monaco-workbench .aicli-popup.aicli-in-view .aicli-popup-head { display: none; }
 
 /* ---- The "+" menu (addTabMenu.ts): the extension's launcher menu (terminalHtml.ts .agent-menu) ---- */
 
