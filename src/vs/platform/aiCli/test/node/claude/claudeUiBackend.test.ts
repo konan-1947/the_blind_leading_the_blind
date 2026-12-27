@@ -149,7 +149,7 @@ suite('AiCli Claude UI backend', () => {
 		webViews.receive('parent', { type: 'launch_claude', channelId: 'c1' });
 		tabs.update('parent', { title: 'Main', sessionId: 's-parent' });
 
-		const answer = subSessions.spawn({ channelId: 'c1', title: 'Check tests', prompt: 'Run the tests' });
+		const answer = subSessions.spawn({ channelId: 'c1', title: 'Check tests', prompt: 'Run the tests', goal: { id: 'tests', parent: 'root', title: 'Tests pass' } });
 		assert.strictEqual(requests.length, 1);
 		const child = requests[0].newTabId!;
 		assert.deepStrictEqual({ ...requests[0], newTabId: undefined }, { kind: 'new', tabId: 'parent', newTabId: undefined, title: 'Check tests', initialPrompt: 'Run the tests', parentId: 'parent' });
@@ -157,6 +157,7 @@ suite('AiCli Claude UI backend', () => {
 		webViews.receive(child, { type: 'launch_claude', channelId: 'c2' });
 		assert.strictEqual(subSessions.isSubSession('c2'), true);
 		assert.strictEqual(subSessions.isSubSession('c1'), false);
+		assert.deepStrictEqual([subSessions.takeGoal('c1'), subSessions.takeGoal('c2')?.id, subSessions.takeGoal('c2')], [undefined, 'tests', undefined]);
 		webViews.postMessage({ type: 'io_message', channelId: 'c2', message: { type: 'assistant', message: { content: [{ type: 'text', text: 'All green' }] } } });
 		webViews.postMessage({ type: 'io_message', channelId: 'c2', message: { type: 'result', subtype: 'success' } });
 		assert.deepStrictEqual(await answer, { text: 'All green', isError: undefined });

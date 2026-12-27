@@ -30,10 +30,11 @@ import { dirname, join } from '../../../../../../base/common/path.js';
 import { locateClaudeCli } from '../../../claudeCliLocator.js';
 import { IClaudeUiHost } from '../claudeUiHost.js';
 import { fileCheckpointingEnabled } from './configValues.js';
+import { IWorkMapSubGoal } from '../../../../common/workMap.js';
 import { AgentStartedSessions } from '../../../workMap/workMapAgentSessions.js';
 import { WorkMapHistory } from '../../../workMap/workMapHistory.js';
 import { workMapOpener } from '../../../workMap/workMapLocation.js';
-import { WORK_MAP_HISTORY_SERVER, WORK_MAP_SERVER, WORK_MAP_SETTING, WORK_MAP_TOOL_MATCHER, WorkMapServer } from '../../../workMap/workMapServer.js';
+import { WORK_MAP_HISTORY_SERVER, WORK_MAP_SERVER, WORK_MAP_SETTING, WORK_MAP_TOOL_MATCHER, WorkMapServer, workMapSubGoalSchema } from '../../../workMap/workMapServer.js';
 
 // SDK type imports
 import type {
@@ -115,6 +116,8 @@ export type SubSessionSpawner = (request: {
 	prompt: string;
 	/** It works in a git worktree of its own */
 	worktree?: boolean;
+	/** Its goal on the work map */
+	goal?: IWorkMapSubGoal;
 	signal?: AbortSignal;
 }) => Promise<{ text: string; isError?: boolean }>;
 
@@ -129,6 +132,8 @@ export interface SubSessionHost {
 	/** Sends `text` to the open sub session titled `to`; resolves with its answer once that turn ends */
 	message(channelId: string, to: string, text: string, signal?: AbortSignal): Promise<{ text: string; isError?: boolean }>;
 	isSubSession(channelId: string): boolean;
+	/** The goal the sub session was started for; only the first call gets it */
+	takeGoal(channelId: string): IWorkMapSubGoal | undefined;
 	/** Leaves `text` in the parent's mailbox (the parent is not started) */
 	sendToParent(channelId: string, text: string): string;
 	/** Sends `text` into the parent's chat (the parent runs a turn, or queues it) */
@@ -519,7 +524,7 @@ export class ClaudeSdkService implements IClaudeSdkService {
 			const sdk = await loadClaudeSdk();
 			const { query } = sdk;
 			if (this.subSessions && channelId) {
-				options.mcpServers = { ...options.mcpServers, tabs: this.tabsServer(sdk, (await import('zod')).z, channelId, this.subSessions) };
+				options.mcpServers = { ...options.mcpServers, tabs: this.tabsServer(sdk, (await import('zod')).z, channelId, this.subSessions, workMap) };
 			}
 			if (workMap) {
 				const { z } = await import('zod');
@@ -762,7 +767,7 @@ export class ClaudeSdkService implements IClaudeSdkService {
 	 * Claude UI tab. The call waits for the sub session's first turn (as an Agent call waits for its
 	 * subagent); MCP tool calls have no timeout by default.
 	 */
-	private tabsServer(sdk: typeof import('@anthropic-ai/claude-agent-sdk'), z: typeof import('zod').z, channelId: string, host: SubSessionHost) {
+	private tabsServer(sdk: typeof import('@anthropic-ai/claude-agent-sdk'), z: typeof import('zod').z, channelId: string, host: SubSessionHost, workMap: WorkMapServer | undefined) {
 		const run = (fn: () => string) => {
 			try {
 				return { content: [{ type: 'text' as const, text: fn() }] };
@@ -814,11 +819,17 @@ export class ClaudeSdkService implements IClaudeSdkService {
 				title: z.string().describe('Short tab title (3-6 words) saying what the sub session does'),
 				prompt: z.string().describe('The task, complete and self-contained: the sub session starts with no context'),
 				worktree: z.boolean().optional().describe('The sub session works in its own git worktree and commits there, on a branch you then merge. Set it when it changes files while you or other sub sessions work in this folder; needs a git repository, and does not see uncommitted changes'),
+				...(workMap ? { goal: workMapSubGoalSchema(z) } : {}),
 			},
 			async (args, extra) => {
 				const signal = (extra as { signal?: AbortSignal } | undefined)?.signal;
+				const goal = (args as { goal?: IWorkMapSubGoal }).goal;
 				try {
-					const result = await spawn({ channelId, title: args.title, prompt: args.prompt, worktree: args.worktree, signal });
+					const refused = goal && await workMap?.startSubGoal(goal);
+					if (refused) {
+						return { content: [{ type: 'text', text: `The sub session was not started, because its goal was refused. ${refused}` }], isError: true };
+					}
+					const result = await spawn({ channelId, title: args.title, prompt: args.prompt, worktree: args.worktree, goal, signal });
 					return { content: [{ type: 'text', text: result.text }], isError: result.isError };
 				} catch (error) {
 					return { content: [{ type: 'text', text: `Could not start the sub session: ${error instanceof Error ? error.message : String(error)}` }], isError: true };
@@ -857,6 +868,7 @@ export class ClaudeSdkService implements IClaudeSdkService {
 		return new WorkMapServer({
 			store: workMapOpener(cwd, this.host.env),
 			isSubSession: () => this.subSessions?.isSubSession(channelId) ?? false,
+			takeGoal: () => this.subSessions?.takeGoal(channelId),
 			resumed: resume ?? undefined,
 			agentStarted: new AgentStartedSessions(),
 			history: new WorkMapHistory(cwd, () => this.host.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')),

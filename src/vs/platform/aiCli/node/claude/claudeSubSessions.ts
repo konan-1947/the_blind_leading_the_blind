@@ -21,6 +21,7 @@ import { timeout } from '../../../../base/common/async.js';
 import { DisposableStore, IDisposable } from '../../../../base/common/lifecycle.js';
 import { generateUuid } from '../../../../base/common/uuid.js';
 import { IAiCliClaudeUiTabRequest } from '../../common/aiCliHost.js';
+import { IWorkMapSubGoal } from '../../common/workMap.js';
 import type { SubSessionHost, SubSessionSpawner } from './services/claude/ClaudeSdkService.js';
 import { IWebViewService } from './services/webViewService.js';
 
@@ -134,6 +135,8 @@ export class ClaudeSubSessions implements SubSessionHost, IDisposable {
 	/** Sub sessions waiting for a place to run */
 	private readonly waiting: { readonly parent: string; readonly settle: (start: boolean) => void }[] = [];
 	private readonly mail = new Map<string, IMail[]>();
+	/** The work map goals of sub sessions that did not begin yet, by their chat */
+	private readonly goals = new Map<string, IWorkMapSubGoal>();
 	private readonly store = new DisposableStore();
 
 	constructor(
@@ -191,6 +194,15 @@ export class ClaudeSubSessions implements SubSessionHost, IDisposable {
 	isSubSession(channelId: string): boolean {
 		const tab = this.webViews.tabOfChannel(channelId);
 		return !!tab && !!this.tabs.get(tab)?.parentId;
+	}
+
+	takeGoal(channelId: string): IWorkMapSubGoal | undefined {
+		const tab = this.webViews.tabOfChannel(channelId);
+		const goal = tab ? this.goals.get(tab) : undefined;
+		if (tab) {
+			this.goals.delete(tab);
+		}
+		return goal;
 	}
 
 	sendToParent(channelId: string, text: string): string {
@@ -255,7 +267,7 @@ export class ClaudeSubSessions implements SubSessionHost, IDisposable {
 			+ `Read them with ${READ_TOOL} only if they matter for what the user is asking now.`;
 	}
 
-	readonly spawn: SubSessionSpawner = async ({ channelId, title, prompt, worktree, signal }) => {
+	readonly spawn: SubSessionSpawner = async ({ channelId, title, prompt, worktree, goal, signal }) => {
 		const parent = this.webViews.tabOfChannel(channelId);
 		if (!parent) {
 			return { text: 'Sub sessions can only be started from a Claude chat.', isError: true };
@@ -269,6 +281,9 @@ export class ClaudeSubSessions implements SubSessionHost, IDisposable {
 		const child = generateUuid();
 		const childTitle = this.freeTitle(parent, title.trim() || 'Sub session');
 		this.tabs.update(child, { title: childTitle, parentId: parent });
+		if (goal) {
+			this.goals.set(child, goal);
+		}
 		const answer = this.watch(child, parent, true, signal);
 		this.requestTab({ kind: 'new', tabId: parent, newTabId: child, title: childTitle, initialPrompt: worktree ? prompt + WORKTREE_PROMPT : prompt, parentId: parent });
 		return answer;
@@ -379,6 +394,7 @@ export class ClaudeSubSessions implements SubSessionHost, IDisposable {
 	private onClosed(tabId: string): void {
 		this.heard.delete(tabId);
 		this.busy.delete(tabId);
+		this.goals.delete(tabId);
 		const watch = this.watches.get(tabId);
 		this.finish(tabId, watch?.lastText ? `The user closed the sub session. Its last message:\n${watch.lastText}` : 'The user closed the sub session before it answered.', true);
 		this.waiting.filter(entry => entry.parent === tabId).forEach(entry => entry.settle(false));

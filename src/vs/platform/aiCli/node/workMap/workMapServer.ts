@@ -9,7 +9,7 @@
  */
 
 import type { CanUseTool, HookInput, SyncHookJSONOutput } from '@anthropic-ai/claude-agent-sdk';
-import { IWorkMapSession, IWorkMapStore, IWorkMapUpdate, WORK_MAP_APPROACH_STATUSES, WORK_MAP_MAX_DEPTH, WORK_MAP_NOTE_MAX_CHARS, WORK_MAP_OPS, WORK_MAP_OUTCOMES, WORK_MAP_ROOT, WORK_MAP_STATUSES, WORK_MAP_TITLE_MAX_WORDS, WORK_MAP_UNSORTED } from '../../common/workMap.js';
+import { IWorkMapSession, IWorkMapStore, IWorkMapSubGoal, IWorkMapUpdate, WORK_MAP_APPROACH_STATUSES, WORK_MAP_MAX_DEPTH, WORK_MAP_NOTE_MAX_CHARS, WORK_MAP_OPS, WORK_MAP_OUTCOMES, WORK_MAP_ROOT, WORK_MAP_STATUSES, WORK_MAP_TITLE_MAX_WORDS, WORK_MAP_UNSORTED } from '../../common/workMap.js';
 import type { AgentStartedSessions } from './workMapAgentSessions.js';
 import type { WorkMapHistory } from './workMapHistory.js';
 import { WorkMapError } from './workMapStore.js';
@@ -109,11 +109,22 @@ export function workMapUpdateSchema(z: Zod) {
 	};
 }
 
+/** Of `session_spawn`: every sub session has a goal of its own */
+export function workMapSubGoalSchema(z: Zod) {
+	return z.object({
+		id: z.string().describe('Goal id in lower-case-with-dashes: a new one, or an existing goal when the sub session carries on with exactly that'),
+		parent: z.string().describe(`Id of the goal this is a part of, usually the one this chat works on; add that one with ${UPDATE_TOOL} first if it is missing. At most ${WORK_MAP_MAX_DEPTH} levels under "${WORK_MAP_ROOT}": below a goal on the last level, give that goal's parent`),
+		title: z.string().describe(`What the user gets from this sub session, in their language and terms, not what is done to the code. At most ${WORK_MAP_TITLE_MAX_WORDS} words`),
+	}).describe(`The sub session's own goal on the work map, where the user follows it; a different one for each sub session. It is put on the map for you. Look at ${VIEW_TOOL} first`);
+}
+
 export interface IWorkMapServerSite {
 	/** The project's store; asked at each call, so nothing is created before the agent uses the map */
 	store(): Promise<IWorkMapStore>;
 	/** This chat is a sub session now: its first message is the parent agent's */
 	isSubSession(): boolean;
+	/** The goal this sub session was started for; only the first call gets it */
+	takeGoal(): IWorkMapSubGoal | undefined;
 	/** The conversation this chat resumed or forked */
 	readonly resumed: string | undefined;
 	readonly agentStarted: Pick<AgentStartedSessions, 'has' | 'add'>;
@@ -132,6 +143,10 @@ function decide(permissionDecision: 'allow' | 'deny', permissionDecisionReason?:
 	return { continue: true, hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision, permissionDecisionReason } };
 }
 
+function startedWork(goal: IWorkMapSubGoal): IWorkMapUpdate['work'] {
+	return { goal: goal.title, result: '', outcome: 'unfinished', remaining: goal.title };
+}
+
 export class WorkMapServer {
 
 	/** The conversation as the latest call's hook gave it: it changes within one query (/clear, resume, fork) */
@@ -142,11 +157,57 @@ export class WorkMapServer {
 
 	constructor(private readonly site: IWorkMapServerSite) { }
 
-	/** UserPromptSubmit hook: notes a sub session's conversation while the link to its parent is there. */
+	/** UserPromptSubmit hook: notes a sub session's conversation while the link to its parent is there, and puts it at its goal. */
 	readonly beforePrompt = async (input: HookInput): Promise<SyncHookJSONOutput> => {
+		// `session_spawn` has no hook of its own that says which conversation it comes from
+		this.session = { sessionId: input.session_id, transcriptPath: input.transcript_path };
 		await this.startedByAgent(input.session_id);
-		return { continue: true };
+		const goal = this.site.takeGoal();
+		if (!goal) {
+			return { continue: true };
+		}
+		// A failure is logged: the sub session can still record its work there itself
+		await this.update({ work: startedWork(goal), ops: [{ op: 'attach', id: goal.id }] });
+		return {
+			continue: true,
+			hookSpecificOutput: {
+				hookEventName: 'UserPromptSubmit',
+				additionalContext: `Your goal on the work map is "${goal.id}" (${goal.title}). It is there already: when your turn ends, record with ${UPDATE_TOOL} how it stands now.`,
+			},
+		};
 	};
+
+	/** Puts the goal of a sub session about to start on the map. Answers with what the agent must correct first, if anything. */
+	async startSubGoal(goal: IWorkMapSubGoal): Promise<string | undefined> {
+		const session = this.session;
+		try {
+			if (!session) {
+				throw new Error('no prompt hook ran before session_spawn: conversation unknown');
+			}
+			const from: IWorkMapSession = { ...session, startedByAgent: await this.startedByAgent(session.sessionId) };
+			const store = await this.site.store();
+			const existing = (await store.snapshot()).goals.find(g => g.id === goal.id);
+			if (goal.id === WORK_MAP_ROOT || goal.id === WORK_MAP_UNSORTED) {
+				return `"${goal.id}" cannot be the goal of a sub session.`;
+			}
+			const parent = existing ? existing.parent : goal.parent;
+			await store.update({
+				work: startedWork(goal),
+				ops: [
+					// This chat stays at the goal the sub session's is a part of
+					...parent && parent !== WORK_MAP_ROOT ? [{ op: 'attach', id: parent } as const] : [],
+					existing ? { op: 'status', id: goal.id, status: 'doing' } : { op: 'add', id: goal.id, parent, title: goal.title, status: 'doing' },
+				],
+			}, from);
+		} catch (error) {
+			if (error instanceof WorkMapError) {
+				return error.message;
+			}
+			// The map must not keep the work from starting
+			this.logError(error);
+		}
+		return undefined;
+	}
 
 	private async startedByAgent(sessionId: string): Promise<boolean> {
 		const { agentStarted, resumed } = this.site;

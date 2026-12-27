@@ -92,6 +92,14 @@ suite('AiCli work map model', () => {
 		assert.deepStrictEqual(cards(['other', 'kid', 'kid2'], [['kid', 'other'], ['kid2', 'other']]), [['x', 'parent', ''], ['y', 'kid2', '']]);
 	});
 
+	test('goals of sub sessions are rows of their own; the cards stay together at the goal above', () => {
+		const goals = [goal('root', undefined, 'doing'), goal('big', 'root', 'doing', [1, 2]), goal('part1', 'big', 'doing', [1, 3]), goal('part2', 'big', 'doing', [2, 4])];
+		const map = { goals, journal: [line(1, 'parent', 1), line(2, 'parent', 2), line(3, 'kid1', 3), line(4, 'kid2', 4)] };
+		const rows = workMapRows(workMapTree(map)!, folding(), new WorkMapSessions(map, id => id), () => true, NOW, new Map([['kid1', 'parent'], ['kid2', 'parent']]));
+		assert.deepStrictEqual(rows.flatMap(row => row.type === 'goal' ? [[row.key, row.cards.join(), row.elsewhere.map(link => `${link.card}@${link.row}`).join()]] : []).slice(1),
+			[['big', 'parent,kid1,kid2', ''], ['part1', 'kid1', 'kid1@big'], ['part2', 'kid2', 'kid2@big']]);
+	});
+
 	test('each line to a card at another row has its own lane, in the order with the fewest crossings', () => {
 		const long = [10, 500], inside = [50, 200], apart = [600, 900];
 		assert.deepStrictEqual(linkLanes([long, inside]), [1, 0]);
