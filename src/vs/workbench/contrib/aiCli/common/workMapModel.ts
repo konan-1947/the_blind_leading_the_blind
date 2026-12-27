@@ -114,7 +114,7 @@ export const FINISHED_GOALS = '*finished';
 /** Most pressing first */
 const ORDER: readonly WorkMapStatus[] = ['needs_user', 'doing', 'unchecked', 'todo', 'unknown', 'merged', 'confirmed', 'dropped'];
 const FIRST_FINISHED = ORDER.indexOf('merged');
-/** Finished ones are equal: they stay in the map's order */
+/** Finished ones are equal */
 const pressing = (status: WorkMapStatus) => Math.min(ORDER.indexOf(status), FIRST_FINISHED);
 
 export function isFinished(status: WorkMapStatus): boolean {
@@ -291,7 +291,8 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 	const withOpen = new Set(homeOf.values());
 	const holdsOpen = (node: IWorkMapNode): boolean => withOpen.has(node.goal.id) || node.kids.some(holdsOpen);
 	const recent = (node: IWorkMapNode) => !node.finished || node.lastAt >= since || holdsExpanded(node) || holdsOpen(node);
-	const ordered = (kids: readonly IWorkMapNode[]) => kids.filter(recent).sort((a, b) => pressing(a.status) - pressing(b.status));
+	// The latest work last, as in a chat; what was worked on at the same time stays in the map's order
+	const ordered = (kids: readonly IWorkMapNode[]) => kids.filter(recent).sort((a, b) => a.lastAt < b.lastAt ? -1 : a.lastAt > b.lastAt ? 1 : 0);
 	const isFolded = (node: IWorkMapNode) => node.kids.length > 0 && node.goal.id !== WORK_MAP_ROOT && (folding.folded.get(node.goal.id) ?? foldedByLevel(node, folding.level));
 	const slot = (cards: readonly string[], goal?: string): IWorkMapCardSlot => {
 		const moreOpen = goal !== undefined && folding.sessions.has(goal);
@@ -353,25 +354,25 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 			const open = !(folding.folded.get(FINISHED_GOALS) ?? folding.level !== 'all');
 			// The goal being read stays when it is finished meanwhile
 			const read = open ? [] : finished.filter(holdsExpanded);
-			ordered(node.kids.filter(kid => !kid.finished || read.includes(kid))).forEach(kid => add(kid, depth + 1, goal.id));
 			const rest = finished.filter(kid => !read.includes(kid));
 			if (rest.length && folding.level !== 'open') {
 				rows.push({ type: 'finishedGoals', key: FINISHED_GOALS, depth: depth + 1, parent: goal.id, count: rest.length, open });
 				ordered(rest).filter(kid => open || holdsOpen(kid)).forEach(kid => add(kid, depth + 2, FINISHED_GOALS, !open));
 			}
+			ordered(node.kids.filter(kid => !kid.finished || read.includes(kid))).forEach(kid => add(kid, depth + 1, goal.id));
 			return;
 		}
 		const kids = ordered(node.kids);
 		const open = folding.level !== 'open' && folding.finished.has(goal.id);
 		const finished = kids.filter(kid => kid.finished && (open || !holdsExpanded(kid) && !holdsOpen(kid)));
 		const group = !node.finished && (folding.level === 'open' || folding.level === 'goals' && finished.length > 1);
-		kids.filter(kid => !group || !finished.includes(kid)).forEach(kid => add(kid, depth + 1, goal.id));
 		if (group && folding.level !== 'open') {
 			rows.push({ type: 'finished', key: `${goal.id}/*finished`, depth: depth + 1, parent: goal.id, goal: goal.id, count: finished.length, open });
 			if (open) {
 				finished.forEach(kid => add(kid, depth + 1, goal.id));
 			}
 		}
+		kids.filter(kid => !group || !finished.includes(kid)).forEach(kid => add(kid, depth + 1, goal.id));
 	};
 	add(tree, 0, undefined);
 	return linkRepeated(shareCards(rows), homeOf, isOpen);

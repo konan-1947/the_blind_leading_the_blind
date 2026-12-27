@@ -213,6 +213,8 @@ export class WorkMapWidget extends Disposable {
 	private lastActive: string | undefined;
 	/** The view goes where the card of the chat in front goes: from when it came to front until the user touches the list */
 	private following = true;
+	/** The tree stays scrolled to its end, where the latest work is: from when it is opened until the user touches the list or another chat comes to front */
+	private atEnd = true;
 	/** What was at the top of the view when the tree was hidden. Put back until the user touches the list: the side bar's width, and with it the rows' heights, change after the drawing. */
 	private kept: { readonly key: string; readonly offset: number } | undefined;
 	/** Where the next drawing keeps the view: the clicked row, else the first one in sight */
@@ -248,6 +250,7 @@ export class WorkMapWidget extends Disposable {
 		for (const touch of [dom.EventType.POINTER_DOWN, dom.EventType.WHEEL, dom.EventType.KEY_DOWN]) {
 			this._register(dom.addDisposableListener(this.scroller, touch, () => {
 				this.following = false;
+				this.atEnd = false;
 				this.kept = undefined;
 			}, { capture: true, passive: true }));
 		}
@@ -284,6 +287,7 @@ export class WorkMapWidget extends Disposable {
 				this.follow();
 			});
 			observer.observe(this.tree);
+			observer.observe(this.list);
 			observer.observe(this.scroller);
 			this._register(toDisposable(() => observer.disconnect()));
 		}
@@ -551,6 +555,8 @@ export class WorkMapWidget extends Disposable {
 		// Another chat in front (not: a file for a while, then the same chat)
 		const active = this.sessionsService.activeKey;
 		if (active !== undefined && active !== this.lastActive) {
+			// The first one is only the chat that was there when the map was opened
+			this.atEnd &&= this.lastActive === undefined;
 			this.lastActive = active;
 			this.following = true;
 		}
@@ -559,7 +565,8 @@ export class WorkMapWidget extends Disposable {
 
 	/** Below the tree, folded at first: without it a closed chat no goal names could not be found again */
 	private otherChats(rows: readonly IPageSessionRow[]): HTMLElement[] {
-		const lists = this.sessionList('others', strings.groupTitle(TEXT.otherChats, rows.length), rows, true);
+		// The latest last, as in the tree
+		const lists = this.sessionList('others', strings.groupTitle(TEXT.otherChats, rows.length), [...rows].reverse(), true);
 		lists.forEach(list => list.title = TEXT.otherChatsTitle);
 		return lists;
 	}
@@ -741,7 +748,7 @@ export class WorkMapWidget extends Disposable {
 		}
 		// The goal's sub tree and texts not shown in the row are left out by naming what is
 		const slot = hasCards(row) ? { main: row.cards[0], name: this.cardName(row.cards[0]), count: row.more + row.cards.length, open: this.isOpenCard(row.cards[0]), current: row.cards.length > 0 && this.isShown(row.cards[0]), shared: !!row.sharedWith, more: row.more, moreOpen: row.moreOpen, own: ownCards(row).map(card => this.isOpenCard(card)) } : undefined;
-		const shown = row.type === 'goal' ? [row.node.goal.title, row.node.status, row.node.finished, row.node.kids.length > 0, row.folded, row.node.goal.note, row.approaches, row.approachesOpen, row.approach, row.counts]
+		const shown = row.type === 'goal' ? [row.node.goal.title, row.node.status, row.node.finished, row.node.kids.length > 0, row.folded, row.node.goal.note, strings.lastDay(row.node), row.approaches, row.approachesOpen, row.approach, row.counts]
 			: row.type === 'approach' ? [row.approach, this.reasonOf(row.approach)] : [row.count, row.open];
 		const isExpanded = this.expanded === row.key;
 		const drawn = JSON.stringify([row.type, row.depth, shown, slot, isExpanded, this.columns, this.narrow]);
@@ -802,7 +809,7 @@ export class WorkMapWidget extends Disposable {
 				if (branch) {
 					attributes['aria-expanded'] = String(!row.folded);
 				}
-				const now = goal.id === WORK_MAP_ROOT || goal.id === WORK_MAP_UNSORTED ? '' : strings.goalNow(row.node, row.approach);
+				const now = goal.id === WORK_MAP_ROOT || goal.id === WORK_MAP_UNSORTED ? '' : [strings.lastDay(row.node), strings.goalNow(row.node, row.approach)].filter(part => part).join(' · ');
 				element.title = `${title}\n${now || strings.STATUS_WORD[status]}`;
 				if (!branch) {
 					name.append(goalMark(status));
@@ -1122,8 +1129,20 @@ export class WorkMapWidget extends Disposable {
 		return all.find(element => outOfSight(element.getBoundingClientRect(), view) === undefined) ?? all[0];
 	}
 
+	/** The view was opened */
+	showEnd(): void {
+		this.atEnd = true;
+		this.kept = undefined;
+		this.follow();
+	}
+
 	/** After anything that may have moved it: keeps it in sight, or says where it went when the user is reading elsewhere */
 	private follow(): void {
+		if (this.atEnd && this.tree.isConnected) {
+			this.scroller.scrollTop = this.scroller.scrollHeight;
+			this.updateJump();
+			return;
+		}
 		const element = this.following ? this.activeElement() : undefined;
 		const view = this.scroller.getBoundingClientRect();
 		const kept = this.kept && !element ? this.elementOf(this.kept.key) : undefined;
@@ -1157,6 +1176,7 @@ export class WorkMapWidget extends Disposable {
 
 	private showActive(): void {
 		this.following = true;
+		this.atEnd = false;
 		this.follow();
 		this.activeElement()?.focus({ preventScroll: true });
 	}

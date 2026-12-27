@@ -47,7 +47,7 @@ suite('AiCli work map widget', () => {
 	const goals = [goal('root', undefined, 'doing'), goal('big', 'root', 'doing', [1]), goal('one', 'big', 'todo', [1]), goal('two', 'big', 'doing', [2]), goal('three', 'big', 'todo', [3])];
 	const fullState = (): IWorkMapState => ({
 		projectName: 'p',
-		map: { goals, journal: [line(1, 's1'), line(2, 's2'), line(3, 's3')] },
+		map: { goals, journal: [{ ...line(1, 's1'), at: '2026-12-02T12:00:00.000Z' }, line(2, 's2'), line(3, 's3')] },
 		conversations: new Map([conversation('s1', 'chat-1'), conversation('s2'), conversation('s3', undefined, false)]),
 	});
 
@@ -293,9 +293,9 @@ suite('AiCli work map widget', () => {
 
 	/** A branch of 60 goals in a view of 400px, scrolled into its middle */
 	async function scrolled() {
-		const state = (status: (i: number) => IWorkMapGoal['status']): IWorkMapState => ({
+		const state = (status: (i: number) => IWorkMapGoal['status'], latest?: string): IWorkMapState => ({
 			projectName: 'p', conversations: new Map(),
-			map: { journal: [], goals: [goal('root', undefined, 'doing'), goal('big', 'root', 'doing'), ...Array.from({ length: 60 }, (_, i) => goal(`g${i}`, 'big', status(i)))] },
+			map: { journal: [line(1, 's1')], goals: [goal('root', undefined, 'doing'), goal('big', 'root', 'doing'), ...Array.from({ length: 60 }, (_, i) => goal(`g${i}`, 'big', status(i), `g${i}` === latest ? [1] : []))] },
 		});
 		const t = setup({ state: state(i => i < 2 ? 'merged' : 'todo'), rows: [] });
 		const scroller = t.all('.wm-scroll')[0];
@@ -304,19 +304,20 @@ suite('AiCli work map widget', () => {
 		await settle();
 		// The first drawing in a laid out view scrolls to the chat in front
 		t.onMap.fire();
+		scroller.dispatchEvent(new WheelEvent('wheel', { bubbles: true }));
 		scroller.scrollTop = 1000;
 		const view = scroller.getBoundingClientRect();
 		const inSight = t.all('.wm-row').filter(el => el.getBoundingClientRect().top >= view.top && el.getBoundingClientRect().top < view.bottom).map(el => el.dataset.row!);
 		assert.ok(inSight.length > 3 && inSight[0] !== 'root');
-		return { t, inSight, top: (key: string) => t.mapRow(key).getBoundingClientRect().top, set: (status: (i: number) => IWorkMapGoal['status']) => { t.data.state = state(status); t.onMap.fire(); } };
+		return { t, inSight, top: (key: string) => t.mapRow(key).getBoundingClientRect().top, set: (status: (i: number) => IWorkMapGoal['status'], latest?: string) => { t.data.state = state(status, latest); t.onMap.fire(); } };
 	}
 
-	for (const [name, status] of [['finished', 'merged'], ['moved to the top', 'needs_user']] as const) {
+	for (const [name, status] of [['finished', 'merged'], ['moved to the end', 'todo']] as const) {
 		test(`the view stays where it is when its first row is ${name}`, async () => {
 			const { t, inSight, top, set } = await scrolled();
 			const before = top(inSight[1]);
-			set(i => i < 2 ? 'merged' : `g${i}` === inSight[0] ? status : 'todo');
-			assert.strictEqual(t.all('.wm-row').some(el => el.dataset.row === inSight[0]), status === 'needs_user');
+			set(i => i < 2 ? 'merged' : `g${i}` === inSight[0] ? status : 'todo', inSight[0]);
+			assert.strictEqual(t.all('.wm-row').at(-1)!.dataset.row === inSight[0], status === 'todo');
 			assert.ok(Math.abs(top(inSight[1]) - before) < 1, `${before} -> ${top(inSight[1])}`);
 		});
 	}
@@ -333,7 +334,8 @@ suite('AiCli work map widget', () => {
 	test('a focused row keeps the focus when it moves', async () => {
 		const { t, inSight, set } = await scrolled();
 		t.mapRow(inSight[2]).focus();
-		set(i => i < 2 ? 'merged' : `g${i}` === inSight[2] ? 'needs_user' : 'todo');
+		set(i => i < 2 ? 'merged' : 'todo', inSight[2]);
+		assert.strictEqual(t.all('.wm-row').at(-1)!.dataset.row, inSight[2]);
 		assert.strictEqual(mainWindow.document.activeElement, t.mapRow(inSight[2]));
 	});
 
@@ -341,7 +343,11 @@ suite('AiCli work map widget', () => {
 	async function far(active = 'chat-1') {
 		const state = (at: string): IWorkMapState => ({
 			projectName: 'p', conversations: new Map([conversation('s1', 'chat-1'), conversation('s2', 'chat-2')]),
-			map: { journal: [line(1, 's1'), line(2, 's2')], goals: [goal('root', undefined, 'doing'), goal('big', 'root', 'doing'), ...Array.from({ length: 60 }, (_, i) => goal(`g${i}`, 'big', 'todo', `g${i}` === at ? [1] : i === 5 ? [2] : []))] },
+			map: {
+				// Each goal was worked on after the one before it: they stay in this order
+				journal: [line(1, 's1'), line(2, 's2'), ...Array.from({ length: 60 }, (_, i) => ({ ...line(100 + i, 'before'), at: `2026-12-10T00:${String(i).padStart(2, '0')}:00.000Z` }))],
+				goals: [goal('root', undefined, 'doing'), goal('big', 'root', 'doing'), ...Array.from({ length: 60 }, (_, i) => goal(`g${i}`, 'big', 'todo', [...`g${i}` === at ? [1] : i === 5 ? [2] : [], 100 + i]))],
+			},
 		});
 		const t = setup({ state: state('g50'), rows: [row('chat-1'), row('chat-2')], active });
 		const scroller = t.all('.wm-scroll')[0];
@@ -356,9 +362,28 @@ suite('AiCli work map widget', () => {
 		return { t, scroller, seen, jump, moveTo: (goal: string) => { t.data.state = state(goal); t.onMap.fire(); }, touch: () => scroller.dispatchEvent(new WheelEvent('wheel', { bubbles: true })) };
 	}
 
-	test('the chat in front stays in sight: at the start, when another comes to front, when its goal changes', async () => {
+	test('opened at its end, and there until the user touches it or another chat comes to front', async () => {
+		const { t, scroller, seen, moveTo, touch } = await far('chat-2');
+		const fromEnd = () => Math.round(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop);
+		assert.deepStrictEqual([fromEnd(), scroller.scrollTop > 0, seen('chat-2')], [0, true, false]);
+		moveTo('g20');
+		await settle();
+		assert.strictEqual(fromEnd(), 0);
+		touch();
+		scroller.scrollTop = 300;
+		moveTo('g30');
+		await settle();
+		assert.ok(fromEnd() > 0);
+		t.widget.showEnd();
+		assert.strictEqual(fromEnd(), 0);
+		t.data.active = 'chat-1';
+		t.onRows.fire();
+		await settle();
+		assert.deepStrictEqual([seen('chat-1'), fromEnd() > 0], [true, true]);
+	});
+
+	test('the chat in front stays in sight: when another comes to front, when its goal changes', async () => {
 		const { t, seen, jump, moveTo } = await far();
-		assert.deepStrictEqual([seen('chat-1'), jump()], [true, undefined]);
 		t.data.active = 'chat-2';
 		t.onRows.fire();
 		await settle();

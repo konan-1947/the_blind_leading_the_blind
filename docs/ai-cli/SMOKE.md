@@ -24,7 +24,7 @@ prompt cho Claude.
 | N8 | Kiểu Review: Accept/Reject trên từng hunk, Ctrl+Y/N, F7/Shift+F7, Ctrl+Shift+Y/Z, Alt+L/H | File trên đĩa đúng theo lựa chọn | | | |
 | N9 | Go to Definition trong file pending | Kết quả mở thành tab mới trong cùng hàng | | | |
 | N10 | Chia pane, kéo tab giữa các group | Như editor của core; mỗi group có hàng tab và "+" riêng | | | |
-| N11 | Icon "Agent" trên activity bar | View Sessions và Pending Files ở thanh bên, cùng nội dung với popup; bấm session thì tab của nó lên trước, bấm file thì mở file; badge đếm file pending, cập nhật ngay | ✓ 2026-12-11 | | |
+| N11 | Icon "Agent" trên activity bar | Cây tiến độ ở thanh bên, mở ra là ở cuối (việc mới nhất); bấm session thì tab của nó lên trước; không có khung Pending Files (chỉ còn popup của N5); badge đếm file pending, cập nhật ngay | | | |
 | N12 | Hai group, reload, rồi bấm vào group bên trái | Các nút Sessions, Pending, Introduce, Settings vẫn ở group trên cùng bên phải và bấm được | ✓ 2026-12-11 | | |
 | N13 | Nút "+": menu, phím 1–9, mũi tên, Esc, bấm "+" lần nữa; nhiều tab tràn hàng | Menu giống extension (icon terminal/Clawd, ô chữ màu của agent, số 1–9, "not installed" mờ bên phải); phím số mở agent; "+" luôn ở mép phải khi tab tràn | ✓ 2026-12-11 | | |
 | N14 | Nhiều tab tràn hàng; chuyển sang tab ở cuối, rồi tab đầu | Hàng tab tự cuộn tới tab đang active | ✓ 2026-12-11 | | |
