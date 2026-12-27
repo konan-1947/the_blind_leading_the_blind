@@ -3,7 +3,7 @@
     <UserMessage v-if="turn.user" :message="turn.user" :context="context" />
 
     <div v-if="rows.length" class="turn-body">
-      <!-- "Worked for 9s": folds every step of the turn into one line -->
+      <!-- "Worked for 9s": folds the turn's thoughts and tool calls into one line -->
       <div v-if="hasWork" class="turn-row">
         <button
           type="button"
@@ -181,12 +181,13 @@ watch(transcriptDetail, () => {
 
 const visibleRows = computed(() => {
   if (expanded.value) return rows.value;
+  // All that Claude wrote stays: what it says between steps may matter too
   return rows.value.filter(
-    (r, i) =>
+    (r) =>
       r.kind === 'other' ||
       r.kind === 'prompt' ||
       (r.kind === 'tool' && ALWAYS_SHOWN_TOOLS.has((r.block as any).name)) ||
-      (r.kind === 'text' && i === lastTextIndex.value)
+      r.kind === 'text'
   );
 });
 
