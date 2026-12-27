@@ -33,14 +33,13 @@ export const WORK_MAP_TOOL_MATCHER = [...TOOLS].join('|');
 /** In the prompt of every chat, so short; the CLI cuts server instructions at 2048 characters. */
 export const WORK_MAP_INSTRUCTIONS = `The work map is a tree of this project's goals. The user reads it, instead of the chats, to see where things stand. You keep it correct yourself, without being asked.
 
-WHEN: at the end of a turn, just before your answer, at most once per turn, if in that turn:
-- work was finished, left unfinished, or now waits for the user's decision;
-- a PR or commit was merged;
-- the user chose, rejected or changed an approach, or confirmed a result;
-- a new goal came up.
-NOT for questions and answers, for only reading code, or midway through work. Subagents never call it.
+WHEN: in a turn with work, twice:
+- START: as soon as you know what the user wants, BEFORE you do it, so that they see it right away: add its goal, or attach to it, with status doing; outcome unfinished, result empty. Skip this if this chat's goal is that one and still doing.
+- END: just before your answer: how it stands now, also when it is left open or waits for the user, and what was merged.
+Without work, only at the END, if the user chose, rejected or changed an approach, confirmed a result, or named a new goal.
+NOT for questions and answers or only reading code. Subagents never call it.
 
-HOW: ${VIEW_TOOL}, then ${UPDATE_TOOL}. Prefer existing goals. Unclear old wording: op reword. Write in the user's language, for a reader who has FORGOTTEN the chat:
+HOW: ${VIEW_TOOL} (once a turn), then ${UPDATE_TOOL}. Prefer existing goals. Unclear old wording: op reword. Write in the user's language, for a reader who has FORGOTTEN the chat:
 - Goal title = a need: what the user can do or no longer suffers, not what you do to the code. Test: could it be met in more than one way? "Jump to a definition from the Agent tab", not "Move view to core".
 - note = how it is now, in one plain sentence. No background known? Leave it out, never guess.
 - Approach title = the way, in plain words. reason = the real why ("cannot jump to definitions"), never "the user chose it"; if they gave none, say so.
@@ -54,7 +53,7 @@ const STATUS_HELP = 'todo: not started; doing: in progress; needs_user: waits fo
 const APPROACH_HELP = 'idea: only considered; trying: being tried; chosen: settled on, needs the user\'s quote or merged git evidence, without them use trying; rejected: the USER turned it down, needs their quote, and only a new quote takes it back; agent_dropped: you gave it up, the user has not decided; replaced: was chosen or trying, no longer';
 
 const VIEW_DESCRIPTION = 'Shows the work map. Without goal: the whole tree in short. With goal: that branch in detail, with notes and approaches.';
-export const WORK_MAP_UPDATE_DESCRIPTION = `Records in the work map what just happened in this conversation. work: a summary with evidence. ops: changes of the tree based on that work, at least one, applied in order. One mistake and nothing is written. Goals cannot be deleted or moved.
+export const WORK_MAP_UPDATE_DESCRIPTION = `Records in the work map what starts or just happened in this conversation. work: a summary with evidence. ops: changes of the tree based on that work, at least one, applied in order. One mistake and nothing is written. Goals cannot be deleted or moved.
 Fields per op:
 add: id, parent, title, status. At most ${WORK_MAP_MAX_DEPTH} levels under "${WORK_MAP_ROOT}", none under "${WORK_MAP_UNSORTED}"
 attach: id (only links the work to the goal)
@@ -82,7 +81,7 @@ export function workMapUpdateSchema(z: Zod) {
 	return {
 		work: z.object({
 			goal: z.string().describe('What the user wants to achieve, one sentence'),
-			result: z.string().describe('What really came out, 1-2 sentences'),
+			result: z.string().describe('What really came out, 1-2 sentences; empty at the start of the work'),
 			outcome: z.enum(WORK_MAP_OUTCOMES).describe('done needs the user\'s confirming words or merged code in evidence; if only you find it done: agent_says_done'),
 			evidence: z.array(z.object({
 				kind: z.enum(['user', 'git']),
@@ -238,7 +237,7 @@ export class WorkMapServer {
 		if (input.agent_id) {
 			// Only the main agent sees the whole turn and talks with the user
 			return input.tool_name === UPDATE_TOOL || input.tool_name === RECORD_TOOL
-				? decide('deny', 'Subagents do not update the work map: the main agent does it at the end of its turn. Do not retry; put what matters in your report.')
+				? decide('deny', 'Subagents do not update the work map: the main agent does it. Do not retry; put what matters in your report.')
 				: decide('allow');
 		}
 		this.session = { sessionId: input.session_id, transcriptPath: input.transcript_path };
