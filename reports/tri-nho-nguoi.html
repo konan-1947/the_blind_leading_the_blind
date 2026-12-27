@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trí nhớ con người</title>
+<meta name="claude:search" content="Bài báo khoa học thường thức bằng tiếng Việt về cách não người ghi nhớ, nhớ lại, quên và nhớ sai. Người đọc đọc từ trên xuống, có mười hình vẽ và sơ đồ tĩnh minh họa, kèm link nghiên cứu. Phần hai phân tích ý tưởng thuật toán “trí nhớ tham lam”. Giao diện một cột, nền trắng chữ đen, kiểu bài tạp chí dài.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#151312);--ink:light-dark(#181514,#eee9e6);--soft:light-dark(#655c59,#b0a6a2);--line:light-dark(#d9d2cf,#403937);--fill:light-dark(#f6dcd7,#4b2d29);--hot:light-dark(#b3261e,#ff9a8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:19px/1.68 "Source Serif 4",Georgia,"Noto Serif",serif;overflow-x:clip}
+article{max-width:680px;margin:auto;padding:clamp(32px,7vw,80px) 18px 72px}
+h1{font-size:clamp(34px,6.5vw,52px);line-height:1.12;margin:0 0 18px;text-wrap:balance}
+.sapo{font-size:22px;line-height:1.5;font-weight:600;margin:0 0 14px}
+.by,figcaption,.src{font-size:15px;line-height:1.5;color:var(--soft)}
+h2{font-size:28px;line-height:1.25;margin:52px 0 12px;text-wrap:balance}
+p{margin:0 0 20px}
+a{color:inherit;text-decoration-color:var(--soft);text-underline-offset:3px}
+figure{margin:36px 0}
+figcaption{margin-top:12px}figcaption b{color:var(--ink)}
+svg{display:block;width:100%;max-width:600px;margin:auto}
+svg text{font:15px "Source Serif 4",Georgia,serif;fill:var(--ink)}
+.m{text-anchor:middle}.e{text-anchor:end}.b{font-weight:700!important}
+.l{fill:none;stroke:var(--ink);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.t{fill:none;stroke:var(--soft);stroke-width:1.2;stroke-linecap:round}
+.d{stroke-dasharray:4 5}
+.f{fill:var(--fill);stroke:var(--ink);stroke-width:1.8;stroke-linejoin:round}
+.w{fill:var(--bg);stroke:var(--ink);stroke-width:1.6}
+.k{fill:var(--ink)}.h{fill:var(--hot)}
+.src{border-top:1px solid var(--line);margin-top:56px;padding-top:20px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--ink)"/></marker></defs></svg>
+<article>
+<h1>Bộ não không mở lại ký ức, nó dựng lại</h1>
+<p class="sapo">Ta hay hình dung trí nhớ như một cuốn sổ: ghi vào, cất đi, rồi lật ra xem. Các nghiên cứu cho thấy một bức tranh khác, trong đó nhớ, quên và nhớ nhầm đều đến từ cùng một hệ thống luôn thay đổi.</p>
+<p class="by">Bài tổng hợp nghiên cứu, 22/12/2026</p>
+
+<figure>
+<svg viewBox="0 0 440 318" role="img" aria-label="Hình vẽ não nhìn nghiêng, có vỏ não và hồi hải mã">
+<path class="w" d="M262 205C268 232 266 258 274 290L300 288C294 258 300 236 304 212Z"/>
+<path class="w" d="M282 208C300 192 358 188 374 204C384 226 356 250 326 249C300 248 282 232 282 208Z"/>
+<path class="t" d="M294 214C318 206 346 204 370 212M297 226C320 218 346 218 368 226M308 238C324 232 342 232 354 238"/>
+<path class="f" d="M66 166C48 120 80 70 134 56C170 28 236 24 276 40C326 44 372 80 382 126C394 160 378 192 348 196C322 202 300 200 284 206C258 224 226 232 196 228C160 232 130 220 122 198C98 200 76 190 66 166Z"/>
+<path class="l" d="M122 198C146 170 186 164 220 158C246 153 266 146 284 134"/>
+<path class="t" d="M226 34C216 62 238 82 222 108C216 124 222 138 216 154M188 38C184 62 198 78 186 100C180 116 186 130 180 144M262 44C254 66 274 84 262 108M100 84C122 88 128 104 150 100M76 124C100 118 112 136 140 128M94 162C108 152 122 158 134 154M150 60C146 74 158 80 156 92M302 58C294 80 314 94 304 118C300 134 312 144 306 160M340 88C326 104 346 122 334 142C330 156 342 166 338 180M236 134C250 128 256 118 274 120M150 212C176 202 196 212 222 202"/>
+<path d="M196 190C214 174 246 174 262 184C274 194 262 204 250 197" fill="none" stroke="var(--hot)" stroke-width="13" stroke-linecap="round"/>
+<path class="l" d="M212 190L176 262M128 60L92 28"/>
+<text x="24" y="22" class="b">Vỏ não</text>
+<text x="4" y="280" class="b">Hồi hải mã</text><text x="4" y="298">học nhanh, giữ chi tiết</text>
+<text x="436" y="22" class="e">học chậm, giữ ý chung</text><path class="t" d="M80 18L272 18"/>
+<path class="l" d="M176 262L166 275L88 275"/>
+</svg>
+<figcaption><b>Hình 1.</b> Hai vùng hay được nhắc tới nhất khi nói về trí nhớ. Hồi hải mã nằm sâu bên trong, ở đây được vẽ xuyên qua vỏ não. Hình vẽ đơn giản hóa, không đúng tỉ lệ giải phẫu.</figcaption>
+</figure>
+
+<p>Bạn đi ngang một tiệm bánh. Mùi bơ nóng thoảng qua, và bỗng nhiên bạn đứng trong căn bếp của bà, có tiếng mưa trên mái tôn và chiếc ghế gỗ thấp. Bạn không hề định nhớ. Ký ức tự đến.</p>
+<p>Trải nghiệm ấy rất bình thường. Một khảo sát lớn cho thấy những ký ức tự bật ra <a href="https://pubmed.ncbi.nlm.nih.gov/19487759/">phổ biến ngang với những ký ức ta cố tình tìm</a>. Để hiểu vì sao, hãy đi theo một ký ức từ lúc hình thành đến lúc phai đi.</p>
+
+<h2>Cánh cửa đầu tiên là sự chú ý</h2>
+<p>Mỗi giây có rất nhiều thứ chạm vào giác quan, nhưng chỉ một phần nhỏ để lại dấu vết đủ rõ. Khi người ta bị phân tâm lúc học, trí nhớ <a href="https://pubmed.ncbi.nlm.nih.gov/8683192/">giảm mạnh</a>. Lượng thông tin giữ được trong đầu cùng một lúc cũng chỉ khoảng <a href="https://pubmed.ncbi.nlm.nih.gov/11515286/">ba đến năm cụm</a>.</p>
+<p>Chú ý không giống với cố gắng ghi nhớ. Ta vẫn nhớ một cuộc trò chuyện thú vị dù chẳng ai dặn phải nhớ nó. Còn sự bất ngờ thì phức tạp hơn nhiều người nghĩ: có nghiên cứu thấy nó <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6117220/">giúp nhớ tốt hơn</a>, có nghiên cứu lại thấy nó <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC10226026/">gây hại</a>.</p>
+
+<figure>
+<svg viewBox="0 0 440 262" role="img" aria-label="Sơ đồ vòng đời ký ức: chú ý, ghi, củng cố, gợi ý, dựng lại, rồi quay về ghi">
+<g class="f"><rect x="8" y="24" width="112" height="56" rx="6"/><rect x="164" y="24" width="112" height="56" rx="6"/><rect x="320" y="24" width="112" height="56" rx="6"/><rect x="320" y="168" width="112" height="56" rx="6"/><rect x="164" y="168" width="112" height="56" rx="6"/></g>
+<g class="m"><text x="64" y="57" class="b">Chú ý</text><text x="220" y="57" class="b">Ghi dấu vết</text><text x="376" y="57" class="b">Củng cố</text><text x="376" y="201" class="b">Gặp gợi ý</text><text x="220" y="201" class="b">Dựng lại</text></g>
+<g class="l" marker-end="url(#ar)"><path d="M122 52H160" marker-end="url(#ar)"/><path d="M278 52H316" marker-end="url(#ar)"/><path d="M376 82V164" marker-end="url(#ar)"/><path d="M318 196H280" marker-end="url(#ar)"/><path d="M220 166V84" marker-end="url(#ar)"/></g>
+<text x="210" y="120" class="e">nhớ lại cũng</text><text x="210" y="138" class="e">làm ký ức đổi</text>
+<text x="366" y="120" class="e">vài giờ</text><text x="366" y="138" class="e">đến nhiều năm</text>
+<text x="220" y="252" class="m">Dấu vết có thể mờ đi hoặc bị nhiễu ở mọi chặng</text>
+</svg>
+<figcaption><b>Hình 2.</b> Vòng đời của một ký ức. Mũi tên từ “Dựng lại” quay về “Ghi dấu vết” là chỗ khác hẳn một cuốn sổ: việc đọc cũng làm thay đổi trang giấy.</figcaption>
+</figure>
+
+<h2>Học nhanh một nơi, học chậm một nơi</h2>
+<p>Theo một lý thuyết có ảnh hưởng lớn, não dùng <a href="https://pubmed.ncbi.nlm.nih.gov/7624455/">hai hệ thống học bổ sung cho nhau</a>. Hồi hải mã ghi nhanh các chi tiết của một sự kiện. Vỏ não học chậm hơn, rút ra điều chung từ nhiều trải nghiệm. Nhờ học chậm và ôn xen kẽ cũ với mới, kiến thức mới ít đè lên kiến thức cũ.</p>
+<p>Một phần của việc ôn ấy được cho là diễn ra khi ta ngủ hoặc nghỉ yên. Lợi ích có thật nhưng khiêm tốn: một tổng hợp cho thấy mất ngủ sau khi học <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC8893218/">chỉ gây hại ở mức nhỏ</a>. Giới khoa học cũng còn bất đồng về việc ký ức cũ có bao giờ hoàn toàn thôi cần hồi hải mã hay không.</p>
+
+<h2>Một mảnh nhỏ kéo cả ký ức trở lại</h2>
+<p>Quay lại tiệm bánh. Mùi bơ chỉ là một mảnh của căn bếp năm xưa, nhưng các mảnh đã được nối với nhau. Chạm vào một mảnh, những mảnh còn lại cùng sáng lên. Các nhà khoa học gọi đó là <em>pattern completion</em>, tức hoàn thiện mẫu.</p>
+
+<figure>
+<svg viewBox="0 0 440 232" role="img" aria-label="Hai mạng nối bốn mảnh ký ức: ban đầu chỉ mùi bánh được kích hoạt, sau đó cả bốn mảnh cùng được kích hoạt">
+<text x="104" y="18" class="m b">Gặp một gợi ý</text><text x="336" y="18" class="m b">Cả ký ức trở lại</text>
+<path class="t d" d="M50 80L158 80L158 170L50 170ZM50 80L158 170M158 80L50 170"/>
+<path class="l" d="M282 80L390 80L390 170L282 170ZM282 80L390 170M390 80L282 170"/>
+<path class="l" d="M192 125H244" marker-end="url(#ar)"/>
+<circle class="h" cx="50" cy="80" r="15"/><g class="w"><circle cx="158" cy="80" r="15"/><circle cx="158" cy="170" r="15"/><circle cx="50" cy="170" r="15"/></g>
+<g class="h"><circle cx="282" cy="80" r="15"/><circle cx="390" cy="80" r="15"/><circle cx="390" cy="170" r="15"/><circle cx="282" cy="170" r="15"/></g>
+<g class="m"><text x="50" y="54">mùi bánh</text><text x="158" y="54">bà</text><text x="50" y="206">tiếng mưa</text><text x="158" y="206">căn bếp</text><text x="282" y="54">mùi bánh</text><text x="390" y="54">bà</text><text x="282" y="206">tiếng mưa</text><text x="390" y="206">căn bếp</text></g>
+</svg>
+<figcaption><b>Hình 3.</b> Chấm đặc là mảnh đang được kích hoạt, chấm rỗng là mảnh đang im. Ký ức nằm ở các đường nối giữa những mảnh này. Sơ đồ khái niệm.</figcaption>
+</figure>
+
+<p>Điều này đã được quan sát ở người. Khi chỉ được nhắc một phần của sự kiện, hoạt động não ứng với <a href="https://pubmed.ncbi.nlm.nih.gov/26136141/">những phần không được hỏi cũng xuất hiện trở lại</a>. Ở bệnh nhân có điện cực trong não, hồi hải mã tăng hoạt động <a href="https://pubmed.ncbi.nlm.nih.gov/31416934/">một đến hai giây trước khi họ nói ra ký ức</a>. Có lẽ vì thế mà nhớ lại có vẻ thần kỳ: ta chỉ nhận ra kết quả, còn khâu chuẩn bị đã chạy từ trước.</p>
+
+<h2>Ghi và nhớ có diễn ra cùng lúc?</h2>
+<p>Ta cảm thấy hai việc này liền thành một. Nhưng khi đo ở thang dưới một giây, chúng có dấu hiệu giành nhau. Trong một thí nghiệm, cố nhớ lại đã <a href="https://pubmed.ncbi.nlm.nih.gov/16148220/">làm gián đoạn việc ghi khoảng 0,45 giây</a>.</p>
+
+<figure>
+<svg viewBox="0 0 440 170" role="img" aria-label="Hai dải thời gian: khi cố nhớ lại, việc ghi bị gián đoạn khoảng 0,45 giây">
+<text x="4" y="45" class="b">Nhớ lại</text><text x="4" y="105" class="b">Ghi</text>
+<path class="t" d="M80 40H432"/><rect class="h" x="196" y="26" width="96" height="28" rx="3"/>
+<rect class="f" x="80" y="86" width="116" height="28"/><rect class="f" x="292" y="86" width="140" height="28"/>
+<path class="l d" d="M196 86H292M196 114H292"/><text x="244" y="105" class="m">gián đoạn</text>
+<path class="l" d="M196 128V136H292V128"/><text x="244" y="156" class="m">khoảng 0,45 giây</text>
+<text x="432" y="156" class="e">thời gian →</text>
+</svg>
+<figcaption><b>Hình 4.</b> Cố nhớ lại chen ngang việc ghi thông tin mới. Sơ đồ diễn giải kết quả, không phải dữ liệu gốc.</figcaption>
+</figure>
+
+<p>Dù vậy, hai việc không loại trừ nhau: trong lúc làm bài kiểm tra trí nhớ, người ta <a href="https://pubmed.ncbi.nlm.nih.gov/12890767/">vẫn vô tình ghi nhớ thêm</a>. Cách nói sát bằng chứng nhất là chúng đan xen rất nhanh. Bài này không tìm thấy nghiên cứu nào đo điều đó đúng lúc ký ức tự bật ra.</p>
+
+<h2>Quên nhanh, rồi chậm dần</h2>
+<p>Cuối thế kỷ 19, Hermann Ebbinghaus tự học những âm tiết vô nghĩa rồi học lại sau từng khoảng thời gian. Ông đo xem lần sau đỡ tốn công hơn bao nhiêu. Thí nghiệm này <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4492928">đã được lặp lại năm 2015</a>, và hình dạng chung vẫn đúng: mất nhiều nhất ở đoạn đầu.</p>
+
+<figure>
+<svg viewBox="0 0 440 236" role="img" aria-label="Công sức tiết kiệm khi học lại: 51 phần trăm sau 20 phút, 31 phần trăm sau 1 ngày, 18 phần trăm sau 31 ngày">
+<text x="4" y="18" class="b">Công sức tiết kiệm được khi học lại</text>
+<g class="f"><rect x="40" y="47" width="90" height="153"/><rect x="175" y="107" width="90" height="93"/><rect x="310" y="146" width="90" height="54"/></g>
+<path class="l" d="M12 200H428"/>
+<g class="m"><text x="85" y="40" class="b">51%</text><text x="220" y="100" class="b">31%</text><text x="355" y="139" class="b">18%</text><text x="85" y="222">sau 20 phút</text><text x="220" y="222">sau 1 ngày</text><text x="355" y="222">sau 31 ngày</text></g>
+</svg>
+<figcaption><b>Hình 5.</b> Trung bình bốn bộ dữ liệu, mỗi bộ chỉ một người học. Đây là phần công sức đỡ được khi học lại, không phải “còn nhớ 51%”. Các mốc thời gian không cách đều nhau.</figcaption>
+</figure>
+
+<p>Nguyên nhân có lẽ không chỉ là thời gian. Bằng chứng ở người nghiêng về việc <a href="https://doi.org/10.1146/annurev.psych.55.090902.141555">thông tin mới gây nhiễu</a> và việc thiếu gợi ý phù hợp. Có những điều tưởng đã quên thật ra chỉ mất đường vào. Ở chuột, các nhà khoa học từng <a href="https://doi.org/10.1126/science.aaa5542">bật lại được ký ức tưởng đã mất</a>, nhưng chưa ai chứng minh điều đó đúng với mọi ký ức ở người.</p>
+<p>Quên cũng có ích. Những gì ta dễ nhớ thường là thứ hay gặp hoặc mới gặp, và đó cũng là thứ <a href="https://dyurovsky.github.io/learning-humans-machines/class/13-class/papers/anderson1991.pdf">có nhiều khả năng sắp cần đến</a>. Muốn giữ một điều lâu hơn, cách đáng tin là ôn rải ra.</p>
+
+<figure>
+<svg viewBox="0 0 440 178" role="img" aria-label="Ôn dồn ba lần sát nhau so với ôn rải ba lần cách xa nhau">
+<text x="4" y="22" class="b">Ôn dồn</text><path class="l" d="M10 52H424" marker-end="url(#ar)"/><g class="k"><circle cx="30" cy="52" r="9"/><circle cx="54" cy="52" r="9"/><circle cx="78" cy="52" r="9"/></g>
+<text x="4" y="104" class="b">Ôn rải</text><path class="l" d="M10 134H424" marker-end="url(#ar)"/><g class="k"><circle cx="30" cy="134" r="9"/><circle cx="116" cy="134" r="9"/><circle cx="202" cy="134" r="9"/></g>
+<path class="w" d="M364 40h24v24h-24zM364 122h24v24h-24z"/>
+<g class="m"><text x="376" y="30">kiểm tra</text><text x="376" y="84">nhớ kém hơn</text><text x="376" y="168">nhớ tốt hơn</text></g>
+</svg>
+<figcaption><b>Hình 6.</b> Cùng số lần ôn (chấm đen), rải ra thường nhớ lâu hơn. Nếu cần nhớ một tuần, khoảng nghỉ tốt nhất bằng <a href="https://doi.org/10.1111/j.1467-9280.2008.02209.x">khoảng 20–40% thời gian đó</a>; nếu cần nhớ một năm thì khoảng 5–10%.</figcaption>
+</figure>
+
+<h2>Nhớ nhầm cũng có quy luật</h2>
+<p>Vì nhớ là dựng lại, bộ não đôi khi điền vào chỗ trống bằng điều nghe hợp lý. Hãy học một danh sách gồm giường, gối, mệt, mơ, thức. Nhiều người sau đó sẽ quả quyết là có cả từ “ngủ”.</p>
+
+<figure>
+<svg viewBox="0 0 440 250" role="img" aria-label="Năm từ giường, gối, mệt, mơ, thức cùng nối tới từ ngủ, từ không có trong danh sách">
+<path class="t" d="M220 128L78 58M220 128L220 34M220 128L362 58M220 128L92 204M220 128L348 204"/>
+<g class="f"><rect x="36" y="40" width="84" height="36" rx="5"/><rect x="178" y="14" width="84" height="36" rx="5"/><rect x="320" y="40" width="84" height="36" rx="5"/><rect x="50" y="186" width="84" height="36" rx="5"/><rect x="306" y="186" width="84" height="36" rx="5"/></g>
+<ellipse cx="220" cy="128" rx="62" ry="32" fill="var(--bg)" stroke="var(--hot)" stroke-width="2.4" stroke-dasharray="6 5"/>
+<g class="m"><text x="78" y="63">giường</text><text x="220" y="37">gối</text><text x="362" y="63">mệt</text><text x="92" y="209">mơ</text><text x="348" y="209">thức</text><text x="220" y="134" class="b" style="font-size:20px">ngủ?</text><text x="220" y="182">không có</text><text x="220" y="200">trong danh sách</text></g>
+</svg>
+<figcaption><b>Hình 7.</b> Mọi từ đã học đều gợi về một từ chưa từng xuất hiện. Trong bộ danh sách chuẩn, người ta tự nhắc ra từ này <a href="https://link.springer.com/content/pdf/10.3758/BF03211543.pdf">trung bình 40% số lần</a>, dao động từ 10% đến 65% tùy danh sách.</figcaption>
+</figure>
+
+<p>Ký ức còn có thể lệch dần qua mỗi lần nhớ. Khi nhớ vị trí một đồ vật, người ta bị kéo về <a href="https://pubmed.ncbi.nlm.nih.gov/22933797/">chỗ đã nhớ ra lần trước</a>, thay vì chỗ ban đầu.</p>
+<p>Nhưng đừng vội mất niềm tin vào trí nhớ. Khi được kể tự do về trải nghiệm thật, số chi tiết giảm theo thời gian, còn những chi tiết được kể ra <a href="https://doi.org/10.1177/0956797620954812">vẫn đúng tới 93–95%</a>. Trí nhớ con người thiếu nhiều hơn là sai.</p>
+
+<h2>Một cỗ máy luôn viết lại chính nó</h2>
+<p>Gộp các mảnh lại, trí nhớ giống một mạng lưới sống hơn là một kho chứa. Trải nghiệm làm mạng thay đổi, gợi ý làm mạng dựng lại quá khứ, và lần dựng lại ấy lại để thêm dấu vết. Quên và nhớ nhầm không nhất thiết là hỏng hóc. Chúng có thể là cái giá của một hệ thống ưu tiên điều hữu ích hơn bản sao hoàn hảo.</p>
+<p>Còn nhiều điều chưa ngã ngũ: ký ức có tự phai chỉ vì thời gian hay không, bất ngờ giúp nhớ trong trường hợp nào, và nhớ lại có thật sự “mở khóa” dấu vết gốc ở người hay không.</p>
+
+<h2 style="font-size:clamp(30px,5.5vw,42px);border-top:1px solid var(--line);padding-top:48px;margin-top:72px">Phần hai: mổ xẻ “trí nhớ tham lam”</h2>
+<p class="sapo">Ý tưởng: một thuật toán bị ép nhận thông tin liên tục, không có ai đứng chọn. Nhớ hay quên tự xảy ra bên trong. Mỗi thông tin mới luôn đi vào mạng, và cũng có thể đánh thức một thông tin cũ. Có đánh thức hay không là do mạng tự phản ứng.</p>
+<p>Kết luận ngắn: <b>ý tưởng đứng được, và phần hay nhất là chỉ có một việc duy nhất: thông tin đi vào</b>. Bản đơn giản nhất tôi chạy thử đã tự quên và tự đánh thức ký ức mà không cần lệnh. Nhưng nó chưa quên giống người, chưa biết im lặng, và thông tin mới dễ đè lên chính ký ức mà nó đánh thức.</p>
+
+<figure>
+<svg viewBox="0 0 440 210" role="img" aria-label="Một thông tin mới đi vào mạng; nó luôn để lại dấu vết, và đôi khi đánh thức một ký ức cũ">
+<rect class="f" x="150" y="48" width="112" height="112" rx="6"/>
+<g class="m"><text x="206" y="92" class="b">Mạng nhớ</text><text x="206" y="112">tự phản ứng</text></g>
+<path class="l" d="M8 104H146" marker-end="url(#ar)"/><text x="8" y="76" class="b">Thông tin mới</text><text x="8" y="94">liên tục đi vào</text>
+<path class="l" d="M264 74H308" marker-end="url(#ar)"/><text x="316" y="70" class="b">Luôn luôn</text><text x="316" y="88">để lại dấu vết</text>
+<path class="l d" d="M264 134H308" marker-end="url(#ar)"/><text x="316" y="130" class="b">Đôi khi</text><text x="316" y="148">đánh thức</text><text x="316" y="166">ký ức cũ</text>
+<text x="206" y="196" class="m">một đầu vào, hai hệ quả</text>
+</svg>
+<figcaption><b>Hình 8.</b> Trí nhớ tham lam. Không có nút “lưu”, không có nút “tìm”. “Ghi” và “nhớ lại” là hai hệ quả của cùng một việc: thông tin đi vào.</figcaption>
+</figure>
+
+<h2>“Không chọn lọc” đúng một nửa</h2>
+<p>Con người đúng là bị ép nhận: ta không tắt được tai hay mũi. Nhưng như Phần một đã nói, thứ được chú ý để lại dấu vết rõ hơn nhiều. Vậy não có chọn lọc.</p>
+<p>Ý tưởng vẫn cứu được, nếu đổi cách nói: <b>chọn lọc không phải người gác cửa, mà là kết quả của việc chen chúc</b>. Mọi thứ đều được vào. Chỗ thì có hạn. Thứ nào trụ lại được sau khi bị chen lấn thì ta gọi là “đã nhớ”. Đây là cách hiểu của bài này, chưa phải kết luận khoa học về não.</p>
+
+<h2>“Phép thần kỳ” gồm ba lực</h2>
+<p>Muốn viết thành thuật toán thì phải bóc phép màu ra. Khi nhiều ký ức nằm chồng lên nhau trong cùng một bộ kết nối, có ba lực quyết định điều gì xảy ra:</p>
+<p><b>Lặp lại:</b> gặp nhiều lần thì dấu vết cộng dồn. <b>Chen lấn:</b> thông tin mới làm nhòe thông tin cũ. <b>Giống nhau:</b> thông tin mới có phần trùng với ký ức cũ thì kéo mạng về phía ký ức đó. Lực thứ ba chính là “kích thích”: không ai ra lệnh nhớ lại, mạng tự trôi về chỗ quen.</p>
+<p>Không lực nào cần câu lệnh “hãy nhớ cái này”. Tuy vậy, cũng không lực nào biết điều gì <em>quan trọng</em>. Đó là lỗ hổng lớn nhất của ý tưởng.</p>
+
+<h2>Chạy thử bản đơn giản nhất</h2>
+<p>Tôi dựng một mạng 500 nút rồi ép nó nhận 600 mẫu ngẫu nhiên, mẫu nào cũng bị ghi. Sau đó tôi đưa nửa mẫu và xem nó có dựng lại được nửa kia không. Điểm mấu chốt là mỗi kết nối có một <em>mức trần</em>, không thể mạnh lên mãi.</p>
+
+<figure>
+<svg viewBox="0 0 440 236" role="img" aria-label="Mạng có mức trần nhớ khoảng 15 mẫu gần nhất rồi rơi nhanh về 0; mạng không có trần không nhớ được mẫu nào">
+<text x="4" y="16" class="b">Tỉ lệ dựng lại đúng</text>
+<path class="t" d="M44 34H424M44 109H424"/><path class="l" d="M44 184H428"/>
+<g class="e"><text x="38" y="39">100%</text><text x="38" y="114">50%</text><text x="38" y="189">0%</text></g>
+<polyline points="44,34 120,34 158,38.5 196,98.5 272,173.5 424,183" fill="none" stroke="var(--ink)" stroke-width="3.2" stroke-linejoin="round"/>
+<path d="M44 181H424" fill="none" stroke="var(--hot)" stroke-width="3" stroke-dasharray="7 6"/>
+<text x="206" y="82" class="b">Có trần: quên cái cũ</text><text x="60" y="168" class="b">Không trần: sập hết</text>
+<g class="m"><text x="44" y="206">0</text><text x="120" y="206">10</text><text x="196" y="206">20</text><text x="272" y="206">30</text><text x="424" y="206">50</text><text x="234" y="230">số mẫu mới đã chen vào sau đó</text></g>
+</svg>
+<figcaption><b>Hình 9.</b> Kết quả chạy thật, trung bình 10 lần. Không có dòng mã nào ra lệnh “quên”. Chỉ cần đặt mức trần, việc quên tự xuất hiện.</figcaption>
+</figure>
+
+<p>Không có trần, mạng quá tải và mất sạch, kể cả mẫu vừa gặp. Có trần, nó giữ khoảng 15–20 mẫu gần nhất. Nói cách khác, <b>muốn tham lam mà không vỡ thì phải biết quên</b>.</p>
+<h2>Thông tin mới có tự đánh thức ký ức cũ không?</h2>
+<p>Có. Tôi đưa vào những thông tin mới trùng một phần với một ký ức cũ, rồi để mạng tự phản ứng. Mọi thông tin đều được ghi, kể cả khi nó đánh thức ký ức.</p>
+<figure>
+<svg viewBox="0 0 440 236" role="img" aria-label="Phần trùng càng nhiều thì càng dễ đánh thức ký ức cũ, nhưng ký ức cũ càng khó dựng lại đúng về sau">
+<path class="t" d="M44 34H424M44 109H424"/><path class="l" d="M44 184H428"/>
+<g class="e"><text x="38" y="39">100%</text><text x="38" y="114">50%</text><text x="38" y="189">0%</text></g>
+<polyline points="44,184 98,169 152,71.5 206,34 260,34 314,34 422,34" fill="none" stroke="var(--ink)" stroke-width="3.2" stroke-linejoin="round"/>
+<polyline points="44,38.5 98,44.5 152,68.5 206,139 260,176.5 314,184 422,184" fill="none" stroke="var(--hot)" stroke-width="3" stroke-dasharray="7 6"/>
+<text x="222" y="58" class="b">Đánh thức được</text><text x="222" y="76" class="b">ký ức cũ</text><text x="244" y="142" class="b">Về sau còn dựng lại</text><text x="244" y="160" class="b">đúng ký ức cũ</text>
+<g class="m"><text x="44" y="206">0%</text><text x="152" y="206">20%</text><text x="260" y="206">40%</text><text x="422" y="206">70%</text><text x="234" y="230">phần thông tin mới trùng với ký ức cũ</text></g>
+</svg>
+<figcaption><b>Hình 10.</b> Nét liền: tỉ lệ đánh thức đúng ký ức gặp 5 mẫu trước. Nét đứt: tỉ lệ còn dựng lại đúng ký ức ấy sau khi thêm 10 mẫu nữa. 60 lần thử mỗi điểm.</figcaption>
+</figure>
+<p>Với ký ức gần, chỉ cần trùng 30% là lần nào cũng đánh thức được. Ký ức càng cũ càng cần kích thích mạnh: gặp 15 mẫu trước thì trùng 30% chỉ thành công 12%, trùng 50% thành công 82%. Không có ngưỡng nào do tôi đặt cho việc này; nó tự sinh ra từ mạng. Đây là phần ủng hộ ý tưởng rõ nhất.</p>
+
+<h2>Nơi ý tưởng bị gãy</h2>
+<p><b>Đường quên chưa giống người.</b> Người quên nhanh rồi chậm dần. Mạng này nhớ gần như trọn vẹn rồi rơi thẳng xuống. Lặp lại bốn lần giúp mẫu sống lâu hơn nhiều, trên 80 mẫu chen ngang thay vì khoảng 20, nhưng gặp rải <em>không</em> tốt hơn gặp dồn. Nó trượt một dấu hiệu rất vững của trí nhớ người.</p>
+<p><b>Chuyện vặt chiếm chỗ.</b> Khi một mẫu vô nghĩa cứ 10 bước lặp lại một lần, tỉ lệ nhớ các mẫu khác sau 10 bước rơi từ 100% xuống 10%. Hãy tưởng tượng một trợ lý nhớ rất kỹ chữ “ừ” và quên tên bạn.</p>
+<p><b>Đánh thức xong thì đè lên.</b> Thông tin mới càng giống ký ức cũ thì càng dễ đánh thức nó, nhưng cũng càng dễ xóa nhòa nó (nét đứt ở Hình 10). Người cũng lẫn những chuyện giống nhau, nhưng mạng này quá gắt: trùng một nửa là về sau không dựng lại đúng bản cũ được nữa.</p>
+<p><b>Không biết im lặng.</b> Gặp thông tin hoàn toàn lạ, lẽ ra mạng không nên nhớ ra gì. Nhưng trong 48% số lần, nó vẫn trôi về một ký ức chẳng liên quan. Mạng cần khả năng tự nhận ra “cái này không gợi gì cả”.</p>
+
+<h2>Đã có ai làm chưa?</h2>
+<p>Phần lõi thì có. Năm 1986, Giorgio Parisi đề xuất <a href="https://doi.org/10.1088/0305-4470/19/10/011">“một trí nhớ biết quên”</a>: đặt mức trần cho kết nối để mạng tự quên cái cũ thay vì rối loạn hoàn toàn. Bản tôi chạy thử dựa trên đúng nguyên tắc đó. Gần đây, <a href="https://arxiv.org/html/2501.00663v1">Titans của Google</a> cũng có bộ nhớ tự cập nhật trong lúc đọc.</p>
+<p>Vì vậy, “ghi hết rồi tự quên” chưa phải điểm mới. Việc một đầu vào gợi lại mẫu cũ cũng là tính chất vốn có của loại mạng này. Chỗ có thể mới là dồn mọi thứ về một đường “thông tin đi vào” chạy không ngừng, rồi chấm bằng <em>kiểu quên và kiểu nhớ ra của người</em>. Tôi chưa tìm thấy hệ nào làm đủ như vậy, nhưng cũng chưa rà soát hết.</p>
+<p>Một lưu ý về tên: trong ngành máy tính, “thuật toán tham lam” đã có nghĩa riêng, là luôn chọn phương án tốt nhất trước mắt. Tên tạm thì ổn, nhưng nếu công bố nên giải thích rõ để khỏi hiểu lầm.</p>
+
+<h2>Bản tiếp theo nên sửa gì</h2>
+<p><b>Đã thuộc thì ghi ít đi.</b> Nếu mạng đã tự dựng lại được một thứ, lần gặp này chỉ ghi rất nhẹ. Chữ “ừ” có thể bớt chiếm chỗ. Gặp dồn cũng bớt lợi, vì lần sau đến khi ký ức còn nguyên, nên gặp rải có cơ hội thắng.</p>
+<p><b>Khớp yếu thì im.</b> Nếu trạng thái mạng trôi tới không khớp với thông tin vừa vào, coi như không nhớ ra gì. Trong một bài thử khác, bộ lọc kiểu này không báo nhầm lần nào với 1.599 mẫu lạ, nhưng mẩu gợi ý ở đó là bản sao đúng của nửa ký ức, dễ hơn nhiều.</p>
+<p><b>Mỗi kết nối có nhiều tốc độ.</b> Một phần đổi nhanh và phai nhanh, một phần đổi chậm và bền. <a href="https://arxiv.org/abs/1507.07580">Mô hình của Benna và Fusi</a> đi theo hướng này để kéo dài trí nhớ, và có thể làm đường quên thoải hơn.</p>
+<p><b>Một tín hiệu “điều này đáng kể”.</b> Ở người có mục tiêu, cảm xúc và phần thưởng. Với AI, đây là nơi học máy phát huy tác dụng: thay vì tự viết luật, ta huấn luyện để mạng tìm ra mức ghi có ích cho những việc về sau.</p>
+<p>Ba sửa đổi đầu đủ nhỏ để thử ngay trên mạng 500 nút, và tiêu chí rất rõ: gặp rải phải thắng gặp dồn, đường quên phải thoải dần, mẫu vặt không được đẩy mẫu khác ra ngoài, và mẫu lạ không được đánh thức ký ức bừa bãi. Nếu vẫn trượt phần lớn, cần nghĩ lại cơ chế trước khi gắn nó vào một mô hình ngôn ngữ. Chưa hướng nào được <b>chạy thử trong chính mạng này</b> như một bản sửa hoàn chỉnh.</p>
+
+<p class="src">Về độ tin cậy: phần lớn nghiên cứu được dẫn mới được kiểm ở mức bản tóm tắt, chưa đọc hết toàn văn. Câu chuyện tiệm bánh là ví dụ minh họa. Nguồn nằm ở các link trong bài. Phần hai là phân tích và thử nghiệm riêng trên mẫu ngẫu nhiên, không phải nghiên cứu đã được bình duyệt; mã nằm trong ba file tri_nho_tham_lam.</p>
+</article>
+</body>
+</html>
