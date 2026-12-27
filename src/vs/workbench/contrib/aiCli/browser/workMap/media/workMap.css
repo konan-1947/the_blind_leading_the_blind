@@ -44,6 +44,7 @@
 .monaco-workbench .aicli-work-map-header .wm-header-buttons { display: flex; flex: 0 1 auto; min-width: 0; gap: 5px; margin-left: auto; padding: 0 8px 0 6px; }
 .monaco-workbench .aicli-work-map-header .wm-header-buttons button,
 .monaco-workbench .aicli-work-map .wm-menu button,
+.monaco-workbench .aicli-work-map .wm-ask button,
 .monaco-workbench .aicli-work-map .wm-bar button {
 	height: 22px;
 	padding: 0 8px;
@@ -63,6 +64,7 @@
 .monaco-workbench .aicli-work-map-header .wm-header-buttons button + button { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .monaco-workbench .aicli-work-map-header .wm-header-buttons button:hover,
 .monaco-workbench .aicli-work-map .wm-menu button:hover,
+.monaco-workbench .aicli-work-map .wm-ask button:hover,
 .monaco-workbench .aicli-work-map .wm-bar button:hover { background: color-mix(in srgb, var(--vscode-foreground) 8%, var(--vscode-editor-background)); }
 .monaco-workbench .aicli-work-map-header .wm-header-buttons button:focus-visible,
 .monaco-workbench .aicli-work-map button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
@@ -114,6 +116,7 @@
 .monaco-workbench .aicli-work-map button.wm-list-title { cursor: pointer; }
 .monaco-workbench .aicli-work-map button.wm-list-title:hover { color: var(--wm-fg); }
 .monaco-workbench .aicli-work-map .wm-note { margin: 8px 12px; color: var(--wm-muted); font-size: 12px; line-height: 18px; }
+.monaco-workbench .aicli-work-map .wm-ask { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 12px 10px; }
 
 /* The open sessions without a goal on the tree: below it, in the column of the cards */
 .monaco-workbench .aicli-work-map:not(.goals-only):not(.narrow) .wm-sessions[data-row="list:others"],

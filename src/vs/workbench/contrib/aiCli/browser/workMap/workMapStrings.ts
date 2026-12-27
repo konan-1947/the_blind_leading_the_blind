@@ -73,7 +73,12 @@ export const TEXT = {
 	noFolder: localize('aiCli.workMap.noFolder', "Chưa mở thư mục nào. Mở thư mục dự án để xem cây tiến độ ở đây."),
 	loading: localize('aiCli.workMap.loading', "Đang đọc cây tiến độ…"),
 	notRead: localize('aiCli.workMap.notRead', "Không đọc được cây tiến độ. App sẽ thử lại khi có thay đổi. Các phiên chat vẫn dùng bình thường."),
-	noMap: localize('aiCli.workMap.noMap', "Chưa có cây tiến độ. Cứ làm việc với Claude như thường: agent tự ghi việc và kết quả vào đây, bạn không phải nhập gì."),
+	noMap: localize('aiCli.workMap.noMap', "Chưa có cây tiến độ. Cứ chat với Claude trong app (“+ Phiên mới”): agent tự ghi việc và kết quả vào đây, bạn không phải nhập gì. Phiên chạy bằng lệnh claude trong terminal thì không được ghi."),
+	buildFromHistory: localize('aiCli.workMap.buildFromHistory', "Dựng cây từ phiên cũ"),
+	notNow: localize('aiCli.workMap.notNow', "Không, bắt đầu từ bây giờ"),
+	building: localize('aiCli.workMap.building', "Claude đang dựng cây từ các phiên cũ. Mở phiên “Dựng cây tiến độ” để xem và trả lời khi Claude hỏi."),
+	historyChat: localize('aiCli.workMap.historyChat', "Dựng cây tiến độ"),
+	historyPrompt: localize('aiCli.workMap.historyPrompt', "Dự án này đã có các phiên chat cũ nhưng chưa có cây tiến độ. Hãy dựng cây từ các phiên đó: gọi công cụ mcp__workmap_history__list rồi làm theo hướng dẫn nó trả về. Cho tôi xem dàn ý và chờ tôi đồng ý trước khi ghi."),
 	allFinished: localize('aiCli.workMap.allFinished', "Không còn việc dở dang. Bấm “Tất cả” để xem việc đã xong."),
 	fold: localize('aiCli.workMap.fold', "Thu nhánh"),
 	unfold: localize('aiCli.workMap.unfold', "Mở nhánh"),
@@ -84,6 +89,7 @@ export const TEXT = {
 };
 
 export const days = (count: WorkMapDays) => count ? localize('aiCli.workMap.days', "{0} ngày", count) : localize('aiCli.workMap.allDays', "Tất cả");
+export const askHistory = (count: number) => localize('aiCli.workMap.askHistory', "Dự án này có {0} phiên cũ nhưng chưa có cây tiến độ. Dựng cây từ các phiên đó? Claude sẽ đọc chúng trong một phiên mới (tốn hạn mức Claude, càng nhiều phiên càng tốn) và cho bạn xem dàn ý trước khi ghi.", count);
 export const finishedGoals = (count: number) => localize('aiCli.workMap.finishedGoals', "Nhu cầu đã xong ({0})", count);
 export const finishedCount = (count: number, open: boolean) => open ? localize('aiCli.workMap.hideFinished', "Ẩn việc đã xong ({0})", count) : localize('aiCli.workMap.finished', "{0} việc đã xong", count);
 export const droppedCount = (count: number, open: boolean) => open ? localize('aiCli.workMap.hideDropped', "Ẩn phương án đã loại") : localize('aiCli.workMap.droppedBefore', "Phương án đã loại ({0})", count);

@@ -8,6 +8,7 @@ import { CancellationTokenSource } from '../../../../../base/common/cancellation
 import { Emitter, Event } from '../../../../../base/common/event.js';
 import { Disposable, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { equals } from '../../../../../base/common/objects.js';
+import { generateUuid } from '../../../../../base/common/uuid.js';
 import { Schemas } from '../../../../../base/common/network.js';
 import { localize } from '../../../../../nls.js';
 import { IWorkMapOfFolder } from '../../../../../platform/aiCli/common/workMap.js';
@@ -21,6 +22,7 @@ import { IAiCliWorkMapService, IWorkMapConversation, IWorkMapState } from '../..
 import { IAiCliClaudeChats } from '../claudeUi/claudeChats.js';
 import { IAiCliSessionsService } from '../sessions/aiCliCoreSessions.js';
 import { ISessionRow, SessionRowKind } from '../sessions/sessionMonitor.js';
+import { TEXT } from './workMapStrings.js';
 
 /** Opening and closing chats, and their turns, come in bursts */
 const ROWS_DELAY_MS = 50;
@@ -110,6 +112,12 @@ export class AiCliWorkMapService extends Disposable implements IAiCliWorkMapServ
 			return;
 		}
 		this.claudeChats.open({ resume: sessionId, title: conversation?.title });
+	}
+
+	buildFromHistory(): string {
+		const id = generateUuid();
+		this.claudeChats.open({ id, title: TEXT.historyChat, prompt: TEXT.historyPrompt });
+		return id;
 	}
 
 	/** The folder the window's chats run in; undefined while there is no map to show */

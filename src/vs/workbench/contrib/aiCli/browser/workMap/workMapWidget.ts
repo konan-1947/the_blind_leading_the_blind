@@ -62,6 +62,8 @@ interface IStoredState {
 	readonly dropped?: string[];
 	readonly sessions?: string[];
 	readonly foldedLists?: string[];
+	/** The answer to "build the map from the old conversations?": no, or the chat that does it */
+	readonly history?: { readonly declined?: boolean; readonly chat?: string };
 	/** The folding at the other levels; `folded`, `approaches` and `finished` are of the current one */
 	readonly levels?: [WorkMapLevel, IStoredFolding][];
 }
@@ -188,6 +190,7 @@ export class WorkMapWidget extends Disposable {
 	private foldedLists = new Set<string>(['before', 'others']);
 	private otherLevels = new Map<WorkMapLevel, IStoredFolding>();
 	private expanded: string | undefined;
+	private history: NonNullable<IStoredState['history']> = {};
 
 	/** How the level folded each branch when it was first drawn: work finished meanwhile does not fold what is being read */
 	private readonly foldedAtFirst = new Map<string, boolean>();
@@ -323,6 +326,7 @@ export class WorkMapWidget extends Disposable {
 			this.moreSessions = new Set(stored.sessions);
 			this.foldedLists = new Set(stored.foldedLists ?? this.foldedLists);
 			this.otherLevels = new Map(stored.levels);
+			this.history = stored.history ?? {};
 			if (!stored.levels) {
 				// Stored before there was this list
 				this.foldedLists.add('others');
@@ -339,7 +343,7 @@ export class WorkMapWidget extends Disposable {
 		this.anchor = anchor;
 		const state: IStoredState = {
 			columns: this.columns, level: this.level, days: this.days, folded: [...this.folded], approaches: [...this.approaches],
-			levels: [...this.otherLevels], finished: [...this.finished], dropped: [...this.dropped], sessions: [...this.moreSessions], foldedLists: [...this.foldedLists],
+			levels: [...this.otherLevels], finished: [...this.finished], dropped: [...this.dropped], sessions: [...this.moreSessions], foldedLists: [...this.foldedLists], history: this.history,
 		};
 		this.storageService.store(STATE_KEY, JSON.stringify(state), StorageScope.WORKSPACE, StorageTarget.MACHINE);
 		this.cards.redraw();
@@ -586,11 +590,13 @@ export class WorkMapWidget extends Disposable {
 		const now = Date.now();
 		const recent = closed.filter(row => isRecentlyClosed(row, now));
 		const before = closed.slice(recent.length);
-		const note = !this.enabled || this.node ? undefined
+		const noMap = this.enabled && !this.node && !!this.workMapService.state && this.workspaceService.getWorkbenchState() !== WorkbenchState.EMPTY;
+		const note = noMap || !this.enabled || this.node ? undefined
 			: this.workspaceService.getWorkbenchState() === WorkbenchState.EMPTY ? TEXT.noFolder
-				: this.workMapService.state ? TEXT.noMap : this.workMapService.failed ? TEXT.notRead : TEXT.loading;
+				: this.workMapService.failed ? TEXT.notRead : TEXT.loading;
 		return [
 			...note ? [this.note('note', note)] : [],
+			...noMap ? [this.noMap(open, closed.length)] : [],
 			...this.sessionList('open', strings.groupTitle(TEXT.openSessions, open.length), open, true),
 			...this.sessionList('recent', strings.groupTitle(TEXT.closedRecently, recent.length), recent, true),
 			...this.sessionList('before', strings.groupTitle(TEXT.closedBefore, before.length), before, true),
@@ -610,6 +616,28 @@ export class WorkMapWidget extends Disposable {
 		const element = this.listElement(id);
 		dom.reset(element, dom.$('p.wm-note', undefined, text));
 		return element;
+	}
+
+	/** Why there is no tree; with old conversations, whether to build it from them */
+	private noMap(open: readonly IPageSessionRow[], closed: number): HTMLElement {
+		const building = !!this.history.chat && open.some(row => row.key === this.history.chat);
+		const ask = !building && closed > 0;
+		const text = building ? TEXT.building : ask && !this.history.declined ? strings.askHistory(closed) : TEXT.noMap;
+		const element = this.listElement('no-map');
+		const drawn = JSON.stringify([text, ask]);
+		// Not for each change of the sessions: a button replaced between press and release loses its click
+		if (element.dataset.drawn !== drawn) {
+			element.dataset.drawn = drawn;
+			const button = (action: string, label: string) => dom.$('button', { type: 'button', 'data-history': action }, label);
+			dom.reset(element, dom.$('p.wm-note', undefined, text), ...ask ? [dom.$('.wm-ask', undefined,
+				button('build', TEXT.buildFromHistory), ...this.history.declined ? [] : [button('decline', TEXT.notNow)])] : []);
+		}
+		return element;
+	}
+
+	private onHistoryClick(action: string): void {
+		this.history = action === 'build' ? { chat: this.workMapService.buildFromHistory() } : { declined: true };
+		this.changed();
 	}
 
 	/** @param title none: the list says what it is only to a screen reader */
@@ -1150,6 +1178,11 @@ export class WorkMapWidget extends Disposable {
 		const target = e.target as Element;
 		// A card and its buttons: sessionCards.ts
 		if (target.closest('.ss-row')) {
+			return;
+		}
+		const history = target.closest<HTMLElement>('[data-history]')?.dataset.history;
+		if (history) {
+			this.onHistoryClick(history);
 			return;
 		}
 		const list = target.closest<HTMLElement>('[data-list]')?.dataset.list;

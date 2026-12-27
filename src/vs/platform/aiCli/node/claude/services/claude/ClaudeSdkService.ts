@@ -31,8 +31,9 @@ import { locateClaudeCli } from '../../../claudeCliLocator.js';
 import { IClaudeUiHost } from '../claudeUiHost.js';
 import { fileCheckpointingEnabled } from './configValues.js';
 import { AgentStartedSessions } from '../../../workMap/workMapAgentSessions.js';
+import { WorkMapHistory } from '../../../workMap/workMapHistory.js';
 import { workMapOpener } from '../../../workMap/workMapLocation.js';
-import { WORK_MAP_SERVER, WORK_MAP_SETTING, WORK_MAP_TOOL_MATCHER, WorkMapServer } from '../../../workMap/workMapServer.js';
+import { WORK_MAP_HISTORY_SERVER, WORK_MAP_SERVER, WORK_MAP_SETTING, WORK_MAP_TOOL_MATCHER, WorkMapServer } from '../../../workMap/workMapServer.js';
 
 // SDK type imports
 import type {
@@ -521,7 +522,8 @@ export class ClaudeSdkService implements IClaudeSdkService {
 				options.mcpServers = { ...options.mcpServers, tabs: this.tabsServer(sdk, (await import('zod')).z, channelId, this.subSessions) };
 			}
 			if (workMap) {
-				options.mcpServers = { ...options.mcpServers, [WORK_MAP_SERVER]: workMap.create(sdk, (await import('zod')).z) };
+				const { z } = await import('zod');
+				options.mcpServers = { ...options.mcpServers, [WORK_MAP_SERVER]: workMap.create(sdk, z), [WORK_MAP_HISTORY_SERVER]: workMap.createHistory(sdk, z) };
 			}
 
 			this.logService.info(`  - Options: [configured: ${Object.keys(options).join(', ')}]`);
@@ -857,6 +859,7 @@ export class ClaudeSdkService implements IClaudeSdkService {
 			isSubSession: () => this.subSessions?.isSubSession(channelId) ?? false,
 			resumed: resume ?? undefined,
 			agentStarted: new AgentStartedSessions(),
+			history: new WorkMapHistory(cwd, () => this.host.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')),
 			logError: message => this.logService.error(message),
 		});
 	}

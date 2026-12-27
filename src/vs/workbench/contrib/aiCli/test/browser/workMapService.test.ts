@@ -35,6 +35,7 @@ suite('AiCli work map service', () => {
 		const sessions: { key: string; kind: SessionRowKind; state: SessionRowState; label: string; conversation?: string }[] = [];
 		const actions: string[] = [];
 		const front: { key?: string } = {};
+		let started: IClaudeChatStart | undefined;
 		const journal: IWorkMapLine[] = [line('old')];
 		const gone = new Set<string>();
 		host.workMap = async (_folder, ids): Promise<IWorkMapOfFolder> => ({
@@ -55,7 +56,7 @@ suite('AiCli work map service', () => {
 				get activeKey() { return front.key; },
 				reveal: (key: string) => actions.push(`reveal ${key}`),
 			} as unknown as IAiCliSessionsService,
-			{ open: (start: IClaudeChatStart) => actions.push(`open ${start.resume} ${start.title}`) } as unknown as IAiCliClaudeChats,
+			{ open: (start: IClaudeChatStart) => { started = start; actions.push(`open ${start.resume} ${start.title}`); } } as unknown as IAiCliClaudeChats,
 			new TestContextService(testWorkspace(URI.file('/work/proj'))),
 			configuration,
 			new TestNotificationService(),
@@ -69,13 +70,20 @@ suite('AiCli work map service', () => {
 			await timeout(0);
 		};
 		return {
-			host, sessions, actions, front, journal, gone, service, enable,
+			host, sessions, actions, front, journal, gone, service, enable, started: () => started,
 			fires: () => { const n = fired; fired = 0; return n; },
 			changed: async (wait = 60) => { onSessions.fire(); await timeout(wait); },
 			reads: () => host.calls.splice(0),
 			rowKeys: () => service.state && [...service.state.conversations.values()].map(c => `${c.sessionId}:${c.rowKey ?? '-'}`),
 		};
 	}
+
+	test('building from old conversations starts a chat that is told which tool to use', () => {
+		const t = setup();
+		const id = t.service.buildFromHistory();
+		assert.strictEqual(t.started()?.id, id);
+		assert.match(t.started()?.prompt ?? '', /mcp__workmap_history__list/);
+	});
 
 	test('nothing is read before load; then map changes and a restarted host are followed', () => runWithFakedTimers({}, async () => {
 		const t = setup();
