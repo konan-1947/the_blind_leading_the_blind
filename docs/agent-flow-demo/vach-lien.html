@@ -1,0 +1,87 @@
+<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Vạch liền, màu theo trạng thái</title>
+<style>
+:root{--bg:#fff;--fg:#3b3b3b;--strong:#1f1f1f;--page:#eceae6}
+:root.dark{--bg:#1f1f1f;--fg:#ccc;--strong:#f0f0f0;--page:#141414}
+body{--muted:color-mix(in srgb,var(--fg) 72%,var(--bg));--line:color-mix(in srgb,var(--fg) 18%,var(--bg));
+ --green:#6f9a5f;--blue:#5b8bb0;--yellow:#cf9a2c;--violet:#957fb4;--red:#c08070;--sand:#a8987a;
+ margin:0;padding:22px;background:var(--page);color:var(--fg);font:13px/1.3 system-ui,sans-serif}
+h1{font-size:20px;margin:0 0 6px;color:var(--strong)}h2{font-size:15px;margin:0 0 8px;color:var(--strong)}
+header,main{max-width:1200px;margin:0 auto}header p{font-size:14px;line-height:1.5;margin:0 0 12px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.tools button{font:inherit;padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);cursor:pointer}
+.tools button[aria-pressed=true]{font-weight:700;border-color:var(--strong)}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:24px;align-items:start}
+.map{position:relative;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 0;overflow:hidden}
+.map>svg{position:absolute;left:0;top:0;z-index:1;pointer-events:none}
+.map>svg path{fill:none;stroke:color-mix(in srgb,var(--sand) 88%,var(--bg));stroke-width:2.5}
+
+.needs_user{--hue:var(--yellow)}.doing{--hue:var(--blue)}.unchecked{--hue:var(--violet)}
+.merged,.confirmed{--hue:var(--green)}.dropped{--hue:var(--red)}.todo,.unknown{--hue:var(--sand)}
+
+.row{position:relative;display:flex;align-items:center;gap:7px;min-height:46px;padding:4px 12px 4px calc(var(--x) - 9px);box-sizing:border-box;cursor:pointer}
+.row:hover{background:color-mix(in srgb,var(--fg) 4%,transparent)}
+.row:focus-visible{outline:1px solid #0078d4;outline-offset:-1px}
+.row svg{position:relative;z-index:2;flex:none}
+.row b{display:block;font-size:13.5px;font-weight:600;color:var(--strong)}
+.row small{font-size:11px;color:var(--muted);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.text{position:relative;padding:0 12px 8px calc(var(--x) + 18px);font-size:12px}
+.text div{padding:5px 10px;line-height:18px;white-space:pre-line;border-radius:0 5px 5px 0}
+.text b{color:var(--strong)}
+
+/* Bây giờ: hai vạch rời, luôn vàng */
+.old .row.open{background:color-mix(in srgb,var(--yellow) 14%,transparent);box-shadow:inset 3px 0 var(--yellow)}
+.old .text div{border-left:3px solid var(--yellow);background:color-mix(in srgb,var(--yellow) 10%,var(--bg))}
+
+/* Kiểu mới: một vạch liền vẽ bằng một nét duy nhất (ghép nhiều mảnh thì lệch nhau khi phóng to), màu --hue của trạng thái */
+.new .row.open{background:color-mix(in srgb,var(--hue) 14%,transparent)}
+.new .text div{padding-left:13px;background:color-mix(in srgb,var(--hue) 10%,var(--bg))}
+.new>svg .bar{stroke:var(--hue);stroke-width:3}
+
+.shape{fill:color-mix(in srgb,var(--hue) 22%,var(--bg));stroke:var(--hue);stroke-width:1.5}
+.sign{fill:none;stroke:color-mix(in srgb,var(--hue) 30%,var(--strong));stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+text.sign{fill:color-mix(in srgb,var(--hue) 30%,var(--strong));stroke:none;font-weight:800;font-size:10.5px}
+.todo .shape{fill:var(--bg);stroke-dasharray:2 2}.merged .shape{fill:color-mix(in srgb,var(--green) 42%,var(--bg))}
+.needs_user .shape{fill:color-mix(in srgb,#f0b429 55%,var(--bg))}
+.doing .shape{fill:#5f8db0;stroke:#4f7c9f}.doing .sign{fill:#fff;stroke:none}
+.confirmed .shape{fill:#5f8a51;stroke:#5f8a51}.confirmed .sign{stroke:#fff}
+</style></head><body>
+<header><h1>Vạch liền, màu theo trạng thái</h1>
+<p>Bấm vào một việc để mở hoặc đóng nó ở cả hai bên. Việc đầu tiên lấy từ ảnh bạn gửi, các việc còn lại là ví dụ.</p>
+<div class="tools"><button id="all" aria-pressed="false">Mở tất cả để so màu</button><button id="dark" aria-pressed="false">Nền tối</button></div></header>
+<main><section><h2>Bây giờ</h2><div class="map old"></div></section><section><h2>Kiểu mới</h2><div class="map new"></div></section></main>
+<script>{
+const WORD={needs_user:'Chờ bạn quyết',doing:'Đang làm',unchecked:'Agent báo xong, bạn chưa kiểm',todo:'Chưa làm',merged:'Đã có trong bản chính',confirmed:'Bạn đã xác nhận',dropped:'Đã đóng, không làm',unknown:'Chưa phân loại'};
+const G=[
+ ['merged',1,'Nhìn rõ đường nào nối việc nào với phiên nào','Đã có trong bản chính, kể cả rê một bên thì bên kia sáng. App đang cài chưa có phần này, bạn chưa dùng thử.','\nĐã chọn: Cho đường tới thẻ ở hàng khác đi vòng bên phải các thẻ\nVì: bên phải không có đường ngang nào để cắt, nên nhìn rõ hơn\nBạn nói: “ok đấy, tạo sub session thực hiện đi”'],
+ ['doing',1,'Xem trước file HTML ngay trong app','Đã mở được file HTML, còn các loại file khác.'],
+ ['unchecked',2,'Trang xem trước tự tải lại khi sửa file','Đã chạy đúng khi agent thử.'],
+ ['needs_user',2,'Chọn chỗ mở trang xem trước','Mở cạnh file hay mở thành tab mới?'],
+ ['todo',1,'Xem trước file Markdown','Làm sau khi xong file HTML.'],
+ ['confirmed',1,'Mở cây là thấy ngay việc mới nhất','Cây mở ra ở cuối, nơi có việc mới.'],
+ ['dropped',1,'Ẩn tab chat khi mở cây','Tab chat cần luôn hiện.'],
+ ['unknown',1,'Việc chưa rõ thuộc nhóm nào','Chưa đủ thông tin để xếp.']];
+const SIGN={doing:'<path class="sign" d="M6.7 5.6L12.9 9L6.7 12.4Z"/>',dropped:'<path class="sign" d="M6.2 6.2L11.8 11.8M11.8 6.2L6.2 11.8"/>',unknown:'<path class="sign" d="M6 9H12"/>',
+ needs_user:'<text class="sign" x="9" y="12.8" text-anchor="middle">!</text>',unchecked:'<text class="sign" x="9" y="12.8" text-anchor="middle">?</text>'};
+SIGN.merged=SIGN.confirmed='<path class="sign" d="M6 9.4L8.3 12L12.5 6"/>';
+const mark=s=>`<svg width="18" height="18" aria-hidden="true">${s==='needs_user'?'<rect class="shape" x="1.5" y="1.5" width="15" height="15" rx="2"/>':'<circle class="shape" cx="9" cy="9" r="7"/>'}${SIGN[s]||''}</svg>`;
+const open=new Set([0]),maps=[...document.querySelectorAll('.map')],all=document.getElementById('all'),dark=document.getElementById('dark');
+const lines=m=>{const o=m.getBoundingClientRect(),y=[...m.querySelectorAll('.row')].map(r=>{const b=r.getBoundingClientRect();return b.top-o.top-1+b.height/2});
+ let d='';G.forEach((g,i)=>{const px=18*g[1],x=px+18;let from=0;if(g[1]===2){for(let j=i;j>=0;j--)if(G[j][1]===1){from=y[j]+8;break}}
+  d+=`M${px} ${from}V${y[i]-9}Q${px} ${y[i]} ${px+9} ${y[i]}H${x-8}`});
+ // Từ mép trái của hàng, lượn sang mép trái của phần chữ rồi đi xuống hết phần chữ
+ const bars=!m.classList.contains('new')?'':[...m.querySelectorAll('.row.open')].map(r=>{const a=r.getBoundingClientRect(),b=r.nextElementSibling.firstElementChild.getBoundingClientRect(),
+  X=1.5,x=b.left-o.left-1+1.5,t=a.top-o.top-1,y=a.bottom-o.top-1,e=b.bottom-o.top-1,k=10;
+  return `<path class="bar ${G[r.dataset.i][0]}" d="M${X} ${t}V${y-k}A${k} ${k} 0 0 0 ${X+k} ${y}H${x-k}A${k} ${k} 0 0 1 ${x} ${y+k}V${e}"/>`}).join('');
+ m.insertAdjacentHTML('beforeend',`<svg width="100%" height="${m.offsetHeight-2}"><path d="${d}"/>${bars}</svg>`)};
+const draw=()=>{for(const m of maps){m.innerHTML=G.map(([s,depth,t,n,more=''],i)=>{const on=open.has(i),x=`--x:${18+depth*18}px`;
+  return `<div class="row ${s}${on?' open':''}" style="${x}" data-i="${i}" tabindex="0" role="button" aria-expanded="${on}">${mark(s)}<span><b>${t}</b><small>${WORD[s]}. ${n}</small></span></div>`
+   +(on?`<div class="text ${s}" style="${x}"><div><b>${t}</b>\n${WORD[s]}. ${n}${more}</div></div>`:'')}).join('');lines(m)}
+ all.setAttribute('aria-pressed',open.size===G.length)};
+const flip=(e,m)=>{const r=e.target.closest('.row');if(!r)return;const i=+r.dataset.i;open.has(i)?open.delete(i):open.add(i);draw();m.querySelector(`[data-i="${i}"]`).focus({focusVisible:e.type==='keydown'})};
+for(const m of maps){m.onclick=e=>flip(e,m);m.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();flip(e,m)}}}
+all.onclick=()=>{const full=open.size===G.length;open.clear();full?open.add(0):G.forEach((_,i)=>open.add(i));draw()};
+dark.onclick=()=>dark.setAttribute('aria-pressed',document.documentElement.classList.toggle('dark'));
+addEventListener('resize',draw);
+if(location.hash==='#all')all.click();if(location.hash==='#dark'){all.click();dark.click()}
+draw();
+}</script></body></html>

@@ -1,0 +1,81 @@
+<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Kiểu đường nối mới cho cây</title>
+<style>
+body{margin:0;padding:24px;background:#eceae6;color:#33312e;font:14px/1.35 system-ui,sans-serif}
+main{display:flex;flex-wrap:wrap;gap:28px;justify-content:center}
+h1{font-size:20px;margin:0 0 6px;text-align:center}.sub{text-align:center;margin:0 0 22px;color:#5b5852}
+h2{font-size:16px;margin:0 0 8px}
+.map{position:relative;width:560px;background:#fff;border:1px solid #d5d1c9;border-radius:8px;padding:10px 0}
+svg{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+.row{display:flex;min-height:66px;padding:5px 0;box-sizing:border-box}
+.name{width:225px;padding:15px 0 0 46px;box-sizing:border-box;font-weight:600;line-height:1.25}
+.cards{margin-left:auto;width:270px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px}
+.new .cards{padding-right:38px}.old .cards{padding-right:10px}
+.card{height:54px;box-sizing:border-box;background:#f4f3f1;border:1px solid #dedad3;border-radius:6px;padding:7px 10px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.card small{display:block;color:#6b675f}.child{margin-left:22px}
+path{fill:none;stroke-width:2}.own{stroke:#94b389}.tree{stroke:#b5a78d;stroke-width:2.5}
+.link{stroke:#4c473f;stroke-width:2.5;stroke-linejoin:round}.old .link{stroke:#b9ab93;stroke-width:2}
+.name,.card,.new svg *{transition:opacity .12s}
+.focus .name:not(.lit),.focus .card:not(.lit){opacity:.3}
+.focus svg [data-i]:not(.lit),.focus svg .m:not(.lit),.focus svg .head:not(.lit),.focus svg .tree{opacity:.15}
+.focus .card.lit{outline:2px solid #33312e;background:#fff}
+.focus path.lit:not(.head){stroke-width:4}.focus .own.lit{stroke:#5d8450}
+circle.m{fill:#fff;stroke:#6f9a5f;stroke-width:2}.dot,.head{fill:#4c473f}
+ul{max-width:1100px;margin:22px auto 0;padding-left:20px;line-height:1.6}
+</style></head><body>
+<h1>Đường nối từ việc tới phiên chat</h1><p class="sub">Dữ liệu minh hoạ. Ở kiểu mới, rê chuột vào một việc hoặc một thẻ phiên để thấy bên kia ứng với cái nào.</p>
+<main><section><h2>Bây giờ</h2><div class="map old"></div></section><section><h2>Kiểu mới</h2><div class="map new"></div></section></main>
+<ul><li><b>Đường xanh, thẳng:</b> phiên nằm ngay cạnh việc đó.</li>
+<li><b>Đường đậm, có chấm tròn ở đầu và mũi tên ở cuối:</b> phiên nằm ở hàng khác. Đường đi vòng bên phải rồi chỉ vào thẻ.</li></ul>
+<script>
+const rows=[
+ {t:'Phiên phụ chạy cùng lúc',c:[['a','Sửa phiên phụ','Đang mở'],['b','Kiểm tra phiên phụ','Phiên phụ',1]]},
+ {t:'Tab chat luôn hiện',c:[['c','Lỗi nặng ở tab chat','Tab chat bị mất']]},
+ {t:'Phiên phụ không treo',c:[],l:'b'},
+ {t:'Thanh bên gọn hơn',c:[['d','Commit và mở PR','Có sidebar mới']]},
+ {t:'Đọc câu chữ là hiểu',c:[['e','Đọc phiên cũ','Không lạc phiên']],l:'b'},
+ {t:'Mở cây thấy việc mới',c:[['f','Việc mới ở cuối','Đã xong']]}];
+const NS='http://www.w3.org/2000/svg';
+function draw(map,isNew){
+ rows.forEach((r,i)=>{const e=document.createElement('div');e.className='row';e.dataset.i=i;
+  e.innerHTML=`<div class="name">${r.t}</div><div class="cards">${r.c.map(c=>`<div class="card${c[3]?' child':''}" data-c="${c[0]}">${c[1]}<small>${c[2]}</small></div>`).join('')}</div>`;
+  if(isNew&&r.l&&r.c.length)e.style.paddingBottom='17px';map.append(e)});
+ const s=document.createElementNS(NS,'svg');s.setAttribute('width',560);s.setAttribute('height',map.offsetHeight);map.append(s);
+ const add=(n,a)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);s.append(e);return e};
+ const o=map.getBoundingClientRect(),box=e=>{const b=e.getBoundingClientRect();return{l:b.left-o.left-1,r:b.right-o.left-1,t:b.top-o.top-1,b:b.bottom-o.top-1}};
+ const els=[...map.querySelectorAll('.row')],Y=els.map(e=>box(e).t+32),X0=232;
+ add('path',{class:'tree',d:`M24 ${Y[0]}V${Y.at(-1)}`});
+ Y.forEach((y,i)=>add('circle',{class:'m','data-m':i,cx:24,cy:y,r:8}));
+ const target=box(map.querySelector('[data-c=b]')),ty=(target.t+target.b)/2;
+ const edge=box(map.querySelector('[data-c=c]'));
+ rows.forEach((r,i)=>{const y=Y[i],own=els[i].querySelector('.card');
+  if(own){let d=`M${X0} ${y}`;const x=box(own).l;
+   if(!isNew&&i>0&&i<4){const v=target.l-23;d+=`H${v-5}A5 5 0 0 1 ${v} ${y-5}A5 5 0 0 1 ${v+5} ${y}`}
+   add('path',{class:'own','data-i':i,d:d+`H${x}`})}
+  if(!r.l)return;
+  if(!isNew){const v=target.l-23;add('path',{class:'link','data-i':i,d:`M${X0} ${y}H${v-5}Q${v} ${y} ${v} ${y-5}V${ty+5}Q${v} ${ty} ${v+5} ${ty}H${target.l}`});return}
+  const lane=edge.r+20,k=8;let sx=X0,sy=y,d;
+  if(own){const j=box(own).l-14;sx=j;sy=box(own).b+9;d=`M${j} ${y}V${sy-6}Q${j} ${sy} ${j+6} ${sy}`;add('circle',{class:'dot','data-i':i,cx:j,cy:y,r:4})}
+  else{d=`M${X0} ${y}`;add('circle',{class:'dot','data-i':i,cx:X0,cy:y,r:4})}
+  d+=`H${lane-k}Q${lane} ${sy} ${lane} ${sy-k}V${ty+k}Q${lane} ${ty} ${lane-k} ${ty}H${target.r+8}`;
+  add('path',{class:'link','data-i':i,d});
+ });
+ if(isNew)add('path',{class:'head',style:'fill:#4c473f',d:`M${target.r+1} ${ty}l10 -6v12z`});
+ if(!isNew)return;
+ // Rê vào việc: sáng các phiên của nó. Rê vào thẻ: sáng mọi việc có phiên đó.
+ const cardsOf=i=>[...rows[i].c.map(c=>c[0]),...(rows[i].l?[rows[i].l]:[])];
+ const show=(on,cards,lines)=>{map.classList.add('focus');
+  els.forEach((e,i)=>e.querySelector('.name').classList.toggle('lit',on.includes(i)));
+  map.querySelectorAll('.card').forEach(c=>c.classList.toggle('lit',cards.includes(c.dataset.c)));
+  s.querySelectorAll('[data-i]').forEach(p=>p.classList.toggle('lit',lines(+p.dataset.i,p.classList.contains('own'))));
+  s.querySelectorAll('.m').forEach(m=>m.classList.toggle('lit',on.includes(+m.dataset.m)));
+  s.querySelector('.head').classList.toggle('lit',cards.includes('b')&&on.some(i=>rows[i].l==='b'));
+  s.querySelectorAll('.lit').forEach(p=>s.append(p))};
+ const clear=()=>{map.classList.remove('focus');map.querySelectorAll('.lit').forEach(e=>e.classList.remove('lit'))};
+ map.onmouseover=ev=>{const card=ev.target.closest('.card'),row=ev.target.closest('.row');
+  if(card){const id=card.dataset.c,on=rows.map((_,i)=>i).filter(i=>cardsOf(i).includes(id));
+   show(on,[id],(i,own)=>on.includes(i)&&(own||rows[i].l===id))}
+  else if(row){const i=+row.dataset.i;show([i],cardsOf(i),j=>j===i)}else clear()};
+ map.onmouseleave=clear;
+}
+draw(document.querySelector('.old'),false);draw(document.querySelector('.new'),true);
+</script></body></html>
