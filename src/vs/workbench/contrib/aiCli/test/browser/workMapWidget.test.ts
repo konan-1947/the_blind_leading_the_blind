@@ -109,14 +109,6 @@ suite('AiCli work map widget', () => {
 		assert.deepStrictEqual(t.all('.ss-row[data-key="chat-1"] .wm-tag').map(el => el.textContent), [TEXT.shownSession]);
 		assert.strictEqual(t.mapRow('big').textContent?.includes('chat-1'), false);
 		assert.deepStrictEqual(t.all('.wm-lines .link').map(el => el.dataset.card), ['chat-1']);
-		// With the columns side by side it passes the line of "two" on its way: that one goes over it in a bow
-		const columns = mainWindow.document.createElement('style');
-		columns.textContent = '.wm-row, .wm-name { display: flex; } .wm-name, .wm-line { flex: 1 1 0; } .wm-cards { flex: none; width: 200px; padding-left: 24px; }';
-		t.widget.element.before(columns);
-		t.onMap.fire();
-		await settle();
-		assert.strictEqual(t.all('.wm-lines .link')[0].getAttribute('d')!.includes('A'), false);
-		assert.deepStrictEqual(t.all('.wm-lines .connector').filter(el => el.getAttribute('d')!.includes('A')).map(el => el.getAttribute('class')), ['connector goal-doing']);
 		// Folded away: still there
 		t.click(t.mapRow('big').querySelector<HTMLElement>('.wm-twist')!);
 		assert.deepStrictEqual(t.all('.wm-row').map(el => el.dataset.row), ['root', 'big', 'one']);
@@ -500,5 +492,212 @@ suite('AiCli work map widget', () => {
 		t.click(t.mapRow('branch').querySelector<HTMLElement>('.wm-twist')!);
 		assert.strictEqual(t.listed('loose').length, 2);
 		assert.deepStrictEqual(reachable(), ['chat-1', 'chat-2', 'chat-3', 'new']);
+	});
+
+	/**
+	 * With the real CSS. "sub" is a sub session of "main" and has its card at "home"; "alone", "own" and
+	 * "far" worked on it too: "alone" has no other session, "own" a second one with its card elsewhere, "far" cards of its own.
+	 */
+	async function laidOut(width = 700) {
+		const at = (n: number, sessionId: string): IWorkMapLine => ({ ...line(1, sessionId), line: n, at: `2026-12-10T00:0${n}:00.000Z` });
+		const state: IWorkMapState = {
+			projectName: 'p', conversations: new Map([conversation('s1', 'main'), conversation('s2', 'sub'), conversation('s3'), conversation('s4', 'own-chat'), conversation('s5')]),
+			map: {
+				journal: [at(1, 's1'), at(2, 's3'), at(3, 's2'), at(4, 's5'), at(5, 's4'), at(6, 's2'), at(7, 's5'), at(8, 's4')],
+				goals: [goal('root', undefined, 'doing'), goal('home', 'root', 'doing', [1]), goal('between', 'root', 'merged', [2]), goal('alone', 'root', 'todo', [3]),
+				goal('closed', 'root', 'doing', [4]), goal('own', 'root', 'doing', [5, 6]), goal('far', 'root', 'todo', [7, 8, 3])],
+			},
+		};
+		const t = setup({ state, rows: [row('main'), row('sub', { parentKey: 'main' }), row('own-chat')], active: 'own-chat' });
+		await Promise.all(['agentArea/media/agentPopups.css', 'workMap/media/workMap.css'].map(path => new Promise((resolve, reject) => {
+			const link = mainWindow.document.createElement('link');
+			link.rel = 'stylesheet';
+			link.onload = resolve;
+			link.onerror = reject;
+			link.href = new URL(`../../browser/${path}`, import.meta.url).href;
+			t.widget.element.before(link);
+		})));
+		t.widget.element.style.width = `${width}px`;
+		t.widget.layout(width);
+		t.click(t.all('[data-level="all"]')[0]);
+		for (const button of ['own', 'far'].map(key => t.mapRow(key).querySelector<HTMLElement>('[data-action="sessions"]'))) {
+			button?.click();
+		}
+		t.onMap.fire();
+		await settle();
+		const lines = (selector: string) => t.all(`.wm-lines ${selector}`) as unknown as SVGPathElement[];
+		const point = (element: Element | undefined) => (element ?? t.all('.wm-list')[0]).dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+		const lit = () => ({
+			rows: t.all('.wm-row.wm-lit').map(el => el.dataset.row),
+			cards: t.all('.ss-row.wm-lit').map(el => el.dataset.key),
+			links: lines('.link.wm-lit').map(el => `${el.dataset.row} ${el.dataset.card}`).sort(),
+			own: lines('.connector.wm-lit:not(.link)').length,
+			dimmed: t.all('.wm-relating').length > 0,
+		});
+		return { ...t, lines, point, lit, rest: () => new Promise(resolve => setTimeout(resolve, 150)) };
+	}
+	const NOTHING = { rows: [], cards: [], links: [], own: 0, dimmed: false };
+
+	test('lines to a card at another row run at the right of the cards, touch none and never turn back', async () => {
+		for (const width of [460, 700, 1100]) {
+			const t = await laidOut(width);
+			const base = t.all('.wm-tree')[0].getBoundingClientRect();
+			const boxes = t.all('.wm-tree .ss-row, .wm-tree .wm-more button').map(el => el.getBoundingClientRect());
+			assert.deepStrictEqual(t.lines('.link').map(el => `${el.dataset.row} ${el.dataset.card}`).sort(), ['alone sub', 'far sub', 'own own-chat', 'own sub']);
+			const card = t.card('sub').getBoundingClientRect();
+			for (const path of t.lines('.link')) {
+				const points = Array.from({ length: Math.ceil(path.getTotalLength()) }, (_, i) => path.getPointAtLength(i));
+				const name = `${width}: ${path.dataset.row} ${path.dataset.card} ${path.getAttribute('d')}`;
+				for (const { x, y } of points) {
+					assert.ok(!boxes.some(box => x > box.left - base.left - 1 && x < box.right - base.left + 1 && y > box.top - base.top - 1 && y < box.bottom - base.top + 1), `${name} at ${x},${y}`);
+					assert.ok(x < base.width, name);
+				}
+				// To the right as far as its lane, from there to the left
+				const farthest = points.reduce((most, p, i) => p.x > points[most].x ? i : most, 0);
+				assert.ok(points.every((p, i) => i === 0 || (i <= farthest ? p.x >= points[i - 1].x - 0.01 : p.x <= points[i - 1].x + 0.01)), name);
+			}
+			const end = t.lines('.link[data-row="alone"]')[0];
+			const { x, y } = end.getPointAtLength(end.getTotalLength());
+			assert.ok(x > card.right - base.left && x < card.right - base.left + 10 && y > card.top - base.top && y < card.bottom - base.top);
+			// One lane for each session; an arrowhead for each card, a dot for each goal
+			const lane = (path: SVGPathElement) => Math.round(path.getBBox().x + path.getBBox().width);
+			const lanes = (key: string) => new Set(t.lines(`.link[data-card="${key}"]`).map(lane));
+			assert.deepStrictEqual([lanes('sub').size, lanes('own-chat').size, new Set([...lanes('sub'), ...lanes('own-chat')]).size], [1, 1, 2]);
+			assert.deepStrictEqual([t.lines('path.link-end').length, t.lines('circle.link-end').length], [2, 3]);
+			// The usual ones are straight
+			for (const path of t.lines('.connector:not(.link)').filter(el => !el.getAttribute('d')!.includes('V'))) {
+				assert.match(path.getAttribute('d')!, /^M[\d.]+ [\d.]+H[\d.]+$/);
+			}
+			assert.ok(t.lines('.connector').every(el => !el.getAttribute('d')!.includes('A')));
+		}
+	});
+
+	test('of two lines that must cross one has a gap', async () => {
+		const t = await laidOut();
+		const goals = [goal('root', undefined, 'doing'), goal('a', 'root', 'doing', [3]), goal('b', 'root', 'doing', [5]), goal('c', 'root', 'doing', [6]), goal('d', 'root', 'doing', [8])];
+		t.data.rows = [row('sub'), row('own-chat')];
+		t.onRows.fire();
+		await settle();
+		t.data.state = { ...t.data.state!, map: { ...t.data.state!.map, goals } };
+		t.onMap.fire();
+		const [inner, outer] = t.lines('.link').sort((a, b) => a.getBBox().x + a.getBBox().width - b.getBBox().x - b.getBBox().width);
+		const gaps = (path: SVGPathElement) => path.getAttribute('d')!.split('M').length - 2;
+		assert.deepStrictEqual([gaps(inner), gaps(outer)], [0, 1]);
+		const { x: left, y: top, width, height } = inner.getBBox(), lane = left + width;
+		// Below or above the other it may pass its lane
+		assert.ok(Array.from({ length: Math.ceil(outer.getTotalLength()) }, (_, i) => outer.getPointAtLength(i)).every(({ x, y }) => y < top || y > top + height || Math.abs(x - lane) > 3), `${lane}: ${outer.getAttribute('d')} | ${inner.getAttribute('d')}`);
+	});
+
+	test('the cards leave room at the right only while there are lines', async () => {
+		const t = await laidOut();
+		const room = () => Math.round(t.all('.wm-tree')[0].getBoundingClientRect().right - t.card('own-chat').getBoundingClientRect().right);
+		assert.strictEqual(room(), 36);
+		t.data.state = { ...t.data.state!, map: { ...t.data.state!.map, goals: t.data.state!.map.goals.map(g => g.id === 'far' ? { ...g, lines: [7] } : g) } };
+		t.onMap.fire();
+		assert.strictEqual(room(), 26);
+		t.data.state = { ...t.data.state!, map: { ...t.data.state!.map, goals: t.data.state!.map.goals.filter(g => g.id !== 'alone' && g.id !== 'own') } };
+		t.onMap.fire();
+		assert.deepStrictEqual([room(), t.lines('.link').length], [10, 0]);
+	});
+
+	test('pointing at a goal lights its sessions, at a card its goals, with the lines between them', async () => {
+		const t = await laidOut();
+		t.point(t.mapRow('own').querySelector('.wm-t')!);
+		// Not at once: passing over does not flicker
+		assert.deepStrictEqual(t.lit(), NOTHING);
+		await t.rest();
+		assert.deepStrictEqual(t.lit(), { rows: ['own'], cards: ['sub', 'own-chat'], links: ['own own-chat', 'own sub'], own: 0, dimmed: true });
+		t.point(t.card('sub').querySelector('.ss-name')!);
+		await t.rest();
+		// Its own goal by the line to the card it hangs on
+		assert.deepStrictEqual(t.lit(), { rows: ['home', 'alone', 'own', 'far'], cards: ['sub'], links: ['alone sub', 'far sub', 'own sub'], own: 1, dimmed: true });
+		assert.deepStrictEqual([t.lines('path.link-end.wm-lit').length, t.lines('circle.link-end.wm-lit').length], [1, 3]);
+		for (const key of ['between', 'alone']) {
+			t.mapRow(key).querySelector('.wm-title')!.getAnimations().forEach(animation => animation.finish());
+		}
+		assert.ok(Number(mainWindow.getComputedStyle(t.mapRow('between').querySelector('.wm-title')!).opacity) < 0.5);
+		assert.strictEqual(mainWindow.getComputedStyle(t.mapRow('alone').querySelector('.wm-title')!).opacity, '1');
+		// Lines on top of each other: see-through ones would add up to a dark one
+		assert.ok(t.lines('.connector').every(el => mainWindow.getComputedStyle(el).opacity === '1'));
+		// Nothing belongs to the root
+		t.point(t.mapRow('root'));
+		await t.rest();
+		assert.deepStrictEqual(t.lit(), NOTHING);
+		t.point(t.card('sub'));
+		await t.rest();
+		t.all('.wm-list')[0].dispatchEvent(new MouseEvent('mouseleave'));
+		await t.rest();
+		assert.deepStrictEqual(t.lit(), NOTHING);
+		// Into the frame of a chat, which gives no event but the focus; back by the slightest move
+		t.point(t.card('sub'));
+		await t.rest();
+		mainWindow.dispatchEvent(new FocusEvent('blur'));
+		await t.rest();
+		assert.deepStrictEqual(t.lit(), NOTHING);
+		t.card('sub').dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+		await t.rest();
+		assert.deepStrictEqual(t.lit().cards, ['sub']);
+	});
+
+	test('what is lit stays lit over a redraw, and not when it is gone', async () => {
+		const t = await laidOut();
+		t.point(t.mapRow('alone'));
+		await t.rest();
+		const lit = { rows: ['alone'], cards: ['sub'], links: ['alone sub'], own: 0, dimmed: true };
+		assert.deepStrictEqual(t.lit(), lit);
+		const { map } = t.data.state!;
+		const goals = (change: (g: IWorkMapGoal) => IWorkMapGoal[]) => { t.data.state = { ...t.data.state!, map: { ...map, goals: map.goals.flatMap(change) } }; t.onMap.fire(); };
+		const card = t.card('sub');
+		t.data.rows = t.data.rows.map(r => r.key === 'sub' ? { ...r, label: 'renamed' } : r);
+		t.onRows.fire();
+		goals(g => [g.id === 'alone' ? { ...g, status: 'doing', note: 'other' } : g]);
+		assert.deepStrictEqual(t.lit(), lit);
+		await t.rest();
+		assert.notStrictEqual(t.card('sub'), card);
+		assert.deepStrictEqual(t.lit(), lit);
+		goals(g => g.id === 'alone' ? [] : [g]);
+		assert.deepStrictEqual(t.lit(), NOTHING);
+	});
+
+	test('the keyboard lights as the pointer does; not where there is only one column', async () => {
+		const t = await laidOut();
+		t.mapRow('alone').focus();
+		await t.rest();
+		// A click does not leave it lit, moving there with the keys does
+		assert.deepStrictEqual(t.lit().rows, t.mapRow('alone').matches(':focus-visible') ? ['alone'] : []);
+		t.mapRow('alone').blur();
+		await t.rest();
+		assert.deepStrictEqual(t.lit(), NOTHING);
+		t.click(t.all('[data-column="sessions"]')[0]);
+		t.point(t.mapRow('alone'));
+		await t.rest();
+		assert.deepStrictEqual([t.lit(), t.lines('.link').length], [NOTHING, 0]);
+	});
+
+	test('narrow: no lines and no room for them, but goals and cards still light each other', async () => {
+		const t = await laidOut(400);
+		assert.deepStrictEqual([t.lines('.connector').length, t.all('.wm-list')[0].style.getPropertyValue('--wm-link-room')], [0, '0px']);
+		t.point(t.mapRow('alone'));
+		await t.rest();
+		assert.deepStrictEqual(t.lit(), { rows: ['alone'], cards: ['sub'], links: [], own: 0, dimmed: true });
+	});
+
+	test('neighbours that share a card, and approaches, are lit each on its own', async () => {
+		const t = await laidOut();
+		const approach = { id: 'way', title: 'way', status: 'chosen' as const, reason: '', quote: '', replacedBy: '', lines: [4] };
+		t.data.rows = [row('main'), row('sub')];
+		t.onRows.fire();
+		await settle();
+		t.data.state = { ...t.data.state!, map: { ...t.data.state!.map, goals: [goal('root', undefined, 'doing'), goal('x', 'root', 'doing', [1]), goal('x2', 'root', 'todo', [1]), { ...goal('y', 'root', 'todo', [3]), approaches: [approach, { ...approach, id: 'other', status: 'idea', lines: [3] }] }] } };
+		t.onMap.fire();
+		t.point(t.mapRow('x2'));
+		await t.rest();
+		assert.deepStrictEqual(t.lit(), { rows: ['x2'], cards: ['main'], links: [], own: 1, dimmed: true });
+		t.point(t.mapRow('y/other'));
+		await t.rest();
+		assert.deepStrictEqual([t.lit().rows, t.lit().cards], [['y/other'], ['sub']]);
+		t.point(t.card('main'));
+		await t.rest();
+		assert.deepStrictEqual(t.lit().rows, ['x', 'x2']);
 	});
 });

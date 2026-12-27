@@ -92,13 +92,20 @@ suite('AiCli work map model', () => {
 		assert.deepStrictEqual(cards(['other', 'kid', 'kid2'], [['kid', 'other'], ['kid2', 'other']]), [['x', 'parent', ''], ['y', 'kid2', '']]);
 	});
 
-	test('a line that ends at a card is nearer to the cards than one that only passes', () => {
-		const passing = { y: 10, top: 10, bottom: 500 }, ending = { y: 200, top: 50, bottom: 200 }, apart = { y: 900, top: 600, bottom: 900 };
-		assert.deepStrictEqual(linkLanes([passing, ending, apart], 3), [1, 0, 0]);
-		assert.deepStrictEqual(linkLanes([ending, passing, apart], 3), [0, 1, 0]);
-		// Also when that one is the longer
-		assert.deepStrictEqual(linkLanes([{ y: 100, top: 50, bottom: 150 }, { y: 120, top: 120, bottom: 900 }], 3), [1, 0]);
-		assert.deepStrictEqual(linkLanes([passing, passing, passing, passing], 3), [0, 1, 2, 2]);
+	test('each line to a card at another row has its own lane, in the order with the fewest crossings', () => {
+		const long = [10, 500], inside = [50, 200], apart = [600, 900];
+		assert.deepStrictEqual(linkLanes([long, inside]), [1, 0]);
+		assert.deepStrictEqual(linkLanes([inside, long]), [0, 1]);
+		// Also when the one crossed most is the shorter
+		assert.deepStrictEqual(linkLanes([[0, 100], [50, 60, 70, 400]]), [1, 0]);
+		assert.deepStrictEqual([...linkLanes([long, inside, apart, long, long])].sort(), [0, 1, 2, 3, 4]);
+		assert.deepStrictEqual(linkLanes([]), []);
+	});
+
+	test('a row knows its sessions behind "n more"', () => {
+		const map = { goals: [goal('root', undefined, 'doing'), goal('x', 'root', 'todo', [1, 2])], journal: [line(1, 'a'), line(2, 'b')] };
+		const x = rowsOf(map)[1];
+		assert.deepStrictEqual(x.type === 'goal' && [x.cards, x.more, x.sessions], [['a'], 1, ['a', 'b']]);
 	});
 
 	test('levels "goals" and "all", and what a folded branch counts', () => {
