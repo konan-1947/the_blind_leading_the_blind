@@ -167,6 +167,7 @@
 .monaco-workbench .aicli-work-map .wm-lines .branch { stroke-width: 2.5; stroke: var(--wm-tree); }
 .monaco-workbench .aicli-work-map .wm-lines .branch.past { stroke: var(--wm-tree-past); }
 .monaco-workbench .aicli-work-map .wm-lines .branch.chosen { stroke-width: 4; stroke: color-mix(in srgb, var(--wm-green) 88%, var(--wm-bg)); }
+.monaco-workbench .aicli-work-map .wm-lines .open-mark { stroke-width: 3; stroke: var(--wm-hue, var(--wm-sand)); }
 .monaco-workbench .aicli-work-map .wm-lines .connector { stroke: color-mix(in srgb, var(--wm-hue, var(--wm-sand)) 72%, var(--wm-bg)); }
 /* To a card at another row: darker and thicker, from a dot to an arrowhead. Only while the goal or the card is
    pointed at: the card names the goals, and long lines all over the map are hard to follow */
@@ -193,10 +194,11 @@
 .monaco-workbench .aicli-work-map .wm-row { position: relative; display: flex; cursor: pointer; outline: none; }
 .monaco-workbench .aicli-work-map .wm-row:hover { background: color-mix(in srgb, var(--wm-fg) 4%, transparent); }
 .monaco-workbench .aicli-work-map .wm-row:focus-visible { box-shadow: inset 0 0 0 1px var(--vscode-focusBorder); }
+/* Its text is open: the line at its edge is .open-mark */
+.monaco-workbench .aicli-work-map .wm-row.expanded { background: color-mix(in srgb, var(--wm-hue, var(--wm-sand)) 14%, transparent); }
 /* Gone to from a card */
-.monaco-workbench .aicli-work-map .wm-row.wm-found,
-.monaco-workbench .aicli-work-map .wm-row.expanded { background: color-mix(in srgb, var(--wm-yellow) 14%, transparent); box-shadow: inset 3px 0 var(--wm-yellow); }
-.monaco-workbench .aicli-work-map .wm-row.expanded:focus-visible { box-shadow: inset 3px 0 var(--wm-yellow), inset 0 0 0 1px var(--vscode-focusBorder); }
+.monaco-workbench .aicli-work-map .wm-row.wm-found { background: color-mix(in srgb, var(--wm-yellow) 14%, transparent); }
+.monaco-workbench .aicli-work-map .wm-row.wm-found:not(.expanded) { box-shadow: inset 3px 0 var(--wm-yellow); }
 
 .monaco-workbench .aicli-work-map .wm-name { flex: 1 1 0; align-self: flex-start; box-sizing: border-box; min-width: 0; padding: 4px 0; display: flex; align-items: center; gap: 7px; }
 .monaco-workbench .aicli-work-map .wm-name > .wm-mark,
@@ -242,7 +244,7 @@
 .monaco-workbench .aicli-work-map .wm-sessions-of:hover { background: color-mix(in srgb, var(--wm-hue, var(--wm-sand)) 32%, var(--wm-bg)); }
 
 .monaco-workbench .aicli-work-map .wm-text { position: relative; padding-right: calc(var(--wm-cards) + 10px); padding-bottom: 8px; font-size: 12px; color: var(--wm-fg); user-select: text; }
-.monaco-workbench .aicli-work-map .wm-text div { padding: 5px 10px; border-left: 3px solid var(--wm-yellow); border-radius: 0 5px 5px 0; background: color-mix(in srgb, var(--wm-yellow) 10%, var(--wm-bg)); line-height: 18px; white-space: pre-line; overflow-wrap: anywhere; }
+.monaco-workbench .aicli-work-map .wm-text div { padding: 5px 10px 5px 13px; border-radius: 0 5px 5px 0; background: color-mix(in srgb, var(--wm-hue, var(--wm-sand)) 10%, var(--wm-bg)); line-height: 18px; white-space: pre-line; overflow-wrap: anywhere; }
 .monaco-workbench .aicli-work-map .wm-text b { color: var(--wm-strong); }
 .monaco-workbench .aicli-work-map.goals-only .wm-text,
 .monaco-workbench .aicli-work-map.narrow .wm-text { padding-right: 12px; }
@@ -259,6 +261,7 @@
 .monaco-workbench .aicli-work-map .wm-relating .wm-text:not(.wm-lit) div,
 .monaco-workbench .aicli-work-map .wm-relating .ss-row:not(.wm-lit):not(.related) { opacity: 0.3; }
 .monaco-workbench .aicli-work-map .wm-relating .wm-lines > .branch { opacity: 0.15; }
+.monaco-workbench .aicli-work-map .wm-relating .wm-lines > .open-mark:not(.wm-lit) { opacity: 0.3; }
 /* By colour: many of these lie on top of each other, see-through ones would add up to a dark line */
 .monaco-workbench .aicli-work-map .wm-relating .wm-lines .connector:not(.wm-lit) { stroke: color-mix(in srgb, var(--wm-hue, var(--wm-sand)) 14%, var(--wm-bg)); }
 .monaco-workbench .aicli-work-map .wm-relating .wm-lines .link:not(.wm-lit) { stroke: color-mix(in srgb, var(--wm-link) 15%, var(--wm-bg)); }

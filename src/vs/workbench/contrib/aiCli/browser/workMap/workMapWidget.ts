@@ -63,6 +63,8 @@ const RELATE_DELAY = 80;
 /** The middle of a mark, and its radius */
 const markX = (depth: number) => 18 + depth * 18;
 const MARK_RADIUS = 9;
+/** Of the line that marks the row whose text is open; the style sheet draws it as wide */
+const OPEN_MARK_WIDTH = 3;
 
 const LEGEND_STATUSES: readonly WorkMapStatus[] = ['needs_user', 'doing', 'unchecked', 'todo', 'merged', 'confirmed', 'dropped', 'unknown'];
 const LEGEND_APPROACHES = [...WORK_MAP_APPROACH_STATUSES].sort((a, b) => 'chosen rejected agent_dropped replaced trying idea'.indexOf(a) - 'chosen rejected agent_dropped replaced trying idea'.indexOf(b));
@@ -1025,10 +1027,11 @@ export class WorkMapWidget extends Disposable {
 		const text = row.type === 'goalText'
 			? strings.goalText(row.node, row.approach, row.approach ? this.reasonOf(row.approach) : '')
 			: strings.approachText(row.approach, this.reasonOf(row.approach));
-		const drawn = JSON.stringify([title, text, row.depth]);
+		const kind = row.type === 'goalText' ? `goal-${row.node.status}` : `approach-${row.approach.status}`;
+		const drawn = JSON.stringify([title, text, row.depth, kind]);
 		if (entry.drawn !== drawn) {
 			entry.drawn = drawn;
-			entry.element.className = 'wm-text';
+			entry.element.className = `wm-text ${kind}`;
 			entry.element.id = this.textId(row.key.replace(/#text$/, ''));
 			entry.element.setAttribute('role', 'none');
 			entry.element.style.paddingLeft = `${markX(row.depth) + 18}px`;
@@ -1091,8 +1094,28 @@ export class WorkMapWidget extends Disposable {
 			}
 			lines.append(...this.linkLines(this.layoutLinks(middle, base)));
 		}
+		lines.append(...this.openMark(base));
 		this.tree.getElementsByClassName('wm-lines')[0]?.remove();
 		this.tree.prepend(lines);
+	}
+
+	/** Of the row whose text is open: along the row's left edge, over to the text and down along it, in the hue of its status */
+	private openMark(base: DOMRect): SVGElement[] {
+		const row = this.rows.find(other => other.key === this.expanded);
+		const from = row && this.drawnRows.get(row.key)?.element, to = row && this.drawnRows.get(`${row.key}#text`)?.element.firstElementChild;
+		if (!row || !hasCards(row) || !from || !to || !this.tree.contains(to)) {
+			return [];
+		}
+		const a = from.getBoundingClientRect(), b = to.getBoundingClientRect(), half = OPEN_MARK_WIDTH / 2;
+		const x = a.left - base.left + half, textX = b.left - base.left + half, y = a.bottom - base.top;
+		const bend = Math.min(10, (textX - x) / 2);
+		const kind = row.type === 'goal' ? `goal-${row.node.status}` : `approach-${row.approach.status}`;
+		const path = svg('path', {
+			class: `open-mark ${kind}`,
+			d: `M${x} ${a.top - base.top}V${y - bend}Q${x} ${y} ${x + bend} ${y}H${textX - bend}Q${textX} ${y} ${textX} ${y + bend}V${b.bottom - base.top}`,
+		});
+		this.drawnLines.push({ element: path, row: row.key, cards: row.sessions });
+		return [path];
 	}
 
 	/** From a row to each of its cards, or to the one it shares with a row above; a sub session's hangs on its parent's card */
