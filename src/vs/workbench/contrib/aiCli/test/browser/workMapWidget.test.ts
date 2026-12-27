@@ -581,6 +581,26 @@ suite('AiCli work map widget', () => {
 	}
 	const NOTHING = { rows: [], cards: [], links: [], own: 0, dimmed: false };
 
+	test('the open row is marked by one line in the hue of its status, from its top to the end of its text', async () => {
+		for (const width of [460, 1100]) {
+			const t = await laidOut(width);
+			assert.strictEqual(t.lines('.open-mark').length, 0);
+			t.click(t.mapRow('own'));
+			await settle();
+			const [mark, ...others] = t.lines('.open-mark');
+			const text = t.all('.wm-text')[0];
+			const status = [...t.mapRow('own').classList].find(name => name.startsWith('goal-'))!;
+			assert.ok(!others.length && mark.classList.contains(status) && text.classList.contains(status));
+			const base = t.all('.wm-tree')[0].getBoundingClientRect(), row = t.mapRow('own').getBoundingClientRect(), inner = text.firstElementChild!.getBoundingClientRect();
+			const near = (point: DOMPoint, x: number, y: number) => assert.ok(Math.abs(point.x - x) < 0.1 && Math.abs(point.y - y) < 0.1, `${width}: ${point.x},${point.y} is not ${x},${y}`);
+			near(mark.getPointAtLength(0), row.left - base.left + 1.5, row.top - base.top);
+			near(mark.getPointAtLength(mark.getTotalLength()), inner.left - base.left + 1.5, inner.bottom - base.top);
+			assert.strictEqual(mark.getAttribute('d')!.match(/M/g)!.length, 1);
+			t.click(t.mapRow('own'));
+			assert.strictEqual(t.lines('.open-mark').length, 0);
+		}
+	});
+
 	test('lines to a card at another row run at the right of the cards, touch none and never turn back', async () => {
 		for (const width of [460, 700, 1100]) {
 			const t = await laidOut(width);
