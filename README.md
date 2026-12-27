@@ -48,4 +48,9 @@ python3 branding/build_icons.py   # needs rsvg-convert and ImageMagick
 
 ## License
 
-Based on [Code - OSS](https://github.com/microsoft/vscode), licensed under the [MIT](LICENSE.txt) license. Copyright (c) Microsoft Corporation.
+See [LICENSE.txt](LICENSE.txt). There are two parts:
+
+- **The project's own material** (the AI CLI features, branding, docs and changes to Code - OSS) is **view only**: you may read it, but not use, copy, modify, distribute or sell it, or use it commercially, without written permission. This is not an open-source license.
+- **[Code - OSS](https://github.com/microsoft/vscode)**, which the editor is based on, stays under the MIT license. Copyright (c) Microsoft Corporation.
+
+Third-party components keep their own licenses: [ThirdPartyNotices.txt](ThirdPartyNotices.txt).

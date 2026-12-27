@@ -1,7 +1,7 @@
 {
   "name": "ai-cli-ui",
   "private": true,
-  "license": "MIT",
+  "license": "SEE LICENSE IN ../LICENSE.txt",
   "description": "Claude chat UI (Vue) and the page around it (frame/), built into src/vs/workbench/contrib/aiCli/browser/media/claude-ui",
   "type": "module",
   "scripts": {

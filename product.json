@@ -5,7 +5,7 @@
 	"dataFolderName": ".tbltb",
 	"sharedDataFolderName": ".tbltb-shared",
 	"win32MutexName": "tbltb",
-	"licenseName": "MIT",
+	"licenseName": "LicenseRef-TBLTB-View-Only AND MIT",
 	"licenseUrl": "https://github.com/konan-1947/the_blind_leading_the_blind/blob/main/LICENSE.txt",
 	"serverLicenseUrl": "https://github.com/konan-1947/the_blind_leading_the_blind/blob/main/LICENSE.txt",
 	"serverGreeting": [],
