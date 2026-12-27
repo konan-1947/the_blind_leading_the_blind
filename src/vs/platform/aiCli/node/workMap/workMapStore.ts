@@ -125,7 +125,7 @@ export class WorkMapStore implements IWorkMapStore {
 		const { work, problems } = await this.checkWork(update, session);
 		const plan = async () => {
 			const state = await this.load();
-			const line: ICheckedLine = { line: state.nextLine, at: new Date().toISOString(), sessionId: session.sessionId, ...work };
+			const line: ICheckedLine = { line: state.nextLine, at: session.at ?? new Date().toISOString(), sessionId: session.sessionId, ...work };
 			const planned = planOps(state.goals, update.ops, line);
 			// All at once: agents give up after a few refusals
 			const all = [...problems, ...planned.problems];

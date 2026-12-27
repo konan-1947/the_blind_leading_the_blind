@@ -25,6 +25,8 @@ const WRAPPED = /^(?:\[Request interrupted by user|<(?:command-|local-command-|b
 /** The part of a transcript line that matters here; all of it may be missing. */
 interface ITranscriptEntry {
 	readonly type?: string;
+	/** ISO time */
+	readonly timestamp?: string;
 	readonly isSidechain?: boolean;
 	readonly isMeta?: boolean;
 	readonly isCompactSummary?: boolean;
@@ -68,7 +70,20 @@ interface IUserText {
 	readonly opening: boolean;
 }
 
+/** Something said in a conversation, for an agent that reads it afterwards */
+export interface IWorkMapUtterance {
+	readonly who: 'user' | 'agent';
+	/** As written */
+	readonly text: string;
+	/** ISO time, when known */
+	readonly at?: string;
+	/** Part of the first message, which a parent agent writes in a sub session */
+	readonly opening: boolean;
+}
+
 interface ITranscriptState {
+	/** Filled only when the whole conversation is asked for */
+	readonly dialogue?: IWorkMapUtterance[];
 	/** Up to where the file was read, always after a whole line */
 	offset: number;
 	/** The bytes before `offset` */
@@ -125,6 +140,21 @@ export class WorkMapTranscripts {
 	}
 }
 
+/**
+ * What the user said and what the agent answered at the end of each turn: not its steps on the way,
+ * which are most of a transcript.
+ */
+export async function readDialogue(file: string): Promise<readonly IWorkMapUtterance[]> {
+	const dialogue: IWorkMapUtterance[] = [];
+	const handle = await fs.open(file, 'r');
+	try {
+		await readNewLines(handle, { offset: 0, fingerprint: Buffer.alloc(0), hasOpening: false, questionIds: new Set(), texts: [], dialogue });
+	} finally {
+		await handle.close();
+	}
+	return dialogue.filter(({ who }, i) => who === 'user' || dialogue[i + 1]?.who !== 'agent');
+}
+
 /** The last bytes before `offset`; fewer when the file is shorter now. */
 async function readBefore(handle: fs.FileHandle, offset: number): Promise<Buffer> {
 	const start = Math.max(0, offset - FINGERPRINT_BYTES);
@@ -164,7 +194,7 @@ async function readNewLines(handle: fs.FileHandle, state: ITranscriptState): Pro
 /** Returns whether the line was a whole entry that matters. */
 function addLine(state: ITranscriptState, line: Buffer): boolean {
 	// Most of a big transcript is tool traffic: don't parse what cannot matter
-	if (!line.includes('"user"') && !line.includes('AskUserQuestion') && !line.includes('"queued_command"')) {
+	if (!line.includes('"user"') && !line.includes('AskUserQuestion') && !line.includes('"queued_command"') && !(state.dialogue && line.includes('"assistant"'))) {
 		return false;
 	}
 	let entry: ITranscriptEntry | null;
@@ -177,6 +207,10 @@ function addLine(state: ITranscriptState, line: Buffer): boolean {
 		if (entry.type === 'user') {
 			addUserEntry(state, entry);
 		} else if (entry.type === 'assistant') {
+			const answer = state.dialogue ? textsOf(entry.message?.content).join('\n').trim() : '';
+			if (answer) {
+				state.dialogue?.push({ who: 'agent', text: answer, at: entry.timestamp, opening: false });
+			}
 			for (const block of blocksOf(entry.message?.content)) {
 				if (block?.type === 'tool_use' && block.name === 'AskUserQuestion' && block.id) {
 					state.questionIds.add(block.id);
@@ -185,7 +219,7 @@ function addLine(state: ITranscriptState, line: Buffer): boolean {
 		} else if (entry.type === 'attachment') {
 			const queued = entry.attachment;
 			if (queued?.type === 'queued_command' && queued.commandMode === 'prompt' && isHuman(queued.origin)) {
-				textsOf(queued.prompt).forEach(text => addText(state, typedPart(text)));
+				textsOf(queued.prompt).forEach(text => addText(state, typedPart(text), entry.timestamp));
 			}
 		}
 	}
@@ -199,15 +233,15 @@ function addUserEntry(state: ITranscriptState, entry: ITranscriptEntry): void {
 			continue;
 		}
 		if (block.is_error) {
-			addText(state, REJECTION.exec(textsOf(block.content).join('\n'))?.[1]);
+			addText(state, REJECTION.exec(textsOf(block.content).join('\n'))?.[1], entry.timestamp);
 		} else if (block.tool_use_id && state.questionIds.has(block.tool_use_id)) {
-			addAnswers(state, entry.toolUseResult);
+			addAnswers(state, entry.toolUseResult, entry.timestamp);
 		}
 	}
 	if (typeof entry.planContent === 'string') {
 		// "Clear context and implement the plan": a new conversation that starts with the agent's plan
 		state.hasOpening = true;
-		addText(state, entry.planFeedback);
+		addText(state, entry.planFeedback, entry.timestamp);
 		return;
 	}
 	if (entry.sourceToolUseID) {
@@ -221,31 +255,32 @@ function addUserEntry(state: ITranscriptState, entry: ITranscriptEntry): void {
 	const opening = !state.hasOpening;
 	for (const text of texts) {
 		const typed = typedPart(text);
-		addText(state, typed, opening);
+		addText(state, typed, entry.timestamp, opening);
 		if (typed || SLASH_COMMAND.test(text)) {
 			state.hasOpening = true;
 		}
 	}
 }
 
-function addAnswers(state: ITranscriptState, result: ITranscriptEntry['toolUseResult']): void {
+function addAnswers(state: ITranscriptState, result: ITranscriptEntry['toolUseResult'], at: string | undefined): void {
 	if (!result || result.afkTimeoutMs !== undefined) {
 		return; // the dialog closed by itself
 	}
 	const annotations = result.annotations ?? {};
 	for (const [question, answer] of Object.entries(result.answers ?? {})) {
 		if (!annotations[question]?.unanswered) {
-			addText(state, answer);
+			addText(state, answer, at);
 		}
 	}
-	Object.values(annotations).forEach(annotation => addText(state, annotation?.notes));
-	addText(state, result.response);
+	Object.values(annotations).forEach(annotation => addText(state, annotation?.notes, at));
+	addText(state, result.response, at);
 }
 
-function addText(state: ITranscriptState, text: unknown, opening = false): void {
+function addText(state: ITranscriptState, text: unknown, at: string | undefined, opening = false): void {
 	const normalized = typeof text === 'string' ? normalizeQuote(text) : '';
 	if (normalized) {
 		state.texts.push({ text: normalized, opening });
+		state.dialogue?.push({ who: 'user', text: (text as string).trim(), at, opening });
 	}
 }
 

@@ -18,7 +18,8 @@ import { IClaudeSdkService, SdkQueryParams, SubSessionHost } from '../../../node
 import { AsyncStream } from '../../../node/claude/services/claude/transport/index.js';
 import { IClaudeUiHost } from '../../../node/claude/services/claudeUiHost.js';
 import { createClaudeUiServices } from '../../../node/claude/services/serviceRegistry.js';
-import { WORK_MAP_INSTRUCTIONS, WORK_MAP_SETTING, WORK_MAP_TOOL_MATCHER, WORK_MAP_UPDATE_DESCRIPTION, WorkMapServer, workMapUpdateSchema } from '../../../node/workMap/workMapServer.js';
+import { WORK_MAP_INSTRUCTIONS, WORK_MAP_SETTING, WORK_MAP_TOOL_MATCHER, WORK_MAP_UPDATE_DESCRIPTION, IWorkMapServerSite, WorkMapServer, workMapUpdateSchema } from '../../../node/workMap/workMapServer.js';
+import { WorkMapHistory } from '../../../node/workMap/workMapHistory.js';
 import { AgentStartedSessions } from '../../../node/workMap/workMapAgentSessions.js';
 import { WorkMapError } from '../../../node/workMap/workMapStore.js';
 
@@ -41,7 +42,7 @@ function userPrompt(sessionId: string): HookInput {
 suite('AiCli work map server', () => {
 	ensureNoDisposablesAreLeakedInTestSuite();
 
-	function createServer(store: Partial<IWorkMapStore> = {}, isSubSession = false, noted = new Set<string>(), resumed?: string) {
+	function createServer(store: Partial<IWorkMapStore> = {}, isSubSession = false, noted = new Set<string>(), resumed?: string, history: IWorkMapServerSite['history'] = new WorkMapHistory('/none', () => '/none')) {
 		const updates: { update: IWorkMapUpdate; session: IWorkMapSession }[] = [];
 		const errors: string[] = [];
 		const fake: IWorkMapStore = {
@@ -50,7 +51,7 @@ suite('AiCli work map server', () => {
 			snapshot: async () => ({ goals: [], journal: [] }),
 			...store,
 		};
-		const server = new WorkMapServer({ store: async () => fake, isSubSession: () => isSubSession, resumed, agentStarted: { has: async id => noted.has(id), add: async id => { noted.add(id); } }, logError: message => errors.push(message) });
+		const server = new WorkMapServer({ store: async () => fake, isSubSession: () => isSubSession, resumed, agentStarted: { has: async id => noted.has(id), add: async id => { noted.add(id); } }, history, logError: message => errors.push(message) });
 		const hook = async (input: HookInput) => {
 			const output = (await server.beforeTool(input)).hookSpecificOutput;
 			return output?.hookEventName === 'PreToolUse' ? { decision: output.permissionDecision, reason: output.permissionDecisionReason } : {};
@@ -104,7 +105,7 @@ suite('AiCli work map server', () => {
 	test('a server with a similar name gets no permission from the hook', async () => {
 		const { hook } = createServer();
 		assert.deepStrictEqual(await hook(preToolUse('evil__update', 's1')), {});
-		assert.deepStrictEqual(WORK_MAP_TOOL_MATCHER.split('|'), ['mcp__workmap__view', 'mcp__workmap__update']);
+		assert.deepStrictEqual(WORK_MAP_TOOL_MATCHER.split('|'), ['mcp__workmap__view', 'mcp__workmap__update', 'mcp__workmap_history__list', 'mcp__workmap_history__read', 'mcp__workmap_history__record']);
 	});
 
 	test('a conversation an agent started stays one without its parent, reopened or forked', async () => {
@@ -120,6 +121,23 @@ suite('AiCli work map server', () => {
 		assert.strictEqual(await startedByAgent('s2', 's1'), true);
 		assert.strictEqual(await startedByAgent('s3'), false);
 		assert.deepStrictEqual([...noted], ['s1', 's2']);
+	});
+
+	test('old conversations: listed without those on the map, recorded as themselves with their date', async () => {
+		const asked: string[][] = [];
+		const { server, hook, updates } = createServer({ snapshot: async () => ({ goals: [], journal: [{ ...UPDATE.work, line: 1, at: '', sessionId: 'done' }] }) }, false, new Set(['old']), undefined, {
+			list: async except => { asked.push([...except]); return 'old  2026-12-01  Title'; },
+			read: async (id, part, byAgent) => `${id} ${part} ${byAgent}`,
+			find: async sessionId => ({ sessionId, file: `/logs/${sessionId}.jsonl`, lastActivityAt: Date.UTC(2026, 11, 1), canResume: true }),
+		});
+		const call = (tool: string, agent?: string) => hook({ ...preToolUse('x', 'now', agent), tool_name: `mcp__workmap_history__${tool}` } as HookInput);
+		assert.strictEqual((await call('list')).decision, 'allow');
+		assert.match((await server.listHistory()).content[0].text, /^old {2}2026-12-01 {2}Title\n\nHow to/);
+		assert.deepStrictEqual(asked, [['done', 'now']]);
+		assert.strictEqual((await server.readHistory('old', undefined)).content[0].text, 'old 1 true');
+		await server.record('old', UPDATE);
+		assert.deepStrictEqual(updates, [{ update: UPDATE, session: { sessionId: 'old', transcriptPath: '/logs/old.jsonl', startedByAgent: true, at: '2026-12-01T00:00:00.000Z' } }]);
+		assert.deepStrictEqual([(await call('read', 'a1')).decision, (await call('record', 'a1')).decision], ['allow', 'deny']);
 	});
 
 	test('a refusal is told to the agent; another error is only logged', async () => {
@@ -189,7 +207,7 @@ suite('AiCli work map server', () => {
 				const { request } = JSON.parse(await fs.readFile(join(home, 'seen.json'), 'utf8')) as { request: { sdkMcpServers?: string[]; hooks: { PreToolUse: { matcher: string }[] } } };
 				return { servers: request.sdkMcpServers ?? [], hook: request.hooks.PreToolUse.some(h => h.matcher === WORK_MAP_TOOL_MATCHER) };
 			};
-			assert.deepStrictEqual(await seen({}, 'c1'), { servers: ['workmap'], hook: true });
+			assert.deepStrictEqual(await seen({}, 'c1'), { servers: ['workmap', 'workmap_history'], hook: true });
 			assert.deepStrictEqual(await seen({ [WORK_MAP_SETTING]: false }, 'c1'), { servers: [], hook: false });
 			assert.deepStrictEqual(await seen({}, undefined), { servers: [], hook: false });
 			// Nothing is stored before the agent uses the map

@@ -30,7 +30,7 @@ import { IAiCliDiffEditorService } from '../../browser/diff/aiCliDiffEditorServi
 import { IAiCliDiffService } from '../../browser/diff/aiCliDiffService.js';
 import { IAiCliSessionsService } from '../../browser/sessions/aiCliCoreSessions.js';
 import { ISessionRow } from '../../browser/sessions/sessionMonitor.js';
-import { sessionCount, STATUS_WORD, TEXT } from '../../browser/workMap/workMapStrings.js';
+import { askHistory, sessionCount, STATUS_WORD, TEXT } from '../../browser/workMap/workMapStrings.js';
 import { WorkMapWidget } from '../../browser/workMap/workMapWidget.js';
 import { IAiCliWorkMapService, IWorkMapConversation, IWorkMapState } from '../../common/workMapService.js';
 
@@ -62,7 +62,7 @@ suite('AiCli work map widget', () => {
 			onDidChange: onRows.event, rows: () => data.rows, get activeKey() { return data.active; }, reveal: (key: string) => calls.push(`reveal ${key}`),
 			conversationOf: options.conversationOf ?? (() => undefined), waitsFor: () => [], isChat: (key: string) => key !== 'omp',
 		} as unknown as IAiCliSessionsService);
-		instantiation.stub(IAiCliWorkMapService, { onDidChange: onMap.event, get state() { return data.state; }, failed: !!options.failed, load: async () => { }, open: async (id: string) => { calls.push(`open ${id}`); } } as unknown as IAiCliWorkMapService);
+		instantiation.stub(IAiCliWorkMapService, { onDidChange: onMap.event, get state() { return data.state; }, failed: !!options.failed, load: async () => { }, open: async (id: string) => { calls.push(`open ${id}`); }, buildFromHistory: () => { calls.push('build'); return 'builder'; } } as unknown as IAiCliWorkMapService);
 		instantiation.stub(IAiCliDiffService, { onDidChangeDiffs: Event.None, onDidChangeAttribution: Event.None, getStats: async () => [], sessionsOf: () => [], pendingFilesOf: () => [] } as unknown as IAiCliDiffService);
 		instantiation.stub(IAiCliDiffEditorService, {} as IAiCliDiffEditorService);
 		instantiation.stub(IEditorService, {} as IEditorService);
@@ -247,6 +247,35 @@ suite('AiCli work map widget', () => {
 		assert.deepStrictEqual(note(setup({ state: undefined, enabled: false })), [[], 4, true]);
 		assert.deepStrictEqual(note(setup({ state: undefined, enabled: false, rows: [] })), [[TEXT.noSessions], 0, true]);
 		assert.deepStrictEqual(note(setup({ state: { projectName: 'p', map: { goals: [goals[0]], journal: [] }, conversations: new Map() } })), [[TEXT.noMap], 4, true]);
+	});
+
+	test('without a map but with old conversations: asks whether to build it from them', async () => {
+		const state: IWorkMapState = { projectName: 'p', map: { goals: [goals[0]], journal: [] }, conversations: new Map([conversation('s1', 'chat-1'), conversation('s2'), conversation('s3')]) };
+		const seen = (t: ReturnType<typeof setup>) => [t.all('.wm-note').map(el => el.textContent), t.all('.wm-ask button').map(el => el.textContent)];
+		const asks = [[askHistory(2)], [TEXT.buildFromHistory, TEXT.notNow]];
+		const t = setup({ state });
+		assert.deepStrictEqual(seen(t), asks);
+		// Not replaced under the pointer
+		const button = t.all('.wm-ask button')[0];
+		t.onMap.fire();
+		assert.strictEqual(t.all('.wm-ask button')[0], button);
+
+		t.click(button);
+		t.data.rows = [...t.data.rows, row('builder')];
+		t.onRows.fire();
+		await settle();
+		assert.deepStrictEqual([t.calls, seen(t)], [['build'], [[TEXT.building], []]]);
+		// Known again after a reload; closed without a tree, the question is back
+		assert.deepStrictEqual(seen(setup({ state, storage: t.storage, rows: [row('builder')] })), [[TEXT.building], []]);
+		assert.deepStrictEqual(seen(setup({ state, storage: t.storage })), asks);
+
+		// Declined: not asked again, but still possible
+		const other = setup({ state });
+		other.click(other.all('.wm-ask button')[1]);
+		const declined = [[TEXT.noMap], [TEXT.buildFromHistory]];
+		assert.deepStrictEqual(seen(other), declined);
+		assert.deepStrictEqual(seen(setup({ state, storage: other.storage })), declined);
+		assert.deepStrictEqual(other.calls, []);
 	});
 
 	test('everything finished: a note in place of the goals, until "all" is chosen', () => {

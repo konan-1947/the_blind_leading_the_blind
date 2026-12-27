@@ -92,6 +92,8 @@ export interface IWorkMapSession {
 	readonly transcriptPath: string;
 	/** A sub session: its first message was written by the parent agent, not by the user */
 	readonly startedByAgent: boolean;
+	/** ISO time of the work, when it was not done now: an old conversation recorded afterwards */
+	readonly at?: string;
 }
 
 /** The tree as the UI reads it. */

@@ -54,4 +54,7 @@ export interface IAiCliWorkMapService {
 
 	/** Shows the conversation's chat: its open tab, else a new chat that resumes it. */
 	open(sessionId: string): Promise<void>;
+
+	/** Opens a chat in which Claude puts the folder's earlier conversations on the map. Returns the chat's id. */
+	buildFromHistory(): string;
 }
