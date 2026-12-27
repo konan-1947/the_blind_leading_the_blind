@@ -1,8 +1,5 @@
 {
-<<<<<<< ours
 	// --- Chat ---
-=======
->>>>>>> theirs
 	"inlineChat.affordance": "editor",
 	"chat.tools.terminal.autoApprove": {
 		"scripts/test.bat": true,
