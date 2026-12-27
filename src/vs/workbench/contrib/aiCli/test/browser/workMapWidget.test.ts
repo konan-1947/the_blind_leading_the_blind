@@ -30,7 +30,7 @@ import { IAiCliDiffEditorService } from '../../browser/diff/aiCliDiffEditorServi
 import { IAiCliDiffService } from '../../browser/diff/aiCliDiffService.js';
 import { IAiCliSessionsService } from '../../browser/sessions/aiCliCoreSessions.js';
 import { ISessionRow } from '../../browser/sessions/sessionMonitor.js';
-import { askHistory, sessionCount, STATUS_WORD, TEXT } from '../../browser/workMap/workMapStrings.js';
+import { askHistory, inBranch, sessionCount, STATUS_WORD, TEXT } from '../../browser/workMap/workMapStrings.js';
 import { WorkMapWidget } from '../../browser/workMap/workMapWidget.js';
 import { IAiCliWorkMapService, IWorkMapConversation, IWorkMapState } from '../../common/workMapService.js';
 
@@ -117,6 +117,49 @@ suite('AiCli work map widget', () => {
 		assert.ok(t.all('.wm-list > *').at(-1)!.classList.contains('wm-new'));
 		t.click(t.all('.wm-new')[0]);
 		assert.strictEqual(t.calls.at(-1), 'command aiCli.claudeUi.new');
+	});
+
+	const cardGoals = (card: HTMLElement) => [...card.querySelectorAll<HTMLElement>('[data-goal]')].map(el => [el.dataset.goal, el.querySelector('.where')!.textContent]);
+
+	test('the card of the chat in front names its goals; a click goes to one, also a hidden one', () => {
+		const state = fullState();
+		const more = [...goals.map(g => g.id === 'three' ? { ...g, status: 'merged' as const, lines: [3, 4] } : g), goal('far', 'root', 'doing', []), goal('under', 'far', 'doing', [5]), goal('six', 'far', 'doing', [6])];
+		const t = setup({ state: { ...state, map: { goals: more, journal: [...state.map.journal, line(4, 's1'), line(5, 's1'), line(6, 's6')] }, conversations: new Map([...state.conversations, conversation('s6', 'new')]) } });
+		const toggle = () => t.card('chat-1').querySelector<HTMLElement>('[data-goals]')!;
+		assert.deepStrictEqual(cardGoals(t.card('chat-1')), [['under', TEXT.sameRow], ['three', TEXT.goalHidden], ['big', TEXT.goalAbove]]);
+		assert.ok(t.card('chat-1').textContent!.includes(inBranch('big')));
+		// The last ones behind a button
+		t.click(t.card('chat-1').querySelector<HTMLElement>('[data-goals="all"]')!);
+		assert.deepStrictEqual(cardGoals(t.card('chat-1')).slice(3), [['one', TEXT.goalAbove]]);
+		t.click(toggle());
+		assert.deepStrictEqual([cardGoals(t.card('chat-1')), mainWindow.document.activeElement], [[], toggle()]);
+		t.click(toggle());
+		// One goal, that of its row: nothing to add
+		assert.strictEqual(t.card('new').querySelector('.wm-card-goals'), null);
+		t.click(t.card('chat-1').querySelector<HTMLElement>('[data-goal="big"]')!);
+		assert.deepStrictEqual(t.all('.wm-found').map(el => el.dataset.row), ['big']);
+		// Finished: the level that shows it
+		t.click(t.card('chat-1').querySelector<HTMLElement>('[data-goal="three"]')!);
+		assert.deepStrictEqual(t.all('.wm-found').map(el => el.dataset.row), ['three']);
+		assert.strictEqual(t.all('[data-level="all"]')[0].getAttribute('aria-pressed'), 'true');
+		// None of these opened the chat
+		assert.deepStrictEqual(t.calls, []);
+		t.click(t.mapRow('big'));
+		assert.strictEqual(t.all('.wm-found').length, 0);
+	});
+
+	test('the short tree: the goals of the chat in front, the others on a click; it is remembered', () => {
+		const t = setup();
+		const shown = (w = t) => w.all('.wm-row').map(el => el.dataset.row);
+		t.click(t.all('[data-level="all"]')[0]);
+		const whole = shown();
+		t.click(t.all('[data-short]')[0]);
+		assert.deepStrictEqual(shown(), ['root', 'big', 'big/*others:two', 'one', 'big/*others:three']);
+		t.click(t.mapRow('big/*others:two'));
+		assert.deepStrictEqual(shown(), ['root', 'big', 'two', 'one', 'big/*others:three']);
+		assert.ok(setup({ storage: t.storage }).mapRow('big/*others:two'));
+		t.click(t.all('[data-short]')[0]);
+		assert.deepStrictEqual(shown(), whole);
 	});
 
 	test('a sub session that worked on no goal yet is under its parent on the tree, not below it', () => {
@@ -607,6 +650,8 @@ suite('AiCli work map widget', () => {
 		assert.deepStrictEqual(t.lit(), NOTHING);
 		await t.rest();
 		assert.deepStrictEqual(t.lit(), { rows: ['own'], cards: ['sub', 'own-chat'], links: ['own own-chat', 'own sub'], own: 0, dimmed: true });
+		// The other long lines are not seen
+		assert.deepStrictEqual(t.lines('.link').filter(el => mainWindow.getComputedStyle(el).visibility === 'visible').map(el => el.dataset.row), ['own', 'own']);
 		t.point(t.card('sub').querySelector('.ss-name')!);
 		await t.rest();
 		// Its own goal by the line to the card it hangs on

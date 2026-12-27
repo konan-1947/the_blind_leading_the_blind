@@ -147,6 +147,16 @@
 .monaco-workbench .aicli-work-map .wm-tag { position: absolute; top: 26px; right: 8px; color: var(--wm-muted); font-size: 11px; line-height: 16px; white-space: nowrap; }
 .monaco-workbench .aicli-work-map .ss-row.current > .wm-tag { color: var(--wm-strong); font-weight: 600; }
 
+/* The goals of its session */
+.monaco-workbench .aicli-work-map .wm-card-goals { margin-top: 4px; padding-top: 3px; border-top: 1px solid var(--wm-control); }
+.monaco-workbench .aicli-work-map .wm-card-goals button { display: flex; align-items: flex-start; gap: 6px; width: 100%; box-sizing: border-box; padding: 3px 4px; border: 0; border-radius: 4px; background: none; color: var(--wm-strong); font-family: inherit; font-size: 12px; line-height: 16px; text-align: left; cursor: pointer; }
+.monaco-workbench .aicli-work-map .wm-card-goals button:hover { background: var(--wm-bg); }
+.monaco-workbench .aicli-work-map .wm-card-goals .head { color: var(--wm-muted); font-weight: 600; }
+.monaco-workbench .aicli-work-map .wm-card-goals .wm-mark { margin-top: 1px; }
+.monaco-workbench .aicli-work-map .wm-card-goals .name { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.monaco-workbench .aicli-work-map .wm-card-goals small { display: block; color: var(--wm-muted); font-size: 11px; line-height: 15px; }
+.monaco-workbench .aicli-work-map .wm-card-goals .where { flex: none; color: var(--wm-muted); font-size: 11px; font-weight: 600; white-space: nowrap; }
+
 /* ---- The tree ---- */
 
 .monaco-workbench .aicli-work-map .wm-tree { position: relative; padding: 10px 0 20px; }
@@ -158,7 +168,10 @@
 .monaco-workbench .aicli-work-map .wm-lines .branch.past { stroke: var(--wm-tree-past); }
 .monaco-workbench .aicli-work-map .wm-lines .branch.chosen { stroke-width: 4; stroke: color-mix(in srgb, var(--wm-green) 88%, var(--wm-bg)); }
 .monaco-workbench .aicli-work-map .wm-lines .connector { stroke: color-mix(in srgb, var(--wm-hue, var(--wm-sand)) 72%, var(--wm-bg)); }
-/* To a card at another row: darker and thicker, from a dot to an arrowhead */
+/* To a card at another row: darker and thicker, from a dot to an arrowhead. Only while the goal or the card is
+   pointed at: the card names the goals, and long lines all over the map are hard to follow */
+.monaco-workbench .aicli-work-map .wm-lines .link:not(.wm-lit),
+.monaco-workbench .aicli-work-map .wm-lines .link-end:not(.wm-lit) { visibility: hidden; }
 .monaco-workbench .aicli-work-map .wm-lines .link { stroke-width: 2.5; stroke: var(--wm-link); }
 .monaco-workbench .aicli-work-map .wm-lines .link-end { fill: var(--wm-link); }
 
@@ -180,6 +193,8 @@
 .monaco-workbench .aicli-work-map .wm-row { position: relative; display: flex; cursor: pointer; outline: none; }
 .monaco-workbench .aicli-work-map .wm-row:hover { background: color-mix(in srgb, var(--wm-fg) 4%, transparent); }
 .monaco-workbench .aicli-work-map .wm-row:focus-visible { box-shadow: inset 0 0 0 1px var(--vscode-focusBorder); }
+/* Gone to from a card */
+.monaco-workbench .aicli-work-map .wm-row.wm-found,
 .monaco-workbench .aicli-work-map .wm-row.expanded { background: color-mix(in srgb, var(--wm-yellow) 14%, transparent); box-shadow: inset 3px 0 var(--wm-yellow); }
 .monaco-workbench .aicli-work-map .wm-row.expanded:focus-visible { box-shadow: inset 3px 0 var(--wm-yellow), inset 0 0 0 1px var(--vscode-focusBorder); }
 
@@ -202,6 +217,7 @@
 .monaco-workbench .aicli-work-map .depth-1.past:not(.approach):not(.group) .wm-t { color: var(--wm-muted); }
 .monaco-workbench .aicli-work-map .past.approach .wm-t { font-weight: 400; }
 .monaco-workbench .aicli-work-map .group .wm-t { font-size: 12px; }
+.monaco-workbench .aicli-work-map .others .wm-t { font-style: italic; text-decoration: underline dotted; text-underline-offset: 3px; }
 .monaco-workbench .aicli-work-map .past:hover .wm-t { color: var(--wm-fg); }
 
 .monaco-workbench .aicli-work-map .wm-strip { flex: none; display: flex; align-items: center; gap: 2px; padding: 1px 6px; border: 1px solid var(--wm-control); border-radius: 9px; background: var(--wm-bg); color: var(--wm-fg); font-size: 11px; font-weight: 700; line-height: 15px; cursor: pointer; }
