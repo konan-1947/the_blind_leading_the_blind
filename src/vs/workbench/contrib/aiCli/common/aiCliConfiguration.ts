@@ -140,7 +140,7 @@ export function registerAiCliConfiguration(): void {
 				type: 'boolean',
 				default: true,
 				scope: ConfigurationScope.MACHINE,
-				markdownDescription: localize('aiCli.workMap.enabled', "Let Claude chats keep a work map: a tree of the project's goals and where each stands, updated by Claude itself at the end of a turn. It is stored on this computer outside the project and may quote your messages. Takes effect for conversations started after the change."),
+				markdownDescription: localize('aiCli.workMap.enabled', "Let Claude chats keep a work map: a tree of the project's goals and where each stands, updated by Claude itself when it starts on something and at the end of a turn. It is stored on this computer outside the project and may quote your messages. Takes effect for conversations started after the change."),
 			},
 			[AiCliSetting.SessionsRecap]: {
 				type: 'boolean',
