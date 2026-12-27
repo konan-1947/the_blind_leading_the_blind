@@ -1,7 +1,84 @@
+The Blind Leading the Blind - License
+
+This repository contains material under two different licenses:
+
+  Part A - the Project Material: view only, no commercial use.
+  Part B - Code - OSS by Microsoft: MIT License.
+
+Third-party components keep their own licenses. See ThirdPartyNotices.txt and
+the license files and notices next to those components.
+
+
+===============================================================================
+Part A - View-Only License (the Project Material)
+===============================================================================
+
+Copyright (c) 2026 - present konan-1947 and The Blind Leading the Blind
+contributors. All rights reserved.
+
+1. What this part covers
+
+"Project Material" means everything in this repository, and in builds made from
+it, that was created for The Blind Leading the Blind and is not Code - OSS or a
+third-party component. It includes, without limitation, the original material in:
+
+  - ai-cli-ui/
+  - src/vs/platform/aiCli/
+  - src/vs/workbench/contrib/aiCli/
+  - branding/, and the name and logo of The Blind Leading the Blind
+  - docs/
+
+and the project's own changes to Code - OSS files.
+
+Some files with Project Material carry the standard Code - OSS header, which
+names Microsoft and the MIT License, because the build tooling requires it. For
+the Project Material in those files, this Part A applies and not that header.
+
+2. What you may do
+
+If you have lawful access to the Project Material, you may view and read it for
+personal, non-commercial purposes.
+
+3. What you may not do
+
+Without prior written permission from the copyright holder, you may not:
+
+  a. use, run, copy, modify, merge or create derivative works of the Project
+     Material, except for the copies technically needed to view it;
+  b. publish, distribute, sublicense, rent, lend or sell it, or offer it as part
+     of a product or a service;
+  c. use it for any commercial purpose, directly or indirectly, including inside
+     a business or for paid work;
+  d. remove or change this license or any copyright notice.
+
+4. Limits of this license
+
+This license does not limit rights you have under applicable law, under the
+terms of the platform that hosts this repository, or under Part B or a
+third-party license. It does not withdraw rights already granted for copies that
+were received earlier under the MIT License.
+
+All rights not expressly granted are reserved. The permission in section 2 ends
+automatically if you break these terms.
+
+5. No warranty
+
+THE PROJECT MATERIAL IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. TO THE EXTENT PERMITTED BY
+LAW, THE COPYRIGHT HOLDERS ARE NOT LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY ARISING FROM THE PROJECT MATERIAL OR ITS USE.
+
+
+===============================================================================
+Part B - Code - OSS (Visual Studio Code)
+===============================================================================
+
+This part applies to the material from https://github.com/microsoft/vscode.
+
 MIT License
 
 Copyright (c) 2015 - present Microsoft Corporation
-Copyright (c) 2026 - present The Blind Leading the Blind contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
