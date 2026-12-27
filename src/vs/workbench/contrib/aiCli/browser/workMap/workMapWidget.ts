@@ -7,7 +7,7 @@ import * as dom from '../../../../../base/browser/dom.js';
 import { mainWindow } from '../../../../../base/browser/window.js';
 import { RunOnceScheduler } from '../../../../../base/common/async.js';
 import { Emitter } from '../../../../../base/common/event.js';
-import { Disposable, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { Disposable, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
@@ -330,10 +330,14 @@ export class WorkMapWidget extends Disposable {
 		}));
 		// The lines follow the cards (a file list opened, the side bar resized)
 		if (typeof ResizeObserver !== 'undefined') {
+			// In the next frame: what this changes may resize what is observed, which the browser reports as an error
+			const redraw = this._register(new MutableDisposable());
 			const observer = new ResizeObserver(() => {
-				this.drawLines();
-				this.showRelated();
-				this.follow();
+				redraw.value = dom.scheduleAtNextAnimationFrame(dom.getWindow(this.element), () => {
+					this.drawLines();
+					this.showRelated();
+					this.follow();
+				});
 			});
 			observer.observe(this.tree);
 			observer.observe(this.list);
