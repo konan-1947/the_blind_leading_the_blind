@@ -261,6 +261,17 @@ function homes(tree: IWorkMapNode, level: WorkMapLevel, sessions: WorkMapSession
 			result.set(card, home);
 		}
 	}
+	// The session that started sub sessions records their goals too, but belongs to the goal those are part of
+	const own = new Map(result);
+	const goalOf = new Map<string, IWorkMapGoal>();
+	visitGoals(tree, node => goalOf.set(node.goal.id, node.goal));
+	for (const [card, parent] of parents) {
+		const home = card !== parent ? own.get(card) : undefined;
+		const above = home !== undefined && home === own.get(parent) ? goalOf.get(goalOf.get(home)?.parent ?? '') : undefined;
+		if (above && ranks.has(above.id) && sessions.of(above.lines).includes(parent)) {
+			result.set(parent, above.id);
+		}
+	}
 	// A sub session is where the session that started it is, also before it worked on a goal itself
 	for (const [card, parent] of parents) {
 		const home = isOpen(card) && card !== parent ? result.get(parent) : undefined;

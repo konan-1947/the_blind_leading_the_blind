@@ -13,7 +13,7 @@ import { join } from '../../../../../base/common/path.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { getRandomTestPath } from '../../../../../base/test/node/testUtils.js';
 import { CLAUDE_UI_SETTINGS } from '../../../common/aiCliHost.js';
-import { IWorkMapSession, IWorkMapStore, IWorkMapUpdate } from '../../../common/workMap.js';
+import { IWorkMapSession, IWorkMapStore, IWorkMapSubGoal, IWorkMapUpdate } from '../../../common/workMap.js';
 import { IClaudeSdkService, SdkQueryParams, SubSessionHost } from '../../../node/claude/services/claude/ClaudeSdkService.js';
 import { AsyncStream } from '../../../node/claude/services/claude/transport/index.js';
 import { IClaudeUiHost } from '../../../node/claude/services/claudeUiHost.js';
@@ -42,7 +42,7 @@ function userPrompt(sessionId: string): HookInput {
 suite('AiCli work map server', () => {
 	ensureNoDisposablesAreLeakedInTestSuite();
 
-	function createServer(store: Partial<IWorkMapStore> = {}, isSubSession = false, noted = new Set<string>(), resumed?: string, history: IWorkMapServerSite['history'] = new WorkMapHistory('/none', () => '/none')) {
+	function createServer(store: Partial<IWorkMapStore> = {}, isSubSession = false, noted = new Set<string>(), resumed?: string, history: IWorkMapServerSite['history'] = new WorkMapHistory('/none', () => '/none'), goals: IWorkMapSubGoal[] = []) {
 		const updates: { update: IWorkMapUpdate; session: IWorkMapSession }[] = [];
 		const errors: string[] = [];
 		const fake: IWorkMapStore = {
@@ -51,7 +51,7 @@ suite('AiCli work map server', () => {
 			snapshot: async () => ({ goals: [], journal: [] }),
 			...store,
 		};
-		const server = new WorkMapServer({ store: async () => fake, isSubSession: () => isSubSession, resumed, agentStarted: { has: async id => noted.has(id), add: async id => { noted.add(id); } }, history, logError: message => errors.push(message) });
+		const server = new WorkMapServer({ store: async () => fake, isSubSession: () => isSubSession, takeGoal: () => goals.shift(), resumed, agentStarted: { has: async id => noted.has(id), add: async id => { noted.add(id); } }, history, logError: message => errors.push(message) });
 		const hook = async (input: HookInput) => {
 			const output = (await server.beforeTool(input)).hookSpecificOutput;
 			return output?.hookEventName === 'PreToolUse' ? { decision: output.permissionDecision, reason: output.permissionDecisionReason } : {};
@@ -123,6 +123,34 @@ suite('AiCli work map server', () => {
 		assert.deepStrictEqual([...noted], ['s1', 's2']);
 	});
 
+	test('a sub session gets a goal of its own under its parent\'s, and is put there at its first prompt', async () => {
+		const goal = { id: 'part', parent: 'ship', title: 'A part' };
+		const parent = createServer();
+		await parent.server.beforePrompt(userPrompt('main'));
+		assert.strictEqual(await parent.server.startSubGoal(goal), undefined);
+		assert.deepStrictEqual(parent.updates.map(u => [u.session.sessionId, u.update.ops]), [['main', [{ op: 'attach', id: 'ship' }, { op: 'add', id: 'part', parent: 'ship', title: 'A part', status: 'doing' }]]]);
+
+		const child = createServer(undefined, true, undefined, undefined, undefined, [goal]);
+		const output = (await child.server.beforePrompt(userPrompt('sub'))).hookSpecificOutput;
+		assert.match(output?.hookEventName === 'UserPromptSubmit' && output.additionalContext || '', /"part" \(A part\)/);
+		assert.deepStrictEqual(await child.server.beforePrompt(userPrompt('sub')), { continue: true });
+		assert.deepStrictEqual(child.updates.map(u => [u.session.sessionId, u.update.ops]), [['sub', [{ op: 'attach', id: 'part' }]]]);
+
+		// Started again for a goal that is there
+		const again = createServer({ snapshot: async () => ({ goals: [{ id: 'part', parent: 'ship', title: 'A part', status: 'merged', note: '', approaches: [], lines: [] }], journal: [] }) });
+		await again.server.beforePrompt(userPrompt('main'));
+		await again.server.startSubGoal(goal);
+		assert.deepStrictEqual(again.updates[0].update.ops, [{ op: 'attach', id: 'ship' }, { op: 'status', id: 'part', status: 'doing' }]);
+
+		// The agent corrects what the rules refuse; any other error does not keep the work from starting
+		const refusing = createServer({ update: async () => { throw new WorkMapError('no parent'); } });
+		await refusing.server.beforePrompt(userPrompt('main'));
+		assert.strictEqual(await refusing.server.startSubGoal(goal), 'no parent');
+		const failing = createServer({ update: async () => { throw new Error('EACCES'); } });
+		await failing.server.beforePrompt(userPrompt('main'));
+		assert.deepStrictEqual([await failing.server.startSubGoal(goal), failing.errors.length], [undefined, 1]);
+	});
+
 	test('old conversations: listed without those on the map, recorded as themselves with their date', async () => {
 		const asked: string[][] = [];
 		const { server, hook, updates } = createServer({ snapshot: async () => ({ goals: [], journal: [{ ...UPDATE.work, line: 1, at: '', sessionId: 'done' }] }) }, false, new Set(['old']), undefined, {
@@ -182,7 +210,7 @@ suite('AiCli work map server', () => {
 				try {
 					const sdk = instantiation.invokeFunction(accessor => accessor.get(IClaudeSdkService));
 					if (subSession) {
-						sdk.setSubSessions({ isSubSession: () => true, promptNote: () => undefined } as Partial<SubSessionHost> as SubSessionHost);
+						sdk.setSubSessions({ isSubSession: () => true, takeGoal: () => undefined, promptNote: () => undefined } as Partial<SubSessionHost> as SubSessionHost);
 					}
 					const query = await sdk.query({ inputStream: new AsyncStream<SDKUserMessage>(), resume: null, canUseTool: async () => ({ behavior: 'deny', message: '' }), model: null, cwd: home, ...params });
 					try {

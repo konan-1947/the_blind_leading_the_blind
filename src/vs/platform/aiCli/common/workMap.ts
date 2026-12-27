@@ -85,6 +85,14 @@ export interface IWorkMapUpdate {
 	readonly ops: readonly IWorkMapOp[];
 }
 
+/** What a sub session is started for: a goal of its own, so the user can follow it on the tree. */
+export interface IWorkMapSubGoal {
+	/** A new goal, or one that is there already */
+	readonly id: string;
+	readonly parent: string;
+	readonly title: string;
+}
+
 /** The conversation an update comes from. */
 export interface IWorkMapSession {
 	readonly sessionId: string;
