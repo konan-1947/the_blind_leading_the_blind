@@ -39,6 +39,8 @@ export interface IWorkMapFolding {
 	readonly sessions: ReadonlySet<string>;
 	/** The goal or approach whose text is open */
 	readonly expanded: string | undefined;
+	/** The short tree: only these goals and those with an open session, the others behind "n others", but for the `opened` ones */
+	readonly only?: { readonly goals: ReadonlySet<string>; readonly opened: ReadonlySet<string> };
 }
 
 export interface IWorkMapNode {
@@ -106,6 +108,8 @@ export type WorkMapRow = IWorkMapGoalRow | IWorkMapApproachRow
 	| IRowBase & { readonly type: 'finished'; readonly goal: string; readonly count: number; readonly open: boolean }
 	/** The finished big goals, a branch of its own */
 	| IRowBase & { readonly type: 'finishedGoals'; readonly count: number; readonly open: boolean }
+	/** "n others", goals next to each other the short tree leaves out: these, and all under them */
+	| IRowBase & { readonly type: 'others'; readonly goals: readonly string[]; readonly count: number }
 	/** The open text of the row above */
 	| IRowBase & { readonly type: 'goalText'; readonly node: IWorkMapNode; readonly approach: IWorkMapApproach | undefined }
 	| IRowBase & { readonly type: 'approachText'; readonly approach: IWorkMapApproach };
@@ -221,7 +225,7 @@ export class WorkMapSessions {
 	 * @param rank of a goal, the highest wins; undefined: not this one
 	 */
 	home(card: string, rank: (goal: string) => number | undefined): string | undefined {
-		const lines = this.map.journal.filter(line => this.cardOf(line.sessionId) === card).sort((a, b) => a.at < b.at ? 1 : a.at > b.at ? -1 : b.line - a.line).map(line => line.line);
+		const lines = this.linesOf(card);
 		const width = (line: number) => this.goalsOfLine.get(line) ?? 0;
 		for (const line of [...lines.filter(l => width(l) <= FEW_GOALS), ...lines.filter(l => width(l) > FEW_GOALS).sort((a, b) => width(a) - width(b))]) {
 			const best = (this.goalsAtLine.get(line) ?? []).map(goal => ({ goal, rank: rank(goal) })).filter(g => g.rank !== undefined).sort((a, b) => b.rank! - a.rank!)[0];
@@ -230,6 +234,18 @@ export class WorkMapSessions {
 			}
 		}
 		return undefined;
+	}
+
+	/** The goals a card's session worked on, the latest first; those it only touched when it tidied the map count only when there are no others */
+	goalsOf(card: string): string[] {
+		const lines = this.linesOf(card);
+		const few = lines.filter(line => (this.goalsOfLine.get(line) ?? 0) <= FEW_GOALS && this.goalsAtLine.get(line)?.some(goal => goal !== WORK_MAP_ROOT));
+		return [...new Set((few.length ? few : lines).flatMap(line => this.goalsAtLine.get(line) ?? []))].filter(goal => goal !== WORK_MAP_ROOT);
+	}
+
+	/** The latest first */
+	private linesOf(card: string): number[] {
+		return this.map.journal.filter(line => this.cardOf(line.sessionId) === card).sort((a, b) => a.at < b.at ? 1 : a.at > b.at ? -1 : b.line - a.line).map(line => line.line);
 	}
 
 	private cardsAt(lines: readonly number[]): string[] {
@@ -303,7 +319,25 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 	const homeOf = homes(tree, folding.level, sessions, isOpen, parents);
 	const withOpen = new Set(homeOf.values());
 	const holdsOpen = (node: IWorkMapNode): boolean => withOpen.has(node.goal.id) || node.kids.some(holdsOpen);
-	const recent = (node: IWorkMapNode) => !node.finished || node.lastAt >= since || holdsExpanded(node) || holdsOpen(node);
+	const { only } = folding;
+	/** Never shown at this level */
+	const left = (node: IWorkMapNode) => folding.level === 'open' && node.finished;
+	/** The goals the short tree shows, with the way to them */
+	const inShort = new Set<string>();
+	const findShort = (node: IWorkMapNode): boolean => {
+		const under = node.kids.map(findShort).includes(true);
+		const { id } = node.goal;
+		const here = under || !left(node) && (only!.goals.has(id) || only!.opened.has(id) || withOpen.has(id) || holdsExpanded(node));
+		if (here) {
+			inShort.add(id);
+		}
+		return here;
+	};
+	if (only) {
+		findShort(tree);
+	}
+	const holdsShown = (node: IWorkMapNode) => holdsOpen(node) || inShort.has(node.goal.id);
+	const recent = (node: IWorkMapNode) => !node.finished || node.lastAt >= since || holdsExpanded(node) || holdsShown(node);
 	// The latest work last, as in a chat; what was worked on at the same time stays in the map's order
 	const ordered = (kids: readonly IWorkMapNode[]) => kids.filter(recent).sort((a, b) => a.lastAt < b.lastAt ? -1 : a.lastAt > b.lastAt ? 1 : 0);
 	const isFolded = (node: IWorkMapNode) => node.kids.length > 0 && node.goal.id !== WORK_MAP_ROOT && (folding.folded.get(node.goal.id) ?? foldedByLevel(node, folding.level));
@@ -330,6 +364,28 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 				rows.push({ type: 'approachText', key: `${key}#text`, depth, parent: undefined, approach });
 			}
 		}
+	};
+
+	/** Goals under one parent; in the short tree those left out are one row where they were */
+	const addAll = (kids: readonly IWorkMapNode[], depth: number, parent: string, inFolded = false) => {
+		let others: IWorkMapNode[] = [];
+		const addOthers = () => {
+			if (others.length) {
+				const goals: string[] = [];
+				others.forEach(other => visitGoals(other, node => goals.push(node.goal.id)));
+				rows.push({ type: 'others', key: `${parent}/*others:${goals[0]}`, depth, parent, goals, count: others.flatMap(leaves).filter(leaf => !left(leaf)).length });
+				others = [];
+			}
+		};
+		for (const kid of kids) {
+			if (only && !inShort.has(kid.goal.id)) {
+				others.push(kid);
+			} else {
+				addOthers();
+				add(kid, depth, parent, inFolded);
+			}
+		}
+		addOthers();
 	};
 
 	/** @param inFolded shown by a folded branch, for the open session at it or under it */
@@ -359,7 +415,7 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 			addApproaches(goal, depth + 1);
 		}
 		if (folded) {
-			ordered(node.kids).filter(holdsOpen).forEach(kid => add(kid, depth + 1, goal.id, true));
+			ordered(node.kids).filter(holdsShown).forEach(kid => add(kid, depth + 1, goal.id, true));
 			return;
 		}
 		if (isRoot) {
@@ -370,22 +426,22 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 			const rest = finished.filter(kid => !read.includes(kid));
 			if (rest.length && folding.level !== 'open') {
 				rows.push({ type: 'finishedGoals', key: FINISHED_GOALS, depth: depth + 1, parent: goal.id, count: rest.length, open });
-				ordered(rest).filter(kid => open || holdsOpen(kid)).forEach(kid => add(kid, depth + 2, FINISHED_GOALS, !open));
+				addAll(ordered(rest).filter(kid => open || holdsShown(kid)), depth + 2, FINISHED_GOALS, !open);
 			}
-			ordered(node.kids.filter(kid => !kid.finished || read.includes(kid))).forEach(kid => add(kid, depth + 1, goal.id));
+			addAll(ordered(node.kids.filter(kid => !kid.finished || read.includes(kid))), depth + 1, goal.id);
 			return;
 		}
 		const kids = ordered(node.kids);
 		const open = folding.level !== 'open' && folding.finished.has(goal.id);
-		const finished = kids.filter(kid => kid.finished && (open || !holdsExpanded(kid) && !holdsOpen(kid)));
+		const finished = kids.filter(kid => kid.finished && (open || !holdsExpanded(kid) && !holdsShown(kid)));
 		const group = !node.finished && (folding.level === 'open' || folding.level === 'goals' && finished.length > 1);
 		if (group && folding.level !== 'open') {
 			rows.push({ type: 'finished', key: `${goal.id}/*finished`, depth: depth + 1, parent: goal.id, goal: goal.id, count: finished.length, open });
 			if (open) {
-				finished.forEach(kid => add(kid, depth + 1, goal.id));
+				addAll(finished, depth + 1, goal.id);
 			}
 		}
-		kids.filter(kid => !group || !finished.includes(kid)).forEach(kid => add(kid, depth + 1, goal.id));
+		addAll(kids.filter(kid => !group || !finished.includes(kid)), depth + 1, goal.id);
 	};
 	add(tree, 0, undefined);
 	return linkRepeated(shareCards(rows), homeOf, isOpen);

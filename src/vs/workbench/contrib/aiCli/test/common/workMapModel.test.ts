@@ -81,6 +81,27 @@ suite('AiCli work map model', () => {
 		assert.strictEqual(new WorkMapSessions(tidied, id => id).home('a', () => 1), 'a4');
 	});
 
+	test('the short tree: the goals asked for and those with an open session, the others counted where they were', () => {
+		const only = (goals: string[], opened: string[] = []) => ({ only: { goals: new Set(goals), opened: new Set(opened) } });
+		const all = { level: 'all' as const, folded: new Map([[FINISHED_GOALS, false]]) };
+		const short = rowsOf(map, { ...all, ...only(['done1']) }, ['b']);
+		assert.deepStrictEqual(outline(short), ['root', `.${FINISHED_GOALS}`, `..${FINISHED_GOALS}/*others:old`, '.big', '..big/*others:todo', '..done1', '..done2', '..big/*others:ask']);
+		assert.deepStrictEqual(short.flatMap(row => row.type === 'others' ? [[row.count, row.goals.join()]] : []), [[1, 'old,old1'], [1, 'todo'], [1, 'ask']]);
+		// One of the counts opened
+		assert.deepStrictEqual(outline(rowsOf(map, { ...all, ...only(['done1'], ['old', 'old1']) }, ['b'])).slice(0, 4), ['root', `.${FINISHED_GOALS}`, '..old', '...old1']);
+		// What the level hides stays hidden, and is not counted
+		assert.deepStrictEqual(outline(rowsOf(map, only(['done1', 'ask']))), ['root', '.big', '..big/*others:todo', '..ask']);
+		// Also in a folded branch
+		assert.deepStrictEqual(outline(rowsOf(map, { level: 'goals', ...only(['done1']) })), ['root', `.${FINISHED_GOALS}`, '.big', '..done1']);
+	});
+
+	test('the goals of a session, the latest first; not those it only tidied', () => {
+		const wide = ['g1', 'g2', 'g3', 'g4', 'g5', 'g6'];
+		const map = { goals: [goal('root', undefined, 'doing', [1]), ...wide.map(id => goal(id, 'root', 'todo', [3, ...id === 'g2' ? [1] : [], ...id === 'g5' ? [2] : []]))], journal: [line(1, 'a', 1), line(2, 'a', 2), line(3, 'a', 3), line(3, 'b', 3)] };
+		assert.deepStrictEqual(new WorkMapSessions(map, id => id).goalsOf('a'), ['g5', 'g2']);
+		assert.deepStrictEqual(new WorkMapSessions({ ...map, journal: [line(3, 'b', 3)] }, id => id).goalsOf('b'), wide);
+	});
+
 	test('a sub session is under the session that started it', () => {
 		const goals = [goal('root', undefined, 'doing'), goal('x', 'root', 'todo', [1]), goal('y', 'root', 'todo', [2])];
 		const map = { goals, journal: [line(1, 'parent'), line(2, 'kid2')] };

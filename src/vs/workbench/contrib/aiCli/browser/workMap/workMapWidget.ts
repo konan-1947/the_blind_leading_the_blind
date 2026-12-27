@@ -54,6 +54,9 @@ const LINK_BEFORE_CARDS = 19;
 const LINK_BELOW_CARDS = 9;
 const LINK_DOT_RADIUS = 4;
 
+/** A card names this many goals of its session; the others are behind a button */
+const CARD_GOALS = 3;
+
 /** Resting this long on a goal or card shows what belongs to it: passing over the map does not make it flicker */
 const RELATE_DELAY = 80;
 
@@ -74,6 +77,7 @@ interface IStoredState {
 	readonly dropped?: string[];
 	readonly sessions?: string[];
 	readonly foldedLists?: string[];
+	readonly short?: boolean;
 	/** The answer to "build the map from the old conversations?": no, or the chat that does it */
 	readonly history?: { readonly declined?: boolean; readonly chat?: string };
 	/** The folding at the other levels; `folded`, `approaches` and `finished` are of the current one */
@@ -201,11 +205,23 @@ export class WorkMapWidget extends Disposable {
 	private foldedLists = new Set<string>(['before', 'others']);
 	private otherLevels = new Map<WorkMapLevel, IStoredFolding>();
 	private expanded: string | undefined;
+	/** The short tree: the goals of the chat in front and of the open sessions */
+	private short = false;
+	/** Goals the user opened in it, until another chat comes to front */
+	private shortOpened = new Set<string>();
+	private shortFor: string | undefined;
+	/** The goals named on a card, by its key; the others: open on the card of the chat in front */
+	private readonly cardGoals = new Map<string, 'closed' | 'open' | 'all'>();
+	/** The goal gone to from a card, marked until the next click */
+	private found: string | undefined;
 	private history: NonNullable<IStoredState['history']> = {};
 
 	/** How the level folded each branch when it was first drawn: work finished meanwhile does not fold what is being read */
 	private readonly foldedAtFirst = new Map<string, boolean>();
 	private node: IWorkMapNode | undefined;
+	private sessions: WorkMapSessions | undefined;
+	/** Each goal, with the big goal it is under */
+	private readonly goals = new Map<string, { readonly node: IWorkMapNode; readonly branch: IWorkMapNode }>();
 	private rows: readonly WorkMapRow[] = [];
 	private readonly drawnRows = new Map<string, IDrawnRow>();
 	/** The lines between rows and cards, by what they join; one element can join several */
@@ -292,6 +308,8 @@ export class WorkMapWidget extends Disposable {
 			draw: rows => this.draw(rows),
 			openOther: key => this.openClosed(key),
 		}));
+		// On a card, whose own click opens the chat; after the cards' listener for the click that ends a drag
+		this._register(dom.addDisposableListener(this.list, dom.EventType.CLICK, e => this.onCardGoalsClick(e), true));
 		this._register(dom.addDisposableListener(this.list, dom.EventType.CLICK, e => this.onClick(e)));
 		this._register(dom.addDisposableListener(this.bar, dom.EventType.CLICK, e => this.onBarClick(e)));
 		this._register(dom.addDisposableListener(this.menu, dom.EventType.CLICK, e => this.onMenuClick(e)));
@@ -370,20 +388,22 @@ export class WorkMapWidget extends Disposable {
 		this.columns = stored.columns === 'goals' || stored.columns === 'sessions' ? stored.columns : 'both';
 		this.level = stored.level === 'goals' || stored.level === 'all' ? stored.level : 'open';
 		this.days = WORK_MAP_DAYS.find(days => days === stored.days) ?? 0;
+		this.short = stored.short === true;
 	}
 
 	private changed(anchor?: string): void {
 		this.anchor = anchor;
 		const state: IStoredState = {
 			columns: this.columns, level: this.level, days: this.days, folded: [...this.folded], approaches: [...this.approaches],
-			levels: [...this.otherLevels], finished: [...this.finished], dropped: [...this.dropped], sessions: [...this.moreSessions], foldedLists: [...this.foldedLists], history: this.history,
+			levels: [...this.otherLevels], finished: [...this.finished], dropped: [...this.dropped], sessions: [...this.moreSessions], foldedLists: [...this.foldedLists], short: this.short, history: this.history,
 		};
 		this.storageService.store(STATE_KEY, JSON.stringify(state), StorageScope.WORKSPACE, StorageTarget.MACHINE);
 		this.cards.redraw();
 	}
 
-	private folding(): IWorkMapFolding {
+	private folding(sessions: WorkMapSessions): IWorkMapFolding {
 		return {
+			only: this.short ? { goals: new Set(this.shortFor !== undefined ? sessions.goalsOf(this.shortFor) : []), opened: this.shortOpened } : undefined,
 			level: this.level, days: this.days, folded: new Map([...this.foldedAtFirst, ...this.folded]),
 			unfolded: new Set([...this.folded].flatMap(([goal, folded]) => folded ? [] : [goal])), approaches: this.approaches,
 			finished: this.finished, dropped: this.dropped, sessions: this.moreSessions, expanded: this.expanded,
@@ -502,7 +522,7 @@ export class WorkMapWidget extends Disposable {
 	// ---- The bar: which columns, how much of the tree
 
 	private drawBar(): void {
-		const drawn = JSON.stringify([this.columns, this.level]);
+		const drawn = JSON.stringify([this.columns, this.level, this.short]);
 		if (drawn === this.drawnBar) {
 			return;
 		}
@@ -517,7 +537,7 @@ export class WorkMapWidget extends Disposable {
 		};
 		const focused = this.bar.contains(dom.getActiveElement()) ? [...this.bar.getElementsByTagName('button')].indexOf(dom.getActiveElement() as HTMLButtonElement) : -1;
 		dom.reset(this.bar, column('goals'), column('sessions'),
-			...this.columns === 'sessions' ? [] : [dom.$('.wm-levels', { role: 'group' }, ...strings.LEVELS.map(({ level, label, title }) =>
+			...this.columns === 'sessions' ? [] : [dom.$('button.wm-short', { type: 'button', 'data-short': '1', title: this.short ? TEXT.lengthenTitle : TEXT.shortenTitle }, this.short ? TEXT.lengthen : TEXT.shorten), dom.$('.wm-levels', { role: 'group' }, ...strings.LEVELS.map(({ level, label, title }) =>
 				dom.$('button', { type: 'button', 'data-level': level, 'aria-pressed': String(this.level === level), title }, label)))]);
 		this.bar.getElementsByTagName('button')[focused]?.focus();
 	}
@@ -526,7 +546,12 @@ export class WorkMapWidget extends Disposable {
 		const button = (e.target as Element).closest<HTMLElement>('button');
 		const column = button?.dataset.column as 'goals' | 'sessions' | undefined;
 		const level = strings.LEVELS.find(l => l.level === button?.dataset.level)?.level;
-		if (level) {
+		if (button?.dataset.short) {
+			this.short = !this.short;
+			this.shortOpened.clear();
+			this.following = true;
+			this.changed();
+		} else if (level) {
 			this.setLevel(level);
 		} else if (column && this.columns !== column) {
 			this.setColumns(this.columns === 'both' ? (column === 'goals' ? 'sessions' : 'goals') : 'both');
@@ -545,17 +570,26 @@ export class WorkMapWidget extends Disposable {
 		this.node = state && workMapTree(state.map);
 
 		const showTree = !!this.node && this.columns !== 'sessions';
-		let sessions: WorkMapSessions | undefined;
+		this.sessions = undefined;
+		this.goals.clear();
 		this.rows = [];
 		if (state && this.node) {
-			sessions = new WorkMapSessions(state.map, cardOfConversation(state, openKeys));
+			const sessions = this.sessions = new WorkMapSessions(state.map, cardOfConversation(state, openKeys));
+			this.node.kids.forEach(branch => visitGoals(branch, node => this.goals.set(node.goal.id, { node, branch })));
+			// A file in front for a while does not change the short tree
+			const front = this.sessionsService.activeKey ?? this.lastActive;
+			const shortFor = open.find(row => front !== undefined && (row.key === front || row.tabId === front))?.key;
+			if (shortFor !== this.shortFor) {
+				this.shortFor = shortFor;
+				this.shortOpened.clear();
+			}
 			visitGoals(this.node, node => {
 				if (node.kids.length && !this.foldedAtFirst.has(node.goal.id)) {
 					this.foldedAtFirst.set(node.goal.id, foldedByLevel(node, this.level));
 				}
 			});
 			if (showTree) {
-				this.rows = workMapRows(this.node, this.folding(), sessions, card => openKeys.has(card), Date.now(),
+				this.rows = workMapRows(this.node, this.folding(sessions), sessions, card => openKeys.has(card), Date.now(),
 					new Map(open.flatMap(row => row.parentKey && openKeys.has(row.parentKey) ? [[row.key, row.parentKey]] : [])));
 			}
 		}
@@ -718,8 +752,9 @@ export class WorkMapWidget extends Disposable {
 	private card(key: string, where: string, child?: 'child' | 'last'): HTMLElement {
 		const id = `${where}\n${key}`;
 		const row = this.cardRows.get(key)!;
+		const goals = this.goalsOnCard(key, where);
 		const waits = row.waitsFor?.map(other => this.cardRows.get(other)?.label);
-		const drawn = JSON.stringify([row, child, waits, this.canOpen(key), this.isShown(key), this.configurationService.getValue(AiCliSetting.AgentModeStyle)]);
+		const drawn = JSON.stringify([row, child, waits, this.canOpen(key), this.isShown(key), goals, this.configurationService.getValue(AiCliSetting.AgentModeStyle)]);
 		let card = this.drawnCards.get(id);
 		if (card?.drawn !== drawn) {
 			card = { drawn, element: this.cards.card(row, { place: where, child }) };
@@ -733,10 +768,52 @@ export class WorkMapWidget extends Disposable {
 				card.element.classList.add('open');
 				card.element.append(dom.$('span.wm-tag', undefined, current ? TEXT.shownSession : TEXT.openSession));
 			}
+			if (goals) {
+				card.element.append(this.buildCardGoals(goals));
+			}
 			this.drawnCards.set(id, card);
 		}
 		this.usedCards.add(id);
 		return card.element;
+	}
+
+	/** What an open session's card says of its goals; undefined where the row beside it already says it all */
+	private goalsOnCard(key: string, where: string) {
+		const home = where.split('/')[0];
+		if (!this.sessions || !this.isOpenCard(key) || !this.goals.has(home)) {
+			return undefined;
+		}
+		const ids = this.sessions.goalsOf(key).filter(id => this.goals.has(id));
+		if (!ids.some(id => id !== home)) {
+			return undefined;
+		}
+		const at = (id: string) => this.rows.findIndex(row => row.key === id);
+		const goals = [...ids.filter(id => id === home), ...ids.filter(id => id !== home)].map(id => {
+			const { node, branch } = this.goals.get(id)!;
+			return {
+				id, title: this.goalTitle(node), status: node.status,
+				branch: branch !== node && branch !== this.goals.get(home)!.branch ? this.goalTitle(branch) : undefined,
+				where: id === home ? TEXT.sameRow : at(id) < 0 ? TEXT.goalHidden : at(id) < at(home) ? TEXT.goalAbove : TEXT.goalBelow,
+			};
+		});
+		return { goals, shown: this.cardGoals.get(key) ?? (this.isShown(key) ? 'open' : 'closed') };
+	}
+
+	private buildCardGoals({ goals, shown }: NonNullable<ReturnType<WorkMapWidget['goalsOnCard']>>): HTMLElement {
+		const open = shown !== 'closed';
+		const listed = !open ? [] : shown === 'all' || goals.length <= CARD_GOALS ? goals : goals.slice(0, CARD_GOALS);
+		return dom.$('.wm-card-goals', undefined,
+			dom.$('button.head', { type: 'button', 'data-goals': open ? 'closed' : 'open', 'aria-expanded': String(open) }, strings.goalsOfSession(goals.length, open)),
+			...listed.map(goal => {
+				const button = dom.$(`button.goal-${goal.status}`, { type: 'button', 'data-goal': goal.id, title: `${goal.title}\n${strings.STATUS_WORD[goal.status]}\n${TEXT.showGoal}` });
+				button.append(goalMark(goal.status, 14), dom.$('span.name', undefined, goal.title, ...goal.branch ? [dom.$('small', undefined, strings.inBranch(goal.branch))] : []), dom.$('span.where', undefined, goal.where));
+				return button;
+			}),
+			...open && listed.length < goals.length ? [dom.$('button.head', { type: 'button', 'data-goals': 'all' }, strings.moreGoals(goals.length - listed.length))] : []);
+	}
+
+	private goalTitle(node: IWorkMapNode): string {
+		return node.goal.id === WORK_MAP_UNSORTED ? TEXT.unsorted : node.goal.title;
 	}
 
 	/** A closed conversation without a transcript here cannot be resumed */
@@ -781,7 +858,7 @@ export class WorkMapWidget extends Disposable {
 		// The goal's sub tree and texts not shown in the row are left out by naming what is
 		const slot = hasCards(row) ? { main: row.cards[0], name: this.cardName(row.cards[0]), count: row.more + row.cards.length, open: this.isOpenCard(row.cards[0]), current: row.cards.length > 0 && this.isShown(row.cards[0]), shared: !!row.sharedWith, more: row.more, moreOpen: row.moreOpen, own: ownCards(row).map(card => this.isOpenCard(card)) } : undefined;
 		const shown = row.type === 'goal' ? [row.node.goal.title, row.node.status, row.node.finished, row.node.kids.length > 0, row.folded, row.node.goal.note, strings.lastDay(row.node), row.approaches, row.approachesOpen, row.approach, row.counts]
-			: row.type === 'approach' ? [row.approach, this.reasonOf(row.approach)] : [row.count, row.open];
+			: row.type === 'approach' ? [row.approach, this.reasonOf(row.approach)] : [row.count, row.type !== 'others' && row.open];
 		const isExpanded = this.expanded === row.key;
 		const drawn = JSON.stringify([row.type, row.depth, shown, slot, isExpanded, this.columns, this.narrow]);
 		if (entry.drawn !== drawn) {
@@ -836,7 +913,7 @@ export class WorkMapWidget extends Disposable {
 		switch (row.type) {
 			case 'goal': {
 				const { goal, status, finished, kids } = row.node;
-				const title = goal.id === WORK_MAP_UNSORTED ? TEXT.unsorted : goal.title;
+				const title = this.goalTitle(row.node);
 				const branch = kids.length > 0;
 				classes.push(`goal-${status}`, ...finished ? ['past'] : []);
 				attributes['aria-label'] = `${title}, ${strings.STATUS_WORD[status]}${row.counts ? `, ${strings.countsTitle(row.counts)}` : ''}`;
@@ -876,6 +953,11 @@ export class WorkMapWidget extends Disposable {
 					...reason ? [dom.$('small', undefined, reason)] : []));
 				break;
 			}
+			case 'others':
+				classes.push('past', 'group', 'others');
+				attributes['aria-expanded'] = 'false';
+				name.append(dom.$('.wm-title', undefined, dom.$('span.wm-t', undefined, strings.others(row.count))));
+				break;
 			case 'dropped':
 			case 'finished':
 			case 'finishedGoals': {
@@ -939,7 +1021,7 @@ export class WorkMapWidget extends Disposable {
 	}
 
 	private drawText(row: WorkMapRow & { type: 'goalText' | 'approachText' }, entry: IDrawnRow): void {
-		const title = row.type === 'goalText' ? (row.node.goal.id === WORK_MAP_UNSORTED ? TEXT.unsorted : row.node.goal.title) : row.approach.title;
+		const title = row.type === 'goalText' ? this.goalTitle(row.node) : row.approach.title;
 		const text = row.type === 'goalText'
 			? strings.goalText(row.node, row.approach, row.approach ? this.reasonOf(row.approach) : '')
 			: strings.approachText(row.approach, this.reasonOf(row.approach));
@@ -1158,6 +1240,7 @@ export class WorkMapWidget extends Disposable {
 		this.list.classList.toggle('wm-relating', !!related);
 		for (const [key, { element }] of this.drawnRows) {
 			element.classList.toggle('wm-lit', !!related?.rows.has(key.replace(/#text$/, '')));
+			element.classList.toggle('wm-found', key === this.found);
 		}
 		for (const card of this.list.getElementsByClassName('ss-row')) {
 			card.classList.toggle('wm-lit', !!related?.cards.has((card as HTMLElement).dataset.key!));
@@ -1322,6 +1405,7 @@ export class WorkMapWidget extends Disposable {
 
 	private onClick(e: MouseEvent): void {
 		const target = e.target as Element;
+		this.markFound(undefined);
 		// A card and its buttons: sessionCards.ts
 		if (target.closest('.ss-row')) {
 			return;
@@ -1357,6 +1441,70 @@ export class WorkMapWidget extends Disposable {
 				}
 				break;
 			default: this.activate(row);
+		}
+	}
+
+	/** The goals named on a card: open or fold them, or go to one */
+	private onCardGoalsClick(e: MouseEvent): void {
+		const target = e.target as Element;
+		const card = target.closest<HTMLElement>('.ss-row')?.dataset.key;
+		if (card === undefined || !target.closest('.wm-card-goals')) {
+			return;
+		}
+		e.stopPropagation();
+		const button = target.closest<HTMLElement>('button');
+		if (button?.dataset.goal !== undefined) {
+			this.showGoal(button.dataset.goal);
+		} else if (button?.dataset.goals) {
+			this.cardGoals.set(card, button.dataset.goals as 'closed' | 'open' | 'all');
+			this.changed(button.closest<HTMLElement>('.wm-row')?.dataset.row);
+			// eslint-disable-next-line no-restricted-syntax
+			[...this.list.querySelectorAll<HTMLElement>('.ss-row')].find(element => element.dataset.key === card)?.querySelector<HTMLElement>('.wm-card-goals button')?.focus({ preventScroll: true });
+		}
+	}
+
+	/** Goes to a goal, also when the level, a folded branch, the days or the short tree hide it */
+	private showGoal(id: string): void {
+		const at = this.goals.get(id);
+		if (!at) {
+			return;
+		}
+		this.following = false;
+		this.atEnd = false;
+		this.kept = undefined;
+		if (!this.rows.some(row => row.key === id)) {
+			if (at.node.finished && this.level !== 'all') {
+				this.setLevel('all');
+			}
+			for (let up = at.node.goal.parent; up !== undefined && this.goals.has(up); up = this.goals.get(up)!.node.goal.parent) {
+				this.folded.set(up, false);
+			}
+			if (at.branch.finished) {
+				this.folded.set(FINISHED_GOALS, false);
+			}
+			this.shortOpened.add(id);
+			this.changed();
+			if (this.days !== 0 && !this.rows.some(row => row.key === id)) {
+				this.days = 0;
+				this.changed();
+				this.drawMenu();
+				this._onDidChangeMenu.fire();
+			}
+		}
+		const element = this.elementOf(id);
+		if (element) {
+			this.markFound(id);
+			const view = this.scroller.getBoundingClientRect(), rect = element.getBoundingClientRect();
+			this.scroller.scrollTop += rect.top - view.top - Math.max(0, (view.height - rect.height) / 2);
+			element.focus({ preventScroll: true });
+			this.updateJump();
+		}
+	}
+
+	private markFound(id: string | undefined): void {
+		this.found = id;
+		for (const [key, { element }] of this.drawnRows) {
+			element.classList.toggle('wm-found', key === id);
 		}
 	}
 
@@ -1398,6 +1546,7 @@ export class WorkMapWidget extends Disposable {
 				break;
 			case 'finished': toggle(this.finished, row.goal); break;
 			case 'dropped': toggle(this.dropped, row.goal); break;
+			case 'others': row.goals.forEach(goal => this.shortOpened.add(goal)); break;
 			default: return;
 		}
 		// What is being read in a group stays in sight when it is finished; not when the user closes the group
@@ -1471,7 +1620,7 @@ export class WorkMapWidget extends Disposable {
 				}
 				break;
 			case 'ArrowRight':
-				if (row?.type === 'goal' && row.folded || (row?.type === 'finished' || row?.type === 'finishedGoals' || row?.type === 'dropped') && !row.open) {
+				if (row?.type === 'goal' && row.folded || (row?.type === 'finished' || row?.type === 'finishedGoals' || row?.type === 'dropped') && !row.open || row?.type === 'others') {
 					this.fold(row);
 				} else if (row?.type === 'goal' && row.approaches.length && !row.approachesOpen) {
 					this.toggleApproaches(row);
