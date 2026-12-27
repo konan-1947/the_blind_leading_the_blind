@@ -68,6 +68,8 @@ interface IRowBase {
 }
 
 export interface IWorkMapCardSlot {
+	/** Every session that worked on it, also those behind "n more" */
+	readonly sessions: readonly string[];
 	/** The cards beside the row: the open sessions that belong here, then the main session */
 	readonly cards: readonly string[];
 	/** Of `cards`: open sessions whose one card is at another row; from here a line goes to it */
@@ -300,7 +302,7 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 		const here = goal === undefined ? [] : underParents([...cards, ...started].filter(card => homeOf.get(card) === goal), parents);
 		const all = [...here, ...cards.filter(card => !here.includes(card))];
 		const first = Math.max(1, here.length);
-		return { cards: moreOpen ? all : all.slice(0, first), elsewhere: [], more: goal === undefined ? 0 : Math.max(0, all.length - first), moreOpen, sharedWith: undefined };
+		return { sessions: all, cards: moreOpen ? all : all.slice(0, first), elsewhere: [], more: goal === undefined ? 0 : Math.max(0, all.length - first), moreOpen, sharedWith: undefined };
 	};
 
 	const addApproaches = (goal: IWorkMapGoal, depth: number) => {
@@ -401,19 +403,22 @@ function linkRepeated(rows: readonly WorkMapRow[], homeOf: ReadonlyMap<string, s
 }
 
 /**
- * The lanes of the lines that run up or down to a card, 0 the nearest to the cards. One that ends at a card
- * is nearer than those that only pass it: they are crossed first, apart from where the line ends.
- * @param links from `top` to `bottom`, to the card at `y`
+ * The lanes of the lines that run up or down beside the cards, 0 the nearest to them. Each line has its
+ * own. A line's level parts cross the lanes nearer than its own, so the order is the one with few crossings:
+ * a short line inside the span of a long one is nearer.
+ * @param links the heights of the level parts of each
  */
-export function linkLanes(links: readonly { readonly y: number; readonly top: number; readonly bottom: number }[], max: number): number[] {
+export function linkLanes(links: readonly (readonly number[])[]): number[] {
+	const spans = links.map(ys => ({ top: Math.min(...ys), bottom: Math.max(...ys) }));
+	/** Level parts of `outer` that cross `inner` where that one is nearer to the cards */
+	const crossings = (inner: number, outer: number) => links[outer].filter(y => y > spans[inner].top && y < spans[inner].bottom).length;
 	const lanes = new Map<number, number>();
 	const left = new Set(links.keys());
-	const passes = (i: number) => [...left].filter(other => other !== i && links[other].y > links[i].top && links[other].y < links[i].bottom).length;
-	const length = (i: number) => links[i].bottom - links[i].top;
+	const cost = (i: number) => [...left].reduce((sum, other) => other === i ? sum : sum + crossings(i, other) - crossings(other, i), 0);
+	const length = (i: number) => spans[i].bottom - spans[i].top;
 	while (left.size) {
-		const [next] = [...left].sort((a, b) => passes(a) - passes(b) || length(a) - length(b));
-		const beside = [...lanes].filter(([other]) => links[other].bottom >= links[next].top && links[other].top <= links[next].bottom);
-		lanes.set(next, Math.min(max - 1, Math.max(-1, ...beside.map(([, lane]) => lane)) + 1));
+		const [next] = [...left].sort((a, b) => cost(a) - cost(b) || length(a) - length(b));
+		lanes.set(next, lanes.size);
 		left.delete(next);
 	}
 	return links.map((_, i) => lanes.get(i)!);

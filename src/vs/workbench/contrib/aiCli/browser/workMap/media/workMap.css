@@ -24,6 +24,7 @@
 	--wm-red: #c08070;
 	--wm-sand: #a8987a;
 	--wm-tree: color-mix(in srgb, var(--wm-sand) 88%, var(--wm-bg));
+	--wm-link: color-mix(in srgb, var(--wm-strong) 78%, var(--wm-bg));
 	--wm-tree-past: color-mix(in srgb, var(--wm-sand) 42%, var(--wm-bg));
 
 	display: flex;
@@ -105,7 +106,7 @@
 .monaco-workbench .aicli-work-map .wm-scroll::-webkit-scrollbar-track { background: transparent; }
 .monaco-workbench .aicli-work-map .wm-scroll::-webkit-scrollbar-thumb { background: var(--vscode-scrollbarSlider-background); border-radius: 4px; }
 .monaco-workbench .aicli-work-map .wm-scroll::-webkit-scrollbar-thumb:hover { background: var(--vscode-scrollbarSlider-hoverBackground); }
-.monaco-workbench .aicli-work-map .wm-list { --ss-bg: var(--wm-bg); --wm-cards: 41%; min-height: 100%; padding-bottom: 20px; }
+.monaco-workbench .aicli-work-map .wm-list { --ss-bg: var(--wm-bg); --wm-cards: 41%; --wm-link-room: 0px; min-height: 100%; padding-bottom: 20px; }
 .monaco-workbench .aicli-work-map .ss-row[data-kind="closed"] { cursor: pointer; }
 /* Its hover text says why */
 .monaco-workbench .aicli-work-map .ss-row.cannot-open { cursor: default; }
@@ -120,7 +121,7 @@
 
 /* The open sessions without a goal on the tree: below it, in the column of the cards */
 .monaco-workbench .aicli-work-map:not(.goals-only):not(.narrow) .wm-sessions[data-row="list:others"],
-.monaco-workbench .aicli-work-map:not(.goals-only):not(.narrow) .wm-sessions.loose { margin-left: calc(100% - var(--wm-cards)); padding: 0 10px 0 24px; }
+.monaco-workbench .aicli-work-map:not(.goals-only):not(.narrow) .wm-sessions.loose { margin-left: calc(100% - var(--wm-cards)); padding: 0 calc(10px + var(--wm-link-room)) 0 24px; }
 .monaco-workbench .aicli-work-map:not(.goals-only):not(.narrow) .wm-sessions[data-row="list:others"] .ss-row:not(.child),
 .monaco-workbench .aicli-work-map:not(.goals-only):not(.narrow) .wm-sessions.loose .ss-row:not(.child) { margin-left: 0; margin-right: 0; }
 
@@ -135,7 +136,7 @@
 
 /* As wide as the cards above it */
 .monaco-workbench .aicli-work-map .wm-new { display: block; width: calc(100% - 20px); margin: 6px 10px 0; padding: 0 8px; box-sizing: border-box; border: 1px dashed var(--wm-control); border-radius: 6px; background: none; color: var(--wm-muted); font-size: 12px; line-height: 30px; cursor: pointer; }
-.monaco-workbench .aicli-work-map:not(.goals-only):not(.narrow) .wm-new { width: calc(var(--wm-cards) - 34px); margin-left: calc(100% - var(--wm-cards) + 24px); }
+.monaco-workbench .aicli-work-map:not(.goals-only):not(.narrow) .wm-new { width: calc(var(--wm-cards) - 34px - var(--wm-link-room)); margin-left: calc(100% - var(--wm-cards) + 24px); }
 .monaco-workbench .aicli-work-map .wm-new:hover { border-color: var(--wm-muted); background: color-mix(in srgb, var(--wm-fg) 5%, transparent); color: var(--wm-fg); }
 .monaco-workbench .aicli-work-map .wm-new:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 
@@ -157,6 +158,9 @@
 .monaco-workbench .aicli-work-map .wm-lines .branch.past { stroke: var(--wm-tree-past); }
 .monaco-workbench .aicli-work-map .wm-lines .branch.chosen { stroke-width: 4; stroke: color-mix(in srgb, var(--wm-green) 88%, var(--wm-bg)); }
 .monaco-workbench .aicli-work-map .wm-lines .connector { stroke: color-mix(in srgb, var(--wm-hue, var(--wm-sand)) 72%, var(--wm-bg)); }
+/* To a card at another row: darker and thicker, from a dot to an arrowhead */
+.monaco-workbench .aicli-work-map .wm-lines .link { stroke-width: 2.5; stroke: var(--wm-link); }
+.monaco-workbench .aicli-work-map .wm-lines .link-end { fill: var(--wm-link); }
 
 .monaco-workbench .aicli-work-map .goal-needs_user { --wm-hue: var(--wm-yellow); }
 .monaco-workbench .aicli-work-map .goal-doing,
@@ -207,11 +211,13 @@
 /* The room the connector is drawn in: from the end of the name to the cards */
 .monaco-workbench .aicli-work-map .wm-line { flex: 1 1 0; min-width: 30px; height: 0; }
 
-.monaco-workbench .aicli-work-map .wm-cards { flex: none; width: var(--wm-cards); min-width: 0; padding: 0 10px 0 24px; }
+.monaco-workbench .aicli-work-map .wm-cards { flex: none; width: var(--wm-cards); min-width: 0; padding: 0 calc(10px + var(--wm-link-room)) 0 24px; }
 .monaco-workbench .aicli-work-map .wm-cards .ss-row { margin: 3px 0; }
 .monaco-workbench .aicli-work-map .wm-cards .ss-row + .ss-row { margin-top: 6px; }
 .monaco-workbench .aicli-work-map .wm-cards .ss-row.child { margin-left: 22px; }
 .monaco-workbench .aicli-work-map .wm-more { display: flex; align-items: center; height: 20px; padding-left: 4px; }
+/* The row's line to a card at another row passes below */
+.monaco-workbench .aicli-work-map .wm-cards.linked { padding-bottom: 16px; }
 /* Alone beside a row whose card is elsewhere: at the row's height */
 .monaco-workbench .aicli-work-map:not(.narrow) .wm-more:only-child { margin-top: 12px; }
 .monaco-workbench .aicli-work-map .wm-more button { padding: 0 6px; border: 0; border-radius: 4px; background: none; color: var(--wm-muted); font-size: 11.5px; line-height: 18px; cursor: pointer; }
@@ -224,6 +230,30 @@
 .monaco-workbench .aicli-work-map .wm-text b { color: var(--wm-strong); }
 .monaco-workbench .aicli-work-map.goals-only .wm-text,
 .monaco-workbench .aicli-work-map.narrow .wm-text { padding-right: 12px; }
+
+/* ---- Pointing at a goal or a card: what belongs to it stays, with a strong edge and thick lines; the rest is dimmed ---- */
+
+/* Not the name itself: its marks would go under the lines */
+.monaco-workbench .aicli-work-map .wm-name > *,
+.monaco-workbench .aicli-work-map .wm-more,
+.monaco-workbench .aicli-work-map .wm-text div,
+.monaco-workbench .aicli-work-map .wm-lines > * { transition: opacity 120ms ease, stroke 120ms ease, fill 120ms ease; }
+.monaco-workbench .aicli-work-map .wm-relating .wm-row:not(.wm-lit) > .wm-name > *,
+.monaco-workbench .aicli-work-map .wm-relating .wm-row:not(.wm-lit) .wm-more,
+.monaco-workbench .aicli-work-map .wm-relating .wm-text:not(.wm-lit) div,
+.monaco-workbench .aicli-work-map .wm-relating .ss-row:not(.wm-lit):not(.related) { opacity: 0.3; }
+.monaco-workbench .aicli-work-map .wm-relating .wm-lines > .branch { opacity: 0.15; }
+/* By colour: many of these lie on top of each other, see-through ones would add up to a dark line */
+.monaco-workbench .aicli-work-map .wm-relating .wm-lines .connector:not(.wm-lit) { stroke: color-mix(in srgb, var(--wm-hue, var(--wm-sand)) 14%, var(--wm-bg)); }
+.monaco-workbench .aicli-work-map .wm-relating .wm-lines .link:not(.wm-lit) { stroke: color-mix(in srgb, var(--wm-link) 15%, var(--wm-bg)); }
+.monaco-workbench .aicli-work-map .wm-relating .wm-lines .link-end:not(.wm-lit) { fill: color-mix(in srgb, var(--wm-link) 15%, var(--wm-bg)); }
+.monaco-workbench .aicli-work-map .wm-list.ss-list.wm-relating .ss-row.wm-lit { opacity: 1; outline: 2px solid var(--wm-strong); outline-offset: 0; }
+.monaco-workbench .aicli-work-map .wm-list.ss-list.wm-relating .ss-row.wm-lit:focus-visible { outline-color: var(--vscode-focusBorder); }
+.monaco-workbench .aicli-work-map .wm-lines .connector.wm-lit { stroke-width: 4; stroke: color-mix(in srgb, var(--wm-hue, var(--wm-sand)) 65%, var(--wm-strong)); }
+.monaco-workbench .aicli-work-map .wm-lines .link.wm-lit { stroke: var(--wm-strong); }
+.monaco-workbench .aicli-work-map .wm-lines .link-end.wm-lit { fill: var(--wm-strong); }
+/* The cards' own dimming around a family waits as long as this one */
+.monaco-workbench .aicli-work-map .ss-list.relating .ss-row { transition-delay: 0ms, 80ms; }
 
 /* Too narrow for two columns: the cards under their goals */
 .monaco-workbench .aicli-work-map.narrow .wm-row { flex-wrap: wrap; }

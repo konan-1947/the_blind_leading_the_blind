@@ -4,6 +4,8 @@
  *--------------------------------------------------------------------------------------------*/
 
 import * as dom from '../../../../../base/browser/dom.js';
+import { mainWindow } from '../../../../../base/browser/window.js';
+import { RunOnceScheduler } from '../../../../../base/common/async.js';
 import { Emitter } from '../../../../../base/common/event.js';
 import { Disposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
@@ -39,11 +41,21 @@ const NO_CARD_HEIGHT = 36;
 const GOALS_ONLY_HEIGHT = 38;
 const APPROACH_HEIGHT = 40;
 const SMALL_ROW_HEIGHT = 32;
-/** Lines to cards at other rows, side by side in the gap before the cards */
-const MAX_LINK_LANES = 3;
-const LINK_LANE_WIDTH = 13;
-/** The radius of the bow in which a line from a row passes over them */
-const HOP = 5;
+/** Lines to cards at other rows run at the right of the cards: the first lane's distance from them, and that between lanes */
+const LINK_FIRST_LANE = 20;
+const LINK_LANE_WIDTH = 10;
+/** What the cards leave free for them, beside the column's usual edge */
+const linkRoom = (lanes: number) => lanes ? LINK_FIRST_LANE - 4 + (lanes - 1) * LINK_LANE_WIDTH : 0;
+const LINK_BEND = 6;
+/** Half of the gap in a line where it crosses another */
+const LINK_GAP = 4;
+/** From a row with cards of its own the line goes down before them, and to the right below them */
+const LINK_BEFORE_CARDS = 19;
+const LINK_BELOW_CARDS = 9;
+const LINK_DOT_RADIUS = 4;
+
+/** Resting this long on a goal or card shows what belongs to it: passing over the map does not make it flicker */
+const RELATE_DELAY = 80;
 
 /** The middle of a mark, and its radius */
 const markX = (depth: number) => 18 + depth * 18;
@@ -86,34 +98,33 @@ const hasCards = (row: WorkMapRow): row is CardRow => row.type === 'goal' || row
 /** The cards drawn beside the row itself */
 const ownCards = (row: CardRow): readonly string[] => row.sharedWith ? [] : row.cards.filter(card => !row.elsewhere.some(link => link.card === card));
 
-/** The line to the one card of an open session, from the other rows that have it */
+/** Where a row's lines to cards at other rows begin */
+interface ILinkStart {
+	readonly row: string;
+	readonly dotX: number;
+	readonly dotY: number;
+	/** From the dot to where it runs level to the right, at `y` */
+	readonly d: string;
+	readonly y: number;
+}
+
+/** The lines to the one card of an open session, from the other rows that have it */
 interface ILink {
 	readonly key: string;
-	readonly target: string;
-	readonly from: ReadonlySet<string>;
-	/** Where it runs up or down, from `top` to `bottom` */
+	readonly from: readonly ILinkStart[];
+	/** Where they run up or down, from `top` to `bottom` */
 	readonly laneX: number;
 	readonly top: number;
 	readonly bottom: number;
+	/** The middle of the card's right edge */
 	readonly x: number;
 	readonly y: number;
-	readonly isFirst: boolean;
 }
 
-/** The bow of a line at `y` over the links it only crosses; over neighbouring ones in one go */
-function over(links: readonly ILink[], y: number, left: number, right: number, row?: string): string {
-	const crossed = links.filter(link => link.laneX > left && link.laneX < right && link.top < y && link.bottom > y && (row === undefined || !(link.target === row && link.isFirst) && !link.from.has(row)))
-		.map(link => link.laneX).sort((a, b) => a - b);
-	let d = '';
-	crossed.forEach((x, i) => {
-		if (!(crossed[i - 1] >= x - LINK_LANE_WIDTH)) {
-			d += `H${x - HOP}A${HOP} ${HOP} 0 0 1 ${x} ${y - HOP}`;
-		}
-		if (!(crossed[i + 1] <= x + LINK_LANE_WIDTH)) {
-			d += `H${x}A${HOP} ${HOP} 0 0 1 ${x + HOP} ${y}`;
-		}
-	});
-	return d;
+/** What the pointer or the keyboard is at */
+interface IPointed {
+	readonly card?: string;
+	readonly row?: string;
 }
 
 /** A line of the tree (or its open text), kept over redraws */
@@ -197,6 +208,8 @@ export class WorkMapWidget extends Disposable {
 	private node: IWorkMapNode | undefined;
 	private rows: readonly WorkMapRow[] = [];
 	private readonly drawnRows = new Map<string, IDrawnRow>();
+	/** The lines between rows and cards, by what they join; one element can join several */
+	private drawnLines: { readonly element: SVGElement; readonly row: string; readonly cards: readonly string[] }[] = [];
 	/** The lists of sessions, by id */
 	private readonly drawnLists = new Map<string, HTMLElement>();
 	private readonly drawnCards = new Map<string, { readonly drawn: string; readonly element: HTMLElement }>();
@@ -217,6 +230,13 @@ export class WorkMapWidget extends Disposable {
 	private atEnd = true;
 	/** What was at the top of the view when the tree was hidden. Put back until the user touches the list: the side bar's width, and with it the rows' heights, change after the drawing. */
 	private kept: { readonly key: string; readonly offset: number } | undefined;
+	/** What the pointer is over; and what the map was last lit for, kept over redraws */
+	private hovered: IPointed | undefined;
+	private pointed: IPointed | undefined;
+	private readonly pointSoon = this._register(new RunOnceScheduler(() => {
+		this.pointed = this.hovered ?? this.focusedByKeyboard();
+		this.showRelated();
+	}, RELATE_DELAY));
 	/** Where the next drawing keeps the view: the clicked row, else the first one in sight */
 	private anchor: string | undefined;
 
@@ -258,6 +278,14 @@ export class WorkMapWidget extends Disposable {
 		// Before the cards' own listeners: the arrows also go between cards and goals
 		this._register(dom.addDisposableListener(this.list, dom.EventType.KEY_DOWN, e => this.onKeyDown(e), true));
 		this._register(dom.addDisposableListener(this.list, dom.EventType.FOCUS_IN, e => this.setCurrent((e.target as Element).closest<HTMLElement>('.wm-row')?.dataset.row)));
+		for (const event of [dom.EventType.MOUSE_OVER, dom.EventType.MOUSE_MOVE]) {
+			this._register(dom.addDisposableListener(this.list, event, (e: MouseEvent) => this.hover(this.pointedBy(e.target as Element))));
+		}
+		this._register(dom.addDisposableListener(this.list, dom.EventType.MOUSE_LEAVE, () => this.hover(undefined)));
+		// A pointer that jumps into a chat's frame may leave without an event: not lit any more once that is used
+		this._register(dom.addDisposableListener(mainWindow, dom.EventType.BLUR, () => this.hover(undefined)));
+		this._register(dom.addDisposableListener(this.list, dom.EventType.FOCUS_IN, () => this.pointSoon.schedule()));
+		this._register(dom.addDisposableListener(this.list, dom.EventType.FOCUS_OUT, () => this.pointSoon.schedule()));
 		this.cards = this._register(instantiationService.createInstance(SessionCards, this.list, {
 			role: 'button',
 			scattered: true,
@@ -284,6 +312,7 @@ export class WorkMapWidget extends Disposable {
 		if (typeof ResizeObserver !== 'undefined') {
 			const observer = new ResizeObserver(() => {
 				this.drawLines();
+				this.showRelated();
 				this.follow();
 			});
 			observer.observe(this.tree);
@@ -541,6 +570,8 @@ export class WorkMapWidget extends Disposable {
 		if (showTree) {
 			this.drawTree();
 		}
+		const linked = new Set(showTree && this.columns === 'both' && !this.narrow ? this.rows.flatMap(row => hasCards(row) ? row.elsewhere.map(link => link.card) : []) : []);
+		this.list.style.setProperty('--wm-link-room', `${linkRoom(linked.size)}px`);
 		const loose = showTree ? this.notOnTree(open) : [];
 		const below = [
 			...showTree && this.level === 'open' && this.node?.kids.every(kid => kid.finished) ? [this.note('all-finished', TEXT.allFinished)] : [],
@@ -551,6 +582,7 @@ export class WorkMapWidget extends Disposable {
 		this.forgetUnused([...lists, ...below]);
 		this.setCurrent(this.current);
 		this.drawLines();
+		this.showRelated();
 		keep();
 		// Another chat in front (not: a file for a while, then the same chat)
 		const active = this.sessionsService.activeKey;
@@ -762,6 +794,8 @@ export class WorkMapWidget extends Disposable {
 			const beside = this.columns === 'both' ? own.map((card, i) => this.card(card, row.key, childOf(nested, i))) : [];
 			const more = entry.cards.getElementsByClassName('wm-more')[0];
 			place(entry.cards, [...beside, ...more ? [more] : []]);
+			// Room below them for its line to a card at another row
+			entry.cards.classList.toggle('linked', !this.narrow && row.elsewhere.length > 0 && entry.cards.children.length > 0);
 		}
 		return entry.element;
 	}
@@ -949,6 +983,7 @@ export class WorkMapWidget extends Disposable {
 				middle.set(row.key, { x: markX(row.depth), y: rect.top - base.top + rect.height / 2, lineX: line });
 			}
 		}
+		this.drawnLines = [];
 		const lines = svg('svg', { class: 'wm-lines', width: base.width, height: base.height, 'aria-hidden': 'true' });
 
 		// Branches; the finished ones first, so that those with work left lie on top
@@ -967,81 +1002,172 @@ export class WorkMapWidget extends Disposable {
 		}
 
 		if (this.columns === 'both' && !this.narrow) {
-			const links = this.layoutLinks(middle, base);
 			for (const row of this.rows) {
-				if (hasCards(row) && row.cards.length && !row.sharedWith) {
-					const path = this.connector(row, middle, base, links);
-					if (path) {
-						lines.append(path);
-					}
+				if (hasCards(row) && row.cards.length) {
+					lines.append(...this.connectors(row, middle, base));
 				}
 			}
-			lines.append(...links.map(link => this.linkPath(link, middle, links)));
+			lines.append(...this.linkLines(this.layoutLinks(middle, base)));
 		}
 		this.tree.getElementsByClassName('wm-lines')[0]?.remove();
 		this.tree.prepend(lines);
 	}
 
-	/** From a row, and those below that share its card, to its cards; a sub session's hangs on its parent's card */
-	private connector(row: CardRow, middle: Map<string, { y: number; lineX: number | undefined }>, base: DOMRect, links: readonly ILink[]): SVGElement | undefined {
-		const cards = [...this.drawnRows.get(row.key)?.cards?.children ?? []].filter(card => !card.classList.contains('wm-more') && !card.classList.contains('child')).map(card => card.getBoundingClientRect());
-		const from = middle.get(row.key);
-		if (!cards.length || from?.lineX === undefined) {
+	/** From a row to each of its cards, or to the one it shares with a row above; a sub session's hangs on its parent's card */
+	private connectors(row: CardRow, middle: Map<string, { y: number; lineX: number | undefined }>, base: DOMRect): SVGElement[] {
+		const from = middle.get(row.key), at = middle.get(row.sharedWith ?? row.key);
+		const cards = [...this.drawnRows.get(row.sharedWith ?? row.key)?.cards?.getElementsByClassName('ss-row') ?? []] as HTMLElement[];
+		if (!cards.length || from?.lineX === undefined || !at) {
+			return [];
+		}
+		const x = cards[0].getBoundingClientRect().left - base.left, joint = x - 12, bend = 6;
+		const isShared = !!row.sharedWith || this.rows.some(other => hasCards(other) && other.sharedWith === row.key);
+		const kind = isShared ? 'shared' : row.type === 'goal' ? `goal-${row.node.status}` : `approach-${row.approach.status}`;
+		const result: SVGElement[] = [];
+		cards.forEach((card, i) => {
+			if (i > 0 && card.classList.contains('child')) {
+				return;
+			}
+			const rect = card.getBoundingClientRect();
+			let d = `M${from.lineX} ${from.y}H${x}`;
+			if (row.sharedWith) {
+				d = `M${from.lineX} ${from.y}H${joint - bend}Q${joint} ${from.y} ${joint} ${from.y - bend}V${at.y + bend}Q${joint} ${at.y} ${joint + bend} ${at.y}H${x}`;
+			} else if (i > 0) {
+				const y = rect.top - base.top + Math.min(rect.height / 2, OPEN_CARD_HEIGHT / 2);
+				d = `M${from.lineX} ${from.y}H${joint}V${y - bend}Q${joint} ${y} ${joint + bend} ${y}H${x}`;
+			}
+			const path = svg('path', { class: `connector ${kind}`, d });
+			const next = cards.findIndex((other, j) => j > i && !other.classList.contains('child'));
+			this.drawnLines.push({ element: path, row: row.key, cards: cards.slice(i, next < 0 ? undefined : next).map(other => other.dataset.key!) });
+			result.push(path);
+		});
+		return result;
+	}
+
+	/** Where the lines of a row to cards at other rows begin: its name, or its own line before its cards */
+	private linkStart(row: CardRow, middle: Map<string, { y: number; lineX: number | undefined }>, base: DOMRect): ILinkStart | undefined {
+		const { y, lineX } = middle.get(row.key) ?? {};
+		if (y === undefined || lineX === undefined) {
 			return undefined;
 		}
-		const x = cards[0].left - base.left, joint = x - 12, bend = 6;
-		let d = `M${from.lineX} ${from.y}${over(links, from.y, from.lineX, x, row.key)}H${x}`;
-		const sharing = this.rows.filter(other => hasCards(other) && other.sharedWith === row.key);
-		for (const other of sharing) {
-			const { y, lineX } = middle.get(other.key)!;
-			if (lineX !== undefined) {
-				d += `M${lineX} ${y}${over(links, y, lineX, joint, other.key)}H${joint - bend}Q${joint} ${y} ${joint} ${y - bend}V${from.y}`;
-			}
+		const nameX = lineX + LINK_DOT_RADIUS;
+		const content = this.drawnRows.get(row.key)?.cards?.children;
+		if (!content?.length) {
+			// Straight through the empty place of a card
+			return { row: row.key, dotX: nameX, dotY: y, d: `M${nameX} ${y}`, y };
 		}
-		for (const card of cards.slice(1)) {
-			const y = card.top - base.top + Math.min(card.height / 2, OPEN_CARD_HEIGHT / 2);
-			d += `M${joint} ${from.y}V${y - bend}Q${joint} ${y} ${joint + bend} ${y}H${x}`;
-		}
-		return svg('path', { class: `connector ${sharing.length ? 'shared' : row.type === 'goal' ? `goal-${row.node.status}` : `approach-${row.approach.status}`}`, d });
+		const x = content[0].getBoundingClientRect().left - base.left - LINK_BEFORE_CARDS;
+		const below = content[content.length - 1].getBoundingClientRect().bottom - base.top + LINK_BELOW_CARDS;
+		const down = `V${below - LINK_BEND}Q${x} ${below} ${x + LINK_BEND} ${below}`;
+		return content[0].classList.contains('ss-row')
+			? { row: row.key, dotX: x, dotY: y, d: `M${x} ${y}${down}`, y: below }
+			: { row: row.key, dotX: nameX, dotY: y, d: `M${nameX} ${y}H${x - LINK_BEND}Q${x} ${y} ${x} ${y + LINK_BEND}${down}`, y: below };
 	}
 
-	/** The lines from the rows whose session has its card elsewhere, to that card */
+	/** The lines from the rows whose session has its card elsewhere, to that card; the nearest lane first */
 	private layoutLinks(middle: Map<string, { y: number; lineX: number | undefined }>, base: DOMRect): ILink[] {
-		const found = new Map<string, Omit<ILink, 'top' | 'bottom'> & { readonly from: Set<string> }>();
+		const found = new Map<string, { key: string; x: number; y: number; from: ILinkStart[] }>();
 		for (const row of this.rows) {
-			for (const { card: key, row: target } of hasCards(row) ? row.elsewhere : []) {
-				const element = this.drawnCards.get(`${target}\n${key}`)?.element, at = middle.get(target);
-				if (middle.get(row.key)?.lineX === undefined || !element?.isConnected || !at) {
+			if (!hasCards(row) || !row.elsewhere.length) {
+				continue;
+			}
+			const start = this.linkStart(row, middle, base);
+			for (const { card: key, row: target } of row.elsewhere) {
+				const element = this.drawnCards.get(`${target}\n${key}`)?.element;
+				if (!start || !element?.isConnected) {
 					continue;
 				}
-				const known = found.get(key);
-				if (known) {
-					known.from.add(row.key);
-					continue;
+				let link = found.get(key);
+				if (!link) {
+					const card = element.getBoundingClientRect();
+					found.set(key, link = { key, x: card.right - base.left, y: card.top - base.top + Math.min(card.height / 2, OPEN_CARD_HEIGHT / 2), from: [] });
 				}
-				const card = element.getBoundingClientRect(), isFirst = element === element.parentElement?.firstElementChild;
-				const y = isFirst ? at.y : card.top - base.top + Math.min(card.height / 2, OPEN_CARD_HEIGHT / 2);
-				found.set(key, { key, target, from: new Set([row.key]), laneX: 0, x: card.left - base.left, y, isFirst });
+				link.from.push(start);
 			}
 		}
-		const links = [...found.values()].map(link => {
-			const ys = [link.y, ...[...link.from].map(key => middle.get(key)!.y)];
-			return { ...link, top: Math.min(...ys), bottom: Math.max(...ys) };
-		});
-		const lanes = linkLanes(links, MAX_LINK_LANES);
-		return links.map((link, i) => ({ ...link, laneX: link.x - 23 - lanes[i] * LINK_LANE_WIDTH }));
+		const links = [...found.values()].map(link => ({ ...link, ys: [link.y, ...link.from.map(start => start.y)] }));
+		const lanes = linkLanes(links.map(link => link.ys));
+		const right = Math.max(...links.map(link => link.x));
+		return links.map(({ ys, ...link }, i) => ({ ...link, laneX: right + LINK_FIRST_LANE + lanes[i] * LINK_LANE_WIDTH, top: Math.min(...ys), bottom: Math.max(...ys) }))
+			.sort((a, b) => a.laneX - b.laneX);
 	}
 
-	private linkPath({ key, from, laneX, x, y, isFirst }: ILink, middle: Map<string, { y: number; lineX: number | undefined }>, links: readonly ILink[]): SVGElement {
-		const bend = 5;
-		let d = '';
-		for (const source of from) {
-			const { y: fromY, lineX } = middle.get(source)!;
-			const down = fromY < y ? 1 : -1;
-			d += `M${lineX} ${fromY}${over(links, fromY, lineX!, laneX, source)}H${laneX - bend}Q${laneX} ${fromY} ${laneX} ${fromY + down * bend}V${y - down * bend}Q${laneX} ${y} ${laneX + bend} ${y}`;
+	/** @param links the nearest lane first */
+	private linkLines(links: readonly ILink[]): SVGElement[] {
+		const paths: SVGElement[] = [], ends: SVGElement[] = [];
+		const dots = new Map<ILinkStart, string[]>();
+		links.forEach((link, lane) => {
+			const { key, x, y, laneX, from } = link;
+			// Of two that cross, the level one has a gap; not where both come from the same row
+			const crossed = (at: number, row?: string) => links.slice(0, lane).filter(other => other.top < at && other.bottom > at && !other.from.some(start => start.row === row));
+			const back = crossed(y).reverse().map(other => `H${other.laneX + LINK_GAP}M${other.laneX - LINK_GAP} ${y}`).join('');
+			for (const start of from) {
+				const there = crossed(start.y, start.row).map(other => `H${other.laneX - LINK_GAP}M${other.laneX + LINK_GAP} ${start.y}`).join('');
+				const bend = Math.min(LINK_BEND, Math.abs(y - start.y) / 2), down = start.y < y ? bend : -bend;
+				const path = svg('path', {
+					class: 'connector link', 'data-card': key, 'data-row': start.row,
+					d: `${start.d}${there}H${laneX - bend}Q${laneX} ${start.y} ${laneX} ${start.y + down}V${y - down}Q${laneX} ${y} ${laneX - bend} ${y}${back}H${x + 8}`,
+				});
+				this.drawnLines.push({ element: path, row: start.row, cards: [key] });
+				paths.push(path);
+				dots.set(start, [...dots.get(start) ?? [], key]);
+			}
+			const head = svg('path', { class: 'link-end', 'data-card': key, d: `M${x + 1} ${y}l10 -6v12z` });
+			from.forEach(start => this.drawnLines.push({ element: head, row: start.row, cards: [key] }));
+			ends.push(head);
+		});
+		for (const [{ row, dotX, dotY }, cards] of dots) {
+			const dot = svg('circle', { class: 'link-end', 'data-row': row, cx: dotX, cy: dotY, r: LINK_DOT_RADIUS });
+			this.drawnLines.push({ element: dot, row, cards });
+			ends.push(dot);
 		}
-		// The first card has its row's own line, met here
-		return svg('path', { class: 'connector link', 'data-card': key, d: isFirst ? d : `${d}${over(links, y, laneX, x)}H${x}` });
+		return [...paths, ...ends];
+	}
+
+	// ---- What belongs to the goal or card pointed at
+
+	private pointedBy(target: Element | null): IPointed | undefined {
+		const card = target?.closest<HTMLElement>('.ss-row')?.dataset.key;
+		const row = target?.closest<HTMLElement>('.wm-row, .wm-text')?.dataset.row;
+		return card !== undefined ? { card } : row !== undefined ? { row: row.replace(/#text$/, '') } : undefined;
+	}
+
+	private hover(at: IPointed | undefined): void {
+		if (at?.card !== this.hovered?.card || at?.row !== this.hovered?.row) {
+			this.hovered = at;
+			this.pointSoon.schedule();
+		}
+	}
+
+	/** Not after a click: what it focused would stay lit when the pointer has left */
+	private focusedByKeyboard(): IPointed | undefined {
+		const active = dom.getActiveElement();
+		return active && this.list.contains(active) && active.matches(':focus-visible') ? this.pointedBy(active) : undefined;
+	}
+
+	/** The rows and cards that belong to what is pointed at; undefined: nothing does, all is shown as usual */
+	private related(): { readonly rows: ReadonlySet<string>; readonly cards: ReadonlySet<string> } | undefined {
+		const at = this.columns === 'both' ? this.pointed : undefined;
+		const rows = at ? this.rows.filter(hasCards).filter(row => at.card !== undefined ? row.sessions.includes(at.card) : row.key === at.row && row.sessions.length > 0) : [];
+		return rows.length ? { rows: new Set(rows.map(row => row.key)), cards: new Set(at?.card !== undefined ? [at.card] : rows[0].sessions) } : undefined;
+	}
+
+	/** Lights them and the lines between them, the rest is dimmed; also after a drawing, which may have replaced any of them */
+	private showRelated(): void {
+		const related = this.related();
+		this.list.classList.toggle('wm-relating', !!related);
+		for (const [key, { element }] of this.drawnRows) {
+			element.classList.toggle('wm-lit', !!related?.rows.has(key.replace(/#text$/, '')));
+		}
+		for (const card of this.list.getElementsByClassName('ss-row')) {
+			card.classList.toggle('wm-lit', !!related?.cards.has((card as HTMLElement).dataset.key!));
+		}
+		const lit = new Set(related ? this.drawnLines.filter(line => related.rows.has(line.row) && line.cards.some(card => related.cards.has(card))).map(line => line.element) : []);
+		for (const { element } of this.drawnLines) {
+			element.classList.toggle('wm-lit', lit.has(element));
+		}
+		// Over the dimmed ones
+		lit.forEach(element => element.parentNode?.appendChild(element));
 	}
 
 	// ---- Scroll position and focus over a redraw
