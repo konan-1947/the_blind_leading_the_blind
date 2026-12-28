@@ -1332,29 +1332,24 @@ export class WorkMapWidget extends Disposable {
 		return active && this.list.contains(active) && active.matches(':focus-visible') ? this.pointedBy(active) : undefined;
 	}
 
-	/** The rows and cards that belong to what is pointed at; undefined: nothing does, all is shown as usual */
+	/** The rows and cards that belong to what is pointed at; undefined: nothing does */
 	private related(): { readonly rows: ReadonlySet<string>; readonly cards: ReadonlySet<string> } | undefined {
 		const at = this.columns === 'both' ? this.pointed : undefined;
 		const rows = at ? this.rows.filter(hasCards).filter(row => at.card !== undefined ? row.sessions.includes(at.card) : row.key === at.row && row.sessions.length > 0) : [];
 		return rows.length ? { rows: new Set(rows.map(row => row.key)), cards: new Set(at?.card !== undefined ? [at.card] : rows[0].sessions) } : undefined;
 	}
 
-	/** Lights them and the lines between them, the rest is dimmed; also after a drawing, which may have replaced any of them */
+	/** Lights the lines between them; also after a drawing, which may have replaced any of them */
 	private showRelated(): void {
 		const related = this.related();
-		this.list.classList.toggle('wm-relating', !!related);
 		for (const [key, { element }] of this.drawnRows) {
-			element.classList.toggle('wm-lit', !!related?.rows.has(key.replace(/#text$/, '')));
 			element.classList.toggle('wm-found', key === this.found);
-		}
-		for (const card of this.list.getElementsByClassName('ss-row')) {
-			card.classList.toggle('wm-lit', !!related?.cards.has((card as HTMLElement).dataset.key!));
 		}
 		const lit = new Set(related ? this.drawnLines.filter(line => related.rows.has(line.row) && line.cards.some(card => related.cards.has(card))).map(line => line.element) : []);
 		for (const { element } of this.drawnLines) {
 			element.classList.toggle('wm-lit', lit.has(element));
 		}
-		// Over the dimmed ones
+		// Over the others
 		lit.forEach(element => element.parentNode?.appendChild(element));
 	}
 

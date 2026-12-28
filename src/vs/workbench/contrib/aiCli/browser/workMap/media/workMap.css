@@ -26,6 +26,7 @@
 	--wm-tree: color-mix(in srgb, var(--wm-sand) 88%, var(--wm-bg));
 	/* Lines that come together at a card: thin and soft, their course is told by the bends, the dot and the arrowhead */
 	--wm-link: color-mix(in srgb, color-mix(in srgb, var(--wm-sand) 45%, var(--wm-fg)) 78%, var(--wm-bg));
+	--wm-link-lit: color-mix(in srgb, var(--wm-sand) 40%, var(--wm-strong));
 	--wm-tree-past: color-mix(in srgb, var(--wm-sand) 42%, var(--wm-bg));
 
 	display: flex;
@@ -253,31 +254,13 @@
 .monaco-workbench .aicli-work-map.goals-only .wm-text,
 .monaco-workbench .aicli-work-map.narrow .wm-text { padding-right: 12px; }
 
-/* ---- Pointing at a goal or a card: what belongs to it stays, with a strong edge and clear lines; the rest is dimmed ---- */
+/* ---- Pointing at a goal or a card: only the lines between them stand out, nothing is dimmed ---- */
 
-/* Not the name itself: its marks would go under the lines */
-.monaco-workbench .aicli-work-map .wm-name > *,
-.monaco-workbench .aicli-work-map .wm-more,
-.monaco-workbench .aicli-work-map .wm-text div,
-.monaco-workbench .aicli-work-map .wm-lines > * { transition: opacity 120ms ease, stroke 120ms ease, fill 120ms ease; }
-.monaco-workbench .aicli-work-map .wm-relating .wm-row:not(.wm-lit) > .wm-name > *,
-.monaco-workbench .aicli-work-map .wm-relating .wm-row:not(.wm-lit) .wm-more,
-.monaco-workbench .aicli-work-map .wm-relating .wm-text:not(.wm-lit) div,
-.monaco-workbench .aicli-work-map .wm-relating .ss-row:not(.wm-lit):not(.related) { opacity: 0.3; }
-.monaco-workbench .aicli-work-map .wm-relating .wm-lines > .branch { opacity: 0.15; }
-.monaco-workbench .aicli-work-map .wm-relating .wm-lines > .open-mark:not(.wm-lit) { opacity: 0.3; }
-/* By colour: many of these lie on top of each other, see-through ones would add up to a dark line */
-.monaco-workbench .aicli-work-map .wm-relating .wm-lines .connector:not(.wm-lit) { stroke: color-mix(in srgb, var(--wm-hue, var(--wm-sand)) 14%, var(--wm-bg)); }
-.monaco-workbench .aicli-work-map .wm-relating .wm-lines .link:not(.wm-lit) { stroke: color-mix(in srgb, var(--wm-link) 15%, var(--wm-bg)); }
-.monaco-workbench .aicli-work-map .wm-relating .wm-lines .link-end:not(.wm-lit) { fill: color-mix(in srgb, var(--wm-link) 15%, var(--wm-bg)); }
-.monaco-workbench .aicli-work-map .wm-list.ss-list.wm-relating .ss-row.wm-lit { opacity: 1; outline: 2px solid var(--wm-strong); outline-offset: 0; }
-.monaco-workbench .aicli-work-map .wm-list.ss-list.wm-relating .ss-row.wm-lit:focus-visible { outline-color: var(--vscode-focusBorder); }
-.monaco-workbench .aicli-work-map .wm-lines .connector.wm-lit { stroke-width: 2.5; stroke: color-mix(in srgb, var(--wm-hue, var(--wm-sand)) 80%, var(--wm-strong)); }
+.monaco-workbench .aicli-work-map .wm-lines > * { transition: stroke 120ms ease, fill 120ms ease; }
+.monaco-workbench .aicli-work-map .wm-lines .connector.wm-lit { stroke-width: 2.5; stroke: color-mix(in srgb, var(--wm-hue, var(--wm-sand)) 65%, var(--wm-strong)); }
 .monaco-workbench .aicli-work-map .wm-lines .connector.front.wm-lit,
-.monaco-workbench .aicli-work-map .wm-lines .link.wm-lit { stroke-width: 2; stroke: var(--wm-link); }
-.monaco-workbench .aicli-work-map .wm-lines .link-end.wm-lit { fill: var(--wm-link); }
-/* The cards' own dimming around a family waits as long as this one */
-.monaco-workbench .aicli-work-map .ss-list.relating .ss-row { transition-delay: 0ms, 80ms; }
+.monaco-workbench .aicli-work-map .wm-lines .link.wm-lit { stroke-width: 2.5; stroke: var(--wm-link-lit); }
+.monaco-workbench .aicli-work-map .wm-lines .link-end.wm-lit { fill: var(--wm-link-lit); }
 
 /* ---- The short tree: the goals of the chat in front together, its card beside them ---- */
 

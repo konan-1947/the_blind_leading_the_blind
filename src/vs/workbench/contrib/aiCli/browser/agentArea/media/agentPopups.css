@@ -209,15 +209,15 @@
 .monaco-workbench .aicli-popup .ss-wait button { display: flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ss-fg-52); font-size: 12px; line-height: 1; cursor: pointer; }
 .monaco-workbench .aicli-popup .ss-wait button:hover { background: var(--ss-fg-12); color: var(--ss-fg); }
 
-/* Hovering a card that has relations dims every card outside its family (parent, sub sessions, waits) */
-.monaco-workbench .aicli-popup .ss-list.relating .ss-row:not(.related) { opacity: 0.4; }
+/* Hovering a card that has relations dims every card outside its family (parent, sub sessions, waits); not on the work map, where only its lines stand out */
+.monaco-workbench .aicli-popup:not(.aicli-work-map) .ss-list.relating .ss-row:not(.related) { opacity: 0.4; }
 .monaco-workbench .aicli-popup .ss-list.relating .ss-row.related.child::before,
 .monaco-workbench .aicli-popup .ss-list.relating .ss-row.related.child::after { border-color: var(--ss-fg-52); }
 
 /* A line in the gutter from the card waited for to the card waiting, coloured by the state of the first */
 .monaco-workbench .aicli-popup .ss-links { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 1; }
 .monaco-workbench .aicli-popup .ss-links path { fill: none; stroke-width: 1.25; }
-.monaco-workbench .aicli-popup .ss-list.relating .ss-links path:not(.related) { opacity: 0.35; }
+.monaco-workbench .aicli-popup:not(.aicli-work-map) .ss-list.relating .ss-links path:not(.related) { opacity: 0.35; }
 /* Drag a card onto another: the target lights up, the dragged card dims */
 .monaco-workbench .aicli-popup .ss-row.dragging { opacity: 0.5; }
 .monaco-workbench .aicli-popup .ss-row.drop-target { box-shadow: inset 0 0 0 1px var(--vscode-focusBorder, #007fd4); }
