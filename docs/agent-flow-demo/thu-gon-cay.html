@@ -1,0 +1,132 @@
+<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Thu gọn cây: vẫn là cây, việc nằm cạnh phiên đang xem</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:20px;background:#eceae6;color:#2b2a28;font:14px/1.35 system-ui,sans-serif}
+h1{font-size:20px;margin:0 0 4px;text-align:center}.sub{text-align:center;margin:0 0 14px;color:#5b5852}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 22px;justify-content:center;margin-bottom:18px;align-items:center}
+.ctl span{color:#5b5852}
+button{font:inherit;color:inherit;cursor:pointer}
+.ctl button{border:1px solid #bdb8ae;background:#fff;border-radius:6px;padding:5px 11px;margin-left:4px}
+.ctl button[aria-pressed=true]{border:2px solid #2b2a28;padding:4px 10px;font-weight:600}
+main{display:flex;flex-wrap:wrap;gap:24px;justify-content:center;align-items:flex-start}
+section{width:680px;max-width:100%}
+h2{font-size:16px;margin:0 0 8px}
+.map{position:relative;background:#fff;border:1px solid #d5d1c9;border-radius:8px;padding:10px 0}
+.map>svg{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+.row{display:grid;grid-template-columns:370px 1fr;padding:3px 44px 3px 0;align-items:start;position:relative}
+.goal{display:flex;gap:9px;border:0;background:none;text-align:left;padding:5px 8px 5px 12px;width:100%;border-radius:5px}
+button.goal:hover{background:#f3f1ed}
+.goal b{font-weight:500;display:block}.branch b{font-weight:600}
+small{color:#6b675f;font-size:12.5px;display:block}
+.mk{flex:none;width:19px;height:19px;border-radius:50%;border:1.5px solid #4d7a45;background:#e3efdf;display:grid;place-items:center;font-size:12px;font-weight:700;line-height:1;margin-top:1px}
+.mk.need{border-radius:4px;border-color:#a87b0c;background:#ffe39a}.mk.doing{background:#fff;border-color:#777}.mk.drop{background:#eee;border-color:#888}.mk.try{background:#dfeaf5;border-color:#41698f}
+.others{border:0;border-bottom:1px dashed #aaa;background:none;color:#5b5852;font-style:italic;padding:2px 0;margin:4px 0 4px 14px}
+.card{border:1px solid #d5d1c9;background:#f6f5f3;border-radius:7px;padding:8px 11px;display:block;width:100%;text-align:left}
+.card.front{border:2px solid #2b2a28;background:#ececec}
+.card b{display:block;font-weight:600}
+.lab{font-size:12px;font-weight:700;letter-spacing:.04em;color:#5b5852;padding:12px 12px 4px}
+.group{display:grid;grid-template-columns:370px 1fr;padding:4px 44px 6px 0;margin:0;background:#faf6ec;border-block:1px solid #e4dcc8}
+.kids{margin-left:21px}.kid{position:relative;padding-left:12px}
+.kid:before{content:'';position:absolute;left:0;top:0;bottom:0;border-left:2px solid #b5a78d}.kid:last-child:before{bottom:auto;height:15px}
+.kid:after{content:'';position:absolute;left:0;top:14px;width:22px;border-top:2px solid #b5a78d}
+.kid.gap:before{border-left-style:dashed}.kid.gap:after{display:none}.kid.gap .others{margin:2px 0 4px 12px}
+.more{margin:0 8px 4px 40px;padding:2px 0 2px 10px;border-left:2px solid #c9c3b6}
+.ap{display:flex;gap:7px;padding:3px 0}.ap .mk{width:16px;height:16px;font-size:10px}
+.row>div+div:has(.card),.group>div+div{padding-left:36px}.old .in1>div+div:has(.card){padding-left:18px}
+.old .in1{padding-left:18px}.old .in2{padding-left:42px}
+path{fill:none;stroke-width:2;stroke:#7d776b}path.far{stroke:#22262b;stroke-width:4;stroke-linejoin:round}.fill{fill:#22262b;stroke:none}
+.note{max-width:1100px;margin:20px auto 0;line-height:1.6}
+</style></head><body>
+<h1>Thu gọn cây: vẫn là cây, việc nằm cạnh phiên đang xem</h1>
+<p class="sub">Bản mẫu, chưa sửa trong app. Tên việc lấy từ cây thật của dự án, chỉ gồm 3 nhánh có liên quan.</p>
+<div class="ctl"><div><span>Phiên đang xem:</span><span id="who"></span></div><div><span>Cây:</span><button id="s1">Thu gọn</button><button id="s0">Mở rộng</button></div></div>
+<main><section><h2>Bây giờ</h2><div class="map old"></div></section><section><h2>Kiểu mới</h2><div class="map new"></div></section></main>
+<ul class="note"><li><b>Thử:</b> đổi phiên ở trên (hoặc bấm vào thẻ phiên), bấm một việc trong nhóm để xem ghi chú và cách làm, bấm dòng “⋯ việc khác” để mở.</li>
+<li><b>Khi mở rộng</b>, hai kiểu giống hệt nhau: mọi việc trở về đúng nhánh của nó.</li><li><b>Nét đứt và dòng “⋯ việc khác”</b> cho biết chỗ đó có việc bị lược bớt, tức các việc không nằm liền nhau trên cây thật.</li></ul>
+<script>
+const S={A:'Phân rã nhu cầu trong sub session',B:'Đường vàng hiển thị trạng thái nhu cầu',C:'Telemetry và Copilot trong microsoft/vscode'};
+const G=(id,t,s,n,by,ap)=>({id,t,s,n,by:by||'',ap:ap||[]});
+const O=(s,...t)=>t.map((x,i)=>G('',x,s,''));
+// Việc mới nhất ở cuối, như trong app
+const T=[
+{id:'tich',t:'Dùng Claude và các agent ngay trong app',s:'doing',by:'',others:[...O('ok','App có sẵn tiện ích AI của bạn, khỏi cài riêng','Biết rõ các bước đưa tiện ích thành phần của app','Hiểu cách làm việc với AI nhanh mà vẫn kiểm soát được'),...O('drop','Phần AI không còn lỗi, đã được thử bằng tay','Khoá bí mật bị lộ không còn dùng được'),...O('ok','App không còn chạy song song tiện ích cũ','Xem và duyệt thay đổi của AI ngay trong app','Các khung AI là một phần của app','Phần AI bị treo thì app vẫn chạy','Phần AI trong app có giấy phép rõ ràng','Chat với Claude ngay trong app','Chạy agent dòng lệnh trong terminal của app','Thấy mọi phiên chat đang chạy ở một chỗ','Vẫn dùng được OMP trong app','Nghe tiếng báo của agent, kể cả trên Linux','Xem file trong tab Agent và nhảy được tới định nghĩa','App vẫn trông quen như tiện ích cũ','Mở app là vào thẳng màn hình Agent','Thanh trái có lại danh sách phiên và file chờ duyệt','Giao diện AI trong app giống hệt tiện ích cũ'),...O('drop','Quản lý các phiên chat dễ hơn'),...O('ok','Bấm vào phiên đang mở ở nơi khác thì được báo'),...O('drop','Giao diện và chữ dễ nhìn hơn'),...O('ok','Nhiều phiên chat phụ chạy cùng lúc','Phiên chat phụ không treo, không mất kết quả')],
+ kids:[G('gop','Thu gọn khung chat mà không mất điều Claude viết','ok','Khi thu gọn chỉ ẩn phần suy nghĩ và công cụ.','A',[['ok','Chỉ ẩn suy nghĩ và công cụ, giữ mọi đoạn chữ']])]},
+{id:'cay',t:'Nhìn cây là hiểu dự án đang tới đâu',s:'doing',by:'',others:[...O('ok','Tiến độ hiện thành cây ngay trong thanh bên','Thấy cách nào đã chọn, đã loại, đang thử'),...O('drop','Biết ngay khi nào app cần bạn'),...O('ok','Cây tự cập nhật, bạn không phải ghi tay'),...O('drop','Cây được bổ sung sau khi phiên chat kết thúc','Phân biệt làm xong với thật sự đạt mục tiêu'),...O('ok','Phiên đang mở luôn hiện trên cây','Bấm phiên đã đóng thì mở lại được','Không lạc mất phiên đang xem','Tab chat luôn hiện và không bị mở trùng','Mỗi phiên chỉ có một thẻ, nối thẳng tới việc của nó','Phiên không thuộc việc nào chỉ hiện ở Tất cả','Đọc câu chữ trên cây là hiểu ngay','Dự án có sẵn phiên cũ cũng có được cây tiến độ','Mở cây là thấy ngay việc mới nhất','Nhìn rõ đường nào nối việc nào với phiên nào')],
+ kids:[G('con','Theo dõi được từng phiên con đang làm việc gì ở phần nhu cầu','ok','Mở phiên con là có ngay một việc nhỏ của nó trên cây.','A',[['ok','Mỗi phiên con một việc nhỏ, thẻ phiên vẫn xếp dưới phiên mẹ']]),
+ G('xa','Biết ngay phiên đang xem thuộc những việc nào, kể cả việc ở xa','ok','Thẻ ghi các việc của phiên, bấm là cuộn tới; cây thu gọn được.','A',[['ok','Ghi các việc của phiên vào thẻ, bấm là cuộn tới'],['try','Thêm nút thu gọn cây, chỉ giữ việc của phiên đang xem']]),
+ G('som','Việc hiện trên cây ngay khi agent bắt đầu làm','ok','Việc hiện là đang làm trước khi agent sửa file đầu tiên.','A',[['ok','Agent ghi hai lần: lúc bắt đầu và lúc xong']]),
+ G('vach','Nhìn phần chữ mở ra là biết của việc nào, trạng thái gì','ok','Vạch liền một nét, màu theo trạng thái.','AB',[['ok','Nối hai vạch thành một nét liền, màu theo trạng thái']])]},
+{id:'chay',t:'App tự làm chạy được trên máy bạn',s:'doing',by:'C',others:[...O('ok','Biên dịch và mở được app từ mã nguồn','Các tính năng cơ bản của app chạy đúng','Dùng được Git và chạy gỡ lỗi JavaScript'),...O('drop','Tab so sánh thay đổi không còn bị trắng','Mọi bài kiểm tra đều đạt, thử cả bản đóng gói'),...O('ok','Có bản 0.0.1 cài trên máy để dùng','Các lỗi gặp khi dùng hằng ngày được sửa')],
+ kids:[G('002','Có bản 0.0.2 với cây tiến độ để dùng trên máy','need','Đã phát hành trên GitHub.','A')]}];
+const HOME={A:'002',B:'vach',C:'chay'},ORDER=['gop','con','xa','som','vach','002'];
+const all=Object.fromEntries(T.flatMap(b=>[[b.id,{...b,br:''}],...b.kids.map(k=>[k.id,{...k,br:b.t}])]));
+let front='A',short=true;const opened=new Set(),open=new Set();
+const M={ok:['✓','Xong'],need:['!','Chờ bạn quyết'],doing:['','Đang làm'],drop:['–','Đã bỏ'],try:['▸','Đang thử']};
+const mk=s=>`<span class="mk ${s}" role="img" aria-label="${M[s][1]}">${M[s][0]}</span>`;
+const card=(s,x='')=>`<button class="card${s===front?' front':''}" data-s="${s}"><b>${S[s]}</b><small>${s===front?'● Đang xem':'Đang mở'}${x}</small></button>`;
+const oth=(k,l)=>`<button class="others" data-o="${k}">${opened.has(k)?'▴ ẩn bớt':`⋯ ${l.length} việc khác`}</button>`;
+const plain=(l,c)=>l.map(o=>`<div class="row ${c}"><div class="goal">${mk(o.s)}<span>${o.t}</span></div></div>`).join('');
+function tree(){let h='';
+ const homeCard=id=>Object.keys(S).filter(s=>HOME[s]===id).map(s=>card(s)).join('');
+ const by=g=>`data-by="${g.by}" data-g="${g.id}"`;
+ for(const b of T){
+  if(short&&!b.by&&!b.kids.some(k=>k.by.includes(front)||Object.values(HOME).includes(k.id)))continue;
+  h+=`<div class="row" ${by(b)}><div class="goal branch">${mk(b.s)}<span><b>${b.t}</b></span></div><div>${homeCard(b.id)}</div></div>`;
+  const cut=[...b.others,...b.kids.filter(k=>!k.by.includes(front)&&!Object.values(HOME).includes(k.id))];
+  h+=short?`<div class="in1">${oth(b.id,cut)}</div>`+(opened.has(b.id)?plain(cut,'in1'):''):plain(b.others,'in1');
+  for(const k of b.kids){
+   if(short&&!k.by.includes(front)&&!Object.values(HOME).includes(k.id))continue;
+   h+=`<div class="row in1" ${by(k)}><div class="goal">${mk(k.s)}<span><b>${k.t}</b><small>${k.n}</small></span></div><div>${homeCard(k.id)}</div></div>`;
+   if(k.ap.length>1)for(const a of k.ap)h+=`<div class="row in2" data-by="${k.by}" data-g="ap"><div class="goal">${mk(a[0])}<span>${a[0]==='ok'?'Đã chọn':'Đang thử'}: ${a[1]}</span></div><div></div></div>`;
+  }}
+ return h}
+function gathered(){
+ const mine=ORDER.concat('chay').filter(i=>all[i].by.includes(front)),rest=Object.keys(S).filter(s=>s!==front).reverse();
+ const inFront=b=>mine.includes(b.id)||b.kids.some(k=>mine.includes(k.id));
+ const left=b=>[...b.others,...b.kids.filter(k=>!mine.includes(k.id)&&!rest.some(s=>HOME[s]===k.id))],hid=T.filter(b=>!inFront(b)).flatMap(left);
+ let h=!hid.length?'':oth('all',hid).replace('việc khác','việc ở nhánh khác')+(opened.has('all')?plain(hid,''):'');
+ h+='<div class="lab">PHIÊN KHÁC ĐANG MỞ</div>';
+ for(const s of rest){const g=all[HOME[s]],same=mine.includes(HOME[s]);
+  h+=`<div class="row" data-by="${s}" data-g="${same?'':g.id}"><div class="goal">${same?`<span><small>↓ Cùng việc với phiên đang xem:</small>${g.t}</span>`:`${mk(g.s)}<span>${g.t}<small>${g.br}</small></span>`}</div><div>${card(s)}</div></div>`}
+ h+=`<div class="lab">PHIÊN ĐANG XEM</div><div class="group"><div>`;
+ // Vẫn là cây: nhánh chính, rồi các việc của phiên nằm dưới nhánh đó
+ const item=i=>{const g=all[i],o=open.has(i);
+  let h=`<div class="${g.br?'kid':'top'}"><button class="goal" data-g="${i}" aria-expanded="${o}">${mk(g.s)}<span><b>${g.t} ${o?'▴':'▾'}</b></span></button>`;
+  if(o)h+=`<div class="more">${g.n?`<small>${g.n}</small>`:''}${g.ap.map(a=>`<div class="ap">${mk(a[0])}<span>${a[0]==='ok'?'Đã chọn':'Đang thử'}: ${a[1]}</span></div>`).join('')||'<small>Chưa ghi cách làm nào.</small>'}</div>`;
+  return h+'</div>'};
+ for(const b of T){const kids=b.kids.filter(k=>mine.includes(k.id)),self=mine.includes(b.id);
+  if(!self&&!kids.length)continue;
+  h+=self?item(b.id):`<div class="goal branch">${mk(b.s)}<span><b>${b.t}</b></span></div>`;
+  const l=left(b);
+  h+=`<div class="kids">${l.length?`<div class="kid gap">${oth(b.id,l)}${opened.has(b.id)?l.map(o=>`<div class="goal">${mk(o.s)}<span>${o.t}</span></div>`).join(''):''}</div>`:''}${kids.map(k=>item(k.id)).join('')}</div>`}
+ return h+`</div><div>${card(front,` · ${mine.length} việc`)}</div></div>`}
+function lines(map){
+ const o=map.getBoundingClientRect(),box=e=>{const b=e.getBoundingClientRect();return{l:b.left-o.left-1,r:b.right-o.left-1,t:b.top-o.top-1,b:b.bottom-o.top-1}};
+ let p='';const st=(x,y,x2)=>p+=`<path d="M${x} ${y}H${x2}"/>`;
+ const grp=map.querySelector('.group');
+ for(const r of map.querySelectorAll('.row[data-by]')){
+  const g=box(r.querySelector('.goal')),y=g.t+16,c=r.querySelector('.card');
+  if(c){st(g.r+4,y,box(c).l)}
+  if(grp||!r.dataset.by.includes(front))continue;
+  const f=map.querySelector('.card.front');if(!f||f===c)continue;
+  const t=box(f),ty=Math.min(t.b-10,t.t+28),lane=o.width-14;let x=c?g.r+14:g.r+6,sy=y,d=`M${x} ${y}`;
+  p+=`<circle class="fill" cx="${x}" cy="${y}" r="5"/>`;
+  if(c){sy=box(c).b+5;d+=`V${sy}`}
+  p+=`<path class="far" d="${d}H${lane}V${ty}H${t.r+9}"/><path class="fill" d="M${t.r+1} ${ty}l11 -7v14z"/>`;
+ }
+ if(grp){ // Thẻ cỡ thường, nằm giữa nhóm; các việc gom vào một vạch dọc rồi mới vào thẻ
+  const e=grp.querySelector('.card'),gs=[...grp.querySelectorAll('button.goal')].map(box),ys=gs.map(g=>g.t+16),top=ys[0],end=ys.at(-1),mid=(top+end)/2;
+  let c=box(e);e.style.marginTop=Math.max(0,mid-(c.t+c.b)/2)+'px';c=box(e);
+  const cy=ys.length>1?(c.t+c.b)/2:top,v=c.l-17;
+  gs.forEach((g,i)=>st(g.r+2,ys[i],v));
+  if(ys.length>1)p+=`<path d="M${v} ${top-1}V${end+1}"/>`;
+  st(v,cy,c.l)}
+ map.insertAdjacentHTML('beforeend',`<svg>${p}</svg>`)}
+function draw(){
+ who.innerHTML=Object.keys(S).map(s=>`<button data-s="${s}" aria-pressed="${s===front}">${S[s].split(' ').slice(0,4).join(' ')}…</button>`).join('');
+ s1.setAttribute('aria-pressed',short);s0.setAttribute('aria-pressed',!short);
+ const [a,b]=document.querySelectorAll('.map');a.innerHTML=tree();b.className='map '+(short?'new':'old');b.innerHTML=short?gathered():tree();lines(a);lines(b)}
+document.onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset,flip=(s,k)=>s.has(k)?s.delete(k):s.add(k);
+ if(b.id)short=b.id==='s1';else if(d.s){front=d.s;open.clear();opened.clear()}else if(d.o)flip(opened,d.o);else if(d.g)flip(open,d.g);draw()};
+onresize=draw;draw();
+</script></body></html>

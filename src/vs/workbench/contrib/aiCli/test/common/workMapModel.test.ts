@@ -95,6 +95,21 @@ suite('AiCli work map model', () => {
 		assert.deepStrictEqual(outline(rowsOf(map, { level: 'goals', ...only(['done1']) })), ['root', `.${FINISHED_GOALS}`, '.big', '..done1']);
 	});
 
+	test('the short tree of a chat: its goals together under their branches, the other branches and sessions above', () => {
+		const all = { level: 'all' as const };
+		const short = (over: Partial<IWorkMapFolding>, open: string[], opened: string[] = []) => rowsOf(map, { ...all, ...over, only: { goals: new Set(['done1', 'ask']), opened: new Set(opened), front: 'a' } }, open);
+		const rows = short({}, ['a', 'b', 'c']);
+		assert.deepStrictEqual(outline(rows), ['root', '.*open', '.old1/*session', '.done2/*session', '.*front', '.big', '..big/*others:todo', '..done1', '..ask']);
+		assert.deepStrictEqual(rows.flatMap(row => row.type === 'goal' && row.cards.length ? [[row.key, row.cards.join(), row.sharedWith, row.short?.branch?.goal.id]] : []),
+			[['old1/*session', 'c', undefined, 'old'], ['done2/*session', 'b', undefined, 'big'], ['done1', 'a', '*front', 'big'], ['ask', 'a', '*front', 'big']]);
+		// Branches with none of its goals: one row, or as a tree when opened
+		assert.deepStrictEqual(outline(short({}, ['a'])).slice(0, 3), ['root', '.root/*others:old', '.*front']);
+		assert.deepStrictEqual(outline(short({}, ['a'], ['old', 'old1'])).slice(0, 4), ['root', '.old', '..old1', '.*front']);
+		// The level still hides what is finished; folded branches are no matter
+		assert.deepStrictEqual(outline(short({ level: 'open' }, ['a'])), ['root', '.*front', '.big', '..big/*others:todo', '..ask']);
+		assert.deepStrictEqual(outline(short({ level: 'goals', folded: new Map([['big', true]]) }, ['a'])).slice(2), ['.*front', '.big', '..big/*others:todo', '..done1', '..big/*others:done2', '..ask']);
+	});
+
 	test('the goals of a session, the latest first; not those it only tidied', () => {
 		const wide = ['g1', 'g2', 'g3', 'g4', 'g5', 'g6'];
 		const map = { goals: [goal('root', undefined, 'doing', [1]), ...wide.map(id => goal(id, 'root', 'todo', [3, ...id === 'g2' ? [1] : [], ...id === 'g5' ? [2] : []]))], journal: [line(1, 'a', 1), line(2, 'a', 2), line(3, 'a', 3), line(3, 'b', 3)] };

@@ -39,8 +39,11 @@ export interface IWorkMapFolding {
 	readonly sessions: ReadonlySet<string>;
 	/** The goal or approach whose text is open */
 	readonly expanded: string | undefined;
-	/** The short tree: only these goals and those with an open session, the others behind "n others", but for the `opened` ones */
-	readonly only?: { readonly goals: ReadonlySet<string>; readonly opened: ReadonlySet<string> };
+	/**
+	 * The short tree: only these goals and those with an open session, the others behind "n others", but for the `opened` ones.
+	 * `front`: the card of the chat in front, whose goals these are. They are then drawn together, still under their branches.
+	 */
+	readonly only?: { readonly goals: ReadonlySet<string>; readonly opened: ReadonlySet<string>; readonly front?: string };
 }
 
 export interface IWorkMapNode {
@@ -94,6 +97,17 @@ export interface IWorkMapGoalRow extends IRowBase, IWorkMapCardSlot {
 	readonly approach: IWorkMapApproach | undefined;
 	/** Of a folded branch */
 	readonly counts: IWorkMapCounts | undefined;
+	/** In the sections of the short tree, where nothing folds */
+	readonly short: IWorkMapShortRow | undefined;
+}
+
+export interface IWorkMapShortRow {
+	/** Of the chat in front, or only named beside the card of another open session */
+	readonly section: 'front' | 'others';
+	/** The big goal it is under; undefined for one itself */
+	readonly branch: IWorkMapNode | undefined;
+	/** `others`: the chat in front works on it too, its own row is there */
+	readonly again: boolean;
 }
 
 export interface IWorkMapApproachRow extends IRowBase, IWorkMapCardSlot {
@@ -109,13 +123,20 @@ export type WorkMapRow = IWorkMapGoalRow | IWorkMapApproachRow
 	/** The finished big goals, a branch of its own */
 	| IRowBase & { readonly type: 'finishedGoals'; readonly count: number; readonly open: boolean }
 	/** "n others", goals next to each other the short tree leaves out: these, and all under them */
-	| IRowBase & { readonly type: 'others'; readonly goals: readonly string[]; readonly count: number }
+	| IRowBase & { readonly type: 'others'; readonly goals: readonly string[]; readonly count: number; readonly branches: boolean }
+	/** The title of a section of the short tree; that of the chat in front has the cards drawn once beside all its goals */
+	| IRowBase & { readonly type: 'section'; readonly section: 'front' | 'others'; readonly cards: readonly string[] }
 	/** The open text of the row above */
 	| IRowBase & { readonly type: 'goalText'; readonly node: IWorkMapNode; readonly approach: IWorkMapApproach | undefined }
 	| IRowBase & { readonly type: 'approachText'; readonly approach: IWorkMapApproach };
 
 /** The branch of the finished big goals, in `folded` */
 export const FINISHED_GOALS = '*finished';
+
+/** The section of the short tree with the goals of the chat in front, and the place of its card */
+export const FRONT_SECTION = '*front';
+/** The key of the row that names a goal beside the card of another open session */
+export const sessionRowKey = (goal: string) => `${goal}/*session`;
 
 /** Most pressing first */
 const ORDER: readonly WorkMapStatus[] = ['needs_user', 'doing', 'unchecked', 'todo', 'unknown', 'merged', 'confirmed', 'dropped'];
@@ -324,10 +345,16 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 	const left = (node: IWorkMapNode) => folding.level === 'open' && node.finished;
 	/** The goals the short tree shows, with the way to them */
 	const inShort = new Set<string>();
+	/** The goals of the chat in front, when the short tree draws them together */
+	const mine = new Set<string>();
+	if (only?.front !== undefined) {
+		visitGoals(tree, node => node !== tree && !left(node) && only.goals.has(node.goal.id) && mine.add(node.goal.id));
+	}
 	const findShort = (node: IWorkMapNode): boolean => {
 		const under = node.kids.map(findShort).includes(true);
 		const { id } = node.goal;
-		const here = under || !left(node) && (only!.goals.has(id) || only!.opened.has(id) || withOpen.has(id) || holdsExpanded(node));
+		// Drawn together, the goals of the other open sessions have a section of their own
+		const here = under || !left(node) && (only!.goals.has(id) || only!.opened.has(id) || !mine.size && withOpen.has(id) || holdsExpanded(node));
 		if (here) {
 			inShort.add(id);
 		}
@@ -341,7 +368,15 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 	// The latest work last, as in a chat; what was worked on at the same time stays in the map's order
 	const ordered = (kids: readonly IWorkMapNode[]) => kids.filter(recent).sort((a, b) => a.lastAt < b.lastAt ? -1 : a.lastAt > b.lastAt ? 1 : 0);
 	const isFolded = (node: IWorkMapNode) => node.kids.length > 0 && node.goal.id !== WORK_MAP_ROOT && (folding.folded.get(node.goal.id) ?? foldedByLevel(node, folding.level));
+	/** Set while the goals of the chat in front are added: the cards beside them, and the big goal */
+	let front: { readonly cards: readonly string[]; readonly branch: IWorkMapNode } | undefined;
+	/** Named in the section of the other open sessions: not hidden */
+	const named = new Set<string>();
 	const slot = (cards: readonly string[], goal?: string): IWorkMapCardSlot => {
+		if (front) {
+			const own = goal !== undefined && mine.has(goal);
+			return { sessions: cards, cards: own ? front.cards : [], elsewhere: [], more: 0, moreOpen: false, sharedWith: own ? FRONT_SECTION : undefined };
+		}
 		const moreOpen = goal !== undefined && folding.sessions.has(goal);
 		const started = [...parents.keys()].filter(card => !cards.includes(card));
 		const here = goal === undefined ? [] : underParents([...cards, ...started].filter(card => homeOf.get(card) === goal), parents);
@@ -373,7 +408,10 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 			if (others.length) {
 				const goals: string[] = [];
 				others.forEach(other => visitGoals(other, node => goals.push(node.goal.id)));
-				rows.push({ type: 'others', key: `${parent}/*others:${goals[0]}`, depth, parent, goals, count: others.flatMap(leaves).filter(leaf => !left(leaf)).length });
+				const count = others.flatMap(leaves).filter(leaf => !left(leaf) && !named.has(leaf.goal.id)).length;
+				if (count) {
+					rows.push({ type: 'others', key: `${parent}/*others:${goals[0]}`, depth, parent, goals, count, branches: mine.size > 0 && parent === WORK_MAP_ROOT });
+				}
 				others = [];
 			}
 		};
@@ -388,13 +426,60 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 		addOthers();
 	};
 
+	/** The short tree of the chat in front: the other branches, the other open sessions, then its goals, all together beside its card */
+	const addSections = (cardInFront: string) => {
+		const family = (card: string) => parents.get(card) ?? card;
+		const open = [...new Set([cardInFront, ...sessions.all, ...parents.keys()])].filter(isOpen);
+		const cards = underParents(open.filter(card => card === cardInFront || family(card) === family(cardInFront)), parents);
+		cards.forEach(card => placed.set(card, FRONT_SECTION));
+
+		const homesOfOthers: { node: IWorkMapNode; branch: IWorkMapNode | undefined; cards: string[] }[] = [];
+		const findHomes = (node: IWorkMapNode, branch?: IWorkMapNode) => {
+			const here = open.filter(card => !cards.includes(card) && homeOf.get(card) === node.goal.id);
+			if (here.length) {
+				homesOfOthers.push({ node, branch, cards: underParents(here, parents) });
+				named.add(node.goal.id);
+			}
+			ordered(node.kids).forEach(kid => findHomes(kid, node === tree ? undefined : branch ?? node));
+		};
+		findHomes(tree);
+
+		const isMine = (node: IWorkMapNode): boolean => mine.has(node.goal.id) || node.kids.some(isMine);
+		const branches = ordered(tree.kids).filter(kid => !left(kid));
+		addAll(branches.filter(branch => !isMine(branch)), 1, WORK_MAP_ROOT);
+		const treeRows = shareCards(rows.splice(0));
+		rows.push(...treeRows);
+
+		if (homesOfOthers.length) {
+			rows.push({ type: 'section', section: 'others', key: '*open', depth: 1, parent: undefined, cards: [] });
+		}
+		for (const { node, branch, cards } of homesOfOthers) {
+			const key = sessionRowKey(node.goal.id);
+			cards.forEach(card => placed.set(card, key));
+			rows.push({
+				type: 'goal', key, depth: 1, parent: undefined, node, folded: false, approaches: [], approachesOpen: false, approach: undefined, counts: undefined,
+				sessions: sessions.of(node.goal.lines), cards, elsewhere: [], more: 0, moreOpen: false, sharedWith: undefined,
+				short: { section: 'others', branch, again: mine.has(node.goal.id) },
+			});
+		}
+
+		rows.push({ type: 'section', section: 'front', key: FRONT_SECTION, depth: 1, parent: undefined, cards });
+		for (const branch of branches.filter(isMine)) {
+			front = { cards, branch };
+			add(branch, 1, undefined);
+		}
+		front = undefined;
+	};
+	/** The row each card is at, where the sections decide that */
+	const placed = new Map<string, string>();
+
 	/** @param inFolded shown by a folded branch, for the open session at it or under it */
 	const add = (node: IWorkMapNode, depth: number, parent: string | undefined, inFolded = false) => {
 		const goal = node.goal;
 		const isRoot = goal.id === WORK_MAP_ROOT;
-		const folded = isFolded(node) || inFolded && node.kids.length > 0 && !folding.unfolded?.has(goal.id);
+		const folded = !front && (isFolded(node) || inFolded && node.kids.length > 0 && !folding.unfolded?.has(goal.id));
 		const several = goal.approaches.length > 1;
-		const approachesOpen = several && !folded && (folding.approaches.get(goal.id) ?? folding.level === 'all');
+		const approachesOpen = several && !folded && (folding.approaches.get(goal.id) ?? (!front && folding.level === 'all'));
 		const all = leaves(node);
 		rows.push({
 			type: 'goal', key: goal.id, depth, parent, node, folded, approachesOpen,
@@ -406,6 +491,7 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 				needsUser: all.filter(leaf => leaf.status === 'needs_user').length,
 				open: all.some(leaf => sessions.of(leaf.goal.lines).some(isOpen)),
 			} : undefined,
+			short: front && { section: 'front', branch: front.branch === node ? undefined : front.branch, again: false },
 			...slot(isRoot ? [] : sessions.of(goal.lines), goal.id),
 		});
 		if (folding.expanded === goal.id) {
@@ -416,6 +502,14 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 		}
 		if (folded) {
 			ordered(node.kids).filter(holdsShown).forEach(kid => add(kid, depth + 1, goal.id, true));
+			return;
+		}
+		if (front) {
+			addAll(ordered(node.kids), depth + 1, goal.id);
+			return;
+		}
+		if (isRoot && mine.size) {
+			addSections(only!.front!);
 			return;
 		}
 		if (isRoot) {
@@ -444,17 +538,17 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 		addAll(kids.filter(kid => !group || !finished.includes(kid)), depth + 1, goal.id);
 	};
 	add(tree, 0, undefined);
-	return linkRepeated(shareCards(rows), homeOf, isOpen);
+	return linkRepeated(mine.size ? rows : shareCards(rows), homeOf, isOpen, placed);
 }
 
 /** An open session has one card, where it belongs (else at the first row that has it); the other rows link to it */
-function linkRepeated(rows: readonly WorkMapRow[], homeOf: ReadonlyMap<string, string>, isOpen: (card: string) => boolean): WorkMapRow[] {
-	const cardAt = new Map<string, string>();
+function linkRepeated(rows: readonly WorkMapRow[], homeOf: ReadonlyMap<string, string>, isOpen: (card: string) => boolean, placed: ReadonlyMap<string, string>): WorkMapRow[] {
+	const cardAt = new Map(placed);
 	const slots = rows.filter(row => row.type === 'goal' || row.type === 'approach');
 	for (const row of slots) {
 		for (const card of row.cards.filter(isOpen)) {
 			const home = homeOf.get(card);
-			if (!cardAt.has(card) || home === row.key) {
+			if (!cardAt.has(card) || home === row.key && !placed.has(card)) {
 				cardAt.set(card, row.sharedWith ?? row.key);
 			}
 		}

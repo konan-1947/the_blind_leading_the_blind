@@ -86,7 +86,10 @@ export const TEXT = {
 	openSession: localize('aiCli.workMap.openSession', "● đang mở"),
 	shownSession: localize('aiCli.workMap.shownSession', "◀ đang xem"),
 	shorten: localize('aiCli.workMap.shorten', "▾ Thu gọn cây"),
-	shortenTitle: localize('aiCli.workMap.shortenTitle', "Chỉ hiện việc của phiên đang xem và việc có phiên đang mở"),
+	shortenTitle: localize('aiCli.workMap.shortenTitle', "Gom việc của phiên đang xem về cạnh thẻ của nó, ẩn bớt việc khác"),
+	sessionInFront: localize('aiCli.workMap.sessionInFront', "Phiên đang xem"),
+	otherOpenSessions: localize('aiCli.workMap.otherOpenSessions', "Phiên khác đang mở"),
+	againInFront: localize('aiCli.workMap.againInFront', "↓ Cùng việc với phiên đang xem"),
 	lengthen: localize('aiCli.workMap.lengthen', "▸ Mở rộng cây"),
 	lengthenTitle: localize('aiCli.workMap.lengthenTitle', "Hiện lại các việc khác"),
 	sameRow: localize('aiCli.workMap.sameRow', "← cùng hàng"),
@@ -103,6 +106,8 @@ export const finishedGoals = (count: number) => localize('aiCli.workMap.finished
 export const finishedCount = (count: number, open: boolean) => open ? localize('aiCli.workMap.hideFinished', "Ẩn việc đã xong ({0})", count) : localize('aiCli.workMap.finished', "{0} việc đã xong", count);
 export const droppedCount = (count: number, open: boolean) => open ? localize('aiCli.workMap.hideDropped', "Ẩn phương án đã loại") : localize('aiCli.workMap.droppedBefore', "Phương án đã loại ({0})", count);
 export const others = (count: number) => localize('aiCli.workMap.others', "⋯ {0} việc khác", count);
+export const othersInBranches = (count: number) => localize('aiCli.workMap.othersInBranches', "⋯ {0} việc ở nhánh khác", count);
+export const shownSessionGoals = (count: number) => localize('aiCli.workMap.shownSessionGoals', "◀ đang xem · {0} việc", count);
 export const goalsOfSession = (count: number, open: boolean) => `${open ? '▾' : '▸'} ${localize('aiCli.workMap.goalsOfSession', "{0} việc", count)}`;
 export const moreGoals = (count: number) => localize('aiCli.workMap.moreGoals', "+{0} việc", count);
 export const inBranch = (branch: string) => localize('aiCli.workMap.inBranch', "trong: {0}", branch);
