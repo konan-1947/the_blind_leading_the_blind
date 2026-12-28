@@ -175,6 +175,9 @@ suite('AiCli work map widget', () => {
 		assert.deepStrictEqual([t.card('chat-1').querySelector('.wm-tag')!.textContent, t.card('chat-1').querySelector('.wm-card-goals')], [shownSessionGoals(3), null]);
 		assert.deepStrictEqual(t.all('.wm-lines .front').map(el => el.dataset.row), ['big', 'one', 'two']);
 		assert.strictEqual(t.all('.wm-lines .link').length, 0);
+		t.mapRow('one').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+		await new Promise(resolve => setTimeout(resolve, 150));
+		assert.deepStrictEqual(t.all('.wm-lines .front.wm-lit').map(el => el.dataset.row), ['one']);
 		// Dashed where goals are left out
 		assert.strictEqual(t.all('.wm-lines .gap').length, 1);
 		// Nothing folds here
@@ -602,15 +605,13 @@ suite('AiCli work map widget', () => {
 		const lines = (selector: string) => t.all(`.wm-lines ${selector}`) as unknown as SVGPathElement[];
 		const point = (element: Element | undefined) => (element ?? t.all('.wm-list')[0]).dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
 		const lit = () => ({
-			rows: t.all('.wm-row.wm-lit').map(el => el.dataset.row),
-			cards: t.all('.ss-row.wm-lit').map(el => el.dataset.key),
 			links: lines('.link.wm-lit').map(el => `${el.dataset.row} ${el.dataset.card}`).sort(),
 			own: lines('.connector.wm-lit:not(.link)').length,
-			dimmed: t.all('.wm-relating').length > 0,
+			dimmed: t.all('.wm-name > *, .ss-row, .wm-lines > *').filter(el => mainWindow.getComputedStyle(el).opacity !== '1').length,
 		});
 		return { ...t, lines, point, lit, rest: () => new Promise(resolve => setTimeout(resolve, 150)) };
 	}
-	const NOTHING = { rows: [], cards: [], links: [], own: 0, dimmed: false };
+	const NOTHING = { links: [], own: 0, dimmed: 0 };
 
 	test('the open row is marked by one line in the hue of its status, from its top to the end of its text', async () => {
 		for (const width of [460, 1100]) {
@@ -694,25 +695,20 @@ suite('AiCli work map widget', () => {
 		assert.deepStrictEqual([room(), t.lines('.link').length], [10, 0]);
 	});
 
-	test('pointing at a goal lights its sessions, at a card its goals, with the lines between them', async () => {
+	test('pointing at a goal lights the lines to its sessions, at a card those to its goals; nothing is dimmed', async () => {
 		const t = await laidOut();
 		t.point(t.mapRow('own').querySelector('.wm-t')!);
 		// Not at once: passing over does not flicker
 		assert.deepStrictEqual(t.lit(), NOTHING);
 		await t.rest();
-		assert.deepStrictEqual(t.lit(), { rows: ['own'], cards: ['sub', 'own-chat'], links: ['own own-chat', 'own sub'], own: 0, dimmed: true });
+		assert.deepStrictEqual(t.lit(), { links: ['own own-chat', 'own sub'], own: 0, dimmed: 0 });
 		// The other long lines are not seen
 		assert.deepStrictEqual(t.lines('.link').filter(el => mainWindow.getComputedStyle(el).visibility === 'visible').map(el => el.dataset.row), ['own', 'own']);
 		t.point(t.card('sub').querySelector('.ss-name')!);
 		await t.rest();
 		// Its own goal by the line to the card it hangs on
-		assert.deepStrictEqual(t.lit(), { rows: ['home', 'alone', 'own', 'far'], cards: ['sub'], links: ['alone sub', 'far sub', 'own sub'], own: 1, dimmed: true });
+		assert.deepStrictEqual(t.lit(), { links: ['alone sub', 'far sub', 'own sub'], own: 1, dimmed: 0 });
 		assert.deepStrictEqual([t.lines('path.link-end.wm-lit').length, t.lines('circle.link-end.wm-lit').length], [1, 3]);
-		for (const key of ['between', 'alone']) {
-			t.mapRow(key).querySelector('.wm-title')!.getAnimations().forEach(animation => animation.finish());
-		}
-		assert.ok(Number(mainWindow.getComputedStyle(t.mapRow('between').querySelector('.wm-title')!).opacity) < 0.5);
-		assert.strictEqual(mainWindow.getComputedStyle(t.mapRow('alone').querySelector('.wm-title')!).opacity, '1');
 		// Lines on top of each other: see-through ones would add up to a dark one
 		assert.ok(t.lines('.connector').every(el => mainWindow.getComputedStyle(el).opacity === '1'));
 		// Nothing belongs to the root
@@ -732,14 +728,14 @@ suite('AiCli work map widget', () => {
 		assert.deepStrictEqual(t.lit(), NOTHING);
 		t.card('sub').dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
 		await t.rest();
-		assert.deepStrictEqual(t.lit().cards, ['sub']);
+		assert.deepStrictEqual(t.lit().links, ['alone sub', 'far sub', 'own sub']);
 	});
 
 	test('what is lit stays lit over a redraw, and not when it is gone', async () => {
 		const t = await laidOut();
 		t.point(t.mapRow('alone'));
 		await t.rest();
-		const lit = { rows: ['alone'], cards: ['sub'], links: ['alone sub'], own: 0, dimmed: true };
+		const lit = { links: ['alone sub'], own: 0, dimmed: 0 };
 		assert.deepStrictEqual(t.lit(), lit);
 		const { map } = t.data.state!;
 		const goals = (change: (g: IWorkMapGoal) => IWorkMapGoal[]) => { t.data.state = { ...t.data.state!, map: { ...map, goals: map.goals.flatMap(change) } }; t.onMap.fire(); };
@@ -760,7 +756,7 @@ suite('AiCli work map widget', () => {
 		t.mapRow('alone').focus();
 		await t.rest();
 		// A click does not leave it lit, moving there with the keys does
-		assert.deepStrictEqual(t.lit().rows, t.mapRow('alone').matches(':focus-visible') ? ['alone'] : []);
+		assert.deepStrictEqual(t.lit().links, t.mapRow('alone').matches(':focus-visible') ? ['alone sub'] : []);
 		t.mapRow('alone').blur();
 		await t.rest();
 		assert.deepStrictEqual(t.lit(), NOTHING);
@@ -770,12 +766,9 @@ suite('AiCli work map widget', () => {
 		assert.deepStrictEqual([t.lit(), t.lines('.link').length], [NOTHING, 0]);
 	});
 
-	test('narrow: no lines and no room for them, but goals and cards still light each other', async () => {
+	test('narrow: no lines and no room for them', async () => {
 		const t = await laidOut(400);
 		assert.deepStrictEqual([t.lines('.connector').length, t.all('.wm-list')[0].style.getPropertyValue('--wm-link-room')], [0, '0px']);
-		t.point(t.mapRow('alone'));
-		await t.rest();
-		assert.deepStrictEqual(t.lit(), { rows: ['alone'], cards: ['sub'], links: [], own: 0, dimmed: true });
 	});
 
 	test('neighbours that share a card, and approaches, are lit each on its own', async () => {
@@ -788,12 +781,12 @@ suite('AiCli work map widget', () => {
 		t.onMap.fire();
 		t.point(t.mapRow('x2'));
 		await t.rest();
-		assert.deepStrictEqual(t.lit(), { rows: ['x2'], cards: ['main'], links: [], own: 1, dimmed: true });
+		assert.deepStrictEqual(t.lit(), { links: [], own: 1, dimmed: 0 });
 		t.point(t.mapRow('y/other'));
 		await t.rest();
-		assert.deepStrictEqual([t.lit().rows, t.lit().cards], [['y/other'], ['sub']]);
+		assert.deepStrictEqual(t.lit(), { links: ['y/other sub'], own: 0, dimmed: 0 });
 		t.point(t.card('main'));
 		await t.rest();
-		assert.deepStrictEqual(t.lit().rows, ['x', 'x2']);
+		assert.deepStrictEqual(t.lit(), { links: [], own: 2, dimmed: 0 });
 	});
 });
