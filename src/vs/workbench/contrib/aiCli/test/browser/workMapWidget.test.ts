@@ -30,7 +30,7 @@ import { IAiCliDiffEditorService } from '../../browser/diff/aiCliDiffEditorServi
 import { IAiCliDiffService } from '../../browser/diff/aiCliDiffService.js';
 import { IAiCliSessionsService } from '../../browser/sessions/aiCliCoreSessions.js';
 import { ISessionRow } from '../../browser/sessions/sessionMonitor.js';
-import { askHistory, inBranch, sessionCount, STATUS_WORD, TEXT } from '../../browser/workMap/workMapStrings.js';
+import { askHistory, inBranch, sessionCount, shownSessionGoals, STATUS_WORD, TEXT } from '../../browser/workMap/workMapStrings.js';
 import { WorkMapWidget } from '../../browser/workMap/workMapWidget.js';
 import { IAiCliWorkMapService, IWorkMapConversation, IWorkMapState } from '../../common/workMapService.js';
 
@@ -160,6 +160,37 @@ suite('AiCli work map widget', () => {
 		assert.ok(setup({ storage: t.storage }).mapRow('big/*others:two'));
 		t.click(t.all('[data-short]')[0]);
 		assert.deepStrictEqual(shown(), whole);
+	});
+
+	test('the short tree: one card beside the goals of the chat in front, a line from each; other open sessions above', async () => {
+		const state = fullState();
+		const t = setup({ state: { ...state, map: { ...state.map, goals: state.map.goals.map(g => g.id === 'two' ? { ...g, lines: [1, 2] } : g) }, conversations: new Map([...state.conversations, conversation('s2', 'new')]) } });
+		t.click(t.all('[data-level="all"]')[0]);
+		t.click(t.all('[data-short]')[0]);
+		await settle();
+		assert.deepStrictEqual(t.all('.wm-section').map(el => el.textContent), [TEXT.otherOpenSessions, TEXT.sessionInFront]);
+		assert.deepStrictEqual(t.all('.wm-row').map(el => el.dataset.row), ['root', 'two/*session', 'big', 'one', 'two', 'big/*others:three']);
+		assert.deepStrictEqual([t.all('.ss-row[data-key="chat-1"]').length, !!t.card('chat-1').closest('.wm-front-cards'), t.mapRow('two/*session').contains(t.card('new'))], [1, true, true]);
+		// They are beside it: not named on it once more
+		assert.deepStrictEqual([t.card('chat-1').querySelector('.wm-tag')!.textContent, t.card('chat-1').querySelector('.wm-card-goals')], [shownSessionGoals(3), null]);
+		assert.deepStrictEqual(t.all('.wm-lines .front').map(el => el.dataset.row), ['big', 'one', 'two']);
+		assert.strictEqual(t.all('.wm-lines .link').length, 0);
+		// Dashed where goals are left out
+		assert.strictEqual(t.all('.wm-lines .gap').length, 1);
+		// Nothing folds here
+		assert.strictEqual(t.mapRow('big').querySelector('.wm-twist'), null);
+		// The goal both work on: to its own row
+		assert.ok(t.mapRow('two/*session').textContent!.includes(TEXT.againInFront));
+		t.click(t.mapRow('two/*session'));
+		assert.deepStrictEqual(t.all('.wm-found').map(el => el.dataset.row), ['two']);
+		const key = (el: HTMLElement, code: string) => { el.focus(); el.dispatchEvent(new KeyboardEvent('keydown', { key: code, bubbles: true })); return mainWindow.document.activeElement; };
+		assert.strictEqual(key(t.mapRow('one'), 'ArrowRight'), t.card('chat-1'));
+		assert.strictEqual(key(t.card('chat-1'), 'ArrowLeft'), t.mapRow('big'));
+		// Another chat comes to front
+		t.data.active = 'new';
+		t.onRows.fire();
+		await settle();
+		assert.deepStrictEqual(t.all('.wm-front-cards .ss-row').map(el => el.dataset.key), ['new']);
 	});
 
 	test('a sub session that worked on no goal yet is under its parent on the tree, not below it', () => {
