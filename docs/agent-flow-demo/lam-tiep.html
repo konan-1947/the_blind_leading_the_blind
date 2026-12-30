@@ -1,0 +1,114 @@
+<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Nhìn cây là làm tiếp được ngay</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:20px;background:#eceae6;color:#2b2a28;font:14px/1.38 system-ui,sans-serif}
+h1{font-size:20px;margin:0 0 4px;text-align:center}.sub{text-align:center;margin:0 0 14px;color:#5b5852}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:center;margin-bottom:18px}
+button{font:inherit;color:inherit;cursor:pointer}
+.ctl button{border:1px solid #bdb8ae;background:#fff;border-radius:6px;padding:5px 11px;margin-left:4px}
+.ctl button[aria-pressed=true]{border:2px solid #2b2a28;padding:4px 10px;font-weight:600}
+main{display:flex;flex-wrap:wrap;gap:24px;justify-content:center;align-items:flex-start}
+section{width:700px;max-width:100%}h2{font-size:16px;margin:0 0 8px}
+.map{position:relative;background:#fff;border:1px solid #d5d1c9;border-radius:8px;padding:12px 0}
+.map>svg{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.row{display:grid;grid-template-columns:350px 1fr;padding:4px 16px 4px 0;align-items:start}
+.goal{display:flex;gap:9px;padding:5px 8px 5px 12px;border-radius:6px;position:relative}
+.in1{margin-left:22px}.in1+.x{padding-left:58px}
+.row .x{padding-left:36px}
+b{font-weight:600}small{color:#625e56;font-size:12.5px;display:block}
+.mk{flex:none;width:19px;height:19px;border-radius:50%;border:1.5px solid #4d7a45;background:#e3efdf;display:grid;place-items:center;font-size:11px;font-weight:700;line-height:1;margin-top:1px;position:relative;z-index:1}
+.mk.doing{background:#5f8db0;border-color:#4f7c9f;color:#fff}.mk.need{border-radius:4px;border-color:#a87b0c;background:#ffe39a}
+.others{color:#5b5852;font-style:italic;padding:3px 0 3px 40px}
+.card{border:1px solid #d5d1c9;background:#f6f5f3;border-radius:8px;padding:8px 11px;position:relative}
+.card.front{border:2px solid #2b2a28}
+.tag{float:right;font-size:12px;font-weight:600;margin-left:8px}
+/* Việc đang làm */
+.now .goal{outline:2px solid #41698f;background:#eaf2f9}
+.badge{display:inline-block;font-size:11.5px;font-weight:700;border:1.5px solid #2b2a28;border-radius:9px;padding:0 7px;margin-bottom:3px;background:#fff}
+.left{margin-top:4px;padding-top:4px;border-top:1px dashed #9bb4c9}
+/* Điểm dừng: cuối thẻ */
+.say{margin-top:7px;padding:6px 9px;border-radius:7px;background:#fff;border:1px solid #d5d1c9;font-size:13px}
+.say.me{margin-left:26px;background:#eee9df}
+.stop{margin-top:8px;padding:7px 10px;border-radius:7px;border:2px solid #2b2a28;background:#fff8df;display:block;width:100%;text-align:left}
+.stop b{display:block}.run .stop{background:#eaf2f9}
+.go{display:block;margin-top:5px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+path{fill:none;stroke:#a99a7e;stroke-width:2.5}path.link{stroke:#7d776b;stroke-width:2}
+path.live{stroke:#2f5f8a;stroke-width:3.5}path.tip{fill:#2f5f8a;stroke:none}
+@keyframes pulse{50%{outline-color:#41698f22;background:#fff}}
+@keyframes ring{0%{box-shadow:0 0 0 0 #41698fbb}80%,100%{box-shadow:0 0 0 10px #41698f00}}
+@keyframes flow{to{stroke-dashoffset:-28}}
+@keyframes wait{50%{border-color:#2b2a2833;background:#fff}}
+.run .now .goal{animation:pulse 1.6s ease-in-out infinite}.run .now .mk{animation:ring 1.6s ease-out infinite}
+.run path.live{stroke-dasharray:9 5;animation:flow 1s linear infinite}
+.turn .stop{animation:wait 2s ease-in-out infinite}.turn .now .mk{animation:ring 2s ease-out infinite}
+.away .now .mk{animation:ring 2s ease-out infinite}.away .stop{animation:wait 2s ease-in-out 4}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+.note{max-width:1000px;margin:20px auto 0;line-height:1.6}
+.nm{cursor:pointer}.nm:hover{text-decoration:underline dotted;text-underline-offset:3px}.why{margin-top:3px}
+.pt{display:inline-block;margin-right:14px;color:#2b2a28;font-size:13px}
+.gp{display:flex;gap:6px;margin-top:1px}.gp i{font-style:normal;font-weight:700}
+.yd{display:block;margin:7px 0 5px;padding:6px 10px;border-left:4px solid #2b2a28;background:#fff;border-radius:0 6px 6px 0}.yd b{display:block}.cl{margin-top:2px}
+.turn .now .goal,.away .now .goal{animation:pulse 2.2s ease-in-out infinite}
+</style></head><body>
+<h1>Nhìn cây là làm tiếp được ngay</h1>
+<p class="sub">Bản mẫu, chưa sửa trong app. Việc, “còn lại” và tin nhắn lấy từ phiên thật “Tính năng tiện ích của Orca” (26/12), có rút gọn.</p>
+<div class="ctl"><div>Tình huống:<button data-m="run">Agent đang chạy</button><button data-m="turn">Đến lượt bạn</button><button data-m="away">Mở lại sau 1 tuần</button></div>
+<div>Số việc đang làm:<button data-n="1">1</button><button data-n="2">2 (minh hoạ)</button></div>
+<div>Tên việc ở bản đề xuất:<button data-t="0">Cũ</button><button data-t="4">Vấn đề → giải pháp</button></div></div>
+<main><section><h2>Bây giờ (vẽ lại gần đúng)</h2><div class="map" id="a"></div></section><section><h2>Đề xuất</h2><div class="map" id="b"></div></section></main>
+<ul class="note"><li><b>Khung nhấp nháy:</b> việc mà phiên đang mở đang làm. Trong khung có vấn đề, giải pháp, và <b>ý định cuối của bạn</b>.</li>
+<li><b>“Bạn đang muốn”</b> là agent diễn đạt lại cho đủ nghĩa. Dòng “Bạn nhắn” là lời gốc, để bạn kiểm xem agent hiểu đúng không.</li>
+<li><b>Agent đang chạy:</b> đường nối chuyển động. <b>Đến lượt bạn:</b> đường nối đứng yên, khung vẫn nháy chậm.</li>
+<li>Máy bật “giảm chuyển động” thì mọi thứ đứng yên mà vẫn đọc được.</li></ul>
+<script>
+let m='away',n=1,t=4;const open=new Set();
+// [tên cũ, tên mới, dòng dưới cũ, dòng dưới mới, để làm gì]
+const N={
+ nhe:['App nhẹ và nhanh hơn VS Code','Tốc độ và dung lượng app','Đã có trong bản chính','Đã có trong bản chính','App mở nhanh và tốn ít bộ nhớ hơn VS Code.'],
+ agent:['Dùng Claude và các agent ngay trong app','Claude và các agent trong app','26/12 · Đang làm','26/12 · Đang làm','Chat với Claude, chạy agent và duyệt thay đổi mà không phải rời app.'],
+ phu:['Phiên chat phụ không treo, không mất kết quả','Độ ổn định của phiên chat phụ','Đang làm.','Đang làm','Phiên phụ hỏng thì báo lý do, kết quả đã có không bị mất.'],
+ cay:['Nhìn cây là hiểu dự án đang tới đâu','Cây tiến độ dự án','26/12 · Đang làm','26/12 · Đang làm','Xem dự án đang tới đâu mà không phải đọc lại các đoạn chat.'],
+ xem:['Xem trước file HTML và các loại file khác ngay trong app','Xem trước file HTML, PDF, CSV','26/12 · Đang làm. HTML xem được và tự tải lại khi file đổi; PDF và CSV chưa làm.','26/12 · Đang làm: HTML đã xong','Xem nội dung file ngay trong app, không cần mở trình duyệt hay phần mềm khác.']};
+const row=(mk,s,t,now,card,cls='')=>`<div class="row ${now?'now':''}"><div class="goal ${cls}"><span class="mk ${mk}">${s}</span><span>${t}</span></div><div class="x">${card||''}</div></div>`;
+const L=['','Đóng gói và cài bản mới, thử phiên phụ thật, làm xem trước PDF và CSV'];
+const when=()=>m==='away'?'7 ngày trước':'vừa xong';
+// Mảng: tên phần của app. Nhu cầu: vấn đề đang gặp. [tên, dòng dưới]
+const P={nhe:['App mở chậm và tốn bộ nhớ','Đã xử lý, có trong bản chính'],agent:['Claude trong app','1 việc chưa xong'],phu:['Phiên chat phụ bị treo hoặc mất kết quả','Đang xử lý'],cay:['Cây tiến độ','1 việc chưa xong'],xem:['Phải mở phần mềm khác mới xem được HTML, PDF, CSV','26/12 · Đang xử lý: HTML đã xem được trong app']};
+function tree(neu){
+ const k=neu&&t?1:0,T=(i,x='')=>`${x}<b${k?` class="nm" data-w="${i}"`:''}>${k&&t===3?P[i][0]:k&&t===2?V[i]:N[i][k]}</b><small>${k&&t===3?(i==='agent'&&n===1?'Mọi việc đã xong':P[i][1]):N[i][2+k]}</small>${k&&open.has(i)?`<small class="why"><b>Để làm gì:</b> ${N[i][4]}</small>`:''}`;
+ const tag=`<span class="tag">◀ đang xem</span>`;
+ const old=`<div class="card front">${tag}<b>Tính năng tiện ích của Orca</b><small>Xem trước HTML trong app và sửa các lỗi của phiên chat phụ</small></div>`;
+ const card=`<div class="card front">${tag}<b>Tính năng tiện ích của Orca</b><small>${m==='run'?'Claude đang chạy: mở phiên phụ PDF và CSV':'Đang chờ bạn · '+when()}</small></div>`;
+ const badge=neu?`<span class="badge">▶ ${m==='run'?'Đang làm':'Đang làm dở'}</span><br>`:'';
+ const left=neu?`<small class="left"><b>Còn lại:</b> ${L[1]}</small>`:'';
+ const two=n===2;
+ if(neu&&t===4){
+  const c=(v,g,d)=>`<b>${v}</b><span class="gp"><i>→</i><span>${g}</span></span>${d?`<small>${d}</small>`:''}`,con=x=>`<small class="cl"><b>Còn lại:</b> ${x}</small>`,y=(x,q,d)=>`<span class="yd"><small>Bạn đang muốn</small><b>${x}</b><small>Bạn nhắn: “${q}” · ${d}</small></span>`;
+  return row('','✓',c('App mở chậm, tốn bộ nhớ','bỏ bớt phần thừa của VS Code','Đã có trong bản chính'))
+  +row('doing','▶',c('Muốn chat với Claude phải cài thêm tiện ích','chuyển tiện ích AI CLI Diff View vào hẳn trong app','26/12 · Đang làm'))
+  +`<div class="others">⋯ 23 việc đã xong</div>`
+  +(two?row('doing','▶',badge+c('Phiên chat phụ treo, mất kết quả','báo lý do khi hỏng, giữ lại kết quả')+y('Sửa hết các lỗi đã tìm ra','sửa hết lỗi bạn nêu nãy h đi',m==='away'?'7 ngày trước':'lúc nãy')+con('thử với phiên phụ thật'),1,'','in1'):'')
+  +row('doing','▶',c('Khó biết dự án đang tới đâu','vẽ tiến độ thành cây','26/12 · Đang làm'),0,`<div class="card"><span class="tag">● đang mở</span><b>Nhu cầu kết nối đa dạng</b><small>Có bản 0.0.3 với cây dễ nhìn hơn</small></div>`)
+  +row('doing','▶',badge+c('Chưa xem được HTML, PDF, CSV trong app','làm khung xem trước cạnh code')+(m==='run'?y('Làm xem trước PDF và CSV','làm tiếp','vừa xong'):y('Đóng gói và cài bản app có xem trước HTML','có',when()))+con('PDF và CSV (HTML đã xong)'),1,card)}
+ return row('','✓',T('nhe'))
+ +row('doing','▶',T('agent'))
+ +`<div class="others">⋯ 23 việc đã xong</div>`
+ +(two?row('doing','▶',`${T('phu',badge)}${neu?'<small class="left"><b>Còn lại:</b> Thử với phiên phụ thật trong app</small>':''}`,neu,'','in1'):'')
+ +row('doing','▶',T('cay'),0,`<div class="card"><span class="tag">● đang mở</span><b>Nhu cầu kết nối đa dạng</b><small>Có bản 0.0.3 với cây dễ nhìn hơn</small></div>`)
+ +row('doing','▶',`${T('xem',badge)}${left}`,neu,neu?card:old)}
+function lines(map,neu){
+ const o=map.getBoundingClientRect(),bx=e=>{const r=e.getBoundingClientRect();return{l:r.left-o.left-1,r:r.right-o.left-1,t:r.top-o.top-1,b:r.bottom-o.top-1}};
+ let p='';const f=map.querySelector('.card.front'),stop=map.querySelector('.stop');
+ for(const r of map.querySelectorAll('.row')){const c=r.querySelector('.card');if(c&&!(neu&&c===f)){const g=bx(r.querySelector('.goal')),k=bx(c);p+=`<path class="link" d="M${g.r+3} ${g.t+18}H${k.l}"/>`}}
+ for(const g of map.querySelectorAll('.in1 .mk')){const q=bx(g);const u=bx(map.querySelectorAll(".mk")[1]);p+=`<path d="M22 ${u.b}V${q.t+4}Q22 ${q.t+10} 28 ${q.t+10}H${q.l}"/>`}
+ if(neu){const s=bx(f),near=[...map.querySelectorAll('.now .goal')].map(g=>bx(g).t+16).find(q=>q>s.t+8&&q<s.b-8),y=near??s.t+20,v=s.l-18;
+  for(const g of map.querySelectorAll('.now .goal')){const q=bx(g),gy=q.t+16,d=gy<y?7:-7;if(gy===y){p+=`<path class="live" d="M${q.r+3} ${y}H${s.l-9}"/>`;continue}p+=`<path class="live" d="M${q.r+3} ${gy}H${v-7}Q${v} ${gy} ${v} ${gy+d}V${y-d}Q${v} ${y} ${v+7} ${y}H${s.l-9}"/>`}
+  p+=`<path class="tip" d="M${s.l} ${y}l-12 -7v14z"/>`}
+ map.insertAdjacentHTML('beforeend',`<svg style="z-index:2">${p}</svg>`)}
+function draw(){document.querySelectorAll('.ctl button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m||b.dataset.n===String(n)||b.dataset.t===String(t)));
+ a.innerHTML=tree(false);b.innerHTML=tree(true);b.className='map '+m;lines(a,false);lines(b,true)}
+document.querySelector('.ctl').onclick=e=>{const d=e.target.dataset;if(d.m)m=d.m;if(d.n)n=+d.n;if(d.t)t=+d.t;draw()};
+b.onclick=e=>{const w=e.target.dataset.w;if(w){open.has(w)?open.delete(w):open.add(w);draw()}};
+if(location.hash){const[h,k,w,v]=location.hash.slice(1).split(',');m=h;n=+k;if(v)t=+v;if(w)open.add(w)}
+onresize=draw;draw();
+</script></body></html>
