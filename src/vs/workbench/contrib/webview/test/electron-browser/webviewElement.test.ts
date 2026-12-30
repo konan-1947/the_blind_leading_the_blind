@@ -24,19 +24,26 @@ import { ElectronWebviewElement } from '../../electron-browser/webviewElement.js
 class TestElectronWebviewElement extends ElectronWebviewElement {
 	public override get element(): HTMLIFrameElement | undefined { return super.element; }
 	public get frameName(): string { return this.id; }
+	public readonly sent: { channel: string; data: unknown }[] = [];
+	protected override async _send(...[channel, data]: Parameters<ElectronWebviewElement['_send']>): Promise<boolean> {
+		if (channel === 'find' || channel === 'find-stop') {
+			this.sent.push({ channel, data });
+		}
+		return true;
+	}
 }
 
 suite('ElectronWebviewElement', () => {
 	const store = ensureNoDisposablesAreLeakedInTestSuite();
 
-	function createWebview() {
+	function createWebview(canFindInFrame = true) {
 		const calls: { command: string; args: unknown }[] = [];
 		const instantiationService = workbenchInstantiationService(undefined, store);
 		const service: IWebviewManagerService = {
 			_serviceBrand: undefined,
 			onFoundInFrame: Event.None,
 			setIgnoreMenuShortcuts: async () => { },
-			findInFrame: async (...args) => { calls.push({ command: 'findInFrame', args }); },
+			findInFrame: async (...args) => { calls.push({ command: 'findInFrame', args }); return canFindInFrame; },
 			stopFindInFrame: async (...args) => { calls.push({ command: 'stopFindInFrame', args }); },
 		};
 		const channel = ProxyChannel.fromService(service, store.add(new DisposableStore()));
@@ -200,5 +207,31 @@ suite('ElectronWebviewElement', () => {
 		assert.deepStrictEqual(calls, [
 			{ command: 'findInFrame', args: [{ windowId: 42 }, webview.frameName, 'second', { forward: true, findNext: true, matchCase: false }] },
 		]);
+	}));
+
+	test('searches in the page when Electron cannot search a frame', () => runWithFakedTimers({}, async () => {
+		const { webview, calls } = createWebview(false);
+		let stopped = 0;
+		store.add(webview.onDidStopFind(() => stopped++));
+
+		webview.updateFind('text');
+		await timeout(250);
+		webview.find('text', false);
+		webview.find('text', true);
+		await timeout(0);
+		webview.stopFind(true);
+		webview.stopFind(false);
+
+		assert.deepStrictEqual({ frameSearches: calls.length, stopped, sent: webview.sent }, {
+			frameSearches: 1,
+			stopped: 2,
+			sent: [
+				{ channel: 'find', data: { value: 'text', previous: false } },
+				{ channel: 'find', data: { value: 'text', previous: false } },
+				{ channel: 'find', data: { value: 'text', previous: true } },
+				{ channel: 'find-stop', data: { clearSelection: false } },
+				{ channel: 'find-stop', data: { clearSelection: true } },
+			],
+		});
 	}));
 });

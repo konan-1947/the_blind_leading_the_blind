@@ -36,6 +36,8 @@ export class ElectronWebviewElement extends WebviewElement {
 
 	private _findStarted: boolean = false;
 	private _findSelectionRetained: boolean = false;
+	/** Set once Electron turns out not to have `findInFrame`; the page then searches itself, as on the web. */
+	private _findInPage: boolean = false;
 	private _cachedHtmlContent: string | undefined;
 
 	private readonly _webviewMainService: IWebviewManagerService;
@@ -118,8 +120,21 @@ export class ElectronWebviewElement extends WebviewElement {
 		} else {
 			// continuing the find, so set findNext to false
 			const options: FindInFrameOptions = { forward: !previous, findNext: false, matchCase: false };
-			this._webviewMainService.findInFrame(this.findTarget, this.id, value, options).catch(onUnexpectedError);
+			this.findInFrame(value, options).catch(onUnexpectedError);
 		}
+	}
+
+	private async findInFrame(value: string, options: FindInFrameOptions): Promise<void> {
+		if (!this._findInPage) {
+			if (await this._webviewMainService.findInFrame(this.findTarget, this.id, value, options)) {
+				return;
+			}
+			this._findInPage = true;
+			if (!this._findStarted) {
+				return; // Stopped in the meantime
+			}
+		}
+		super.find(value, !options.forward);
 	}
 
 	public override updateFind(value: string) {
@@ -136,7 +151,7 @@ export class ElectronWebviewElement extends WebviewElement {
 
 		this._iframeDelayer.trigger(() => {
 			this._findStarted = true;
-			return this._webviewMainService.findInFrame(this.findTarget, this.id, value, options);
+			return this.findInFrame(value, options);
 		}).catch(onUnexpectedError);
 	}
 
@@ -146,9 +161,13 @@ export class ElectronWebviewElement extends WebviewElement {
 		}
 		this._iframeDelayer.cancel();
 		if (this._findStarted || (this._findSelectionRetained && !keepSelection)) {
-			this._webviewMainService.stopFindInFrame(this.findTarget, this.id, {
-				keepSelection
-			}).catch(onUnexpectedError);
+			if (this._findInPage) {
+				this._send('find-stop', { clearSelection: !keepSelection });
+			} else {
+				this._webviewMainService.stopFindInFrame(this.findTarget, this.id, {
+					keepSelection
+				}).catch(onUnexpectedError);
+			}
 			this._findSelectionRetained = !!keepSelection;
 		}
 		this._findStarted = false;

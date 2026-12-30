@@ -5,7 +5,7 @@
 	<meta charset="UTF-8">
 
 	<meta http-equiv="Content-Security-Policy"
-		content="default-src 'none'; script-src 'sha256-7cKy9iQfWRXcgRS74x6I4q5cRDkv8nQz51jecqMmQ5w=' 'self'; frame-src 'self'; style-src 'unsafe-inline';">
+		content="default-src 'none'; script-src 'sha256-kChfSNc7YrppN/LdqB8u9TwcgnybIlE1QA/aDccE4qU=' 'self'; frame-src 'self'; style-src 'unsafe-inline';">
 
 	<!-- Disable pinch zooming -->
 	<meta name="viewport"
@@ -1294,46 +1294,111 @@
 			/** @type {string | undefined} */
 			let lastFindValue = undefined;
 
+			/**
+			 * Marks the current match. The selection alone is barely visible while the focus is in the find box.
+			 *
+			 * @param {any} contentWindow
+			 * @param {boolean} show
+			 */
+			const markCurrentMatch = (contentWindow, show) => {
+				const selection = show ? contentWindow.getSelection() : undefined;
+				if (selection?.rangeCount) {
+					contentWindow.CSS.highlights?.set('current-find-highlight', new contentWindow.Highlight(selection.getRangeAt(0).cloneRange()));
+				} else {
+					contentWindow.CSS.highlights?.delete('current-find-highlight');
+				}
+			};
+
+			/**
+			 * Scrolls to the current match: `window.find` leaves that out while the focus is in the find box.
+			 *
+			 * @param {any} contentWindow
+			 */
+			const revealCurrentMatch = (contentWindow) => {
+				const selection = contentWindow.getSelection();
+				const node = selection?.rangeCount ? selection.getRangeAt(0).startContainer : undefined;
+				const element = node?.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+				if (!element?.scrollIntoView) {
+					return;
+				}
+				element.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+
+				// The element can be taller than what is visible of it: center the match itself
+				let scroller = element;
+				while (scroller && !(scroller.scrollHeight > scroller.clientHeight && /auto|scroll/.test(contentWindow.getComputedStyle(scroller).overflowY))) {
+					scroller = scroller.parentElement;
+				}
+				scroller ??= contentWindow.document.scrollingElement;
+				if (scroller) {
+					const match = selection.getRangeAt(0).getBoundingClientRect();
+					const top = scroller === contentWindow.document.scrollingElement ? 0 : scroller.getBoundingClientRect().top;
+					scroller.scrollBy({ top: match.top - top - scroller.clientHeight / 2, behavior: 'instant' });
+				}
+			};
+
+			/**
+			 * The window and the same-origin frames inside it: a page may keep all of its text in a nested frame.
+			 *
+			 * @param {any} contentWindow
+			 * @returns {any[]}
+			 */
+			const getSearchableWindows = (contentWindow) => {
+				const windows = [contentWindow];
+				for (const frame of contentWindow.document.querySelectorAll('iframe')) {
+					if (frame.contentDocument) {
+						windows.push(...getSearchableWindows(frame.contentWindow));
+					}
+				}
+				return windows;
+			};
+
 			hostMessaging.onMessage('find', (_event, data) => {
 				const target = getActiveFrame();
-				if (!target) {
+				if (!target?.contentWindow) {
 					return;
 				}
 
-				if (!data.previous && lastFindValue !== data.value && target.contentWindow) {
-					// Reset selection so we start search at the head of the last search
-					const selection = target.contentWindow.getSelection();
-					if (selection) {
-						selection.collapse(selection.anchorNode);
-					}
-				}
+				const isNewSearch = lastFindValue !== data.value;
 				lastFindValue = data.value;
 
-				const didFind = (/** @type {any} */ (target.contentWindow)).find(
-					data.value,
-					/* caseSensitive*/ false,
-					/* backwards*/ data.previous,
-					/* wrapAround*/ true,
-					/* wholeWord */ false,
-					/* searchInFrames*/ false,
-					false);
-				hostMessaging.postMessage('did-find', didFind);
+				let didFind = false;
+				for (const contentWindow of getSearchableWindows(target.contentWindow)) {
+					if (!data.previous && isNewSearch) {
+						// Reset selection so we start search at the head of the last search
+						const selection = contentWindow.getSelection();
+						if (selection?.rangeCount) {
+							selection.collapseToStart();
+						}
+					}
+					didFind = didFind || contentWindow.find(
+						data.value,
+						/* caseSensitive*/ false,
+						/* backwards*/ data.previous,
+						/* wrapAround*/ true,
+						/* wholeWord */ false,
+						/* searchInFrames*/ false,
+						false);
+					markCurrentMatch(contentWindow, didFind);
+					if (didFind) {
+						revealCurrentMatch(contentWindow);
+						break;
+					}
+				}
+				hostMessaging.postMessage('did-find', { didFind });
 			});
 
 			hostMessaging.onMessage('find-stop', (_event, data) => {
 				const target = getActiveFrame();
-				if (!target) {
+				if (!target?.contentWindow) {
 					return;
 				}
 
 				lastFindValue = undefined;
 
-				if (!data.clearSelection && target.contentWindow) {
-					const selection = target.contentWindow.getSelection();
-					if (selection) {
-						for (let i = 0; i < selection.rangeCount; i++) {
-							selection.removeRange(selection.getRangeAt(i));
-						}
+				for (const contentWindow of getSearchableWindows(target.contentWindow)) {
+					markCurrentMatch(contentWindow, false);
+					if (data.clearSelection) {
+						contentWindow.getSelection()?.removeAllRanges();
 					}
 				}
 			});

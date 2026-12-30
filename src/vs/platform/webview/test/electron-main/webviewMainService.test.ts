@@ -122,6 +122,16 @@ suite('WebviewMainService', () => {
 		});
 	});
 
+	test('tells whether Electron can search a frame', async () => {
+		const plain = createFrame();
+		const capable = Object.assign(createFrame({ name: 'capable', on: sinon.stub().returnsThis() }), { findInFrame: sinon.spy() });
+		const { service } = createService(createContents(createFrame({ framesInSubtree: [plain, capable] })));
+		assert.deepStrictEqual([
+			await service.findInFrame({ windowId: 1 }, 'target', 'text', {}),
+			await service.findInFrame({ windowId: 1 }, 'capable', 'text', {}),
+		], [false, true]);
+	});
+
 	test('ignores a target that was removed from a live subtree', async () => {
 		const { service, trace } = createService(createContents(createFrame({ framesInSubtree: [] })));
 		await findAndStop(service);

@@ -407,7 +407,7 @@ export class WebviewElement extends Disposable implements IWebviewElement, Webvi
 		return this._send('message', { message, transfer });
 	}
 
-	private async _send<K extends keyof ToWebviewMessage>(channel: K, data: ToWebviewMessage[K], _createElement: Transferable[] = []): Promise<boolean> {
+	protected async _send<K extends keyof ToWebviewMessage>(channel: K, data: ToWebviewMessage[K], _createElement: Transferable[] = []): Promise<boolean> {
 		if (this._state.type === WebviewState.Type.Initializing) {
 			const { promise, resolve } = promiseWithResolvers<boolean>();
 			this._state.pendingMessages.push({ channel, data, transferable: _createElement, resolve });

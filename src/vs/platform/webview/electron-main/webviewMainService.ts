@@ -48,10 +48,10 @@ export class WebviewMainService extends Disposable implements IWebviewManagerSer
 		return electron.webContents.fromId(id.webContentsId);
 	}
 
-	public async findInFrame(id: WebviewWebContentsId | WebviewWindowId, frameName: string, text: string, options: { findNext?: boolean; forward?: boolean }): Promise<void> {
+	public async findInFrame(id: WebviewWebContentsId | WebviewWindowId, frameName: string, text: string, options: { findNext?: boolean; forward?: boolean }): Promise<boolean> {
 		const initialFrame = this.getFrameByName(id, frameName);
 		if (!initialFrame) {
-			return;
+			return true;
 		}
 
 		type WebFrameMainWithFindSupport = WebFrameMain & {
@@ -60,19 +60,22 @@ export class WebviewMainService extends Disposable implements IWebviewManagerSer
 			removeListener(event: 'found-in-frame', listener: Function): WebFrameMain;
 		};
 		const frame = initialFrame as unknown as WebFrameMainWithFindSupport;
-		if (typeof frame.findInFrame === 'function') {
-			frame.findInFrame(text, {
-				findNext: options.findNext,
-				forward: options.forward,
-			});
-			const foundInFrameHandler = (_: unknown, result: FoundInFrameResult) => {
-				if (result.finalUpdate) {
-					this._onFoundInFrame.fire(result);
-					frame.removeListener('found-in-frame', foundInFrameHandler);
-				}
-			};
-			frame.on('found-in-frame', foundInFrameHandler);
+		if (typeof frame.findInFrame !== 'function') {
+			return false;
 		}
+
+		frame.findInFrame(text, {
+			findNext: options.findNext,
+			forward: options.forward,
+		});
+		const foundInFrameHandler = (_: unknown, result: FoundInFrameResult) => {
+			if (result.finalUpdate) {
+				this._onFoundInFrame.fire(result);
+				frame.removeListener('found-in-frame', foundInFrameHandler);
+			}
+		};
+		frame.on('found-in-frame', foundInFrameHandler);
+		return true;
 	}
 
 	public async stopFindInFrame(id: WebviewWebContentsId | WebviewWindowId, frameName: string, options: { keepSelection?: boolean }): Promise<void> {
