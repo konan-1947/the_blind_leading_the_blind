@@ -43,7 +43,7 @@ export interface IWorkMapFolding {
 	readonly current?: { readonly card: string; readonly goals: ReadonlyMap<string, unknown> };
 	/**
 	 * The short tree: only these goals and those with an open session, the others behind "n others", but for the `opened` ones.
-	 * `front`: the card of the chat in front, whose goals these are. They are then drawn together, still under their branches.
+	 * `front`: the card of the chat in front, whose goals these are, with those of its family (see `familyOf`). They are then drawn together, still under their branches.
 	 */
 	readonly only?: { readonly goals: ReadonlySet<string>; readonly opened: ReadonlySet<string>; readonly front?: string };
 }
@@ -423,6 +423,16 @@ function homes(tree: IWorkMapNode, level: WorkMapLevel, sessions: WorkMapSession
 	return result;
 }
 
+/**
+ * The card of the session that started the others, then those in the order of their tabs, whichever of them
+ * `card` is: going from one to the next must not move them.
+ * @param parents the card of the session that started it, by the card of each sub session
+ */
+export function familyOf(card: string, parents: ReadonlyMap<string, string>): string[] {
+	const first = parents.get(card) ?? card;
+	return [...new Set([first, ...[...parents].flatMap(([kid, parent]) => parent === first ? [kid] : [])])];
+}
+
 /** Sub sessions right after the session that started them, where that one is among the cards */
 function underParents(cards: readonly string[], parents: ReadonlyMap<string, string>): string[] {
 	const isChild = (card: string) => parents.get(card) !== card && cards.includes(parents.get(card) ?? '');
@@ -471,7 +481,17 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 	const holdsShown = (node: IWorkMapNode) => holdsOpen(node) || inShort.has(node.goal.id);
 	const recent = (node: IWorkMapNode) => !node.finished || node.lastAt >= since || holdsExpanded(node) || holdsShown(node);
 	// The latest work last, as in a chat; what was worked on at the same time stays in the map's order
-	const ordered = (kids: readonly IWorkMapNode[]) => kids.filter(recent).sort((a, b) => a.lastAt < b.lastAt ? -1 : a.lastAt > b.lastAt ? 1 : 0);
+	const byTime = (kids: readonly IWorkMapNode[]) => kids.filter(recent).sort((a, b) => a.lastAt < b.lastAt ? -1 : a.lastAt > b.lastAt ? 1 : 0);
+	const tabOrder = new Map([...parents.keys()].map((card, i) => [card, i]));
+	/** The place of the sub session a goal is of, among the sub sessions */
+	const subOrder = (node: IWorkMapNode) => tabOrder.get(sessions.of(node.goal.lines)[0]);
+	// Those of sub sessions change places only among themselves, to be in the order of the cards: each of
+	// them records its work now and then, which would shuffle them all the time
+	const ordered = (kids: readonly IWorkMapNode[]) => {
+		const sorted = byTime(kids);
+		const subs = sorted.filter(kid => subOrder(kid) !== undefined).sort((a, b) => subOrder(a)! - subOrder(b)! || kids.indexOf(a) - kids.indexOf(b));
+		return sorted.map(kid => subOrder(kid) !== undefined ? subs.shift()! : kid);
+	};
 	const isFolded = (node: IWorkMapNode) => node.kids.length > 0 && node.goal.id !== WORK_MAP_ROOT && (folding.folded.get(node.goal.id) ?? foldedByLevel(node, folding.level));
 	/** Set while the goals of the chat in front are added: the cards beside them, and the big goal */
 	let front: { readonly cards: readonly string[]; readonly branch: IWorkMapNode } | undefined;
@@ -535,9 +555,8 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 
 	/** The short tree of the chat in front: the other branches, the other open sessions, then its goals, all together beside its card */
 	const addSections = (cardInFront: string) => {
-		const family = (card: string) => parents.get(card) ?? card;
 		const open = [...new Set([cardInFront, ...sessions.all, ...parents.keys()])].filter(isOpen);
-		const cards = underParents(open.filter(card => card === cardInFront || family(card) === family(cardInFront)), parents);
+		const cards = familyOf(cardInFront, parents).filter(isOpen);
 		cards.forEach(card => placed.set(card, FRONT_SECTION));
 
 		const homesOfOthers: { node: IWorkMapNode; branch: IWorkMapNode | undefined; cards: string[] }[] = [];

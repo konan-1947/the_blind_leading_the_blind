@@ -20,8 +20,8 @@ const line = (n: number, sessionId: string, day = 25): IWorkMapLine =>
 const folding = (over: Partial<IWorkMapFolding> = {}): IWorkMapFolding =>
 	({ level: 'open', days: 0, folded: new Map(), approaches: new Map(), finished: new Set(), dropped: new Set(), sessions: new Set(), expanded: undefined, ...over });
 
-function rowsOf(map: IWorkMapSnapshot, over: Partial<IWorkMapFolding> = {}, open: string[] = []): WorkMapRow[] {
-	return workMapRows(workMapTree(map)!, folding(over), new WorkMapSessions(map, id => id), card => open.includes(card), NOW);
+function rowsOf(map: IWorkMapSnapshot, over: Partial<IWorkMapFolding> = {}, open: string[] = [], parents?: ReadonlyMap<string, string>): WorkMapRow[] {
+	return workMapRows(workMapTree(map)!, folding(over), new WorkMapSessions(map, id => id), card => open.includes(card), NOW, parents);
 }
 const outline = (rows: readonly WorkMapRow[]) => rows.map(row => `${'.'.repeat(row.depth)}${row.key}`);
 
@@ -79,6 +79,22 @@ suite('AiCli work map model', () => {
 		// A line at many goals says little: what was done before counts
 		const tidied = { goals: ['a1', 'a2', 'a3', 'a4', 'a5', 'a6'].map(id => goal(id, 'root', 'todo', id === 'a4' ? [1, 2] : [2])).concat(goal('root', undefined, 'doing')), journal: [line(1, 'a', 1), line(2, 'a', 2)] };
 		assert.strictEqual(new WorkMapSessions(tidied, id => id).home('a', () => 1), 'a4');
+	});
+
+	test('a chat and its sub sessions: the same goals and cards in the same places, whichever is in front', () => {
+		const parents = new Map([['s1', 'p'], ['s2', 'p'], ['s3', 'p']]);
+		const goals = [goal('root', undefined, 'doing'), goal('main', 'root', 'doing', [1]), goal('g1', 'main', 'doing', [2]), goal('g2', 'main', 'doing', [3]), goal('g3', 'main', 'doing', [4])];
+		const drawn = (front: string, last: string) => {
+			// Each of them recorded its work last once
+			const journal = [line(1, 'p', 20), ...['s1', 's2', 's3'].map((id, i) => line(i + 2, id, id === last ? 25 : 21))];
+			const rows = rowsOf({ goals, journal }, { only: { goals: new Set(['main', 'g1', 'g2', 'g3']), opened: new Set(), front } }, ['p', 's1', 's2', 's3'], parents);
+			return [outline(rows), rows.find(row => row.type === 'section')?.cards];
+		};
+		for (const front of ['p', 's1', 's2', 's3']) {
+			for (const last of ['s1', 's2', 's3']) {
+				assert.deepStrictEqual(drawn(front, last), [['root', '.*front', '.main', '..g1', '..g2', '..g3'], ['p', 's1', 's2', 's3']], `${front} ${last}`);
+			}
+		}
 	});
 
 	test('the short tree: the goals asked for and those with an open session, the others counted where they were', () => {

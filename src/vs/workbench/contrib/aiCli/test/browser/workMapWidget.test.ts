@@ -214,6 +214,30 @@ suite('AiCli work map widget', () => {
 		assert.deepStrictEqual(t.all('.wm-front-cards .ss-row').map(el => el.dataset.key), ['new']);
 	});
 
+	test('the short tree: going to a sub session moves no card and hides no goal; a line from each goal to its own session', async () => {
+		const state: IWorkMapState = {
+			projectName: 'p', conversations: new Map([conversation('s1', 'main'), conversation('s2', 'sub-1'), conversation('s3', 'sub-2')]),
+			map: { goals: [goal('root', undefined, 'doing'), goal('work', 'root', 'doing', [1]), goal('one', 'work', 'doing', [2]), goal('two', 'work', 'doing', [3]), goal('other', 'root', 'doing')], journal: [line(1, 's1'), line(2, 's2'), line(3, 's3')] },
+		};
+		const t = setup({ state, active: 'main', rows: [row('main'), row('sub-1', { parentKey: 'main' }), row('sub-2', { parentKey: 'main' })] });
+		t.click(t.all('[data-short]')[0]);
+		const seen = async (active: string) => {
+			t.data.active = active;
+			t.onRows.fire();
+			await settle();
+			return [t.all('.wm-row').map(el => el.dataset.row), t.all('.wm-front-cards .ss-row').map(el => el.dataset.key), t.all('.wm-lines .front').map(el => `${el.dataset.row} ${el.dataset.card}`).sort()];
+		};
+		const first = await seen('main');
+		assert.deepStrictEqual(first, [['root', 'root/*others:other', 'work', 'one', 'two'], ['main', 'sub-1', 'sub-2'], ['one sub-1', 'two sub-2', 'work main']]);
+		// What was opened stays open too
+		t.click(t.mapRow('root/*others:other'));
+		const opened = await seen('main');
+		for (const active of ['sub-2', 'sub-1', 'main']) {
+			assert.deepStrictEqual(await seen(active), opened, active);
+			assert.strictEqual(t.card(active).querySelector('.wm-tag')!.textContent, shownSessionGoals(1));
+		}
+	});
+
 	test('a sub session that worked on no goal yet is under its parent on the tree, not below it', () => {
 		const t = setup({ rows: [row('chat-1'), row('new'), row('sub', { parentKey: 'chat-1' }), row('sub-new', { parentKey: 'new' })] });
 		t.click(t.all('[data-level="all"]')[0]);

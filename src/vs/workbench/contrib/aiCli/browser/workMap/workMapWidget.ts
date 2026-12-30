@@ -16,7 +16,7 @@ import { IWorkspaceContextService, WorkbenchState } from '../../../../../platfor
 import { WORK_MAP_APPROACH_STATUSES, WORK_MAP_ROOT, WORK_MAP_UNSORTED, WorkMapStatus } from '../../../../../platform/aiCli/common/workMap.js';
 import { AiCliSetting } from '../../common/aiCliConfiguration.js';
 import { IPageSessionRow } from '../../common/sessionRows.js';
-import { cardOfConversation, closedConversation, closedOffTheMap, closedSessionRows, currentWork, FINISHED_GOALS, foldedByLevel, FRONT_SECTION, isPastApproach, isRecentlyClosed, linkLanes, openSessionRows, sessionRowKey, IWorkMapApproachRow, IWorkMapCurrent, IWorkMapFolding, IWorkMapGoalRow, IWorkMapNode, visitGoals, wayOf, WORK_MAP_DAYS, WorkMapColumns, WorkMapDays, WorkMapLevel, WorkMapRow, workMapRows, WorkMapSessions, workMapTree } from '../../common/workMapModel.js';
+import { cardOfConversation, closedConversation, closedOffTheMap, closedSessionRows, currentWork, familyOf, FINISHED_GOALS, foldedByLevel, FRONT_SECTION, isPastApproach, isRecentlyClosed, linkLanes, openSessionRows, sessionRowKey, IWorkMapApproachRow, IWorkMapCurrent, IWorkMapFolding, IWorkMapGoalRow, IWorkMapNode, visitGoals, wayOf, WORK_MAP_DAYS, WorkMapColumns, WorkMapDays, WorkMapLevel, WorkMapRow, workMapRows, WorkMapSessions, workMapTree } from '../../common/workMapModel.js';
 import { IAiCliWorkMapService, IWorkMapState } from '../../common/workMapService.js';
 import { NEW_CLAUDE_UI_COMMAND_ID } from '../agentArea/agentTerminals.js';
 import { SessionCards, sessionRowName } from '../agentArea/sessionCards.js';
@@ -55,6 +55,8 @@ const LINK_BELOW_CARDS = 9;
 const LINK_DOT_RADIUS = 3;
 /** Before the card of the chat in front, where the lines of its goals come together in the short tree */
 const FRONT_JOINT = 13;
+/** Between the lines to different cards there */
+const FRONT_LANE_GAP = 5;
 
 /** The arrowhead at the card of the session that works on a goal */
 const LIVE_ARROW = 11;
@@ -230,6 +232,8 @@ export class WorkMapWidget extends Disposable {
 	/** Goals the user opened in it, until another chat comes to front */
 	private shortOpened = new Set<string>();
 	private shortFor: string | undefined;
+	/** `shortFor`, the session that started it and the sub sessions of that one */
+	private shortFamily: readonly string[] = [];
 	/** The goals named on a card, by its key; the others: open on the card of the chat in front */
 	private readonly cardGoals = new Map<string, 'closed' | 'open' | 'all'>();
 	/** The goal gone to from a card, marked until the next click */
@@ -254,6 +258,8 @@ export class WorkMapWidget extends Disposable {
 	private readonly front = dom.$('.wm-front', { role: 'none' }, this.frontRows, this.frontCards);
 	/** Where that card was in the tree when the lines were drawn: it stays in sight while its goals scroll by */
 	private frontCardAt: number | undefined;
+	/** Where the lines to each card there run up or down */
+	private frontJoints = new Map<string, number>();
 	/** The lines between rows and cards, by what they join; one element can join several */
 	private drawnLines: { readonly element: SVGElement; readonly row: string; readonly cards: readonly string[] }[] = [];
 	/** The lines from the goals being worked on to the card of their session. Kept over redraws, over the other lines. */
@@ -455,7 +461,7 @@ export class WorkMapWidget extends Disposable {
 
 	private folding(sessions: WorkMapSessions): IWorkMapFolding {
 		return {
-			only: this.short ? { goals: new Set(this.shortFor !== undefined ? sessions.goalsOf(this.shortFor) : []), opened: this.shortOpened, front: this.shortFor } : undefined,
+			only: this.short ? { goals: new Set(this.shortFamily.flatMap(card => sessions.goalsOf(card))), opened: this.shortOpened, front: this.shortFor } : undefined,
 			level: this.level, days: this.days, folded: new Map([...this.foldedAtFirst, ...this.folded]),
 			unfolded: new Set([...this.folded].flatMap(([goal, folded]) => folded ? [] : [goal])), approaches: this.approaches,
 			finished: this.finished, dropped: this.dropped, sessions: this.moreSessions, expanded: this.expanded, current: this.now,
@@ -638,10 +644,13 @@ export class WorkMapWidget extends Disposable {
 			// A file in front for a while does not change the short tree
 			const front = this.sessionsService.activeKey ?? this.lastActive;
 			const shortFor = open.find(row => front !== undefined && (row.key === front || row.tabId === front))?.key;
-			if (shortFor !== this.shortFor) {
-				this.shortFor = shortFor;
+			const parents = new Map(open.flatMap(row => row.parentKey && openKeys.has(row.parentKey) ? [[row.key, row.parentKey]] : []));
+			const family = shortFor === undefined ? [] : familyOf(shortFor, parents);
+			if (family[0] !== this.shortFamily[0]) {
 				this.shortOpened.clear();
 			}
+			this.shortFor = shortFor;
+			this.shortFamily = family;
 			this.now = currentWork(state, this.node, sessions, shortFor);
 			this.running = this.now?.kind === 'front' && this.cardRows.get(this.now.card)?.state === 'working';
 			visitGoals(this.node, node => {
@@ -650,8 +659,7 @@ export class WorkMapWidget extends Disposable {
 				}
 			});
 			if (showTree) {
-				this.rows = workMapRows(this.node, this.folding(sessions), sessions, card => openKeys.has(card), Date.now(),
-					new Map(open.flatMap(row => row.parentKey && openKeys.has(row.parentKey) ? [[row.key, row.parentKey]] : [])));
+				this.rows = workMapRows(this.node, this.folding(sessions), sessions, card => openKeys.has(card), Date.now(), parents);
 			}
 		}
 
@@ -816,7 +824,7 @@ export class WorkMapWidget extends Disposable {
 		const row = this.cardRows.get(key)!;
 		const goals = this.goalsOnCard(key, where);
 		// Its goals are beside it
-		const count = where === FRONT_SECTION && this.isShown(key) ? this.rows.filter(other => other.type === 'goal' && other.sharedWith === FRONT_SECTION).length : 0;
+		const count = where === FRONT_SECTION && this.isShown(key) ? this.rows.filter(other => other.type === 'goal' && other.sharedWith === FRONT_SECTION && other.sessions.includes(key)).length : 0;
 		const waits = row.waitsFor?.map(other => this.cardRows.get(other)?.label);
 		const drawn = JSON.stringify([row, child, waits, this.canOpen(key), this.isShown(key), goals, count, this.configurationService.getValue(AiCliSetting.AgentModeStyle)]);
 		let card = this.drawnCards.get(id);
@@ -1292,7 +1300,7 @@ export class WorkMapWidget extends Disposable {
 			}
 			const at = this.cardOfNow(row);
 			if (at) {
-				beside.set(at.card, [...beside.get(at.card) ?? [], { row: row.key, x: lineX, y, joint: at.first.getBoundingClientRect().left - base.left - FRONT_JOINT }]);
+				beside.set(at.card, [...beside.get(at.card) ?? [], { row: row.key, x: lineX, y, joint: row.sharedWith === FRONT_SECTION && this.frontJoints.get(this.now!.card) || at.first.getBoundingClientRect().left - base.left - FRONT_JOINT }]);
 				continue;
 			}
 			// Along the line that is there for when it is pointed at
@@ -1389,29 +1397,48 @@ export class WorkMapWidget extends Disposable {
 		return card ? Math.round(card.getBoundingClientRect().top - this.tree.getBoundingClientRect().top) : undefined;
 	}
 
-	/** In the short tree, from each goal of the chat in front to its card: they come together before it */
+	/** In the short tree, from each goal of the chat in front and its family to the card of the session that worked on it most: they come together before it */
 	private frontLines(middle: Map<string, { y: number; lineX: number | undefined }>, base: DOMRect): SVGElement[] {
 		this.frontCardAt = this.frontCardTop();
-		const card = this.frontCards.isConnected ? this.frontCards.firstElementChild as HTMLElement | null : null;
-		const goals = this.rows.flatMap(row => {
-			const at = hasCards(row) && row.sharedWith === FRONT_SECTION ? middle.get(row.key) : undefined;
-			return at?.lineX !== undefined ? [{ row: row.key, x: at.lineX, y: at.y }] : [];
-		});
-		if (!card || !goals.length) {
+		this.frontJoints.clear();
+		const cards = new Map(this.frontCards.isConnected ? ([...this.frontCards.children] as HTMLElement[]).map(card => [card.dataset.key!, card]) : []);
+		const [first] = cards.values();
+		if (!first) {
 			return [];
 		}
-		const rect = card.getBoundingClientRect();
-		const top = rect.top - base.top, x = rect.left - base.left, joint = x - FRONT_JOINT;
-		const beside = goals.length === 1 && goals[0].y > top + LINK_BEND && goals[0].y < top + rect.height - LINK_BEND;
-		const y = beside ? goals[0].y : top + Math.min(rect.height / 2, OPEN_CARD_HEIGHT / 2);
-		return goals.map(goal => {
-			const bend = Math.min(LINK_BEND, Math.abs(y - goal.y) / 2), down = goal.y < y ? bend : -bend;
-			const path = svg('path', {
-				class: 'connector front', 'data-row': goal.row,
-				d: `M${goal.x} ${goal.y}` + (bend < 1 ? `H${joint}` : `H${joint - bend}Q${joint} ${goal.y} ${joint} ${goal.y + down}V${y - down}Q${joint} ${y} ${joint + bend} ${y}`) + `H${x}`,
+		const goals = this.rows.flatMap(row => {
+			const at = hasCards(row) && row.sharedWith === FRONT_SECTION ? middle.get(row.key) : undefined;
+			return at?.lineX !== undefined && hasCards(row) ? [{ row: row.key, x: at.lineX, y: at.y, card: row.sessions.find(key => cards.has(key)) ?? first.dataset.key!, now: this.isNow(row) }] : [];
+		});
+		const ends = [...cards].flatMap(([key, card]) => {
+			const own = goals.filter(goal => goal.card === key);
+			// Those of the work in front go to its card, also where another session did more
+			const live = key === this.now?.card ? goals.filter(goal => goal.now) : [];
+			if (!own.length && !live.length) {
+				return [];
+			}
+			const rect = card.getBoundingClientRect(), top = rect.top - base.top;
+			const beside = goals.length === 1 && goals[0].y > top + LINK_BEND && goals[0].y < top + rect.height - LINK_BEND;
+			return [{ key, own, x: rect.left - base.left, y: beside ? goals[0].y : top + Math.min(rect.height / 2, OPEN_CARD_HEIGHT / 2), from: [...own, ...live].map(goal => goal.y) }];
+		});
+		// A lane for each card, all left of the first one: sub sessions' cards are further in, behind it
+		const lanes = linkLanes(ends.map(end => [...end.from, end.y]));
+		const gap = Math.min(FRONT_LANE_GAP, 2 * (FRONT_JOINT - FRONT_LANE_GAP) / Math.max(1, ends.length - 1));
+		const left = first.getBoundingClientRect().left - base.left - FRONT_JOINT;
+		return ends.flatMap(({ key, own, x, y }, i) => {
+			const joint = left - (lanes[i] - (ends.length - 1) / 2) * gap;
+			this.frontJoints.set(key, joint);
+			return own.map(goal => {
+				const bend = Math.min(LINK_BEND, Math.abs(y - goal.y) / 2), down = goal.y < y ? bend : -bend;
+				const path = svg('path', {
+					class: 'connector front', 'data-row': goal.row, 'data-card': key,
+					d: `M${goal.x} ${goal.y}` + (bend < 1 ? `H${joint}` : `H${joint - bend}Q${joint} ${goal.y} ${joint} ${goal.y + down}V${y - down}Q${joint} ${y} ${joint + bend} ${y}`) + `H${x}`,
+				});
+				// A sub session without a goal belongs to its parent's
+				const without = key === first.dataset.key ? [...cards.keys()].filter(other => !goals.some(({ card }) => card === other)) : [];
+				this.drawnLines.push({ element: path, row: goal.row, cards: [...new Set([key, ...without])] });
+				return path;
 			});
-			this.drawnLines.push({ element: path, row: goal.row, cards: [...this.frontCards.children].map(other => (other as HTMLElement).dataset.key!) });
-			return path;
 		});
 	}
 
