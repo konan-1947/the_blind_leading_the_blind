@@ -20,6 +20,9 @@
  * - other base services
  */
 
+import { promises as fs } from 'fs';
+import { raceTimeout } from '../../../../../../base/common/async.js';
+import * as path from '../../../../../../base/common/path.js';
 import { createDecorator } from '../../../../../instantiation/common/instantiation.js';
 import { ILogService } from '../logService.js';
 import { IConfigurationService } from '../configurationService.js';
@@ -35,8 +38,9 @@ import { HandlerContext } from './handlers/types.js';
 import { IWebViewService } from '../webViewService.js';
 import { readConfigValues } from './configValues.js';
 import { memoryFiles, settingsFiles } from './claudeFiles.js';
-import { claudeConfigDir, showSessionInCliResume } from './resumeVisibility.js';
-import { withoutToolImages } from './transcriptReader.js';
+import { claudeConfigDir, projectHistoryDir, showSessionInCliResume } from './resumeVisibility.js';
+import { ChannelActivity, CLAUDE_IDLE_DEFAULT_MINUTES, CLAUDE_IDLE_SETTING } from './channelActivity.js';
+import { transcriptMentions, withoutToolImages } from './transcriptReader.js';
 import { findTranscript } from '../../claudeSessionTitle.js';
 import { cacheKeepaliveWindowMs, computeColdResumeQuota } from '../../coldResumePricing.js';
 
@@ -190,7 +194,43 @@ export interface Channel {
 	cwd: string;
 	/** Last system/init of the channel (version, model, cwd... for `/status`) */
 	init?: SDKSystemMessage;
+	/** What to start it again with, kept up to date */
+	readonly launch: ChannelLaunch;
+	readonly activity: ChannelActivity;
+	/** Its process was closed because it was idle: what still comes from it is dropped */
+	parked?: boolean;
 }
+
+interface ChannelLaunch {
+	/** The conversation: what the chat resumed, then what its last turn ran in */
+	resume: string | null;
+	readonly cwd: string;
+	model: string | null;
+	permissionMode: string | undefined;
+	thinkingLevel: string | null;
+	effortLevel: string | null;
+	readonly additionalDirectories: string[];
+	/** Of the first start only: once a turn ended, `resume` says it all */
+	resumeSessionAt?: string;
+	forkSession: boolean;
+	/** The conversation `/clear` ended: not one to go back to */
+	cleared?: string;
+}
+
+/** A chat whose idle process was closed; it starts again when the chat needs it */
+interface ParkedChannel {
+	readonly channel: Channel;
+	/** The old process is gone (it may still be writing its transcript) */
+	readonly closed: Promise<unknown>;
+	waking?: Promise<void>;
+}
+
+/** Requests the chat's process answers: they start it again */
+const PROCESS_REQUESTS = new Set([
+	'get_mcp_servers', 'mcp_server_action', 'get_output_styles', 'get_status', 'get_config_options', 'get_context_usage', 'get_applied_effort',
+	'set_effort_level', 'rewind_files', 'stop_task', 'background_tasks', 'side_question', 'cancel_queued_prompt'
+]);
+const IDLE_CHECK_MS = 60_000;
 
 /**
  * Request handler
@@ -314,6 +354,8 @@ export class ClaudeAgentService implements IClaudeAgentService {
 
 	// Session management
 	private channels = new Map<string, Channel>();
+	private readonly parked = new Map<string, ParkedChannel>();
+	private idleTimer: ReturnType<typeof setInterval> | undefined;
 
 	// Stream of messages received from the client
 	private fromClientStream = new AsyncStream<WebViewToExtensionMessage>();
@@ -426,6 +468,7 @@ export class ClaudeAgentService implements IClaudeAgentService {
 
 					case 'interrupt_claude':
 						try {
+							// (a parked chat has nothing to interrupt)
 							await this.interruptClaude(message.channelId);
 						} catch (error) {
 							this.logService.error(`[ClaudeAgentService] interrupt_claude failed for ${message.channelId}: ${error}`);
@@ -433,11 +476,17 @@ export class ClaudeAgentService implements IClaudeAgentService {
 						break;
 
 					case 'io_message':
-						this.transportMessage(
-							message.channelId,
-							message.message,
-							message.done
-						);
+						// One chat's trouble must not end this loop, which serves all of them
+						try {
+							await this.wake(message.channelId);
+							this.transportMessage(
+								message.channelId,
+								message.message,
+								message.done
+							);
+						} catch (error) {
+							this.logService.error(`[ClaudeAgentService] io_message failed for ${message.channelId}: ${error}`);
+						}
 						break;
 
 					case 'request':
@@ -481,6 +530,9 @@ export class ClaudeAgentService implements IClaudeAgentService {
 			this.thinkingLevel = thinkingLevel;
 		}
 
+		const launch: ChannelLaunch = {
+			resume, cwd, model, permissionMode, thinkingLevel: this.thinkingLevel, effortLevel, additionalDirectories, resumeSessionAt, forkSession
+		};
 		const thinking = this.getThinkingConfig(this.thinkingLevel);
 		const effort = toEffort(effortLevel);
 
@@ -508,9 +560,9 @@ export class ClaudeAgentService implements IClaudeAgentService {
 		// message. A tab reopened before that has nothing to resume, and `--resume` would fail.
 		if (resume && !await findTranscript(claudeConfigDir(), resume)) {
 			this.logService.warn(`[ClaudeAgentService] ${resume} has no transcript: starting a new conversation`);
-			resume = null;
-			resumeSessionAt = undefined;
-			forkSession = false;
+			resume = launch.resume = null;
+			resumeSessionAt = launch.resumeSessionAt = undefined;
+			forkSession = launch.forkSession = false;
 		}
 
 		try {
@@ -579,9 +631,12 @@ export class ClaudeAgentService implements IClaudeAgentService {
 			const channel: Channel = {
 				in: inputStream,
 				query: query,
-				cwd
+				cwd,
+				launch,
+				activity: new ChannelActivity()
 			};
 			this.channels.set(channelId, channel);
+			this.watchIdle();
 			this.logService.info(`  Channel registered, ${this.channels.size} active session(s)`);
 
 			// 4. Start the listener task: forward SDK output to the client
@@ -595,9 +650,11 @@ export class ClaudeAgentService implements IClaudeAgentService {
 					for await (const message of query) {
 						messageCount++;
 						this.logService.info(`  <- Received message #${messageCount}: ${message.type}`);
-						if (message.type === 'system' && message.subtype === 'init') {
-							channel.init = message;
+						if (channel.parked) {
+							continue;
 						}
+						channel.activity.received(message);
+						noteConversation(channel, message);
 
 						this.transport!.send({
 							type: 'io_message',
@@ -615,10 +672,18 @@ export class ClaudeAgentService implements IClaudeAgentService {
 						}
 					}
 
+					if (channel.parked) {
+						return;
+					}
+
 					// Finished normally
 					this.logService.info(`  Query output complete, ${messageCount} message(s) total`);
 					this.closeChannel(channelId, true);
 				} catch (error) {
+					if (channel.parked) {
+						return;
+					}
+
 					// Error
 					this.logService.error(`  Query output error: ${error}`);
 					if (error instanceof Error) {
@@ -692,8 +757,108 @@ export class ClaudeAgentService implements IClaudeAgentService {
 			}
 			this.channels.delete(channelId);
 		}
+		this.parked.delete(channelId);
 
 		this.logService.info(`  Channel closed, ${this.channels.size} active session(s) remaining`);
+	}
+
+	// ---- idle chats
+
+	/** Checks once a minute, while there are chats, which of them can do without their process */
+	private watchIdle(): void {
+		this.idleTimer ??= setInterval(() => {
+			if (!this.channels.size) {
+				clearInterval(this.idleTimer);
+				this.idleTimer = undefined;
+				return;
+			}
+			void this.parkIdleChannels();
+		}, IDLE_CHECK_MS);
+	}
+
+	/** Closes the processes of the chats idle for as long as the setting says; the chats stay as they are */
+	async parkIdleChannels(): Promise<void> {
+		const minutes = this.host.getSetting<number>(CLAUDE_IDLE_SETTING) ?? CLAUDE_IDLE_DEFAULT_MINUTES;
+		if (!(minutes > 0)) {
+			return;
+		}
+		// (while the CLI keeps the prompt cache warm, closing it would make the next message cost more)
+		const idleMs = Math.max(minutes * 60_000, await cacheKeepaliveWindowMs() ?? 0);
+		for (const [channelId, channel] of [...this.channels]) {
+			if (channel.activity.idleFor(idleMs)) {
+				try {
+					await this.park(channelId, channel, idleMs);
+				} catch (error) {
+					this.logService.warn(`[ClaudeAgentService] ${channelId} not closed when idle: ${error}`);
+				}
+			}
+		}
+	}
+
+	private async park(channelId: string, channel: Channel, idleMs: number): Promise<void> {
+		const { launch } = channel;
+		if (launch.resume) {
+			// The CLI finds a conversation only from the folder it is stored under, and starts in
+			// that folder: a chat now somewhere else (a git worktree, `cd`) would not come back as it was
+			const cwd = await fs.realpath(launch.cwd);
+			const transcript = path.join(projectHistoryDir(cwd), `${launch.resume}.jsonl`);
+			if (await findTranscript(claudeConfigDir(), launch.resume) !== transcript || (channel.init && channel.init.cwd !== cwd)) {
+				return;
+			}
+			// Set up in an earlier run of the conversation, they came back with it
+			if (await transcriptMentions(transcript, ['"name":"CronCreate"', '"name":"ScheduleWakeup"'])) {
+				channel.activity.keep();
+				return;
+			}
+		}
+		// The reads above took a moment
+		if (this.channels.get(channelId) !== channel || !channel.activity.idleFor(idleMs)) {
+			return;
+		}
+
+		this.logService.info(`[ClaudeAgentService] ${channelId} is idle: closing its claude process until it is needed`);
+		channel.parked = true;
+		this.channels.delete(channelId);
+		channel.in.done();
+		const closed = Promise.resolve(channel.query.return?.()).catch(error => this.logService.warn(`Error cleaning up channel: ${error}`));
+		this.parked.set(channelId, { channel, closed });
+	}
+
+	/** Starts the process of a chat again when it was closed for being idle */
+	private async wake(channelId: string): Promise<void> {
+		const parked = this.parked.get(channelId);
+		if (parked) {
+			await (parked.waking ??= this.relaunch(channelId, parked));
+		}
+	}
+
+	private async relaunch(channelId: string, parked: ParkedChannel): Promise<void> {
+		// Its last lines are in the transcript once it is gone
+		await raceTimeout(parked.closed, 8000);
+		if (this.parked.get(channelId) !== parked) {
+			throw new Error('The chat was closed');
+		}
+		const { launch, init } = parked.channel;
+		const thinkingLevel = this.thinkingLevel;
+		try {
+			await this.launchClaude(
+				// The default model may be another one by now
+				channelId, launch.resume, launch.cwd, launch.model ?? init?.model ?? null, launch.permissionMode, launch.thinkingLevel,
+				launch.effortLevel, launch.additionalDirectories, launch.resumeSessionAt, launch.forkSession
+			);
+		} finally {
+			// The level of this chat, not the one new chats get
+			this.thinkingLevel = thinkingLevel;
+		}
+		const channel = this.channels.get(channelId);
+		if (channel) {
+			channel.init ??= init;
+		}
+		if (!this.parked.delete(channelId)) {
+			// Its tab was closed meanwhile
+			this.closeChannel(channelId, false);
+			throw new Error('The chat was closed');
+		}
 	}
 
 	/**
@@ -778,6 +943,7 @@ export class ClaudeAgentService implements IClaudeAgentService {
 
 		// Push the user message onto the input stream
 		if (message.type === 'user') {
+			channel.activity.prompted(message);
 			channel.in.enqueue(message as SDKUserMessage);
 		}
 
@@ -830,6 +996,20 @@ export class ClaudeAgentService implements IClaudeAgentService {
 		}
 
 		this.logService.info(`[ClaudeAgentService] Handling request: ${request.type}`);
+
+		// (what changes a setting of a chat without its process is kept for the next start,
+		// unless it is starting right now)
+		if (channelId && (PROCESS_REQUESTS.has(request.type) || this.parked.get(channelId)?.waking)) {
+			await this.wake(channelId);
+		}
+		const answer = () => this.answerRequest(message, signal);
+		const channel = channelId ? this.channels.get(channelId) : undefined;
+		return channel ? channel.activity.during(answer) : answer();
+	}
+
+	private async answerRequest(message: RequestMessage, signal: AbortSignal): Promise<unknown> {
+		const request = message.request;
+		const channelId = message.channelId;
 
 		// Routing table: maps request types to handlers
 		switch (request.type) {
@@ -1184,18 +1364,23 @@ export class ClaudeAgentService implements IClaudeAgentService {
 			context
 		};
 
-		const response = await this.sendRequest<ToolPermissionRequest, ToolPermissionResponse>(
-			channelId,
-			request
-		);
-
-		return response.result;
+		const ask = () => this.sendRequest<ToolPermissionRequest, ToolPermissionResponse>(channelId, request);
+		const activity = this.channels.get(channelId)?.activity;
+		const { result } = await (activity ? activity.during(ask) : ask());
+		if (result.behavior === 'allow' && result.updatedPermissions?.some(update => update.destination === 'session' && update.type !== 'setMode')) {
+			// "Allow for this session" is only in the process
+			activity?.keep();
+		}
+		return result;
 	}
 
 	/**
 	 * Shut down the service
 	 */
 	async shutdown(): Promise<void> {
+		clearInterval(this.idleTimer);
+		this.idleTimer = undefined;
+		this.parked.clear();
 		await this.closeAllChannels();
 		this.fromClientStream.done();
 	}
@@ -1230,6 +1415,10 @@ export class ClaudeAgentService implements IClaudeAgentService {
 		return level === 'off' ? { type: 'disabled' } : { type: 'adaptive', display: 'summarized' };
 	}
 
+	private launchOf(channelId: string): ChannelLaunch | undefined {
+		return (this.channels.get(channelId) ?? this.parked.get(channelId)?.channel)?.launch;
+	}
+
 	/**
 	 * Set the thinking level
 	 */
@@ -1238,6 +1427,10 @@ export class ClaudeAgentService implements IClaudeAgentService {
 
 		// Update running channels. setMaxThinkingTokens is the only live control:
 		// 0 disables thinking, null clears the limit (back to the CLI default).
+		const launch = this.launchOf(channelId);
+		if (launch) {
+			launch.thinkingLevel = level;
+		}
 		const channel = this.channels.get(channelId);
 		if (channel?.query) {
 			// A session started with thinking off has no display mode yet, so turning
@@ -1262,6 +1455,7 @@ export class ClaudeAgentService implements IClaudeAgentService {
 			return;
 		}
 		const effort = toEffort(level) ?? null;
+		channel.launch.effortLevel = level;
 		await channel.query.applyFlagSettings({ effortLevel: effort });
 		this.logService.info(`[setEffortLevel] Set channel ${channelId} to effort: ${effort ?? 'model default'}`);
 
@@ -1280,6 +1474,11 @@ export class ClaudeAgentService implements IClaudeAgentService {
 	 * Set the permission mode
 	 */
 	async setPermissionMode(channelId: string, mode: PermissionMode): Promise<void> {
+		const parked = this.parked.get(channelId);
+		if (parked) {
+			parked.channel.launch.permissionMode = mode;
+			return;
+		}
 		const channel = this.channels.get(channelId);
 		if (!channel) {
 			this.logService.warn(`[setPermissionMode] Channel ${channelId} not found`);
@@ -1287,6 +1486,7 @@ export class ClaudeAgentService implements IClaudeAgentService {
 		}
 
 		await channel.query.setPermissionMode(mode);
+		channel.launch.permissionMode = mode;
 		this.logService.info(`[setPermissionMode] Set channel ${channelId} to mode: ${mode}`);
 	}
 
@@ -1638,6 +1838,11 @@ export class ClaudeAgentService implements IClaudeAgentService {
 	 * Set the model
 	 */
 	async setModel(channelId: string, model: string): Promise<void> {
+		const parked = this.parked.get(channelId);
+		if (parked) {
+			parked.channel.launch.model = model;
+			return;
+		}
 		const channel = this.channels.get(channelId);
 		if (!channel) {
 			this.logService.warn(`[setModel] Channel ${channelId} not found`);
@@ -1646,8 +1851,34 @@ export class ClaudeAgentService implements IClaudeAgentService {
 
 		// Apply the model to the channel
 		await channel.query.setModel(model);
+		channel.launch.model = model;
 
 		this.logService.info(`[setModel] Set channel ${channelId} to model: ${model}`);
+	}
+}
+
+/** Keeps what a channel is started again with: the conversation its last turn ran in, the mode the CLI is in */
+function noteConversation(channel: Channel, message: SDKMessage): void {
+	const { launch } = channel;
+	if (message.type === 'system') {
+		if (message.subtype === 'init') {
+			channel.init = message;
+		}
+		const mode = (message as { permissionMode?: unknown }).permissionMode;
+		if (typeof mode === 'string' && mode) {
+			launch.permissionMode = mode;
+		}
+	} else if ((message as { type: string }).type === 'conversation_reset') {
+		// `/clear`: a new conversation, its id comes with the next turn
+		launch.cleared = launch.resume ?? undefined;
+		launch.resume = null;
+		launch.resumeSessionAt = undefined;
+		launch.forkSession = false;
+	} else if (message.type === 'result' && message.session_id && message.session_id !== launch.cleared) {
+		// Not before: hooks name an id at start-up that has no transcript yet
+		launch.resume = message.session_id;
+		launch.resumeSessionAt = undefined;
+		launch.forkSession = false;
 	}
 }
 

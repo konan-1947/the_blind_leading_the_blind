@@ -25,6 +25,7 @@ export const enum AiCliSetting {
 	RevealInExplorer = 'aiCli.revealInExplorer',
 	ClaudeCliPath = 'aiCli.claude.cliPath',
 	ClaudeAllowBypassPermissions = 'aiCli.claude.allowBypassPermissions',
+	ClaudeCloseIdleAfterMinutes = 'aiCli.claude.closeIdleAfterMinutes',
 	WorkMapEnabled = 'aiCli.workMap.enabled',
 	WorkMapBlink = 'aiCli.workMap.blink',
 	SessionsRecap = 'aiCli.sessions.recap',
@@ -136,6 +137,13 @@ export function registerAiCliConfiguration(): void {
 				default: false,
 				scope: ConfigurationScope.MACHINE,
 				markdownDescription: localize('aiCli.claude.allowBypassPermissions', "Offer **Bypass permissions** in the mode picker of Claude chats (Claude runs every tool without asking). Only use it in isolated environments. Takes effect for conversations started after the change."),
+			},
+			[AiCliSetting.ClaudeCloseIdleAfterMinutes]: {
+				type: 'number',
+				default: 30,
+				minimum: 0,
+				scope: ConfigurationScope.MACHINE,
+				description: localize('aiCli.claude.closeIdleAfterMinutes', "Close the `claude` process of a chat after this many minutes without activity, to free its memory. The chat stays open and the process starts again with your next message, which then takes a few seconds longer to begin. A chat that is working, waiting for your answer, or has background tasks or scheduled wakeups keeps its process. 0 never closes it."),
 			},
 			[AiCliSetting.WorkMapEnabled]: {
 				type: 'boolean',

@@ -63,6 +63,30 @@ export async function readTranscript(file: string, onEntry: (entry: any) => bool
 	}
 }
 
+/** Whether the raw text of `file` has one of `needles` (short, ASCII) */
+export async function transcriptMentions(file: string, needles: readonly string[]): Promise<boolean> {
+	const wanted = needles.map(needle => Buffer.from(needle));
+	const overlap = Math.max(...wanted.map(needle => needle.length)) - 1;
+	const handle = await fs.promises.open(file, 'r');
+	try {
+		const chunk = Buffer.allocUnsafe(CHUNK_BYTES);
+		for (let kept = 0; ;) {
+			const { bytesRead } = await handle.read(chunk, kept, CHUNK_BYTES - kept, null);
+			if (!bytesRead) {
+				return false;
+			}
+			const view = chunk.subarray(0, kept + bytesRead);
+			if (wanted.some(needle => view.includes(needle))) {
+				return true;
+			}
+			kept = Math.min(overlap, view.length);
+			chunk.copyWithin(0, view.length - kept, view.length);
+		}
+	} finally {
+		await handle.close();
+	}
+}
+
 /** `value` without the data of the images and documents in it; the same object when it has none */
 function withoutBlobs(value: unknown, depth = 0): unknown {
 	if (!value || typeof value !== 'object' || depth > 8) {
