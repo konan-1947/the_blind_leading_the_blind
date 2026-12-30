@@ -36,8 +36,12 @@ export interface IWebviewManagerService {
 
 	setIgnoreMenuShortcuts(id: WebviewWebContentsId | WebviewWindowId, enabled: boolean): Promise<void>;
 
-	/** Requests for unavailable hosts or frames are ignored. */
-	findInFrame(id: WebviewWebContentsId | WebviewWindowId, frameName: string, text: string, options: FindInFrameOptions): Promise<void>;
+	/**
+	 * Requests for unavailable hosts or frames are ignored.
+	 *
+	 * @returns `false` when this build of Electron cannot search a single frame: stock Electron has no `findInFrame`.
+	 */
+	findInFrame(id: WebviewWebContentsId | WebviewWindowId, frameName: string, text: string, options: FindInFrameOptions): Promise<boolean>;
 
 	/** Requests for unavailable hosts or frames are ignored. */
 	stopFindInFrame(id: WebviewWebContentsId | WebviewWindowId, frameName: string, options: { keepSelection?: boolean }): Promise<void>;

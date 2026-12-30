@@ -702,3 +702,8 @@ body {
   color: inherit;
 }
 
+/* The current match of the find box (Ctrl+F): the webview shell sets the highlight, see webview/browser/pre/index.html */
+::highlight(current-find-highlight) {
+  background-color: var(--vscode-editor-findMatchBackground);
+  text-decoration: underline 2px;
+}
