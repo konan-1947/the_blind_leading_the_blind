@@ -36,7 +36,8 @@
 /*
  * Reposition the notification center to sit within the Modern UI outer gutter:
  * an 8px horizontal inset, and a bottom inset that clears the 28px status bar
- * plus the same 8px gutter (36px total). `!important` is required to win over the base
+ * plus the same 8px gutter (36px total), or just the 8px gutter when the status bar is
+ * hidden (`.nostatusbar`). `!important` is required to win over the base
  * positioning rules (which vary with the status bar) and, for `top-right`, over
  * the inline `top` offset the notification controller applies in JS.
  *
@@ -51,7 +52,7 @@
 }
 
 .modern-ui-notifications-dialogs.monaco-workbench.nostatusbar > .notifications-center:not(.top-right) {
-	bottom: var(--modern-ui-notifications-block-end-inset, var(--vscode-spacing-size320));
+	bottom: var(--modern-ui-notifications-block-end-inset, var(--vscode-spacing-size80));
 }
 
 .modern-ui-notifications-dialogs.monaco-workbench > .notifications-center.bottom-left {
@@ -80,7 +81,7 @@
 }
 
 .modern-ui-notifications-dialogs.monaco-workbench.nostatusbar > .notifications-toasts:not(.top-right) {
-	bottom: calc(var(--modern-ui-notifications-block-end-inset, var(--vscode-spacing-size320)) - var(--vscode-spacing-size40));
+	bottom: calc(var(--modern-ui-notifications-block-end-inset, var(--vscode-spacing-size80)) - var(--vscode-spacing-size40));
 }
 
 .modern-ui-notifications-dialogs.monaco-workbench > .notifications-toasts.bottom-left {

@@ -537,6 +537,16 @@ suite('ModernUIContribution', () => {
 			dialogPadding: '4px',
 			dialogMinWidth: '440px',
 		});
+
+		// Without a status bar only the gutter remains below notifications
+		root.classList.add('nostatusbar');
+		assert.deepStrictEqual({
+			center: notificationsCenterStyle.bottom,
+			toasts: notificationsToastsStyle.bottom,
+		}, {
+			center: '8px',
+			toasts: '4px',
+		});
 	});
 
 	test('uses part-specific pane colors and only draws panel header separators in vertical layouts', () => {

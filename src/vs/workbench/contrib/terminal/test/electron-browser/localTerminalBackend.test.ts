@@ -5,13 +5,18 @@
 
 import { deepStrictEqual } from 'assert';
 import { DeferredPromise } from '../../../../../base/common/async.js';
-import { Event } from '../../../../../base/common/event.js';
+import { Emitter, Event } from '../../../../../base/common/event.js';
 import { upcastPartial } from '../../../../../base/test/common/mock.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
+import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
+import { TestConfigurationService } from '../../../../../platform/configuration/test/common/testConfigurationService.js';
 import { TestInstantiationService } from '../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
 import { NullLogService } from '../../../../../platform/log/common/log.js';
+import { INotificationService, NoOpNotification } from '../../../../../platform/notification/common/notification.js';
+import { TestNotificationService } from '../../../../../platform/notification/test/common/testNotificationService.js';
 import { ILocalPtyService, ITerminalChildProcess, ITerminalLogService } from '../../../../../platform/terminal/common/terminal.js';
 import { IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
+import { IStatusbarService } from '../../../../services/statusbar/browser/statusbar.js';
 import { TestContextService } from '../../../../test/common/workbenchTestServices.js';
 import { LocalPty } from '../../electron-browser/localPty.js';
 import { LocalTerminalBackend } from '../../electron-browser/localTerminalBackend.js';
@@ -82,4 +87,43 @@ suite('LocalTerminalBackend', () => {
 			attachById: { attachedId: 3, requests: [[3, undefined]] },
 		});
 	});
+
+	for (const statusBarVisible of [true, false]) {
+		test(`unresponsive pty host ${statusBarVisible ? 'does not notify when the status bar shows it' : 'notifies until it recovers when the status bar is hidden'}`, () => {
+			const onPtyHostUnresponsive = store.add(new Emitter<void>());
+			const onPtyHostResponsive = store.add(new Emitter<void>());
+			const events: string[] = [];
+
+			const instantiationService = store.add(new TestInstantiationService());
+			instantiationService.stub(IWorkspaceContextService, new TestContextService());
+			instantiationService.stub(ITerminalLogService, new NullLogService());
+			instantiationService.stub(IConfigurationService, new TestConfigurationService({ workbench: { statusBar: { visible: statusBarVisible } } }));
+			instantiationService.stub(IStatusbarService, upcastPartial<IStatusbarService>({
+				addEntry: () => ({ update: () => { }, dispose: () => { } })
+			}));
+			instantiationService.stub(INotificationService, new class extends TestNotificationService {
+				override prompt(...[, , choices]: Parameters<INotificationService['prompt']>) {
+					events.push('notify');
+					choices[0].run();
+					return new class extends NoOpNotification {
+						override close(): void { events.push('close'); }
+					};
+				}
+			});
+			instantiationService.stub(ILocalPtyService, upcastPartial<ILocalPtyService>({
+				onPtyHostExit: Event.None,
+				onPtyHostStart: Event.None,
+				onPtyHostUnresponsive: onPtyHostUnresponsive.event,
+				onPtyHostResponsive: onPtyHostResponsive.event,
+				onPtyHostRequestResolveVariables: Event.None,
+				restartPtyHost: async () => { events.push('restart'); },
+			}));
+			store.add(instantiationService.createInstance(LocalTerminalBackend));
+
+			onPtyHostUnresponsive.fire();
+			onPtyHostResponsive.fire();
+
+			deepStrictEqual(events, statusBarVisible ? [] : ['notify', 'restart', 'close']);
+		});
+	}
 });
