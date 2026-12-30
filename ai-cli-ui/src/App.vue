@@ -34,6 +34,7 @@
         </Motion>
       </div>
     </main>
+    <TooltipHost />
   </div>
 </template>
 
@@ -44,6 +45,7 @@ import SessionsPage from './pages/SessionsPage.vue';
 import ChatPage from './pages/ChatPage.vue';
 import SettingsPage from './pages/SettingsPage.vue';
 import OmpPage from './omp/OmpPage.vue';
+import TooltipHost from './components/Common/TooltipHost.vue';
 import './styles/claude-theme.css';
 import { useRuntime } from './composables/useRuntime';
 import { RuntimeKey } from './composables/runtimeContext';

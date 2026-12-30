@@ -190,8 +190,9 @@
       </template>
     </div>
     <ImageLightbox
-      :src="preview ? attachmentSrc(preview) : null"
-      :alt="preview?.fileName"
+      v-if="preview"
+      :src="attachmentSrc(preview)"
+      :alt="preview.fileName"
       @close="preview = null"
     />
 

@@ -59,7 +59,7 @@
         </div>
       </div>
     </div>
-    <ImageLightbox :src="preview" @close="preview = null" />
+    <ImageLightbox v-if="preview" :src="preview" @close="preview = null" />
   </div>
 </template>
 

@@ -1,7 +1,7 @@
 <template>
   <div class="text-block">
     <div :class="markdownClasses" v-html="renderedMarkdown" @click="onClick"></div>
-    <ImageLightbox :src="zoomImage?.src" :svg="zoomImage?.svg" :alt="zoomImage?.alt" @close="zoomImage = null" />
+    <ImageLightbox v-if="zoomImage" :src="zoomImage.src" :svg="zoomImage.svg" :alt="zoomImage.alt" @close="zoomImage = null" />
   </div>
 </template>
 
