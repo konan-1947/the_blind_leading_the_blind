@@ -737,11 +737,14 @@ suite('AiCli work map widget', () => {
 			t.widget.layout(width);
 			t.click(t.all('[data-short]')[0]);
 			await settle();
+			// (the hidden window of the tests draws no frames, and so reports no resize: as in laidOut)
+			t.onMap.fire();
+			await settle();
 			const base = t.all('.wm-tree')[0].getBoundingClientRect();
 			const left = t.card('main').getBoundingClientRect().left - base.left;
 			const lanes = (t.all('.wm-lines .front') as unknown as SVGPathElement[]).map(path => {
 				const card = t.card(path.dataset.card!).getBoundingClientRect(), end = path.getPointAtLength(path.getTotalLength());
-				assert.ok(Math.abs(end.x - (card.left - base.left)) < 1 && end.y > card.top - base.top && end.y < card.bottom - base.top, `${width}: ${path.dataset.card} ${path.getAttribute('d')}`);
+				assert.ok(Math.abs(end.x - (card.left - base.left)) < 1 && end.y > card.top - base.top && end.y < card.bottom - base.top, `${width}: ${path.dataset.card} ${path.getAttribute('d')} ends ${end.x},${end.y}, card ${card.left - base.left},${card.top - base.top}-${card.bottom - base.top}`);
 				const vertical = /V/.test(path.getAttribute('d')!) ? Number(/Q([\d.]+) /.exec(path.getAttribute('d')!)![1]) : undefined;
 				assert.ok(vertical === undefined || vertical < left - 2, `${width}: ${vertical} is not left of ${left}`);
 				return vertical;
