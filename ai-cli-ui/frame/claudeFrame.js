@@ -350,6 +350,10 @@
         if (!loaded) { queue.push(payload); return; }
         try { iframe.contentWindow.postMessage(payload, '*'); } catch (_) { /* navigating */ }
       },
+      /** Whether the user can see the editor: the app stops its clocks and animations while not */
+      setVisible: function (visible) {
+        frame.post({ type: 'page-visibility', visible: !!visible });
+      },
       focus: function () {
         if (!loaded) focusOnLoad = true;
         try { iframe.focus(); iframe.contentWindow.focus(); } catch (_) {}

@@ -8,20 +8,17 @@
 
 <script setup lang="ts">
 /** spinner: omp's frame set (style), advanced every 100ms; still under reduced motion */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 import Spans from '../Spans.vue';
 import type { TspNode } from '../doc';
 import { SPINNER_FRAMES } from '../format';
+import { useTicker } from '../../composables/usePageClock';
 
 const props = defineProps<{ node: TspNode }>();
 const frames = computed(() => SPINNER_FRAMES[props.node.p.style] || null);
 const tick = ref(0);
-let timer: ReturnType<typeof setInterval> | undefined;
-onMounted(() => {
-  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-  timer = setInterval(() => { tick.value++; }, 100);
-});
-onBeforeUnmount(() => clearInterval(timer));
+const still = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+useTicker(() => { tick.value++; }, 100, () => !still);
 </script>
 
 <style scoped>

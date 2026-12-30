@@ -210,6 +210,8 @@ ${script('mermaid.js')}
 			frame.post(data.payload);
 		} else if (data.type === 'appearance') {
 			window.ClaudeFrame.setAppearance(data.appearance);
+		} else if (data.type === 'visible') {
+			frame.setVisible(data.visible);
 		}
 	});
 })();

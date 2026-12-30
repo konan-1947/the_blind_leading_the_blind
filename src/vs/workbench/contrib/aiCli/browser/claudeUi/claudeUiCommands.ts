@@ -19,6 +19,7 @@ import { IEditorService } from '../../../../services/editor/common/editorService
 import { IPreferencesService } from '../../../../services/preferences/common/preferences.js';
 import { ITextFileService } from '../../../../services/textfile/common/textfiles.js';
 import { ITerminalService } from '../../../terminal/browser/terminal.js';
+import './chatVisibility.js';
 
 /**
  * The window side of the Claude chat backend (which runs in the AI CLI host): each

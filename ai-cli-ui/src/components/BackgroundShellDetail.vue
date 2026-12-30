@@ -9,7 +9,8 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { nextTick, ref } from 'vue';
+import { useTicker } from '../composables/usePageClock';
 
 /**
  * What a background Bash task printed so far, read from the file the CLI
@@ -35,7 +36,6 @@ const output = ref('');
 const truncated = ref(false);
 const error = ref('');
 let stickToBottom = true;
-let timer: ReturnType<typeof setInterval> | undefined;
 let reading = false;
 
 function onScroll() {
@@ -71,13 +71,7 @@ async function refresh() {
   }
 }
 
-onMounted(() => {
-  void refresh();
-  timer = setInterval(() => void refresh(), 1000);
-});
-onBeforeUnmount(() => {
-  if (timer) clearInterval(timer);
-});
+useTicker(() => void refresh(), 1000);
 </script>
 
 <style scoped>

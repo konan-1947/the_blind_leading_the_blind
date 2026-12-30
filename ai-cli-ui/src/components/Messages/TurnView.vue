@@ -52,6 +52,7 @@
 import { computed, ref, watch } from 'vue';
 import type { Turn } from '../../utils/turns';
 import type { Message } from '../../models/Message';
+import { coarseNow } from '../../composables/usePageClock';
 import { transcriptDetail } from '../../composables/useTranscriptDetail';
 import { formatAgo, formatDuration } from '../../utils/turns';
 import type { ToolContext } from '../../types/tool';
@@ -193,7 +194,7 @@ const visibleRows = computed(() => {
 
 const finished = computed(() => !props.running);
 const duration = computed(() => formatDuration(props.turn.endedAt - props.turn.startedAt));
-const ago = computed(() => formatAgo(props.turn.endedAt));
+const ago = computed(() => formatAgo(props.turn.endedAt, coarseNow.value));
 
 const copied = ref(false);
 async function copy() {
