@@ -192,3 +192,14 @@ So với subagent (tool Agent):
   | 50 | 5.1 s (5.1) | 2.0 s (2.0) | 2011 MB (2025) | 2013 MB (2053) | 1988 MB (2049) |
 
   Mức +3.7 GB ở N=20 của CP13 không còn (file pending giờ là editor chữ native, không mở trang Monaco riêng).
+- 2026-12-30: Giảm RAM khi có hội thoại dài và nhiều chat. Đo trên bản đóng gói, hồ sơ riêng, bản sao một hội thoại 287 MB (PSS + swap; đỉnh là RSS):
+
+  | Tình huống | Trước | Sau |
+  |---|---|---|
+  | Đỉnh của aiCliHost khi mở một chat trống | 2557 MB | dưới 200 MB |
+  | Đỉnh của aiCliHost khi mở hội thoại 287 MB | 3362 MB | 326 MB |
+  | Đỉnh của trang chat khi mở hội thoại đó | 1176 MB | 269 MB |
+  | Trang chat giữ lại | 420 MB | 143 MB |
+  | Thư mục bị theo dõi ở repo này (14 worktree) | 60 688 | 10 870 |
+
+  App vừa bật vẫn khoảng 570–590 MB. Chat rảnh 30 phút thì đóng tiến trình `claude` và tự mở lại khi cần (`aiCli.claude.closeIdleAfterMinutes`). Còn mở: Ctrl+F trong chat không tìm thấy gì trong bản thử trên màn hình ảo, cả bản trước cũng vậy; cần thử trên màn hình thật.
