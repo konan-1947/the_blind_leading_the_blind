@@ -30,6 +30,8 @@
 import { computed, inject, onMounted, ref, shallowRef } from 'vue'
 import ListPanel, { type ListPanelItem } from './ListPanel.vue'
 import { RuntimeKey } from '../../composables/runtimeContext'
+import { isSplitMessage } from '../../utils/userText'
+import { SPLIT_LABEL } from '../../utils/splitShortcut'
 import type { Message } from '../../models/Message'
 import type { RewindFilesPreview } from '../../core/Session'
 
@@ -95,7 +97,7 @@ const targetItems = computed<ListPanelItem[]>(() =>
   }))
 )
 
-const targetLabel = computed(() => (target.value ? oneLine(messageText(target.value), 60) : ''))
+const targetLabel = computed(() => (target.value ? oneLine(messageText(target.value), 60) || (isSplitMessage(target.value) ? SPLIT_LABEL : '') : ''))
 
 function changeSummary(p: RewindFilesPreview): string {
   const files = p.filesChanged?.length ?? 0

@@ -36,7 +36,10 @@
         <div style="display: flex; flex-direction: column;">
           <div style="max-height: 56px; mask-image: none;">
             <div class="aislash-editor-input-readonly" contenteditable="false">
-              <p><span>{{ message.content }}</span></p>
+              <p>
+                <span v-if="message.split" class="codicon codicon-type-hierarchy-sub split-icon text-[12px]!" role="img" :aria-label="SPLIT_LABEL" :title="SPLIT_LABEL" />
+                <span>{{ message.content || SPLIT_LABEL }}</span>
+              </p>
             </div>
           </div>
         </div>
@@ -60,7 +63,10 @@
               contenteditable="false"
               :title="message.content"
             >
-              <p><span>{{ message.content }}</span></p>
+              <p>
+                <span v-if="message.split" class="codicon codicon-type-hierarchy-sub split-icon text-[12px]!" role="img" :aria-label="SPLIT_LABEL" :title="SPLIT_LABEL" />
+                <span>{{ message.content || SPLIT_LABEL }}</span>
+              </p>
             </div>
           </div>
         </div>
@@ -94,12 +100,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import Tooltip from './Common/Tooltip.vue'
+import { SPLIT_LABEL } from '../utils/splitShortcut'
 import type { QueuedMessage } from '../types/queue'
 
 interface Props {
   queuedMessages?: QueuedMessage[]
   /** Sent mid-turn, waiting in the CLI's queue (no actions: they are no longer ours to edit) */
-  sentMessages?: { id: string; content: string }[]
+  sentMessages?: { id: string; content: string; split?: boolean }[]
   visible?: boolean
   initialExpanded?: boolean
 }
@@ -193,6 +200,11 @@ function toggleExpanded() {
 
 .aislash-editor-input-readonly p {
   margin: 0;
+}
+
+.split-icon {
+  margin-right: 4px;
+  vertical-align: middle;
 }
 
 .queue-item-actions {
