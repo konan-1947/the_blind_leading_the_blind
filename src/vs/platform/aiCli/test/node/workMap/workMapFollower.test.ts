@@ -11,6 +11,7 @@ import { Event } from '../../../../../base/common/event.js';
 import { join } from '../../../../../base/common/path.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { getRandomTestPath } from '../../../../../base/test/node/testUtils.js';
+import { AGENT_STARTED_DIR, AgentStartedSessions } from '../../../node/workMap/workMapAgentSessions.js';
 import { WorkMapFollower } from '../../../node/workMap/workMapFollower.js';
 import { resolveWorkMapLocation } from '../../../node/workMap/workMapLocation.js';
 import { WorkMapStore } from '../../../node/workMap/workMapStore.js';
@@ -100,8 +101,8 @@ suite('AiCli WorkMapFollower', () => {
 
 		const read = async () => (await follower.read(folder, ['other', 'gone', 'mine'])).conversations;
 		assert.deepStrictEqual(await read(), [
-			{ sessionId: 'mine', title: 'Late', startedAt: Date.parse(at(1)), lastActivityAt: Date.parse(at(9)), canResume: true },
-			{ sessionId: 'other', title: undefined, prompt: 'hi', startedAt: Date.parse(at(3)), lastActivityAt: Date.parse(at(3)), canResume: false },
+			{ sessionId: 'mine', title: 'Late', startedAt: Date.parse(at(1)), lastActivityAt: Date.parse(at(9)), lastSaid: { text: `quoted "timestamp":"${at(0)}"`, at: Date.parse(at(1)) }, canResume: true },
+			{ sessionId: 'other', title: undefined, prompt: 'hi', startedAt: Date.parse(at(3)), lastActivityAt: Date.parse(at(3)), lastSaid: { text: 'hi', at: Date.parse(at(3)) }, canResume: false },
 			{ sessionId: 'gone', canResume: false },
 		]);
 
@@ -112,6 +113,18 @@ suite('AiCli WorkMapFollower', () => {
 			['other', 'Named', Date.parse(at(3)), false],
 			['gone', undefined, undefined, false],
 		]);
+	});
+
+	test('what the user said last follows the transcript; a parent agent\'s message is not theirs', async () => {
+		const said = (text: string) => ({ type: 'user', timestamp: '2026-01-01T00:00:00.000Z', message: { content: text } });
+		const read = async () => (await follower.read(folder, ['s'])).conversations[0].lastSaid?.text;
+		await transcript(own(), 's', said('task'));
+		assert.strictEqual(await read(), 'task');
+		// Noted after the first read
+		await new AgentStartedSessions(join(root, AGENT_STARTED_DIR)).add('s');
+		assert.strictEqual(await read(), undefined);
+		await fs.appendFile(join(config, 'projects', own(), 's.jsonl'), JSON.stringify(said('go on')) + '\n');
+		assert.strictEqual(await read(), 'go on');
 	});
 
 	test('the other chats of the folder in which something was said come after those asked for', async () => {

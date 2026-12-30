@@ -168,3 +168,5 @@ export interface IWorkMapOfFolder {
 	/** The conversations of the journal and those asked for, then the folder's others in which something was said */
 	readonly conversations: readonly IWorkMapTranscript[];
 }
+	/** The user's last message in it, as typed (the start of it), and when (epoch ms) */
+	readonly lastSaid?: { readonly text: string; readonly at: number };

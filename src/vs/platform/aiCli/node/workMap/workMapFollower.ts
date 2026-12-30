@@ -7,9 +7,10 @@ import { FSWatcher, promises as fs, watch } from 'fs';
 import { RunOnceScheduler } from '../../../../base/common/async.js';
 import { Emitter, Event } from '../../../../base/common/event.js';
 import { Disposable, IDisposable, MutableDisposable, toDisposable } from '../../../../base/common/lifecycle.js';
-import { basename, dirname } from '../../../../base/common/path.js';
+import { basename, dirname, join } from '../../../../base/common/path.js';
 import { IProcessEnvironment } from '../../../../base/common/platform.js';
 import { IWorkMapOfFolder } from '../../common/workMap.js';
+import { AGENT_STARTED_DIR, AgentStartedSessions } from './workMapAgentSessions.js';
 import { WorkMapConversations } from './workMapConversations.js';
 import { resolveWorkMapLocation, workMapsRoot } from './workMapLocation.js';
 import { WorkMapStore } from './workMapStore.js';
@@ -40,7 +41,7 @@ export class WorkMapFollower extends Disposable {
 		private readonly root = workMapsRoot(),
 	) {
 		super();
-		this.conversations = new WorkMapConversations(configDir);
+		this.conversations = new WorkMapConversations(configDir, new AgentStartedSessions(join(root, AGENT_STARTED_DIR)));
 	}
 
 	async read(folder: string, sessionIds: readonly string[]): Promise<IWorkMapOfFolder> {
