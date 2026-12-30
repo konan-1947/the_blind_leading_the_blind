@@ -2040,7 +2040,6 @@ defineExpose({
 }
 
 /* Make sure icon styles apply (use :deep to reach inside FileIcon) */
-.attachment-item .attachment-icon :deep(.mdi),
 .attachment-item .attachment-icon :deep(.codicon) {
   color: var(--vscode-foreground);
   opacity: 0.8;

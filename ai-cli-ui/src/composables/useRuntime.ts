@@ -150,7 +150,7 @@ export function useRuntime(): RuntimeInstance {
 
       // A failed history load must not stop the tab from getting a session.
       try {
-        await sessionStore.listSessions();
+        await sessionStore.whenListed();
       } catch (e) {
         console.warn('[runtime] session list failed', e);
       }

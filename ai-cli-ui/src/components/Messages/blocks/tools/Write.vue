@@ -180,7 +180,6 @@ function handleContentScroll() {
   flex-shrink: 0;
 }
 
-.write-file-header :deep(.mdi),
 .write-file-header :deep(.codicon) {
   flex-shrink: 0;
 }

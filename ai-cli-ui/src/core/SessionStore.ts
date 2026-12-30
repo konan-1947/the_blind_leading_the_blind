@@ -51,6 +51,8 @@ export class SessionStore {
   readonly connectionState = computed(() => this.connectionManager.state());
 
   private currentConnectionPromise?: Promise<void>;
+  /** The list read when the connection came up */
+  private firstList?: Promise<void>;
   /** The request in flight reads every transcript */
   private currentListAll = false;
   /** Every transcript has been read once: the sessions they hold stay listed */
@@ -64,7 +66,8 @@ export class SessionStore {
     this.effectCleanups.push(
       effect(() => {
         if (this.connectionManager.connection()) {
-          this.listSessions().catch((e) => console.warn('[SessionStore] session list failed', e));
+          this.firstList = this.listSessions();
+          this.firstList.catch((e) => console.warn('[SessionStore] session list failed', e));
         }
       })
     );
@@ -167,6 +170,11 @@ export class SessionStore {
     this.attachPermissionListener(session);
 
     return session;
+  }
+
+  /** The conversations have been listed once: the list read at the start, not another one */
+  async whenListed(): Promise<void> {
+    return this.firstList ?? this.listSessions();
   }
 
   /**

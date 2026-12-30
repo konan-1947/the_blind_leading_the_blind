@@ -17,10 +17,6 @@
             key="chat"
             @switch-to-sessions="switchToPage('sessions')"
           />
-          <SettingsPage
-            v-else-if="currentPage === 'settings'"
-            key="settings"
-          />
           <!-- OMP2 UI tab: omp's TUI drawn with this app's components (src/omp/) -->
           <OmpPage
             v-else-if="currentPage === 'omp'"
@@ -43,7 +39,6 @@ import { ref, onMounted, provide } from 'vue';
 import { Motion } from 'motion-v';
 import SessionsPage from './pages/SessionsPage.vue';
 import ChatPage from './pages/ChatPage.vue';
-import SettingsPage from './pages/SettingsPage.vue';
 import OmpPage from './omp/OmpPage.vue';
 import TooltipHost from './components/Common/TooltipHost.vue';
 import './styles/claude-theme.css';
@@ -52,7 +47,8 @@ import { RuntimeKey } from './composables/runtimeContext';
 import { installLinkHandler } from './utils/linkHandler';
 // import IconTestPage from './pages/IconTestPage.vue';
 
-type PageName = 'sessions' | 'chat' | 'settings' | 'omp';
+// pages/SettingsPage.vue is left out of the bundle: no tab opens it
+type PageName = 'sessions' | 'chat' | 'omp';
 
 const bootstrap = window.UIC_BOOTSTRAP;
 const initialPage = (bootstrap?.page as PageName | undefined) ?? 'chat';
