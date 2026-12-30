@@ -93,6 +93,7 @@ export const CLAUDE_UI_SETTINGS: readonly string[] = [
 	'aiCli.claude.cliPath',
 	'aiCli.claude.allowBypassPermissions',
 	'aiCli.claude.closeIdleAfterMinutes',
+	'aiCli.claude.verboseLog',
 	'aiCli.workMap.enabled',
 	'search.exclude',
 	'files.exclude',
@@ -230,7 +231,7 @@ export interface IAiCliHost {
 	setOmpDark(dark: boolean): Promise<void>;
 	readonly onOmpEvent: Event<IAiCliOmpEvent>;
 
-	/** What the chats do: their protocol messages, stream events left out. */
+	/** What the chats do: their protocol messages, only those and what of them the sessions list reads (see `sessionActivity`). */
 	readonly onClaudeUiTabActivity: Event<IAiCliClaudeUiTabActivity>;
 	setClaudeUiState(state: IAiCliClaudeUiState): Promise<void>;
 	/** A message from the chat `tabId` to the backend. */

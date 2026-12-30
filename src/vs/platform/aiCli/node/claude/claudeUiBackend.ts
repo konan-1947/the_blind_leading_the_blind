@@ -118,8 +118,9 @@ export class ClaudeUiBackend extends Disposable {
 			this._onTabRequest.fire(request);
 		}));
 		this._register(this.webViews.onTabActivity(({ tabId, dir, message }) => {
-			if (isSessionActivity(dir, message)) {
-				this._onTabActivity.fire({ tabId, dir, message });
+			const activity = sessionActivity(dir, message);
+			if (activity) {
+				this._onTabActivity.fire({ tabId, dir, message: activity });
 			}
 		}));
 		this._register(this.webViews.onTabSession(({ tabId, sessionId }) => this.tabs.update(tabId, { sessionId })));
@@ -194,21 +195,76 @@ export class ClaudeUiBackend extends Disposable {
 	}
 }
 
-/** Protocol messages that tell what a chat does (see the window's session monitor). */
-function isSessionActivity(dir: 'in' | 'out', message: unknown): boolean {
-	const m = message as { type?: string; message?: { type?: string } } | undefined;
-	if (dir === 'in') {
-		return m?.type === 'response' || (m?.type === 'io_message' && m.message?.type === 'user');
+const MAX_INPUT_CHARS = 2000;
+
+/** A tool's input with its long texts (a written file) cut: only a label is made of it */
+function cutTexts(value: unknown): unknown {
+	if (typeof value === 'string') {
+		return value.length > MAX_INPUT_CHARS ? value.slice(0, MAX_INPUT_CHARS) : value;
 	}
-	switch (m?.type) {
-		case 'request':
+	if (Array.isArray(value)) {
+		return value.map(cutTexts);
+	}
+	return value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, v]) => [key, cutTexts(v)])) : value;
+}
+
+const textBlocks = (content: unknown) => Array.isArray(content) ? content.filter(block => block?.type === 'text') : content;
+
+/**
+ * What the sessions list (`AiCliSessionMonitor.onClaudeUi`) reads of a chat's protocol message, or
+ * undefined when that is nothing. The chat itself gets the whole message; sending the window all of
+ * it again would double the traffic (tool results, images, written files).
+ */
+export function sessionActivity(dir: 'in' | 'out', message: any): unknown {
+	const type = message?.type;
+	const m = message?.message;
+	if (dir === 'in') {
+		if (type === 'response') {
+			return { type };
+		}
+		return type === 'io_message' && m?.type === 'user' ? { type, message: { type: 'user', message: { content: textBlocks(m.message?.content) } } } : undefined;
+	}
+	switch (type) {
+		case 'request': {
+			const request = message.request;
+			return request?.type === 'tool_permission_request'
+				? { type, request: { type: request.type, toolName: request.toolName, inputs: cutTexts(request.inputs) } }
+				: undefined;
+		}
 		case 'cancel_request':
 		case 'cancel_permission_request':
+			return { type };
 		case 'close_channel':
-			return true;
+			return { type, error: message.error };
 		case 'io_message':
-			return m.message?.type !== 'stream_event';
+			break;
 		default:
-			return false;
+			return undefined;
+	}
+	switch (m?.type) {
+		case 'assistant': {
+			const content = m.message?.content;
+			return m.parent_tool_use_id ? undefined : {
+				type, message: {
+					type: 'assistant', message: {
+						content: Array.isArray(content)
+							? content.filter(block => block?.type === 'text' || block?.type === 'tool_use')
+								.map(block => block.type === 'tool_use' ? { ...block, input: cutTexts(block.input) } : block)
+							: content
+					}
+				}
+			};
+		}
+		case 'result':
+			return { type, message: { type: 'result', subtype: m.subtype, is_error: m.is_error, result: m.result } };
+		case 'system':
+			return typeof m.task_id === 'string' ? {
+				type, message: {
+					type: 'system', subtype: m.subtype, task_id: m.task_id, description: m.description, subagent_type: m.subagent_type,
+					patch: { status: m.patch?.status }
+				}
+			} : undefined;
+		default:
+			return undefined;
 	}
 }

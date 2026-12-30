@@ -649,7 +649,7 @@ export class ClaudeAgentService implements IClaudeAgentService {
 
 					for await (const message of query) {
 						messageCount++;
-						this.logService.info(`  <- Received message #${messageCount}: ${message.type}`);
+						this.logService.trace(`  <- Received message #${messageCount}: ${message.type}`);
 						if (channel.parked) {
 							continue;
 						}
@@ -995,7 +995,7 @@ export class ClaudeAgentService implements IClaudeAgentService {
 			throw new Error('Invalid request format');
 		}
 
-		this.logService.info(`[ClaudeAgentService] Handling request: ${request.type}`);
+		this.logService.trace(`[ClaudeAgentService] Handling request: ${request.type}`);
 
 		// (what changes a setting of a chat without its process is kept for the next start,
 		// unless it is starting right now)

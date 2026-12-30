@@ -38,7 +38,7 @@ export class VSCodeTransport extends BaseTransport {
 	 */
 	send(message: any): void {
 		try {
-			this.logService.info(`[VSCodeTransport] Sending message: ${message.type}`);
+			this.logService.trace(`[VSCodeTransport] Sending message: ${message.type}`);
 			this.webViewService.postMessage(message);
 		} catch (error) {
 			this.logService.error('[VSCodeTransport] Failed to send message:', error);

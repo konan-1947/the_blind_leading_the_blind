@@ -505,8 +505,8 @@ export class ClaudeSdkService implements IClaudeSdkService {
 			// --settings points to ai-cli-diff-view-settings.json; Profile switches sync content into this file via ConfigurationService
 			// The CLI watches this file for changes, giving hot reload
 			extraArgs: {
-				'debug': null,
-				'debug-to-stderr': null,
+				// (hundreds of lines per turn, for the CLI to write and this process to read)
+				...(this.logService.isVerbose() ? { 'debug': null, 'debug-to-stderr': null } : {}),
 				// 'enable-auth-status': null,
 				'settings': FLAG_SETTINGS_PATH,
 			} satisfies Record<string, string | null>,

@@ -26,6 +26,7 @@ export const enum AiCliSetting {
 	ClaudeCliPath = 'aiCli.claude.cliPath',
 	ClaudeAllowBypassPermissions = 'aiCli.claude.allowBypassPermissions',
 	ClaudeCloseIdleAfterMinutes = 'aiCli.claude.closeIdleAfterMinutes',
+	ClaudeVerboseLog = 'aiCli.claude.verboseLog',
 	WorkMapEnabled = 'aiCli.workMap.enabled',
 	WorkMapBlink = 'aiCli.workMap.blink',
 	SessionsRecap = 'aiCli.sessions.recap',
@@ -144,6 +145,12 @@ export function registerAiCliConfiguration(): void {
 				minimum: 0,
 				scope: ConfigurationScope.MACHINE,
 				description: localize('aiCli.claude.closeIdleAfterMinutes', "Close the `claude` process of a chat after this many minutes without activity, to free its memory. The chat stays open and the process starts again with your next message, which then takes a few seconds longer to begin. A chat that is working, waiting for your answer, or has background tasks or scheduled wakeups keeps its process. 0 never closes it."),
+			},
+			[AiCliSetting.ClaudeVerboseLog]: {
+				type: 'boolean',
+				default: false,
+				scope: ConfigurationScope.MACHINE,
+				description: localize('aiCli.claude.verboseLog', "Write every message of Claude chats and the debug output of `claude` to the AI CLI Host log. For finding problems: it slows chats down. The debug output takes effect for conversations started after the change."),
 			},
 			[AiCliSetting.WorkMapEnabled]: {
 				type: 'boolean',
