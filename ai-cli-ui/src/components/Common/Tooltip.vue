@@ -1,121 +1,102 @@
-<template>
-  <TooltipProvider :delay-duration="delayDuration" :disable-hoverable-content="true">
-    <TooltipRoot>
-      <TooltipTrigger as-child>
-        <slot />
-      </TooltipTrigger>
-      <TooltipPortal>
-        <TooltipContent
-          class="cursor-tooltip-content"
-          :side="side"
-          :side-offset="sideOffset"
-          :align="align"
-        >
-          <slot name="content">{{ content }}</slot>
-        </TooltipContent>
-      </TooltipPortal>
-    </TooltipRoot>
-  </TooltipProvider>
-</template>
+<script lang="ts">
+/**
+ * A tooltip on the element in its slot. The slot is rendered as it is, with only a few listeners added: the bubble and
+ * its positioning (reka-ui) are mounted by TooltipHost while a tooltip is open. A chat has hundreds of these, and a
+ * reka-ui stack for each took about half of the chat's memory.
+ */
+import { cloneVNode, Comment, defineComponent, Fragment, onBeforeUnmount, type PropType, type VNode } from 'vue';
+import { openTooltip, type OpenTooltip, type TooltipProps } from './openTooltip';
 
-<script setup lang="ts">
-import {
-  TooltipProvider,
-  TooltipRoot,
-  TooltipTrigger,
-  TooltipPortal,
-  TooltipContent,
-} from 'reka-ui'
+/** A tooltip that closed less than this ago opens again at once */
+const SKIP_DELAY = 300;
+let lastId = 0;
 
-withDefaults(defineProps<{
-  content?: string
-  side?: 'top' | 'right' | 'bottom' | 'left'
-  sideOffset?: number
-  align?: 'start' | 'center' | 'end'
-  delayDuration?: number
-}>(), {
-  content: '',
-  side: 'top',
-  sideOffset: 7,
-  align: 'center',
-  delayDuration: 400,
-})
+function firstElement(nodes: VNode[] | undefined): VNode | undefined {
+  for (const node of nodes ?? []) {
+    if (node.type === Comment) continue;
+    if (node.type !== Fragment) return node;
+    const inner = Array.isArray(node.children) ? firstElement(node.children as VNode[]) : undefined;
+    if (inner) return inner;
+  }
+  return undefined;
+}
+
+export default defineComponent({
+  name: 'Tooltip',
+  inheritAttrs: false,
+  props: {
+    content: { type: String, default: '' },
+    side: { type: String as PropType<TooltipProps['side']>, default: 'top' },
+    sideOffset: { type: Number, default: 7 },
+    align: { type: String as PropType<TooltipProps['align']>, default: 'center' },
+    delayDuration: { type: Number, default: 400 },
+  },
+  setup(props, { slots, attrs }) {
+    let mine: OpenTooltip | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let hovered = false;
+    let pointerDown = false;
+    let closedAt = -SKIP_DELAY;
+
+    const onScroll = (event: Event) => {
+      if (mine && (event.target as Node | null)?.contains?.(mine.anchor)) close();
+    };
+
+    function open(anchor: HTMLElement) {
+      clearTimeout(timer);
+      if (mine || !anchor.isConnected) return;
+      openTooltip.value?.close();
+      mine = { id: ++lastId, anchor, props, content: () => (slots.content ? slots.content() : props.content), close };
+      openTooltip.value = mine;
+      window.addEventListener('scroll', onScroll, true);
+    }
+
+    function close() {
+      clearTimeout(timer);
+      if (!mine) return;
+      if (openTooltip.value === mine) openTooltip.value = undefined;
+      mine = undefined;
+      closedAt = performance.now();
+      window.removeEventListener('scroll', onScroll, true);
+    }
+
+    // After the focus event that the press causes
+    const onPointerUp = () => setTimeout(() => (pointerDown = false), 1);
+
+    const listeners = {
+      onPointermove(event: PointerEvent) {
+        if (event.pointerType === 'touch' || hovered) return;
+        hovered = true;
+        const anchor = event.currentTarget as HTMLElement;
+        if (performance.now() - closedAt < SKIP_DELAY) return open(anchor);
+        clearTimeout(timer);
+        timer = setTimeout(() => open(anchor), props.delayDuration);
+      },
+      onPointerleave() {
+        hovered = false;
+        close();
+      },
+      onPointerdown() {
+        close();
+        pointerDown = true;
+        document.addEventListener('pointerup', onPointerUp, { once: true });
+      },
+      onFocus(event: FocusEvent) {
+        if (!pointerDown) open(event.currentTarget as HTMLElement);
+      },
+      onBlur: close,
+      onClick: close,
+    };
+
+    onBeforeUnmount(() => {
+      close();
+      document.removeEventListener('pointerup', onPointerUp);
+    });
+
+    return () => {
+      const trigger = firstElement(slots.default?.());
+      return trigger && cloneVNode(trigger, { ...attrs, ...listeners }, true);
+    };
+  },
+});
 </script>
-
-<style>
-/* Tooltip styles are NOT scoped — rendered via Portal outside component DOM */
-
-.cursor-tooltip-content {
-  --_tooltip-bg: var(--cursor-bg-elevated);
-  --_tooltip-border: var(--cursor-stroke-primary);
-
-  position: relative;
-  background-color: var(--_tooltip-bg);
-  color: var(--cursor-text-primary);
-  border: 1px solid var(--_tooltip-border);
-  border-radius: 4px;
-  padding: 2px 4px;
-  font-size: 11px;
-  line-height: 1.4;
-  max-width: 280px;
-  word-wrap: break-word;
-  z-index: 10000;
-  box-shadow: var(--cursor-shadow-hover-tooltip);
-  animation: cursor-tooltip-fade-in 0.12s ease-out;
-  user-select: none;
-}
-
-/* CSS rotated-square arrow — border flows through body → arrow seamlessly */
-.cursor-tooltip-content::after {
-  content: '';
-  position: absolute;
-  width: 7px;
-  height: 7px;
-  background: var(--_tooltip-bg);
-}
-
-/* Top: tooltip above → arrow points down */
-.cursor-tooltip-content[data-side="top"]::after {
-  bottom: -4.5px;
-  left: 50%;
-  transform: translateX(-50%) rotate(45deg);
-  border-right: 1px solid var(--_tooltip-border);
-  border-bottom: 1px solid var(--_tooltip-border);
-}
-
-/* Bottom: tooltip below → arrow points up */
-.cursor-tooltip-content[data-side="bottom"]::after {
-  top: -4.5px;
-  left: 50%;
-  transform: translateX(-50%) rotate(45deg);
-  border-left: 1px solid var(--_tooltip-border);
-  border-top: 1px solid var(--_tooltip-border);
-}
-
-/* Left: tooltip left → arrow points right */
-.cursor-tooltip-content[data-side="left"]::after {
-  right: -4.5px;
-  top: 50%;
-  transform: translateY(-50%) rotate(45deg);
-  border-top: 1px solid var(--_tooltip-border);
-  border-right: 1px solid var(--_tooltip-border);
-}
-
-/* Right: tooltip right → arrow points left */
-.cursor-tooltip-content[data-side="right"]::after {
-  left: -4.5px;
-  top: 50%;
-  transform: translateY(-50%) rotate(45deg);
-  border-bottom: 1px solid var(--_tooltip-border);
-  border-left: 1px solid var(--_tooltip-border);
-}
-
-@keyframes cursor-tooltip-fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-</style>

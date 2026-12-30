@@ -65,22 +65,22 @@ provide(SETTINGS_SCOPE_KEY, activeScope);
 
 const tabs = [
   // Profiles & Preferences
-  { id: 'general', label: 'General', icon: 'mdi-cog' },
+  { id: 'general', label: 'General', icon: 'codicon-gear' },
   { id: 'models', label: 'Models', icon: 'codicon-cube' },
-  { id: 'profiles', label: 'Profiles', icon: 'mdi-account-cog-outline', divider: true },
+  { id: 'profiles', label: 'Profiles', icon: 'codicon-account', divider: true },
   // Plugins & Environments
   { id: 'plugins', label: 'Plugins', icon: 'codicon-extensions' },
   { id: 'environments', label: 'Environments', icon: 'codicon-symbol-variable' },
   { id: 'memory-and-rules', label: 'Memory and Rules', icon: 'codicon-clipboard-list', divider: true },
   // Security & Permissions
-  { id: 'permissions', label: 'Permissions', icon: 'mdi-shield-key-outline' },
-  { id: 'sandbox', label: 'Sandbox', icon: 'mdi-file-table-box-outline' },
-  { id: 'network', label: 'Network', icon: 'mdi-earth', divider: true },
+  { id: 'permissions', label: 'Permissions', icon: 'codicon-shield' },
+  { id: 'sandbox', label: 'Sandbox', icon: 'codicon-package' },
+  { id: 'network', label: 'Network', icon: 'codicon-globe', divider: true },
   // Extensions & Customization
   { id: 'hooks', label: 'Hooks', icon: 'codicon-debug-line-by-line' },
   { id: 'skills', label: 'Skills', icon: 'codicon-wand' },
   { id: 'mcp-servers', label: 'MCP Servers', icon: 'codicon-cube-nodes' },
-  { id: 'slash-commands', label: 'Slash Commands', icon: 'mdi-apple-keyboard-command' },
+  { id: 'slash-commands', label: 'Slash Commands', icon: 'codicon-symbol-keyword' },
 ];
 
 const currentTabComponent = computed(() => {

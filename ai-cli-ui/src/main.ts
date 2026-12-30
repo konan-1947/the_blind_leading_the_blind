@@ -1,7 +1,6 @@
 import { createApp } from 'vue';
 import App from './App.vue';
 import '@vscode/codicons/dist/codicon.css';
-import '@mdi/font/css/materialdesignicons.min.css';
 
 declare global {
   interface Window {

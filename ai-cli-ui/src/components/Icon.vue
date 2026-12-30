@@ -5,7 +5,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 
-type IconType = 'codicon' | 'mdi';
+type IconType = 'codicon';
 
 interface Props {
   icon: string;
@@ -21,14 +21,7 @@ const props = withDefaults(defineProps<Props>(), {
 });
 
 const iconClasses = computed(() => {
-  const baseClasses = [props.className];
-
-  if (props.type === 'mdi') {
-    baseClasses.push('mdi', `mdi-${props.icon}`);
-  } else {
-    baseClasses.push('codicon', `codicon-${props.icon}`);
-  }
-
+  const baseClasses = [props.className, 'codicon', `codicon-${props.icon}`];
   return baseClasses.filter(Boolean);
 });
 
@@ -50,8 +43,7 @@ const iconStyle = computed(() => {
 </script>
 
 <style scoped>
-.codicon,
-.mdi {
+.codicon {
   transition: color 0.2s ease;
 }
 </style>

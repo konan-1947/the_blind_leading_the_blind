@@ -318,7 +318,9 @@
     var disposed = false;
     var queue = [];
     var blobUrl = null;
+    // The document, kept until the app runs (useBlob needs it)
     var html = null;
+    var started = false;
     var aliveTimer = 0;
     // focus() asked before the document loaded: done once it has
     var focusOnLoad = false;
@@ -336,6 +338,7 @@
           alive = true;
           clearTimeout(aliveTimer);
           hideNotice();
+          releaseSource();
         }
         options.onMessage(message);
       },
@@ -346,6 +349,10 @@
         if (disposed) return;
         if (!loaded) { queue.push(payload); return; }
         try { iframe.contentWindow.postMessage(payload, '*'); } catch (_) { /* navigating */ }
+      },
+      /** Whether the user can see the editor: the app stops its clocks and animations while not */
+      setVisible: function (visible) {
+        frame.post({ type: 'page-visibility', visible: !!visible });
       },
       focus: function () {
         if (!loaded) focusOnLoad = true;
@@ -361,8 +368,9 @@
     };
 
     iframe.addEventListener('load', function () {
-      if (disposed || html === null) return;
+      if (disposed || !started) return;
       loaded = true;
+      releaseSource();
       var doc = frame.doc();
       syncTheme(doc);
       frame.zoomChecked = false;
@@ -384,6 +392,13 @@
         frame.focus();
       }
     });
+
+    /** The app runs: its source (over a megabyte) is not needed again. A later frame would fetch it anew. */
+    function releaseSource() {
+      if (!alive || !loaded) return;
+      html = null;
+      assets = null;
+    }
 
     function showNotice(text) {
       var notice = el.querySelector('.claude-frame-notice');
@@ -426,6 +441,7 @@
         fork: options.fork || undefined,
         prompt: options.prompt || undefined,
       });
+      started = true;
       iframe.srcdoc = html;
       aliveTimer = setTimeout(function () {
         if (!alive && !disposed) useBlob();

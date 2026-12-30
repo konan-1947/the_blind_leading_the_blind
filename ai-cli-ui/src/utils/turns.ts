@@ -72,6 +72,55 @@ export function buildChatItems(messages: Message[]): ChatItem[] {
   return items;
 }
 
+/**
+ * `items` with every object of `previous` that did not change put back in its place (the previous
+ * array itself when nothing changed), so an update re-renders only the turns it touched.
+ */
+export function reuseChatItems(items: ChatItem[], previous: ChatItem[] | undefined): ChatItem[] {
+  if (!previous?.length) return items;
+  let same = items.length === previous.length;
+  for (let i = 0; i < items.length; i++) {
+    const old = previous[i];
+    if (old && sameItem(items[i], old)) items[i] = old;
+    else same = false;
+  }
+  return same ? previous : items;
+}
+
+function sameItem(a: ChatItem, b: ChatItem): boolean {
+  if (a.key !== b.key) return false;
+  if (a.kind === 'message') return b.kind === 'message' && a.message === b.message;
+  return (
+    b.kind === 'turn' &&
+    a.user === b.user &&
+    a.startedAt === b.startedAt &&
+    a.endedAt === b.endedAt &&
+    a.assistant.length === b.assistant.length &&
+    a.assistant.every((m, i) => m === b.assistant[i])
+  );
+}
+
+/** Messages the transcript renders at once, and adds each time earlier ones are shown */
+export const SHOWN_MESSAGES = 200;
+const MIN_SHOWN_ITEMS = 4;
+
+/**
+ * Where to start rendering so that about SHOWN_MESSAGES messages before item `end` show (whole
+ * turns, a few at least): a long conversation costs seconds and tens of MB to render whole.
+ */
+export function windowStart(items: ChatItem[], end = items.length): number {
+  let count = 0;
+  let start = end;
+  while (start > 0) {
+    const item = items[start - 1];
+    const size = item.kind === 'turn' ? item.assistant.length + 1 : 1;
+    if (count + size > SHOWN_MESSAGES && end - start >= MIN_SHOWN_ITEMS) break;
+    count += size;
+    start--;
+  }
+  return start;
+}
+
 /** "9s", "1m 5s" */
 export function formatDuration(ms: number): string {
   const total = Math.max(1, Math.round(ms / 1000));

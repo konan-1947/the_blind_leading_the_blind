@@ -1,7 +1,7 @@
 <template>
   <div class="text-block">
     <div :class="markdownClasses" v-html="renderedMarkdown" @click="onClick"></div>
-    <ImageLightbox :src="zoomImage?.src" :svg="zoomImage?.svg" :alt="zoomImage?.alt" @close="zoomImage = null" />
+    <ImageLightbox v-if="zoomImage" :src="zoomImage.src" :svg="zoomImage.svg" :alt="zoomImage.alt" @close="zoomImage = null" />
   </div>
 </template>
 
@@ -13,7 +13,7 @@ import { Marked, type Token, type Tokens } from 'marked';
 import { cachedMermaid, currentMermaidTheme, mermaidKey, renderMermaid } from '../../../utils/mermaid';
 import ImageLightbox from '../../Common/ImageLightbox.vue';
 import { RuntimeKey } from '../../../composables/runtimeContext';
-import { cachedLocalImage, isLocalImageSrc, loadLocalImage, localImagesVersion } from '../../../utils/localImages';
+import { cachedLocalImage, isLocalImageSrc, loadLocalImage } from '../../../utils/localImages';
 import DOMPurify from 'dompurify';
 
 /** Per render: local image paths with no result yet */
@@ -32,7 +32,7 @@ const md = new Marked({
       return '<span class="md-br"></span>';
     },
     // A file path cannot load in the srcdoc iframe: the host sends the image
-    // back as a data: URL (utils/localImages.ts); until then only its alt shows
+    // back (a blob: URL, utils/localImages.ts); until then only its alt shows
     image({ href, title, text }) {
       if (!isLocalImageSrc(href)) return false;
       const url = cachedLocalImage(href);
@@ -42,10 +42,14 @@ const md = new Marked({
         const label = text || href;
         return `<span class="md-image-missing" title="${escapeHtml(href)}">${url === null ? 'Image not found: ' : ''}${escapeHtml(label)}</span>`;
       }
-      return `<img src="${url}" alt="${escapeHtml(text)}"${titleAttr}>`;
+      return `<img src="${url}" decoding="async" alt="${escapeHtml(text)}"${titleAttr}>`;
     },
   },
 });
+
+/** DOMPurify's own list, and blob: for the local images above */
+const ALLOWED_URI =
+  /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|matrix|blob):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i;
 
 const COPY_BUTTON =
   '<button type="button" class="code-copy" title="Copy"><span class="codicon codicon-copy"></span></button>';
@@ -128,7 +132,6 @@ function withNarrationHint(html: string): string {
 // Render Markdown; every code block gets a wrapper holding its copy button
 const renderedMarkdown = computed(() => {
   void mermaidVersion.value;
-  void localImagesVersion.value;
   localImagesPending = [];
   const tokens = md.lexer(props.block.text);
   const blocks: typeof mermaidBlocks = [];
@@ -149,7 +152,7 @@ const renderedMarkdown = computed(() => {
   mermaidPending = pending;
   // The model's markdown may carry raw HTML: sanitized before our own markup (copy
   // buttons, the diagrams this webview rendered) goes in
-  const rawHtml = DOMPurify.sanitize(md.parser(tokens) as string)
+  const rawHtml = DOMPurify.sanitize(md.parser(tokens) as string, { ALLOWED_URI_REGEXP: ALLOWED_URI })
     .replace(/<pre>/g, `<div class="code-block">${COPY_BUTTON}<pre>`)
     .replace(/<\/pre>/g, '</pre></div>')
     .replace(/<div data-mermaid-slot="(\d+)"><\/div>/g, (_, i: string) => mermaidHtml(Number(i)));

@@ -51,6 +51,10 @@ export class SessionStore {
   readonly connectionState = computed(() => this.connectionManager.state());
 
   private currentConnectionPromise?: Promise<void>;
+  /** The list read when the connection came up */
+  private firstList?: Promise<void>;
+  /** The active session as of the last change */
+  private shownSession?: Session;
   /** The request in flight reads every transcript */
   private currentListAll = false;
   /** Every transcript has been read once: the sessions they hold stay listed */
@@ -64,7 +68,8 @@ export class SessionStore {
     this.effectCleanups.push(
       effect(() => {
         if (this.connectionManager.connection()) {
-          this.listSessions().catch((e) => console.warn('[SessionStore] session list failed', e));
+          this.firstList = this.listSessions();
+          this.firstList.catch((e) => console.warn('[SessionStore] session list failed', e));
         }
       })
     );
@@ -72,6 +77,7 @@ export class SessionStore {
     this.effectCleanups.push(
       effect(() => {
         const session = this.activeSession();
+        this.releaseWhenLeft(session);
 
         if (!session) {
           // A conversation to resume is still loading: the host has its title
@@ -167,6 +173,11 @@ export class SessionStore {
     this.attachPermissionListener(session);
 
     return session;
+  }
+
+  /** The conversations have been listed once: the list read at the start, not another one */
+  async whenListed(): Promise<void> {
+    return this.firstList ?? this.listSessions();
   }
 
   /**
@@ -326,6 +337,17 @@ export class SessionStore {
     // Clean up all sessions
     for (const session of this.sessions()) {
       session.dispose();
+    }
+  }
+
+  /** The conversation shown before `session` lets go of its messages, once the switch is through */
+  private releaseWhenLeft(session: Session | undefined): void {
+    const left = this.shownSession;
+    this.shownSession = session;
+    if (left && left !== session) {
+      queueMicrotask(() => {
+        if (this.activeSession() !== left) left.release();
+      });
     }
   }
 

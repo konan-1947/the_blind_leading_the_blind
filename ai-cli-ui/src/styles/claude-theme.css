@@ -26,6 +26,10 @@
 .monaco-scrollable-element > .scrollbar > .slider:hover,
 .monaco-scrollable-element > .scrollbar > .slider.active { border-width: 1px; }
 
+/* The page is behind another tab (usePageClock.ts): the endless animations wait */
+html.page-hidden [class*="codicon-"],
+html.page-hidden .status-dot { animation-play-state: paused !important; }
+
 /*!--------------------------------------------------------
  * Chat Interface Styles - Extracted from workbench.desktop.main.css
  * Copyright (C) Microsoft Corporation. All rights reserved.

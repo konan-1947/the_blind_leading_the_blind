@@ -308,7 +308,6 @@ function getLineNumber(patch: any, lineIndex: number): string {
   flex-shrink: 0;
 }
 
-.diff-file-header :deep(.mdi),
 .diff-file-header :deep(.codicon) {
   flex-shrink: 0;
 }

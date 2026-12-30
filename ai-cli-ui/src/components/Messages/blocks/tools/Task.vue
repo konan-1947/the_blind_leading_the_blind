@@ -41,13 +41,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed } from 'vue';
 import ToolMessageWrapper from './common/ToolMessageWrapper.vue';
 import ToolError from './common/ToolError.vue';
 import SubagentDetail from '../../SubagentDetail.vue';
 import SubagentStatusLine from '../../SubagentStatusLine.vue';
 import { subagentCalls, subagentStatus } from '../../../../utils/subagentCalls';
 import agentIcon from '@/assets/view-diff.png';
+import { useNow } from '../../../../composables/usePageClock';
 import { useLiveActivity } from '../../../../composables/useLiveActivity';
 import { taskForToolUse } from '../../../../core/LiveActivity';
 
@@ -98,17 +99,7 @@ const canBackground = computed(
 );
 
 // Ticks once a second while running, for the elapsed time
-const now = ref(Date.now());
-let timer: ReturnType<typeof setInterval> | undefined;
-watch(running, (isRunning) => {
-  if (isRunning && !timer) {
-    timer = setInterval(() => { now.value = Date.now(); }, 1000);
-  } else if (!isRunning && timer) {
-    clearInterval(timer);
-    timer = undefined;
-  }
-}, { immediate: true });
-onBeforeUnmount(() => { if (timer) clearInterval(timer); });
+const now = useNow(1000, () => running.value);
 
 const children = computed(() => activity.subagentMessages.value[props.toolUse?.id] ?? []);
 
