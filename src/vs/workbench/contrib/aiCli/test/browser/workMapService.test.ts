@@ -85,6 +85,15 @@ suite('AiCli work map service', () => {
 		assert.match(t.started()?.prompt ?? '', /mcp__workmap_history__list/);
 	});
 
+	test('building the tree again starts a chat that only rewords, after the user agreed', () => {
+		const t = setup();
+		t.service.rebuild();
+		const prompt = t.started()?.prompt ?? '';
+		for (const part of [/mcp__workmap__view/, /mcp__workmap__update/, /chỉ dùng op reword/, /chờ tôi đồng ý/, /không thêm, không xoá, không chuyển/]) {
+			assert.match(prompt, part);
+		}
+	});
+
 	test('nothing is read before load; then map changes and a restarted host are followed', () => runWithFakedTimers({}, async () => {
 		const t = setup();
 		await t.changed();

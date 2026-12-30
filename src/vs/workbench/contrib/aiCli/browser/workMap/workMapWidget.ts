@@ -503,7 +503,7 @@ export class WorkMapWidget extends Disposable {
 	}
 
 	private drawMenu(): void {
-		const drawn = JSON.stringify([this.days, this.allApproachesOpen(), this.legend.hidden]);
+		const drawn = JSON.stringify([this.days, this.allApproachesOpen(), this.legend.hidden, !!this.node?.kids.length]);
 		if (drawn === this.drawnMenu) {
 			return;
 		}
@@ -512,7 +512,8 @@ export class WorkMapWidget extends Disposable {
 		const focused = this.menu.contains(dom.getActiveElement()) ? [...this.menu.getElementsByTagName('button')].indexOf(dom.getActiveElement() as HTMLButtonElement) : -1;
 		dom.reset(this.menu, dom.$('p', undefined, TEXT.finishedWithin),
 			dom.$('div', undefined, ...WORK_MAP_DAYS.map(days => button('days', String(days), strings.days(days), this.days === days))),
-			dom.$('div', undefined, button('approaches', '', TEXT.allApproaches, this.allApproachesOpen()), button('legend', '', TEXT.legend, !this.legend.hidden)));
+			dom.$('div', undefined, button('approaches', '', TEXT.allApproaches, this.allApproachesOpen()), button('legend', '', TEXT.legend, !this.legend.hidden)),
+			...this.node?.kids.length ? [dom.$('div', { title: TEXT.rebuildTitle }, dom.$('button', { type: 'button', 'data-action': 'rebuild' }, TEXT.rebuild), dom.$('p', undefined, TEXT.rebuildAbout))] : []);
 		this.menu.getElementsByTagName('button')[focused]?.focus();
 	}
 
@@ -532,6 +533,10 @@ export class WorkMapWidget extends Disposable {
 			}
 			case 'legend':
 				this.legend.hidden = !this.legend.hidden;
+				break;
+			case 'rebuild':
+				this.toggleMenu(false);
+				this.workMapService.rebuild();
 				break;
 			default:
 				return;
