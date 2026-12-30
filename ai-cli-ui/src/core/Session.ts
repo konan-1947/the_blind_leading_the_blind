@@ -1057,9 +1057,12 @@ export class Session {
     // 4. Merge consecutive Read messages into ReadCoalesced (disabled, kept for reference)
     // const merged = mergeConsecutiveReadMessages(currentMessages);
 
-    // 5. Update the messages signal
+    // 5. Update the messages signal, unless the event added nothing: progress and status events
+    //    come many times a second, and tool results reach their card through its own signal
     // this.messages(merged);
-    this.messages(currentMessages);
+    if (currentMessages.length !== this.messages().length) {
+      this.messages(currentMessages);
+    }
 
     // 6. Update other state
     if (event?.type === 'system') {

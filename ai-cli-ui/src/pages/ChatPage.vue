@@ -227,7 +227,7 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
   import TurnView from '../components/Messages/TurnView.vue';
   import StickyPrompt from '../components/Messages/StickyPrompt.vue';
   import { userMessageText } from '../utils/userText';
-  import { buildChatItems, formatAgo, windowStart } from '../utils/turns';
+  import { buildChatItems, formatAgo, reuseChatItems, windowStart, type ChatItem } from '../utils/turns';
   import { useKeybinding } from '../utils/useKeybinding';
   import { transcriptDetail, toggleTranscriptDetail } from '../composables/useTranscriptDetail';
   import { useSignal } from '@gn8/alien-signals-vue';
@@ -278,7 +278,7 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
   const shellRunning = computed(() => session.value?.shellRunning.value ?? false);
 
   // Turns shown the way Cursor does: one user message + everything the assistant did
-  const chatItems = computed(() => buildChatItems(messages.value));
+  const chatItems = computed<ChatItem[]>((previous) => reuseChatItems(buildChatItems(messages.value), previous));
 
   // Only the latest turns are rendered; earlier ones are added when the user scrolls up to them,
   // asks for them, or searches (Ctrl+F finds only what is rendered). Sending a message while at
