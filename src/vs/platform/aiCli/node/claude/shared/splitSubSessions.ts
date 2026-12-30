@@ -16,7 +16,8 @@ The user pressed "Split into sub sessions": split the work into independent part
 - Start each part with the mcp__tabs__session_spawn tool, all of them in one message so that they run at the same time. Do not use the Agent tool for this.
 - A sub session does not see this conversation: put the goal, the context, the files to start from and what to report back in its prompt.
 - Every sub session that changes files works in its own git worktree.
-- When they have finished, check their results and give the user one combined summary.
+- After starting them say in a line or two what each one does, and end your turn: the user can go on talking to you meanwhile. Each answer comes into this chat by itself.
+- While others are still running, only note briefly what came in. When the last one has finished, check their results and give the user one combined summary.
 If the work cannot be split usefully, or you do not have that tool, say so in one sentence and do the work yourself.
 </${TAG}>`;
 

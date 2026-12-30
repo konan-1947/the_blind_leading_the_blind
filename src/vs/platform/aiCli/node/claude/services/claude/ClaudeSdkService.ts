@@ -110,8 +110,8 @@ export interface SdkQueryParams {
 
 /**
  * `session_spawn` (tool of the in-process `tabs` MCP server): opens a Claude UI tab that runs
- * `prompt` as its first message, next to the tab of `channelId`, and resolves with that tab's
- * final answer once its first turn ends (src/sessions/subSessions.ts).
+ * `prompt` as its first message, next to the tab of `channelId`. Resolves at once; that tab's
+ * final answer is sent into the chat once its first turn ends (claudeSubSessions.ts).
  */
 export type SubSessionSpawner = (request: {
 	channelId: string;
@@ -121,7 +121,6 @@ export type SubSessionSpawner = (request: {
 	worktree?: boolean;
 	/** Its goal on the work map */
 	goal?: IWorkMapSubGoal;
-	signal?: AbortSignal;
 }) => Promise<{ text: string; isError?: boolean }>;
 
 /**
@@ -132,8 +131,8 @@ export type SubSessionSpawner = (request: {
  */
 export interface SubSessionHost {
 	spawn: SubSessionSpawner;
-	/** Sends `text` to the open sub session titled `to`; resolves with its answer once that turn ends */
-	message(channelId: string, to: string, text: string, signal?: AbortSignal): Promise<{ text: string; isError?: boolean }>;
+	/** Sends `text` to the open sub session titled `to`; its answer is sent into the chat once that turn ends */
+	message(channelId: string, to: string, text: string): Promise<{ text: string; isError?: boolean }>;
 	isSubSession(channelId: string): boolean;
 	/** The goal the sub session was started for; only the first call gets it */
 	takeGoal(channelId: string): IWorkMapSubGoal | undefined;
@@ -252,7 +251,8 @@ const PARENT_INSTRUCTIONS =
 	+ 'When the user asks for a sub session (also written sub-session, subsession, "sub session" in any '
 	+ 'language) or a separate tab / session for some work, start it with mcp__tabs__session_spawn - '
 	+ 'NEVER the Agent tool, whose subagents have no tab. Several session_spawn calls in one message run '
-	+ 'in parallel; give each that changes files `worktree: true`, else they overwrite each other\'s work. To '
+	+ 'in parallel; give each that changes files `worktree: true`, else they overwrite each other\'s work. The call '
+	+ 'only starts it: end your turn when you have nothing else to do, its answer comes into this chat by itself. To '
 	+ 'answer or redirect one that is open, use mcp__tabs__message_sub_session, not a new one. Messages your '
 	+ 'sub sessions leave you are read with mcp__tabs__read_sub_sessions.';
 const SUB_SESSION_INSTRUCTIONS =
@@ -811,8 +811,7 @@ export class ClaudeSdkService implements IClaudeSdkService {
 
 	/**
 	 * The in-process `tabs` MCP server of one session: `session_spawn`, a sub session in its own
-	 * Claude UI tab. The call waits for the sub session's first turn (as an Agent call waits for its
-	 * subagent); MCP tool calls have no timeout by default.
+	 * Claude UI tab. The call does not wait for it: its answer is sent into the chat later.
 	 */
 	private tabsServer(sdk: typeof import('@anthropic-ai/claude-agent-sdk'), z: typeof import('zod').z, channelId: string, host: SubSessionHost, workMap: WorkMapServer | undefined) {
 		const run = (fn: () => string) => {
@@ -861,41 +860,41 @@ export class ClaudeSdkService implements IClaudeSdkService {
 			+ 'next to this tab, where they can watch it and talk to it. Use it ONLY when the user asks for a sub '
 			+ 'session (or a separate tab / session) instead of a subagent; otherwise delegate with the Agent tool as usual. '
 			+ 'The sub session does not see this conversation: the prompt must be self-contained. Several calls in one '
-			+ 'message run in parallel. The call returns the sub session\'s final answer when its first turn ends.',
+			+ 'message run in parallel. The call returns at once; the sub session\'s final answer comes into this chat by '
+			+ 'itself when its first turn ends. Do not wait for it: end your turn when you have nothing else to do.',
 			{
 				title: z.string().describe('Short tab title (3-6 words) saying what the sub session does'),
 				prompt: z.string().describe('The task, complete and self-contained: the sub session starts with no context'),
 				worktree: z.boolean().optional().describe('The sub session works in its own git worktree and commits there, on a branch you then merge. Set it when it changes files while you or other sub sessions work in this folder; needs a git repository, and does not see uncommitted changes'),
 				...(workMap ? { goal: workMapSubGoalSchema(z) } : {}),
 			},
-			async (args, extra) => {
-				const signal = (extra as { signal?: AbortSignal } | undefined)?.signal;
+			async (args) => {
 				const goal = (args as { goal?: IWorkMapSubGoal }).goal;
 				try {
 					const refused = goal && await workMap?.startSubGoal(goal);
 					if (refused) {
 						return { content: [{ type: 'text', text: `The sub session was not started, because its goal was refused. ${refused}` }], isError: true };
 					}
-					const result = await spawn({ channelId, title: args.title, prompt: args.prompt, worktree: args.worktree, goal, signal });
+					const result = await spawn({ channelId, title: args.title, prompt: args.prompt, worktree: args.worktree, goal });
 					return { content: [{ type: 'text', text: result.text }], isError: result.isError };
 				} catch (error) {
 					return { content: [{ type: 'text', text: `Could not start the sub session: ${error instanceof Error ? error.message : String(error)}` }], isError: true };
 				}
 			},
-			// The CLI runs only tools marked read-only side by side; the others wait for each other, here for
-			// a whole sub session. The call itself changes nothing: the sub session asks for its own permissions.
+			// The CLI runs only tools marked read-only side by side. The call itself changes nothing: the sub session asks for its own permissions.
 			{ annotations: { readOnlyHint: true } },
 		);
 		const messageTool = sdk.tool(
 			'message_sub_session',
 			'Send a message to a sub session you started and that is still open: an answer to what it asked, a '
-			+ 'correction, a further task. It keeps its conversation. Returns its answer when its turn ends.',
+			+ 'correction, a further task. It keeps its conversation. Returns at once; its answer comes into this chat by '
+			+ 'itself when its turn ends.',
 			{
 				to: z.string().describe('Its title'),
 				text: z.string().describe('The message'),
 			},
-			async (args, extra) => {
-				const result = await host.message(channelId, args.to, args.text, (extra as { signal?: AbortSignal } | undefined)?.signal);
+			async (args) => {
+				const result = await host.message(channelId, args.to, args.text);
 				return { content: [{ type: 'text', text: result.text }], isError: result.isError };
 			},
 			{ annotations: { readOnlyHint: true } },
