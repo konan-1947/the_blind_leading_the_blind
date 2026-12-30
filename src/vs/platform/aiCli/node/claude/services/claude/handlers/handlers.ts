@@ -425,8 +425,11 @@ export async function handleOpenFile(
 	const { filePath, location } = request;
 
 	try {
-		const searchResults = await fileSystemService.findFiles(filePath, cwd);
-		const resolvedPath = await fileSystemService.resolveExistingPath(filePath, cwd, searchResults);
+		// The project is searched only for a path that is not there as it is
+		const direct = fileSystemService.resolveFilePath(filePath, cwd);
+		const resolvedPath = await fileSystemService.pathExists(direct)
+			? direct
+			: await fileSystemService.resolveExistingPath(filePath, cwd, await fileSystemService.findFiles(filePath, cwd));
 		const stat = await fs.promises.stat(resolvedPath);
 
 		if (stat.isDirectory()) {
