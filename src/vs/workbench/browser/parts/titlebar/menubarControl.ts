@@ -25,7 +25,6 @@ import { INotificationService, Severity } from '../../../../platform/notificatio
 import { IPreferencesService } from '../../../services/preferences/common/preferences.js';
 import { IWorkbenchEnvironmentService } from '../../../services/environment/common/environmentService.js';
 import { MenuBar, IMenuBarOptions } from '../../../../base/browser/ui/menu/menubar.js';
-import { HorizontalDirection, IMenuDirection, VerticalDirection } from '../../../../base/browser/ui/menu/menu.js';
 import { mnemonicMenuLabel, unmnemonicLabel } from '../../../../base/common/labels.js';
 import { IAccessibilityService } from '../../../../platform/accessibility/common/accessibility.js';
 import { isFullscreen, onDidChangeFullscreen } from '../../../../base/browser/browser.js';
@@ -41,7 +40,6 @@ import { isICommandActionToggleInfo } from '../../../../platform/action/common/a
 import { getFlatContextMenuActions } from '../../../../platform/actions/browser/menuEntryActionViewItem.js';
 import { defaultMenuStyles } from '../../../../platform/theme/browser/defaultStyles.js';
 import { mainWindow } from '../../../../base/browser/window.js';
-import { ActivityBarPosition } from '../../../services/layout/browser/layoutService.js';
 import { truncateMiddle } from '../../../../base/common/strings.js';
 
 export type IOpenRecentAction = IAction & { uri: URI; remoteAuthority?: string };
@@ -52,7 +50,6 @@ export abstract class MenubarControl extends Disposable {
 		MenuSettings.MenuBarVisibility,
 		'window.enableMenuBarMnemonics',
 		'window.customMenuBarAltFocus',
-		'workbench.sideBar.location',
 		'window.nativeTabs'
 	];
 
@@ -330,6 +327,8 @@ export class CustomMenubarControl extends MenubarControl {
 	private pendingFirstTimeUpdate: boolean = false;
 	private visible: boolean = true;
 	private actionRunner: IActionRunner;
+	private readonly compactMenu = this._register(this.menuService.createMenu(MenuId.MenubarCompactMenu, this.contextKeyService, { emitEventsForSubmenuChanges: true }));
+	private compactMenuActions: IAction[] = [];
 	private readonly webNavigationMenu = this._register(this.menuService.createMenu(MenuId.MenubarHomeMenu, this.contextKeyService));
 
 	private readonly _onVisibilityChange: Emitter<boolean>;
@@ -472,19 +471,8 @@ export class CustomMenubarControl extends MenubarControl {
 		return enableMenuBarMnemonics && (!isWeb || isFullscreen(mainWindow));
 	}
 
-	private get currentCompactMenuMode(): IMenuDirection | undefined {
-		if (this.currentMenubarVisibility !== 'compact') {
-			return undefined;
-		}
-
-		// Menu bar lives in activity bar and should flow based on its location
-		const currentSidebarLocation = this.configurationService.getValue<string>('workbench.sideBar.location');
-		const horizontalDirection = currentSidebarLocation === 'right' ? HorizontalDirection.Left : HorizontalDirection.Right;
-
-		const activityBarLocation = this.configurationService.getValue<string>('workbench.activityBar.location');
-		const verticalDirection = activityBarLocation === ActivityBarPosition.BOTTOM ? VerticalDirection.Above : VerticalDirection.Below;
-
-		return { horizontal: horizontalDirection, vertical: verticalDirection };
+	private get isCompact(): boolean {
+		return this.currentMenubarVisibility === 'compact';
 	}
 
 	private onDidVisibilityChange(visible: boolean): void {
@@ -590,13 +578,41 @@ export class CustomMenubarControl extends MenubarControl {
 			}
 
 			// Append web navigation menu items to the file menu when not compact
-			if (topLevelTitle === 'File' && this.currentCompactMenuMode === undefined) {
+			if (topLevelTitle === 'File' && !this.isCompact) {
 				const webActions = this.getWebNavigationActions();
 				if (webActions.length) {
 					target.push(...webActions);
 				}
 			}
 		};
+
+		// Compact: a single short menu instead of the top level menus
+		if (this.isCompact) {
+			const updateCompactMenuActions = () => {
+				const actions: IAction[] = [];
+				this.updateActionsDisposables.clear();
+				updateActions(this.toActionsArray(this.compactMenu), actions, '', this.updateActionsDisposables);
+
+				const webActions = this.getWebNavigationActions();
+				if (webActions.length) {
+					actions.push(new Separator(), ...webActions);
+				}
+
+				this.compactMenuActions = actions;
+				this.menubar?.update(this.getMenuBarOptions());
+			};
+
+			if (firstTime) {
+				this.reinstallDisposables.add(this.compactMenu.onDidChange(() => {
+					if (!this.focusInsideMenubar) {
+						updateCompactMenuActions();
+					}
+				}));
+			}
+
+			updateCompactMenuActions();
+			return;
+		}
 
 		for (const title of Object.keys(this.topLevelTitles)) {
 			const menu = this.menus[title];
@@ -680,14 +696,8 @@ export class CustomMenubarControl extends MenubarControl {
 			actionRunner: this.actionRunner,
 			getKeybinding: (action) => this.keybindingService.lookupKeybinding(action.id),
 			alwaysOnMnemonics: this.alwaysOnMnemonics,
-			compactMode: this.currentCompactMenuMode,
-			getCompactMenuActions: () => {
-				if (!isWeb) {
-					return []; // only for web
-				}
-
-				return this.getWebNavigationActions();
-			}
+			compactMode: this.isCompact,
+			getCompactMenuActions: () => this.compactMenuActions
 		};
 	}
 

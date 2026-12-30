@@ -10,7 +10,7 @@ import { URI } from '../../../../../base/common/uri.js';
 import { mock } from '../../../../../base/test/common/mock.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { IAccessibilityService } from '../../../../../platform/accessibility/common/accessibility.js';
-import { IMenu, IMenuService } from '../../../../../platform/actions/common/actions.js';
+import { IMenu, IMenuService, isIMenuItem, MenuId, MenuRegistry } from '../../../../../platform/actions/common/actions.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { IContextKeyService } from '../../../../../platform/contextkey/common/contextkey.js';
@@ -20,6 +20,7 @@ import { INotificationService } from '../../../../../platform/notification/commo
 import { IStorageService } from '../../../../../platform/storage/common/storage.js';
 import { IUpdateService, State } from '../../../../../platform/update/common/update.js';
 import { IRecentlyOpened, IWorkspacesService } from '../../../../../platform/workspaces/common/workspaces.js';
+import '../../../../browser/parts/titlebar/menubar.contribution.js';
 import { IOpenRecentAction, MenubarControl } from '../../../../browser/parts/titlebar/menubarControl.js';
 import { IWorkbenchEnvironmentService } from '../../../../services/environment/common/environmentService.js';
 import { IHostService } from '../../../../services/host/browser/host.js';
@@ -104,5 +105,52 @@ suite('MenubarControl', () => {
 			{ label: workspaceLabel, labelLength: workspaceLabel.length, uri: workspaceUri, remoteAuthority: undefined },
 			{ label: `${'a'.repeat(59)}…${'b'.repeat(59)}`, labelLength: 119, uri: fileUri, remoteAuthority: 'remote' }
 		]);
+	});
+
+	test('compact menu is short and has unique mnemonics', () => {
+		const describe = (menuId: MenuId) => MenuRegistry.getMenuItems(menuId)
+			.toSorted((a, b) => a.group!.localeCompare(b.group!) || a.order! - b.order!)
+			.map(item => {
+				const title = isIMenuItem(item) ? item.command.title : item.title;
+				return { group: item.group!, label: typeof title === 'string' ? title : title.value };
+			});
+		const labels = (menuId: MenuId) => {
+			const groups: string[][] = [];
+			let previous: string | undefined;
+			for (const { group, label } of describe(menuId)) {
+				if (group !== previous) {
+					groups.push([]);
+					previous = group;
+				}
+				groups.at(-1)!.push(label.replace('&&', ''));
+			}
+			return groups;
+		};
+		const duplicateMnemonics = (menuId: MenuId) => {
+			const mnemonics = describe(menuId).map(({ label }) => /&&(.)/.exec(label)?.[1].toLowerCase());
+			return mnemonics.filter((mnemonic, index) => !mnemonic || mnemonics.indexOf(mnemonic) !== index);
+		};
+
+		assert.deepStrictEqual({
+			menu: labels(MenuId.MenubarCompactMenu),
+			appearance: labels(MenuId.MenubarCompactAppearanceMenu),
+			duplicates: [...duplicateMnemonics(MenuId.MenubarCompactMenu), ...duplicateMnemonics(MenuId.MenubarCompactAppearanceMenu)],
+		}, {
+			menu: [
+				['New Window', 'Open File...', 'Open Folder...', 'Open Recent'],
+				['Save', 'Save All'],
+				['Go to File...', 'Find in Files', 'Command Palette...'],
+				['New Terminal'],
+				['Appearance'],
+				['Settings', 'Keyboard Shortcuts', 'Themes', 'Extensions'],
+				['About', 'Toggle Developer Tools'],
+				['Exit'],
+			],
+			appearance: [
+				['Side Bar', 'Panel', 'Status Bar', 'Full Screen'],
+				['Zoom In', 'Zoom Out', 'Reset Zoom'],
+			],
+			duplicates: [],
+		});
 	});
 });
