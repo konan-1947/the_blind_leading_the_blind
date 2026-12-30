@@ -2,6 +2,7 @@ import { signal, computed, effect } from 'alien-signals';
 import type { BaseTransport } from '../transport/BaseTransport';
 import type { PermissionRequest } from './PermissionRequest';
 import type { ColdResumeQuota, GetConfigOptionsResponse, McpServerInfo, ModelOption, SessionSettings, StatusInfo } from '@shared/messages';
+import { SPLIT_SUB_SESSIONS_INSTRUCTION } from '@shared/splitSubSessions';
 import type { SessionSummary } from './types';
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk';
 import { processAndAttachMessage /*, mergeConsecutiveReadMessages */ } from '../utils/messageUtils';
@@ -35,6 +36,8 @@ export interface ColdResumeInfo {
 export interface InFlightPrompt {
   uuid: string;
   text: string;
+  /** Sent with the instruction to split the work into sub sessions */
+  split: boolean;
   raw: any;
   attachments: AttachmentPayload[];
   afterTurn: boolean;
@@ -360,10 +363,12 @@ export class Session {
     }
   }
 
+  /** split: with the instruction to split the work into sub sessions; the input may then be empty */
   async send(
     input: string,
     attachments: AttachmentPayload[] = [],
-    includeSelection = false
+    includeSelection = false,
+    split = false
   ): Promise<void> {
     const connection = await this.getConnection();
 
@@ -387,19 +392,19 @@ export class Session {
       this.lastSentSelection = selectionPayload;
     }
 
-    const userMessage = this.buildUserMessage(input, attachments, selectionPayload);
+    const userMessage = this.buildUserMessage(input, attachments, selectionPayload, split);
     const deferred = this.busy() && this.lifecycleSupported;
     const messageModel = deferred ? null : MessageModel.fromRaw(userMessage);
 
     if (deferred) {
-      this.inFlightPrompts([...this.inFlightPrompts(), { uuid: userMessage.uuid, text: input, raw: userMessage, attachments, afterTurn: false }]);
+      this.inFlightPrompts([...this.inFlightPrompts(), { uuid: userMessage.uuid, text: input, split, raw: userMessage, attachments, afterTurn: false }]);
     } else if (messageModel) {
       this.messages([...this.messages(), messageModel]);
       this.lastPrompt = { input, attachments, message: messageModel };
     }
 
-    // Another tab's result (<tab-result>) does not name the conversation
-    if (!this.summary() && !input.startsWith('<tab-result')) {
+    // Another tab's result (<tab-result>) does not name the conversation, nor does the split instruction alone
+    if (!this.summary() && input && !input.startsWith('<tab-result')) {
       this.summary(input);
     }
     this.isExplicit(false);
@@ -1433,7 +1438,8 @@ export class Session {
   private buildUserMessage(
     input: string,
     attachments: AttachmentPayload[],
-    selection?: SelectionRange
+    selection?: SelectionRange,
+    split = false
   ): any {
     const content: any[] = [];
 
@@ -1507,7 +1513,13 @@ This may or may not be related to the current task.</ide_selection>`
       console.error(`Unsupported attachment type: ${fileName} (${normalizedType})`);
     }
 
-    content.push({ type: 'text', text: input });
+    // The typed text stays the last block: the CLI takes that one as the prompt
+    if (split) {
+      content.push({ type: 'text', text: SPLIT_SUB_SESSIONS_INSTRUCTION });
+    }
+    if (input || !split) {
+      content.push({ type: 'text', text: input });
+    }
 
     return {
       type: 'user',

@@ -63,6 +63,20 @@
           </button>
         </Tooltip>
 
+        <!-- Split into sub sessions: sends like Enter, plus an instruction to the agent.
+             The input keeps the focus: Enter on this button would send once more -->
+        <Tooltip :content="`${SPLIT_LABEL} (${SPLIT_SHORTCUT})`">
+          <button
+            type="button"
+            class="action-button split-button"
+            :aria-label="`${SPLIT_LABEL} (${SPLIT_SHORTCUT})`"
+            @mousedown.prevent
+            @click="handleSplit"
+          >
+            <span class="codicon codicon-type-hierarchy-sub text-[14px]!" />
+          </button>
+        </Tooltip>
+
         <!-- Submit Button -->
         <Tooltip :content="submitVariant === 'stop' ? 'Stop' : 'Send'">
           <button
@@ -94,6 +108,7 @@ import TokenIndicator from './TokenIndicator.vue'
 import ModeSelect from './ModeSelect.vue'
 import ModelSelect from './ModelSelect.vue'
 import EffortSelect from './EffortSelect.vue'
+import { SPLIT_LABEL, SPLIT_SHORTCUT } from '../utils/splitShortcut'
 import type { ModeOption } from '../utils/permissionModes'
 
 interface Props {
@@ -115,6 +130,7 @@ interface Props {
 
 interface Emits {
   (e: 'submit'): void
+  (e: 'submitSplit'): void
   (e: 'stop'): void
   (e: 'attach'): void
   (e: 'addAttachment', files: FileList): void
@@ -175,6 +191,12 @@ function handleSubmit() {
   } else if (submitVariant.value === 'enabled') {
     emit('submit')
   }
+}
+
+function handleSplit(event: MouseEvent) {
+  // The second click of a double click would send the instruction alone
+  if (event.detail > 1) return
+  emit('submitSplit')
 }
 
 function handleThinkingToggle() {
@@ -284,6 +306,18 @@ function handleFileUpload(event: Event) {
 .action-button.thinking-active {
   color: var(--vscode-button-secondaryForeground);
   opacity: 1;
+}
+
+/* An outline of its own: as strong as the send button, not mistaken for it */
+.split-button {
+  opacity: 1;
+  border: 1px solid var(--cs-fg-36);
+  border-radius: 5px;
+  box-sizing: border-box;
+}
+
+.split-button:hover {
+  background-color: var(--cs-fg-8);
 }
 
 /* Think button only: cancel the hover opacity effect to avoid confusion in the off state */

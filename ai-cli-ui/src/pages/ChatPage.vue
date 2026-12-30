@@ -270,7 +270,7 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
   const isBusy = computed(() => session.value?.busy.value ?? false);
   // Prompts sent mid-turn, until the CLI takes them in (then they join the transcript)
   const inFlight = computed(() =>
-    (session.value?.inFlightPrompts.value ?? []).map((p) => ({ id: p.uuid, content: p.text }))
+    (session.value?.inFlightPrompts.value ?? []).map((p) => ({ id: p.uuid, content: p.text, split: p.split }))
   );
   const shellRunning = computed(() => session.value?.shellRunning.value ?? false);
 
@@ -764,25 +764,25 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
 
   // "Resume this conversation?" (the CLI's dialog): asked before a message
   // that would re-send a long context whose prompt cache has expired.
-  const coldResume = ref<{ info: ColdResumeInfo; content: string } | null>(null);
+  const coldResume = ref<{ info: ColdResumeInfo; content: string; split: boolean } | null>(null);
   let checkingCold = false;
   // Another conversation in this view: the question was about the old one
   watch(session, () => {
     coldResume.value = null;
   });
 
-  function closeCold(): string | undefined {
+  function closeCold() {
     const pending = coldResume.value;
     session.value?.markColdResumeAsked();
     coldResume.value = null;
-    return pending?.content;
+    return pending;
   }
 
   function resumeCold() {
-    const content = closeCold();
-    if (content === undefined) return;
+    const pending = closeCold();
+    if (!pending) return;
     chatInputRef.value?.setContent('');
-    void handleSubmit(content);
+    void handleSubmit(pending.content, pending.split);
   }
 
   /** As in the CLI: a fresh conversation here, the typed message kept in the input */
@@ -797,8 +797,13 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
     chatInputRef.value?.focus();
   }
 
+  /** Attachments alone need some text; with the split instruction there is some already */
+  function sentText(typed: string, split: boolean): string {
+    return typed || (split ? '' : ' ');
+  }
+
   // ChatInput event handling
-  async function handleSubmit(content: string) {
+  async function handleSubmit(content: string, split = false) {
     const s = session.value;
     const trimmed = (content || '').trim();
     if (!s) {
@@ -806,7 +811,7 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
       chatInputRef.value?.setContent(content);
       return;
     }
-    if ((!trimmed && attachments.value.length === 0) || isBusy.value) return;
+    if ((!trimmed && !split && attachments.value.length === 0) || isBusy.value) return;
     if (coldResume.value || checkingCold) {
       chatInputRef.value?.setContent(content);
       return;
@@ -823,7 +828,7 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
       if (cold && s === session.value) {
         // The input cleared itself on Enter: the message waits there
         chatInputRef.value?.setContent(content);
-        coldResume.value = { info: cold, content };
+        coldResume.value = { info: cold, content, split };
         return;
       }
     }
@@ -831,7 +836,7 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
 
     try {
       // Pass the attachments to send
-      await s.send(trimmed || ' ', attachments.value);
+      await s.send(sentText(trimmed, split), attachments.value, false, split);
 
       // Clear the attachments after a successful send
       attachments.value = [];
@@ -852,15 +857,15 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
   let queueSeq = 0;
   let flushingQueue = false;
 
-  async function handleQueueMessage(content: string) {
+  async function handleQueueMessage(content: string, split = false) {
     const trimmed = (content || '').trim();
-    if (!trimmed && attachments.value.length === 0) return;
+    if (!trimmed && !split && attachments.value.length === 0) return;
     const s = session.value;
     const files = attachments.value;
     if (s) {
       attachments.value = [];
       try {
-        await s.send(trimmed || ' ', files);
+        await s.send(sentText(trimmed, split), files, false, split);
         return;
       } catch (e) {
         console.error('[ChatPage] send failed, holding the prompt', e);
@@ -874,6 +879,7 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
         content: trimmed,
         timestamp: Date.now(),
         attachments: attachments.value,
+        split,
       },
     ];
     attachments.value = [];
@@ -893,7 +899,7 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
     handleQueueRemove(id);
     followLatest();
     try {
-      await s.send(entry.content || ' ', entry.attachments);
+      await s.send(sentText(entry.content, !!entry.split), entry.attachments, false, entry.split);
     } catch (e) {
       console.error('[ChatPage] send failed', e);
     }
@@ -917,11 +923,14 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
     }
     const batch = queue.slice(0, count);
     queuedMessages.value = queue.slice(count);
+    const split = batch.some((m) => m.split);
     flushingQueue = true;
     try {
       await s.send(
-        batch.map((m) => m.content).filter(Boolean).join('\n') || ' ',
-        batch.flatMap((m) => m.attachments)
+        sentText(batch.map((m) => m.content).filter(Boolean).join('\n'), split),
+        batch.flatMap((m) => m.attachments),
+        false,
+        split
       );
     } catch (e) {
       console.error('[ChatPage] send failed', e);

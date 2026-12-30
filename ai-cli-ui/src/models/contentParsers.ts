@@ -17,6 +17,7 @@ import type {
   ToolUseContentBlock,
   ToolUseBlock,
 } from './ContentBlock';
+import { withoutSplitInstruction } from '@shared/splitSubSessions';
 import { isNarrationBlock } from '../utils/narration';
 
 const INTERRUPT_MESSAGES: Record<string, string> = {
@@ -83,6 +84,12 @@ function parseTextBlock(text: string): ContentBlockType[] {
   const tabResult = /^\s*<tab-result from="([^"]*)"(?: reason="([^"]*)")?>\n?([\s\S]*?)\n?<\/tab-result>\s*$/.exec(text);
   if (tabResult) {
     return [{ type: 'tab_result', from: unescapeAttr(tabResult[1]), reason: tabResult[2] || 'send', text: tabResult[3] } satisfies TabResultBlock];
+  }
+
+  const typed = withoutSplitInstruction(text);
+  if (typed !== undefined) {
+    // Normally a block of its own; the CLI may have joined it with the user's text
+    return [{ type: 'split_sub_sessions' }, ...(typed.trim() ? parseTextBlock(typed) : [])];
   }
 
   if (INTERRUPT_MESSAGES[text]) {

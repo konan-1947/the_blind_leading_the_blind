@@ -24,6 +24,11 @@
                 class="message-body"
                 :class="{ clamped: overflowing && !expanded, expanded }"
               >{{ displayContent }}</div>
+              <!-- The instruction itself is not shown, only that it went along -->
+              <div v-if="isSplit" class="split-tag" title="Sent with an instruction to split the work into sub sessions">
+                <span class="codicon codicon-type-hierarchy-sub"></span>
+                <span>{{ SPLIT_LABEL }}</span>
+              </div>
             </div>
           </div>
           <!-- Under the bubble, right-aligned; always takes its height so hover never shifts rows -->
@@ -37,7 +42,7 @@
                 <span class="codicon" :class="expanded ? 'codicon-chevron-up' : 'codicon-chevron-down'"></span>
                 {{ expanded ? 'Show less' : 'Show more' }}
               </button>
-              <Tooltip :content="copied ? 'Copied' : 'Copy message'">
+              <Tooltip v-if="displayContent.trim()" :content="copied ? 'Copied' : 'Copy message'">
                 <button class="restore-button" :class="{ copied }" @click.stop="copy">
                   <span class="codicon" :class="copied ? 'codicon-check' : 'codicon-copy'"></span>
                 </button>
@@ -65,7 +70,8 @@ import type { Message } from '../../models/Message';
 import type { ToolContext } from '../../types/tool';
 import Tooltip from '../Common/Tooltip.vue';
 import ImageLightbox from '../Common/ImageLightbox.vue';
-import { userMessageText } from '../../utils/userText';
+import { isSplitMessage, userMessageText } from '../../utils/userText';
+import { SPLIT_LABEL } from '../../utils/splitShortcut';
 
 interface Props {
   message: Message;
@@ -76,6 +82,8 @@ const props = defineProps<Props>();
 
 // Display content (plain text)
 const displayContent = computed(() => userMessageText(props.message));
+
+const isSplit = computed(() => isSplitMessage(props.message));
 
 // Images the user attached (data: URLs), shown as thumbnails above the text
 const images = computed(() => {
@@ -234,6 +242,24 @@ function handleRestore() {
 .message-body.clamped {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
+
+.split-tag {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--vscode-descriptionForeground);
+  user-select: none;
+}
+
+.split-tag .codicon {
+  font-size: 12px;
+}
+
+.message-body + .split-tag {
+  margin-top: 4px;
 }
 
 /* Always visible (not only on hover): it is the only sign the text is cut */
