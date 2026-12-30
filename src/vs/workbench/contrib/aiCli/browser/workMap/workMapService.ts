@@ -26,7 +26,7 @@ import { TEXT } from './workMapStrings.js';
 
 /** Opening and closing chats, and their turns, come in bursts */
 const ROWS_DELAY_MS = 50;
-/** After a turn: the CLI writes its transcript a little late */
+/** After a message or a turn: the CLI writes its transcript a little late */
 const TRANSCRIPT_DELAY_MS = 2000;
 /** The rows change all the time while agents work: a read that failed is not repeated for each change */
 const RETRY_DELAY_MS = 2000;
@@ -215,6 +215,7 @@ export class AiCliWorkMapService extends Disposable implements IAiCliWorkMapServ
 				...transcript?.prompt ? { prompt: transcript.prompt } : {},
 				startedAt: transcript?.startedAt,
 				lastActivityAt: transcript?.lastActivityAt,
+				...transcript?.lastSaid ? { lastSaid: transcript.lastSaid } : {},
 				rowKey: rows.get(sessionId)?.key,
 				canOpen: !!transcript?.canResume,
 			});
@@ -227,7 +228,11 @@ export class AiCliWorkMapService extends Disposable implements IAiCliWorkMapServ
 	}
 }
 
-/** Its turn ended, or its chat got its title: both are in the transcript. A terminal's title is not, and may be animated. */
+/** Its turn began (the user said something) or ended, or its chat got its title: all are in the transcript. A terminal's title is not, and may be animated. */
 function transcriptChanged(before: ISessionRow | undefined, now: ISessionRow): boolean {
-	return !!before && now.state !== 'working' && (before.state === 'working' || (now.kind === 'claude' && now.label !== before.label));
+	if (!before) {
+		return false;
+	}
+	// Not after `needs`: a permission given is no message
+	return now.state === 'working' ? before.state !== 'working' && before.state !== 'needs' : before.state === 'working' || (now.kind === 'claude' && now.label !== before.label);
 }

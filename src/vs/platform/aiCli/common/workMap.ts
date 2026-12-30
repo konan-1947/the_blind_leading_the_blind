@@ -157,6 +157,8 @@ export interface IWorkMapTranscript {
 	/** Epoch ms; undefined when there is no transcript (any more) */
 	readonly startedAt?: number;
 	readonly lastActivityAt?: number;
+	/** The user's last message in it, as typed (the start of it), and when (epoch ms) */
+	readonly lastSaid?: { readonly text: string; readonly at: number };
 	/** A chat of the folder can resume it: Claude Code only looks in the folder's own transcripts */
 	readonly canResume: boolean;
 }

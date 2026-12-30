@@ -20,6 +20,8 @@ export interface IWorkMapConversation {
 	/** Epoch ms; undefined when its transcript is gone */
 	readonly startedAt: number | undefined;
 	readonly lastActivityAt: number | undefined;
+	/** The user's last message in it, as typed (the start of it), and when (epoch ms) */
+	readonly lastSaid?: { readonly text: string; readonly at: number };
 	/** The key of its row in `IAiCliSessionsService.rows()` while it is open in this window (or runs outside it); of several, the one in front or last in front */
 	readonly rowKey: string | undefined;
 	/** Its transcript exists, so it can be opened again */

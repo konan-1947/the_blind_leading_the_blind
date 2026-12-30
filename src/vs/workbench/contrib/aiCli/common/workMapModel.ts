@@ -39,6 +39,8 @@ export interface IWorkMapFolding {
 	readonly sessions: ReadonlySet<string>;
 	/** The goal or approach whose text is open */
 	readonly expanded: string | undefined;
+	/** The goals being worked on, in sight at every level and in folded branches, and the card of their session, shown beside them */
+	readonly current?: { readonly card: string; readonly goals: ReadonlyMap<string, unknown> };
 	/**
 	 * The short tree: only these goals and those with an open session, the others behind "n others", but for the `opened` ones.
 	 * `front`: the card of the chat in front, whose goals these are. They are then drawn together, still under their branches.
@@ -158,6 +160,12 @@ export function mainApproach(goal: IWorkMapGoal): IWorkMapApproach | undefined {
 	return goal.approaches.find(a => a.status === 'chosen') ?? goal.approaches.find(a => a.status === 'trying') ?? (goal.approaches.length === 1 ? goal.approaches[0] : undefined);
 }
 
+/** The way the goal is reached: the chosen approach, else the one being tried. Of a closed goal none: nothing is being done. */
+export function wayOf(goal: IWorkMapGoal): IWorkMapApproach | undefined {
+	const approach = goal.status === 'dropped' ? undefined : mainApproach(goal);
+	return approach?.status === 'chosen' || approach?.status === 'trying' ? approach : undefined;
+}
+
 /** The goals as a tree; undefined when nothing was recorded yet */
 export function workMapTree(map: IWorkMapSnapshot): IWorkMapNode | undefined {
 	const at = new Map(map.journal.map(line => [line.line, line.at]));
@@ -264,14 +272,110 @@ export class WorkMapSessions {
 		return [...new Set((few.length ? few : lines).flatMap(line => this.goalsAtLine.get(line) ?? []))].filter(goal => goal !== WORK_MAP_ROOT);
 	}
 
+	/**
+	 * What a card's session works on: the goals of its latest line that has any unfinished ones, and that line.
+	 * Not the root; of a branch and goals under it only the latter. As in `home`, a line at many goals counts
+	 * only when there is no other.
+	 */
+	workOf(card: string, tree: IWorkMapNode): IWorkMapWorkLine | undefined {
+		const lines = this.linesOf(card);
+		for (const line of this.fewFirst(lines)) {
+			const goals = new Set(this.goalsAtLine.get(line));
+			const found: string[] = [];
+			/** Whether one was found in it */
+			const visit = (node: IWorkMapNode): boolean => {
+				const under = node.kids.map(visit).includes(true);
+				if (under || node === tree || node.finished || !goals.has(node.goal.id)) {
+					return under;
+				}
+				found.push(node.goal.id);
+				return true;
+			};
+			visit(tree);
+			if (found.length) {
+				return { goals: found, line: this.lines.get(line)!, latest: line === lines[0] };
+			}
+		}
+		return undefined;
+	}
+
+	/** The last line about a goal, of any session */
+	lastLineOf(goal: IWorkMapGoal): IWorkMapLine | undefined {
+		return this.lines.get(this.fewFirst(latestFirst(goal.lines.flatMap(line => this.lines.get(line) ?? [])))[0]);
+	}
+
+	/** The cards, the one that recorded something last first */
+	get latest(): Iterable<string> {
+		return new Set(latestFirst(this.map.journal).map(line => this.cardOf(this.lines.get(line)!.sessionId)));
+	}
+
+	private fewFirst(lines: readonly number[]): number[] {
+		const isFew = (line: number) => (this.goalsOfLine.get(line) ?? 0) <= FEW_GOALS;
+		return [...lines.filter(isFew), ...lines.filter(line => !isFew(line))];
+	}
+
 	/** The latest first */
 	private linesOf(card: string): number[] {
-		return this.map.journal.filter(line => this.cardOf(line.sessionId) === card).sort((a, b) => a.at < b.at ? 1 : a.at > b.at ? -1 : b.line - a.line).map(line => line.line);
+		return latestFirst(this.map.journal.filter(line => this.cardOf(line.sessionId) === card));
 	}
 
 	private cardsAt(lines: readonly number[]): string[] {
 		return lines.flatMap(line => this.lines.has(line) ? [this.cardOf(this.lines.get(line)!.sessionId)] : []);
 	}
+}
+
+function latestFirst(lines: readonly IWorkMapLine[]): number[] {
+	return [...lines].sort((a, b) => a.at < b.at ? 1 : a.at > b.at ? -1 : b.line - a.line).map(line => line.line);
+}
+
+export interface IWorkMapWorkLine {
+	readonly goals: readonly string[];
+	readonly line: IWorkMapLine;
+	/** It is the session's last one */
+	readonly latest: boolean;
+}
+
+/** What is being worked on, and what the user wanted */
+export interface IWorkMapCurrent {
+	/** `front`: by the chat in front; `latest`: that has no work, this is what was worked on last */
+	readonly kind: 'front' | 'latest';
+	readonly card: string;
+	/** What the user wanted, in the agent's words */
+	readonly intent: string;
+	/** The user's own last words. `newer`: said after `intent` was recorded, so not the words behind it. */
+	readonly said: { readonly text: string; readonly at: number; readonly newer: boolean } | undefined;
+	/** The goals, with what is left of each ('': nothing known) */
+	readonly goals: ReadonlyMap<string, string>;
+}
+
+/** @param front the card of the chat in front */
+export function currentWork(state: IWorkMapState, tree: IWorkMapNode, sessions: WorkMapSessions, front: string | undefined): IWorkMapCurrent | undefined {
+	const nodes = new Map<string, IWorkMapGoal>();
+	visitGoals(tree, node => nodes.set(node.goal.id, node.goal));
+	const of = (kind: IWorkMapCurrent['kind'], card: string): IWorkMapCurrent | undefined => {
+		const work = sessions.workOf(card, tree);
+		if (!work) {
+			return undefined;
+		}
+		// The words belong to what was done last: a line before that is about something else
+		const said = work.latest ? state.conversations.get(work.line.sessionId)?.lastSaid : undefined;
+		return {
+			kind, card, intent: work.line.goal,
+			said: said?.text.trim() ? { text: said.text.trim(), at: said.at, newer: said.at > Date.parse(work.line.at) } : undefined,
+			goals: new Map(work.goals.map(goal => [goal, sessions.lastLineOf(nodes.get(goal)!)?.remaining.trim() ?? ''])),
+		};
+	};
+	const here = front !== undefined ? of('front', front) : undefined;
+	if (here) {
+		return here;
+	}
+	for (const card of sessions.latest) {
+		const last = of('latest', card);
+		if (last) {
+			return last;
+		}
+	}
+	return undefined;
 }
 
 /** A journal line at more goals than this says little about each */
@@ -338,7 +442,8 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 	/** The open text is in this branch: folding it away on an update would close it */
 	const holdsExpanded = (node: IWorkMapNode): boolean => folding.expanded === node.goal.id || !!folding.expanded?.startsWith(`${node.goal.id}/`) || node.kids.some(holdsExpanded);
 	const homeOf = homes(tree, folding.level, sessions, isOpen, parents);
-	const withOpen = new Set(homeOf.values());
+	const { current } = folding;
+	const withOpen = new Set([...homeOf.values(), ...current?.goals.keys() ?? []]);
 	const holdsOpen = (node: IWorkMapNode): boolean => withOpen.has(node.goal.id) || node.kids.some(holdsOpen);
 	const { only } = folding;
 	/** Never shown at this level */
@@ -380,8 +485,10 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 		const moreOpen = goal !== undefined && folding.sessions.has(goal);
 		const started = [...parents.keys()].filter(card => !cards.includes(card));
 		const here = goal === undefined ? [] : underParents([...cards, ...started].filter(card => homeOf.get(card) === goal), parents);
-		const all = [...here, ...cards.filter(card => !here.includes(card))];
-		const first = Math.max(1, here.length);
+		// The session its text speaks of, before the one that worked on it most
+		const working = goal !== undefined && current?.goals.has(goal) && !here.includes(current.card) ? [...here, current.card] : here;
+		const all = [...working, ...cards.filter(card => !working.includes(card))];
+		const first = Math.max(1, working.length);
 		return { sessions: all, cards: moreOpen ? all : all.slice(0, first), elsewhere: [], more: goal === undefined ? 0 : Math.max(0, all.length - first), moreOpen, sharedWith: undefined };
 	};
 
