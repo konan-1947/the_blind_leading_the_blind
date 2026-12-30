@@ -166,6 +166,25 @@ suite('AiCli - AiCliWorkspaceWatcher', function () {
 		assert.deepStrictEqual(diffService.get(b), { content: '', existedBefore: false });
 	});
 
+	test('files written below an excluded folder are not looked at, those beside it still are', async () => {
+		await start({ 'a.ts': 'old\n', 'node_modules/p/i.ts': 'old\n', '.claude/worktrees/w/a.ts': 'old\n' }, () => { });
+		const stats: string[] = [];
+		const stat = fileService.stat.bind(fileService);
+		fileService.stat = resource => { stats.push(resource.path); return stat(resource); };
+		await write(joinPath(root, 'node_modules/p/i.ts'), 'new\n');
+		await write(joinPath(root, 'node_modules/p/created.ts'), 'new\n');
+		await write(joinPath(root, '.claude/worktrees/w/a.ts'), 'new\n');
+		await timeout(100);
+		const recorded = watcher as unknown as { lastProcessed: { size: number }; created: { size: number }; idleQueue: { size: number } };
+		assert.deepStrictEqual([recorded.lastProcessed.size, recorded.created.size, recorded.idleQueue.size, stats.filter(path => /node_modules|worktrees/.test(path) && /\.ts$/.test(path)).length], [0, 0, 0, 0]);
+
+		watcher.activate();
+		const a = joinPath(root, 'a.ts');
+		await write(a, 'new\n');
+		await until(() => diffService.has(a), 'pending');
+		assert.deepStrictEqual(diffService.get(a), { content: 'old\n', existedBefore: true });
+	});
+
 	test('a change of line endings only is not a change', async () => {
 		await start({ 'a.ts': 'one\ntwo\n' });
 		const a = joinPath(root, 'a.ts');
