@@ -2854,7 +2854,7 @@ class InitializationStateKey<T extends StorageKeyType> extends WorkbenchLayoutSt
 	readonly runtime = false;
 }
 
-const LayoutStateKeys = {
+export const LayoutStateKeys = {
 
 	// Editor
 	MAIN_EDITOR_CENTERED: new RuntimeStateKey<boolean>('editor.centered', StorageScope.WORKSPACE, StorageTarget.MACHINE, false),
@@ -2933,7 +2933,8 @@ interface ILayoutStateLoadConfiguration {
 	readonly resetLayout: boolean;
 }
 
-class LayoutStateModel extends Disposable {
+/** Exported for tests. */
+export class LayoutStateModel extends Disposable {
 
 	static readonly STORAGE_PREFIX = 'workbench.';
 

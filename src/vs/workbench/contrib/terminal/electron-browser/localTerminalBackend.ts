@@ -3,12 +3,14 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { Emitter } from '../../../../base/common/event.js';
+import { Emitter, Event } from '../../../../base/common/event.js';
+import { localize } from '../../../../nls.js';
 import { IProcessEnvironment, isMacintosh, isWindows, OperatingSystem } from '../../../../base/common/platform.js';
 import { URI } from '../../../../base/common/uri.js';
 import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
 import { ILabelService } from '../../../../platform/label/common/label.js';
+import { INotificationService, Severity } from '../../../../platform/notification/common/notification.js';
 import { Registry } from '../../../../platform/registry/common/platform.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
 import { ILocalPtyService, IProcessPropertyMap, IPtyHostLatencyMeasurement, IPtyService, IShellLaunchConfig, ITerminalBackend, ITerminalBackendRegistry, ITerminalChildProcess, ITerminalEnvironment, ITerminalLogService, ITerminalProcessOptions, ITerminalsLayoutInfo, ITerminalsLayoutInfoById, ProcessPropertyType, TerminalExtensions, TerminalIpcChannels, TerminalSettingId, TitleEventSource } from '../../../../platform/terminal/common/terminal.js';
@@ -39,7 +41,7 @@ import { StopWatch } from '../../../../base/common/stopwatch.js';
 import { IRemoteAgentService } from '../../../services/remote/common/remoteAgentService.js';
 import { INativeWorkbenchEnvironmentService } from '../../../services/environment/electron-browser/environmentService.js';
 import { shouldUseEnvironmentVariableCollection } from '../../../../platform/terminal/common/terminalEnvironment.js';
-import { DisposableStore, MutableDisposable } from '../../../../base/common/lifecycle.js';
+import { DisposableStore, MutableDisposable, toDisposable } from '../../../../base/common/lifecycle.js';
 
 export class LocalTerminalBackendContribution implements IWorkbenchContribution {
 
@@ -97,6 +99,7 @@ export class LocalTerminalBackend extends BaseTerminalBackend implements ITermin
 		@IStatusbarService statusBarService: IStatusbarService,
 		@IRemoteAgentService private readonly _remoteAgentService: IRemoteAgentService,
 		@INativeWorkbenchEnvironmentService private readonly _environmentService: INativeWorkbenchEnvironmentService,
+		@INotificationService notificationService: INotificationService,
 	) {
 		super(_localPtyService, logService, historyService, _configurationResolverService, statusBarService, workspaceContextService);
 
@@ -105,6 +108,26 @@ export class LocalTerminalBackend extends BaseTerminalBackend implements ITermin
 			this._directProxyClientEventually = undefined;
 			this._connectToDirectProxy();
 		}));
+
+		// The base class reports an unresponsive pty host in the status bar only. When that is
+		// hidden, terminals would freeze without any explanation, so show a notification instead.
+		const unresponsiveNotification = this._register(new MutableDisposable());
+		this._register(this.onPtyHostUnresponsive(() => {
+			if (this._configurationService.getValue('workbench.statusBar.visible') !== false) {
+				return;
+			}
+			const handle = notificationService.prompt(
+				Severity.Warning,
+				localize('ptyHostUnresponsive', "The terminal is not responding. Restarting it closes all running terminals."),
+				[{
+					label: localize('restartPtyHost', "Restart Terminal"),
+					run: () => this.restartPtyHost()
+				}],
+				{ sticky: true }
+			);
+			unresponsiveNotification.value = toDisposable(() => handle.close());
+		}));
+		this._register(Event.any(this.onPtyHostResponsive, this.onPtyHostRestart)(() => unresponsiveNotification.clear()));
 	}
 
 	/**
