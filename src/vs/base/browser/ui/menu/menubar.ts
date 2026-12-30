@@ -8,8 +8,8 @@ import * as DOM from '../../dom.js';
 import { StandardKeyboardEvent } from '../../keyboardEvent.js';
 import { StandardMouseEvent } from '../../mouseEvent.js';
 import { EventType, Gesture, GestureEvent } from '../../touch.js';
-import { cleanMnemonic, HorizontalDirection, IMenuDirection, IMenuOptions, IMenuStyles, Menu, MENU_ESCAPED_MNEMONIC_REGEX, MENU_MNEMONIC_REGEX, VerticalDirection } from './menu.js';
-import { ActionRunner, IAction, IActionRunner, Separator, SubmenuAction } from '../../../common/actions.js';
+import { cleanMnemonic, HorizontalDirection, IMenuOptions, IMenuStyles, Menu, MENU_ESCAPED_MNEMONIC_REGEX, MENU_MNEMONIC_REGEX, VerticalDirection } from './menu.js';
+import { ActionRunner, IAction, IActionRunner, SubmenuAction } from '../../../common/actions.js';
 import { asArray } from '../../../common/arrays.js';
 import { RunOnceScheduler } from '../../../common/async.js';
 import { Codicon } from '../../../common/codicons.js';
@@ -32,7 +32,8 @@ export interface IMenuBarOptions {
 	visibility?: string;
 	getKeybinding?: (action: IAction) => ResolvedKeybinding | undefined;
 	alwaysOnMnemonics?: boolean;
-	compactMode?: IMenuDirection;
+	/** Shows a single button that opens a dropdown with the actions from `getCompactMenuActions`. */
+	compactMode?: boolean;
 	actionRunner?: IActionRunner;
 	getCompactMenuActions?: () => IAction[];
 }
@@ -327,17 +328,9 @@ export class MenuBar extends Disposable {
 			const event = new StandardKeyboardEvent(e);
 			let eventHandled = true;
 
-			const triggerKeys = [KeyCode.Enter];
-			if (!this.isCompact) {
-				triggerKeys.push(KeyCode.DownArrow);
-			} else {
+			const triggerKeys = [KeyCode.Enter, KeyCode.DownArrow];
+			if (this.isCompact) {
 				triggerKeys.push(KeyCode.Space);
-
-				if (this.options.compactMode?.horizontal === HorizontalDirection.Right) {
-					triggerKeys.push(KeyCode.RightArrow);
-				} else if (this.options.compactMode?.horizontal === HorizontalDirection.Left) {
-					triggerKeys.push(KeyCode.LeftArrow);
-				}
 			}
 
 			if ((triggerKeys.some(k => event.equals(k)) && !this.isOpen)) {
@@ -472,6 +465,14 @@ export class MenuBar extends Disposable {
 	}
 
 	private updateOverflowAction(): void {
+		if (this.isCompact) {
+			this.numMenusShown = 0;
+			this.overflowMenu.actions = this.options.getCompactMenuActions?.() ?? [];
+			this.overflowMenu.buttonElement.style.visibility = 'visible';
+			this.container.classList.toggle('overflow-menu-only', true);
+			return;
+		}
+
 		if (!this.menus || !this.menus.length) {
 			return;
 		}
@@ -483,7 +484,7 @@ export class MenuBar extends Disposable {
 
 		const sizeAvailable = this.container.offsetWidth;
 		let currentSize = 0;
-		let full = this.isCompact;
+		let full = false;
 		const prevNumMenusShown = this.numMenusShown;
 		this.numMenusShown = 0;
 
@@ -520,20 +521,7 @@ export class MenuBar extends Disposable {
 		}
 
 		// Overflow
-		if (this.isCompact) {
-			this.overflowMenu.actions = [];
-			for (let idx = this.numMenusShown; idx < this.menus.length; idx++) {
-				this.overflowMenu.actions.push(new SubmenuAction(`menubar.submenu.${this.menus[idx].label}`, this.menus[idx].label, this.menus[idx].actions || []));
-			}
-
-			const compactMenuActions = this.options.getCompactMenuActions?.();
-			if (compactMenuActions && compactMenuActions.length) {
-				this.overflowMenu.actions.push(new Separator());
-				this.overflowMenu.actions.push(...compactMenuActions);
-			}
-
-			this.overflowMenu.buttonElement.style.visibility = 'visible';
-		} else if (full) {
+		if (full) {
 			// Can't fit the more button, need to remove more menus
 			while (currentSize + this.overflowMenu.buttonElement.offsetWidth > sizeAvailable && this.numMenusShown > 0) {
 				this.numMenusShown--;
@@ -787,7 +775,7 @@ export class MenuBar extends Disposable {
 	}
 
 	private get isCompact(): boolean {
-		return this.options.compactMode !== undefined;
+		return !!this.options.compactMode;
 	}
 
 	private setUnfocusedState(): void {
@@ -1013,24 +1001,8 @@ export class MenuBar extends Disposable {
 		const titleBoundingRect = customMenu.titleElement.getBoundingClientRect();
 		const titleBoundingRectZoom = DOM.getDomNodeZoomLevel(customMenu.titleElement);
 
-		if (this.options.compactMode?.horizontal === HorizontalDirection.Right) {
-			menuHolder.style.left = `${titleBoundingRect.left + this.container.clientWidth}px`;
-		} else if (this.options.compactMode?.horizontal === HorizontalDirection.Left) {
-			const windowWidth = DOM.getWindow(this.container).innerWidth;
-			menuHolder.style.right = `${windowWidth - titleBoundingRect.left}px`;
-			menuHolder.style.left = 'auto';
-		} else {
-			menuHolder.style.left = `${titleBoundingRect.left * titleBoundingRectZoom}px`;
-		}
-
-		if (this.options.compactMode?.vertical === VerticalDirection.Above) {
-			// TODO@benibenj Do not hardcode the height of the menu holder
-			menuHolder.style.top = `${titleBoundingRect.top - this.menus.length * 30 + this.container.clientHeight}px`;
-		} else if (this.options.compactMode?.vertical === VerticalDirection.Below) {
-			menuHolder.style.top = `${titleBoundingRect.top}px`;
-		} else {
-			menuHolder.style.top = `${titleBoundingRect.bottom * titleBoundingRectZoom}px`;
-		}
+		menuHolder.style.left = `${titleBoundingRect.left * titleBoundingRectZoom}px`;
+		menuHolder.style.top = `${titleBoundingRect.bottom * titleBoundingRectZoom}px`;
 
 		customMenu.buttonElement.appendChild(menuHolder);
 
@@ -1039,7 +1011,7 @@ export class MenuBar extends Disposable {
 			actionRunner: this.actionRunner,
 			enableMnemonics: this.options.alwaysOnMnemonics || (this.mnemonicsInUse && this.options.enableMnemonics),
 			ariaLabel: customMenu.buttonElement.getAttribute('aria-label') ?? undefined,
-			expandDirection: this.isCompact ? this.options.compactMode : { horizontal: HorizontalDirection.Right, vertical: VerticalDirection.Below },
+			expandDirection: { horizontal: HorizontalDirection.Right, vertical: VerticalDirection.Below },
 			useEventAsContext: true
 		};
 

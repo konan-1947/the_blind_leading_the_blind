@@ -4,17 +4,13 @@
  *--------------------------------------------------------------------------------------------*/
 
 import assert from 'assert';
-import { getWindow, scheduleAtNextAnimationFrame } from '../../../../../base/browser/dom.js';
-import { ActionBar, ActionsOrientation } from '../../../../../base/browser/ui/actionbar/actionbar.js';
-import { HorizontalDirection, Menu, unthemedMenuStyles, VerticalDirection } from '../../../../../base/browser/ui/menu/menu.js';
-import { MenuBar } from '../../../../../base/browser/ui/menu/menubar.js';
+import { getWindow } from '../../../../../base/browser/dom.js';
 import { Orientation } from '../../../../../base/browser/ui/sash/sash.js';
 import { Pane } from '../../../../../base/browser/ui/splitview/paneview.js';
 import { DeferredPromise } from '../../../../../base/common/async.js';
-import { Action, Separator } from '../../../../../base/common/actions.js';
 import { Color } from '../../../../../base/common/color.js';
 import { Emitter } from '../../../../../base/common/event.js';
-import { combinedDisposable, DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { mock } from '../../../../../base/test/common/mock.js';
 import { isIMenuItem, isISubmenuItem, MenuId, MenuRegistry } from '../../../../../platform/actions/common/actions.js';
@@ -38,13 +34,11 @@ import { ColorThemeData } from '../../../../services/themes/common/colorThemeDat
 import { generateColorThemeCSS } from '../../../../services/themes/browser/colorThemeCss.js';
 import '../../../../browser/media/style.css';
 import '../../../../browser/media/floatingPanels.css';
-import '../../../../../base/browser/ui/menu/menubar.css';
 import '../../../../browser/parts/activitybar/media/activityaction.css';
 import '../../../../browser/parts/editor/media/multieditortabscontrol.css';
 import '../../../../browser/parts/editor/media/modalEditorPart.css';
 import '../../../../browser/parts/media/paneCompositePart.css';
 import '../../../../browser/parts/statusbar/media/statusbarpart.css';
-import '../../../../browser/parts/titlebar/media/menubarControl.css';
 import { ModernUIContribution } from '../../browser/modernUI.contribution.js';
 import { IWorkbenchEnvironmentService } from '../../../../services/environment/common/environmentService.js';
 import { IAuxiliaryWindow, IAuxiliaryWindowService } from '../../../../services/auxiliaryWindow/browser/auxiliaryWindowService.js';
@@ -1471,230 +1465,6 @@ suite('ModernUIContribution', () => {
 			activitybarCompact: ['4px', '4px'],
 			activitybarHidden: ['4px', '4px'],
 			compactActivitybarHidden: ['4px', '4px'],
-		});
-	});
-
-	test('keeps floating rail overlays anchored to the viewport', () => {
-		const root = document.createElement('div');
-		root.className = 'monaco-workbench modern-ui floating-panels';
-		root.style.height = '200px';
-		root.style.display = 'inline-flex';
-		root.style.setProperty('--activity-bar-action-height', '36px');
-		root.style.setProperty('--activity-bar-width', '36px');
-		root.style.setProperty('--vscode-spacing-sizeNone', '0px');
-		root.style.setProperty('--vscode-spacing-size20', '2px');
-		root.style.setProperty('--vscode-spacing-size40', '4px');
-		root.style.setProperty('--vscode-spacing-size60', '6px');
-		root.style.setProperty('--vscode-spacing-size80', '8px');
-		document.body.appendChild(root);
-		store.add(toDisposable(() => root.remove()));
-
-		const activityBar = appendElement(root, 'part activitybar left');
-		const content = appendElement(activityBar, 'content');
-		const menubar = appendElement(content, 'menubar compact');
-		const menuButton = appendElement(menubar, 'menubar-menu-button open');
-		const menu = appendElement(menuButton, 'menubar-menu-items-holder monaco-menu-container');
-		menu.style.top = '120px';
-		menu.style.left = '240px';
-		menu.style.width = '200px';
-		menu.style.height = '160px';
-
-		const activityBarBounds = activityBar.getBoundingClientRect();
-		const menuBounds = menu.getBoundingClientRect();
-		const menuBarStyle = getWindow(menubar).getComputedStyle(menubar);
-
-		assert.deepStrictEqual({
-			position: getWindow(menu).getComputedStyle(menu).position,
-			menuBarHeight: menubar.clientHeight,
-			menuBarComputedHeight: menuBarStyle.height,
-			menuBarDisplay: menuBarStyle.display,
-			menuBarPaddingTop: menuBarStyle.paddingTop,
-			top: menuBounds.top,
-			left: menuBounds.left,
-			width: menuBounds.width,
-			leavesRail: menuBounds.left > activityBarBounds.right,
-		}, {
-			position: 'fixed',
-			menuBarHeight: 39,
-			menuBarComputedHeight: '39px',
-			menuBarDisplay: 'flex',
-			menuBarPaddingTop: '3px',
-			top: 120,
-			left: 240,
-			width: 200,
-			leavesRail: true,
-		});
-	});
-
-	for (const { name, classes, gap, applicationScrollbarZIndex } of [
-		{ name: 'default density', classes: 'modern-ui floating-panels', gap: 8, applicationScrollbarZIndex: '0' },
-		{ name: 'compact density', classes: 'modern-ui floating-panels modern-ui-compact', gap: 4, applicationScrollbarZIndex: '0' },
-		{ name: 'compact activity bar', classes: 'modern-ui floating-panels activitybar-compact', gap: 0, applicationScrollbarZIndex: '0' },
-		{ name: 'classic layout', classes: '', gap: 0, applicationScrollbarZIndex: '11' },
-	]) {
-		test(`keeps compact application menu spacing independent of the activity rail in ${name}`, async () => {
-			const root = document.createElement('div');
-			root.className = `monaco-workbench ${classes}`;
-			root.style.height = '400px';
-			root.style.setProperty('--activity-bar-width', '36px');
-			root.style.setProperty('--activity-bar-action-height', '36px');
-			root.style.setProperty('--activity-bar-action-gap', `${gap}px`);
-			root.style.setProperty('--vscode-spacing-sizeNone', '0px');
-			root.style.setProperty('--vscode-spacing-size20', '2px');
-			root.style.setProperty('--vscode-spacing-size40', '4px');
-			root.style.setProperty('--vscode-spacing-size60', '6px');
-			root.style.setProperty('--vscode-spacing-size80', '8px');
-			document.body.appendChild(root);
-			const disposables = new DisposableStore();
-			store.add(combinedDisposable(disposables, toDisposable(() => root.remove())));
-
-			const activityBar = appendElement(root, `part activitybar left${name === 'compact activity bar' ? ' compact' : ''}`);
-			const content = appendElement(activityBar, 'content');
-			const menubar = appendElement(content, 'menubar');
-			const rail = disposables.add(new ActionBar(appendElement(content, 'composite-bar'), { orientation: ActionsOrientation.VERTICAL }));
-			rail.push([
-				disposables.add(new Action('explorer', 'Explorer')),
-				disposables.add(new Action('search', 'Search')),
-			]);
-			const actions = [
-				disposables.add(new Action('undo', 'Undo')),
-				disposables.add(new Action('redo', 'Redo')),
-				new Separator(),
-				disposables.add(new Action('cut', 'Cut')),
-				disposables.add(new Action('copy', 'Copy')),
-			];
-			const menuBar = new MenuBar(menubar, {
-				visibility: 'compact',
-				compactMode: { horizontal: HorizontalDirection.Right, vertical: VerticalDirection.Below },
-			}, unthemedMenuStyles);
-			disposables.add(combinedDisposable(toDisposable(() => menuBar.blur()), menuBar));
-			menuBar.push([
-				{ label: 'Edit', actions },
-				{ label: 'View', actions: [] },
-				{ label: 'Help', actions: [] },
-			]);
-			menuBar.update();
-			await new Promise<void>(resolve => disposables.add(scheduleAtNextAnimationFrame(getWindow(root), () => resolve())));
-			menuBar.toggleFocus();
-			menubar.querySelector<HTMLElement>('.menubar-menu-button')!.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', keyCode: 13, bubbles: true }));
-
-			const applicationMenu = menubar.querySelector<HTMLElement>('.monaco-menu');
-			assert.ok(applicationMenu);
-			applicationMenu.querySelector<HTMLElement>('.action-menu-item')!.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', keyCode: 39, bubbles: true }));
-			const submenu = applicationMenu.querySelector<HTMLElement>('.monaco-submenu .monaco-menu');
-			assert.ok(submenu);
-			const applicationScrollableElement = applicationMenu.parentElement;
-			assert.ok(applicationScrollableElement);
-			const applicationScrollbar = applicationScrollableElement.querySelector<HTMLElement>(':scope > .scrollbar.vertical');
-			assert.ok(applicationScrollbar);
-			applicationScrollbar.classList.add('visible');
-			const submenuContainer = submenu.closest<HTMLElement>('.monaco-submenu');
-			assert.ok(submenuContainer);
-			const submenuScrollableElement = submenu.parentElement;
-			assert.ok(submenuScrollableElement);
-			const submenuScrollbar = submenuScrollableElement.querySelector<HTMLElement>(':scope > .scrollbar.vertical');
-			assert.ok(submenuScrollbar);
-			submenuScrollbar.classList.add('visible');
-
-			const referenceHost = appendElement(root, 'reference-menu');
-			disposables.add(new Menu(referenceHost, actions, {}, unthemedMenuStyles));
-			const referenceMenu = referenceHost.querySelector<HTMLElement>('.monaco-menu')!;
-			const menuGeometry = (menu: HTMLElement) => {
-				const items = [...menu.querySelector('.actions-container')!.children];
-				const top = items[0].getBoundingClientRect().top;
-				return items.map(item => ({
-					height: item.getBoundingClientRect().height,
-					offset: item.getBoundingClientRect().top - top,
-					marginTop: getWindow(menu).getComputedStyle(item).marginTop,
-				}));
-			};
-			const applicationRows = menuGeometry(applicationMenu);
-			const railItems = content.querySelectorAll<HTMLElement>('.composite-bar .action-item');
-			assert.deepStrictEqual({
-				railGap: getWindow(root).getComputedStyle(railItems[1]).marginTop,
-				applicationMargins: applicationRows.map(row => row.marginTop),
-				applicationRowStep: applicationRows[1].offset,
-				applicationScrollbarZIndex: getWindow(applicationScrollbar).getComputedStyle(applicationScrollbar).zIndex,
-				submenu: menuGeometry(submenu),
-				submenuContainerZIndex: getWindow(submenuContainer).getComputedStyle(submenuContainer).zIndex,
-				submenuScrollbarZIndex: getWindow(submenuScrollbar).getComputedStyle(submenuScrollbar).zIndex,
-			}, {
-				railGap: `${gap}px`,
-				applicationMargins: ['0px', '0px', '0px'],
-				applicationRowStep: 24,
-				applicationScrollbarZIndex,
-				submenu: menuGeometry(referenceMenu),
-				submenuContainerZIndex: '1',
-				submenuScrollbarZIndex: '11',
-			});
-		});
-	}
-
-	test('styles focused and open compact application menu states', () => {
-		const root = document.createElement('div');
-		root.className = 'monaco-workbench modern-ui floating-panels';
-		root.style.setProperty('--activity-bar-action-height', '36px');
-		root.style.setProperty('--vscode-codiconFontSize', '16px');
-		root.style.setProperty('--vscode-cornerRadius-small', '4px');
-		root.style.setProperty('--vscode-menubar-selectionBorder', '#123456');
-		root.style.setProperty('--vscode-modernActivityBarItem-hoverBackground', '#234567');
-		root.style.setProperty('--vscode-modernActivityBarItem-hoverForeground', '#345678');
-		root.style.setProperty('--vscode-modernActivityBarItem-activeBackground', '#456789');
-		root.style.setProperty('--vscode-modernActivityBarItem-activeForeground', '#56789a');
-		root.style.setProperty('--vscode-spacing-size40', '4px');
-		root.style.setProperty('--vscode-spacing-size80', '8px');
-		root.style.setProperty('--vscode-strokeThickness', '1px');
-		document.body.appendChild(root);
-		store.add(toDisposable(() => root.remove()));
-
-		const activityBar = appendElement(root, 'part activitybar left');
-		const content = appendElement(activityBar, 'content');
-		const menubar = appendElement(content, 'menubar compact');
-		const menuButton = appendElement(menubar, 'menubar-menu-button');
-		menuButton.tabIndex = 0;
-		const target = appendElement(menuButton, 'menubar-menu-title toolbar-toggle-more');
-		const targetWindow = getWindow(target);
-		const targetStyles = () => {
-			const style = targetWindow.getComputedStyle(target);
-			return {
-				buttonBackgroundColor: targetWindow.getComputedStyle(menuButton).backgroundColor,
-				backgroundColor: style.backgroundColor,
-				color: style.color,
-				outlineColor: style.outlineColor,
-				outlineStyle: style.outlineStyle,
-				outlineWidth: style.outlineWidth,
-			};
-		};
-
-		// The headless runner cannot activate :focus; .open exercises the shared focus/open selectors.
-		menuButton.classList.add('open');
-		const focusAndOpen = targetStyles();
-		root.classList.add('hc-black');
-		root.style.setProperty('--vscode-menubar-selectionBorder', '#abcdef');
-		const highContrastFocusAndOpen = targetStyles();
-
-		assert.deepStrictEqual({
-			fontSize: targetWindow.getComputedStyle(target).fontSize,
-			focusAndOpen,
-			highContrastFocusAndOpen,
-		}, {
-			fontSize: '16px',
-			focusAndOpen: {
-				buttonBackgroundColor: 'rgba(0, 0, 0, 0)',
-				backgroundColor: 'rgb(69, 103, 137)',
-				color: 'rgb(86, 120, 154)',
-				outlineColor: 'rgb(18, 52, 86)',
-				outlineStyle: 'solid',
-				outlineWidth: '1px',
-			},
-			highContrastFocusAndOpen: {
-				buttonBackgroundColor: 'rgba(0, 0, 0, 0)',
-				backgroundColor: 'rgb(69, 103, 137)',
-				color: 'rgb(86, 120, 154)',
-				outlineColor: 'rgb(171, 205, 239)',
-				outlineStyle: 'solid',
-				outlineWidth: '1px',
-			},
 		});
 	});
 

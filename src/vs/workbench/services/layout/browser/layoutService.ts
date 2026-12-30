@@ -777,11 +777,11 @@ export function shouldShowCustomTitleBar(configurationService: IConfigurationSer
 	switch (menuBarVisibility) {
 		case 'classic':
 			return !inFullscreen || !!menuBarToggled;
-		case 'compact':
 		case 'hidden':
 			return false;
 		case 'toggle':
 			return !!menuBarToggled;
+		case 'compact':
 		case 'visible':
 			return true;
 		default:

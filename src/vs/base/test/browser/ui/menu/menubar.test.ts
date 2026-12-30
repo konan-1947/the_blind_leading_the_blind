@@ -7,6 +7,8 @@ import assert from 'assert';
 import { $, ModifierKeyEmitter } from '../../../../browser/dom.js';
 import { unthemedMenuStyles } from '../../../../browser/ui/menu/menu.js';
 import { MenuBar } from '../../../../browser/ui/menu/menubar.js';
+import { mainWindow } from '../../../../browser/window.js';
+import { Action, Separator } from '../../../../common/actions.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../common/utils.js';
 
 function getButtonElementByAriaLabel(menubarElement: HTMLElement, ariaLabel: string): HTMLElement | null {
@@ -62,7 +64,7 @@ function validateMenuBarItem(menubar: MenuBar, menubarContainer: HTMLElement, la
 }
 
 suite('Menubar', () => {
-	ensureNoDisposablesAreLeakedInTestSuite();
+	const store = ensureNoDisposablesAreLeakedInTestSuite();
 	const container = $('.container');
 
 	const withMenuMenubar = (callback: (menubar: MenuBar) => void) => {
@@ -93,5 +95,43 @@ suite('Menubar', () => {
 		withMenuMenubar(menubar => {
 			validateMenuBarItem(menubar, container, '文件(&F)', '文件', 'F');
 		});
+	});
+
+	test('compact mode opens a flat dropdown below the menu button', async () => {
+		const container = $('.container');
+		mainWindow.document.body.appendChild(container);
+		const actions = [store.add(new Action('open', 'Open')), new Separator(), store.add(new Action('exit', 'Exit'))];
+		const menubar = new MenuBar(container, {
+			visibility: 'compact',
+			compactMode: true,
+			getCompactMenuActions: () => actions
+		}, unthemedMenuStyles);
+
+		try {
+			menubar.update();
+			await new Promise<void>(resolve => mainWindow.requestAnimationFrame(() => resolve()));
+
+			const button = getButtonElementByAriaLabel(container, 'Application Menu')!;
+			const labels = () => Array.from(button.getElementsByClassName('action-label'), label => label.textContent);
+			const closed = labels();
+			menubar.toggleFocus();
+			button.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowDown', keyCode: 40, bubbles: true }));
+			const opened = labels();
+			const holder = button.getElementsByClassName('menubar-menu-items-holder')[0] as HTMLElement;
+			const title = getTitleDivFromButtonDiv(button)!;
+			const isBelow = parseFloat(holder.style.top) >= Math.floor(title.getBoundingClientRect().bottom);
+			menubar.blur();
+
+			assert.deepStrictEqual({ closed, opened, isBelow, afterBlur: labels(), buttons: container.childElementCount }, {
+				closed: [],
+				opened: ['Open', '', 'Exit'],
+				isBelow: true,
+				afterBlur: [],
+				buttons: 1,
+			});
+		} finally {
+			menubar.dispose();
+			container.remove();
+		}
 	});
 });

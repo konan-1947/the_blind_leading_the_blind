@@ -28,7 +28,6 @@ import { Dimension } from '../../../../../base/browser/dom.js';
 import { GlobalCompositeBar } from '../../../../browser/parts/globalCompositeBar.js';
 
 interface ILayoutTestHarness {
-	menuBarContainer: HTMLElement | undefined;
 	globalCompositeBar: { element: HTMLElement; getHeight(actionHeight: number, actionGap: number): number } | undefined;
 	globalActivities: { actionHeight: number; actionGap: number } | undefined;
 	lastLayoutDimensions?: Dimension;
@@ -681,7 +680,6 @@ suite('ActivitybarPart', () => {
 
 		let laidOut: Dimension | undefined;
 		activityBarCompositeBarLayout.call({
-			menuBarContainer: undefined,
 			globalCompositeBar,
 			globalActivities: { actionHeight: itemHeight, actionGap: gap },
 			options: { orientation: ActionsOrientation.VERTICAL },
@@ -710,21 +708,6 @@ suite('ActivitybarPart', () => {
 				accountsHidden: 264,
 			}
 		);
-	});
-
-	test('horizontal composite bars preserve compact menu space without global activities', () => {
-		const menuBarContainer = document.createElement('div');
-		Object.defineProperty(menuBarContainer, 'clientWidth', { get: () => 35 });
-		let laidOut: Dimension | undefined;
-		activityBarCompositeBarLayout.call({
-			menuBarContainer,
-			globalCompositeBar: undefined,
-			globalActivities: undefined,
-			options: { orientation: ActionsOrientation.HORIZONTAL },
-			compositeBar: { layout: dimension => { laidOut = dimension; } },
-		}, 300, 35);
-
-		assert.deepStrictEqual(laidOut, new Dimension(265, 35));
 	});
 
 	ensureNoDisposablesAreLeakedInTestSuite();

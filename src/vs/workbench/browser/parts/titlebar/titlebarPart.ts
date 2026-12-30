@@ -11,7 +11,7 @@ import { getWCOTitlebarAreaRect, getZoomFactor, isWCOEnabled } from '../../../..
 import { MenuBarVisibility, getTitleBarStyle, getMenuBarVisibility, hasCustomTitlebar, hasNativeTitlebar, DEFAULT_CUSTOM_TITLEBAR_HEIGHT, getWindowControlsStyle, WindowControlsStyle, TitlebarStyle, MenuSettings, hasNativeMenu } from '../../../../platform/window/common/window.js';
 import { IContextMenuService } from '../../../../platform/contextview/browser/contextView.js';
 import { StandardMouseEvent } from '../../../../base/browser/mouseEvent.js';
-import { IConfigurationService, IConfigurationChangeEvent } from '../../../../platform/configuration/common/configuration.js';
+import { IConfigurationService, IConfigurationChangeEvent, isConfigured } from '../../../../platform/configuration/common/configuration.js';
 import { DisposableStore, IDisposable, MutableDisposable } from '../../../../base/common/lifecycle.js';
 import { IBrowserWorkbenchEnvironmentService } from '../../../services/environment/browser/environmentService.js';
 import { IColorTheme, IThemeService } from '../../../../platform/theme/common/themeService.js';
@@ -270,6 +270,7 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
 	protected appIcon: HTMLElement | undefined;
 	private appIconBadge: HTMLElement | undefined;
 	protected menubar?: HTMLElement;
+	private isCompactMenubar = false;
 	private lastLayoutDimensions: Dimension | undefined;
 
 	private actionToolBar!: WorkbenchToolBar;
@@ -374,10 +375,15 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
 		// Custom menu bar (disabled if auxiliary)
 		if (!this.isAuxiliary && !hasNativeMenu(this.configurationService, this.titleBarStyle) && (!isMacintosh || isWeb)) {
 			if (event.affectsConfiguration(MenuSettings.MenuBarVisibility)) {
-				if (this.currentMenubarVisibility === 'compact') {
+				// The compact menu is a different widget than the menu bar, so switching needs a new one
+				const isCompactMenubar = this.currentMenubarVisibility === 'compact';
+				if (this.isCompactMenubar !== isCompactMenubar) {
 					this.uninstallMenubar();
-				} else {
 					this.installMenubar();
+
+					if (hasCustomTitlebar(this.configurationService, this.titleBarStyle) && this.actionToolBar) {
+						this.createActionToolBarMenus({ activityActions: true });
+					}
 				}
 			}
 		}
@@ -425,6 +431,7 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
 
 		const customMenubar = this.instantiationService.createInstance(CustomMenubarControl);
 		this.customMenubar.value = customMenubar;
+		this.isCompactMenubar = this.currentMenubarVisibility === 'compact';
 
 		this.menubar = append(this.leftContent, $('div.menubar'));
 		this.menubar.setAttribute('role', 'menubar');
@@ -486,8 +493,7 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
 		if (
 			!this.isAuxiliary &&
 			!hasNativeMenu(this.configurationService, this.titleBarStyle) &&
-			(!isMacintosh || isWeb) &&
-			this.currentMenubarVisibility !== 'compact'
+			(!isMacintosh || isWeb)
 		) {
 			this.installMenubar();
 		}
@@ -618,9 +624,9 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
 		// Text Title
 		if (!this.isCommandCenterVisible) {
 			if (!isShowingTitleInNativeTitlebar) {
-				this.title.textContent = this.windowTitle.value;
+				this.title.textContent = this.getTitleLabel();
 				this.titleDisposables.add(this.windowTitle.onDidChange(() => {
-					this.title.textContent = this.windowTitle.value;
+					this.title.textContent = this.getTitleLabel();
 					if (this.lastLayoutDimensions) {
 						this.updateLayout(this.lastLayoutDimensions); // layout menubar and other renderings in the titlebar
 					}
@@ -636,6 +642,18 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
 			reset(this.title, commandCenter.element);
 			this.titleDisposables.add(commandCenter);
 		}
+	}
+
+	/**
+	 * The main window only shows which project is open. The editor tabs and the
+	 * window title known to the OS already tell the rest.
+	 */
+	private getTitleLabel(): string {
+		if (this.isAuxiliary || this.windowTitle.isCustomTitleFormat()) {
+			return this.windowTitle.value;
+		}
+
+		return this.windowTitle.workspaceName || this.windowTitle.value;
 	}
 
 	private actionViewItemProvider(action: IAction, options: IBaseActionViewItemOptions): IActionViewItem | undefined {
@@ -885,6 +903,11 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
 	}
 
 	private get layoutControlEnabled(): boolean {
+		// Auxiliary windows have their own controls here (always on top, compact mode), only hide when asked to
+		if (this.isAuxiliary && !isConfigured(this.configurationService.inspect<boolean>(LayoutSettings.LAYOUT_ACTIONS))) {
+			return true;
+		}
+
 		return this.configurationService.getValue<boolean>(LayoutSettings.LAYOUT_ACTIONS) !== false;
 	}
 
@@ -901,6 +924,10 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
 	}
 
 	private get activityActionsEnabled(): boolean {
+		if (this.currentMenubarVisibility === 'compact') {
+			return false; // the compact menu already has the entries that matter from there
+		}
+
 		const activityBarPosition = this.configurationService.getValue<ActivityBarPosition>(LayoutSettings.ACTIVITY_BAR_LOCATION);
 		return !this.isCompact && !this.isAuxiliary && (activityBarPosition === ActivityBarPosition.TOP || activityBarPosition === ActivityBarPosition.BOTTOM);
 	}
@@ -910,7 +937,7 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
 	}
 
 	get hasZoomableElements(): boolean {
-		const hasMenubar = !(this.currentMenubarVisibility === 'hidden' || this.currentMenubarVisibility === 'compact' || (!isWeb && isMacintosh));
+		const hasMenubar = !(this.currentMenubarVisibility === 'hidden' || (!isWeb && isMacintosh));
 		const hasCommandCenter = this.isCommandCenterVisible;
 		const hasToolBarActions = this.globalActionsEnabled || this.layoutControlEnabled || this.editorActionsEnabled || this.activityActionsEnabled;
 		return hasMenubar || hasCommandCenter || hasToolBarActions;
