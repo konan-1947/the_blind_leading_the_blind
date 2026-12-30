@@ -14,7 +14,7 @@ import { ILanguageService } from '../../../../../editor/common/languages/languag
 import { IModelService } from '../../../../../editor/common/services/model.js';
 import { IWorkMapGoal, IWorkMapLine } from '../../../../../platform/aiCli/common/workMap.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
-import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
+import { ConfigurationTarget, IConfigurationChangeEvent, IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { TestConfigurationService } from '../../../../../platform/configuration/test/common/testConfigurationService.js';
 import { IContextMenuService } from '../../../../../platform/contextview/browser/contextView.js';
 import { IDialogService } from '../../../../../platform/dialogs/common/dialogs.js';
@@ -30,7 +30,7 @@ import { IAiCliDiffEditorService } from '../../browser/diff/aiCliDiffEditorServi
 import { IAiCliDiffService } from '../../browser/diff/aiCliDiffService.js';
 import { IAiCliSessionsService } from '../../browser/sessions/aiCliCoreSessions.js';
 import { ISessionRow } from '../../browser/sessions/sessionMonitor.js';
-import { askHistory, inBranch, sessionCount, shownSessionGoals, STATUS_WORD, TEXT } from '../../browser/workMap/workMapStrings.js';
+import { askHistory, currentLabel, inBranch, sessionCount, shownSessionGoals, STATUS_WORD, TEXT, timeAgo } from '../../browser/workMap/workMapStrings.js';
 import { WorkMapWidget } from '../../browser/workMap/workMapWidget.js';
 import { IAiCliWorkMapService, IWorkMapConversation, IWorkMapState } from '../../common/workMapService.js';
 
@@ -66,7 +66,9 @@ suite('AiCli work map widget', () => {
 		instantiation.stub(IAiCliDiffService, { onDidChangeDiffs: Event.None, onDidChangeAttribution: Event.None, getStats: async () => [], sessionsOf: () => [], pendingFilesOf: () => [] } as unknown as IAiCliDiffService);
 		instantiation.stub(IAiCliDiffEditorService, {} as IAiCliDiffEditorService);
 		instantiation.stub(IEditorService, {} as IEditorService);
-		instantiation.stub(IConfigurationService, new TestConfigurationService({ aiCli: { workMap: { enabled: options.enabled ?? true } } }));
+		const configuration = new TestConfigurationService({ aiCli: { workMap: { enabled: options.enabled ?? true } } });
+		store.add(configuration.onDidChangeConfigurationEmitter);
+		instantiation.stub(IConfigurationService, configuration);
 		instantiation.stub(ICommandService, { executeCommand: async (id: string) => { calls.push(`command ${id}`); } } as unknown as ICommandService);
 		instantiation.stub(IContextMenuService, { showContextMenu: (delegate: IContextMenuDelegate) => { menu = delegate.getActions().map(action => action.label); } } as unknown as IContextMenuService);
 		instantiation.stub(IQuickInputService, {} as IQuickInputService);
@@ -81,7 +83,7 @@ suite('AiCli work map widget', () => {
 		// The view's CSS is not in effect in this test: without these rules the lines would push the tree they are
 		// drawn over, and the mascot would make a card higher than the view
 		const style = mainWindow.document.createElement('style');
-		style.textContent = '.wm-lines { position: absolute; } .ss-icon svg { width: 20px; height: 20px; }';
+		style.textContent = '.wm-lines, .wm-live { position: absolute; } .ss-icon svg { width: 20px; height: 20px; }';
 		host.append(style);
 		mainWindow.document.body.append(host);
 		store.add(toDisposable(() => host.remove()));
@@ -91,7 +93,7 @@ suite('AiCli work map widget', () => {
 		const all = (selector: string) => [...widget.element.querySelectorAll<HTMLElement>(selector)];
 		const mapRow = (key: string) => all('.wm-row').find(el => el.dataset.row === key)!;
 		const card = (key: string) => all('.ss-row').find(el => el.dataset.key === key)!;
-		return { widget, calls, data, onRows, onMap, storage, menu: () => menu, all, mapRow, card, click: (el: HTMLElement) => el.click(), listed: (id: string) => all(`.wm-sessions[data-row="list:${id}"] .ss-row`).map(el => el.dataset.key) };
+		return { widget, configuration, calls, data, onRows, onMap, storage, menu: () => menu, all, mapRow, card, click: (el: HTMLElement) => el.click(), listed: (id: string) => all(`.wm-sessions[data-row="list:${id}"] .ss-row`).map(el => el.dataset.key) };
 	}
 
 	test('open sessions: on their goal; the others below the tree, only at "all"', async () => {
@@ -486,6 +488,94 @@ suite('AiCli work map widget', () => {
 		assert.strictEqual(jump(), TEXT.chatAbove);
 		t.click(t.all('.wm-jump')[0]);
 		assert.deepStrictEqual([seen('chat-1'), jump()], [true, undefined]);
+	});
+
+	suite('being worked on', () => {
+		const MINUTE = 60_000;
+		/** `chat-1` works on `one` and `two`; its last words came `after` its journal line (or before it) */
+		function working(options: { after?: boolean; state?: ISessionRow['state']; active?: string; remaining?: string } = {}) {
+			const at = Date.now() - 60 * MINUTE;
+			const chosen = { id: 'way', title: 'the way', status: 'chosen' as const, reason: '', quote: '', replacedBy: '', lines: [] };
+			const lastSaid = { text: 'do it', at: at + (options.after ? 30 : -30) * MINUTE };
+			const state: IWorkMapState = {
+				projectName: 'p',
+				map: {
+					goals: [goal('root', undefined, 'doing'), goal('big', 'root', 'doing', [2]), { ...goal('one', 'big', 'doing', [2]), approaches: [chosen] }, goal('two', 'big', 'todo', [2]), { ...goal('three', 'big', 'todo', [1]), note: '', approaches: [chosen] }],
+					journal: [line(1, 's3'), { ...line(2, 's1'), at: new Date(at).toISOString(), goal: 'the wish', remaining: options.remaining ?? 'the rest' }],
+				},
+				conversations: new Map([conversation('s1', 'chat-1'), conversation('s3')].map(([id, c]): [string, IWorkMapConversation] => [id, id === 's1' ? { ...c, lastSaid } : c])),
+			};
+			const t = setup({ state, rows: [row('chat-1', { state: options.state ?? 'idle' }), row('new')], active: options.active });
+			const css = mainWindow.document.createElement('style');
+			// What the test checks of workMap.css
+			css.textContent = '@keyframes t { 50% { opacity: 0.5; } } .wm-row.wm-current:is(.front, .running) .wm-now .wm-mark, .wm-live .moving { animation: t 2s infinite; }';
+			t.widget.element.append(css);
+			// Lines are drawn once it is laid out
+			t.onMap.fire();
+			return { ...t, framed: () => t.all('.wm-current').map(el => el.dataset.row), text: (selector: string, key = 'one') => [...t.mapRow(key).querySelectorAll(selector)].map(el => el.textContent) };
+		}
+
+		test('each goal has its approach below its name; those of the chat in front are framed, with what the user wanted', () => {
+			const t = working();
+			assert.deepStrictEqual([t.framed(), t.text('.wm-badge')], [['one', 'two'], [currentLabel('front', false)]]);
+			assert.deepStrictEqual([t.text('.wm-way span'), t.text('.wm-way span', 'three'), t.text('.wm-way', 'two')], [['the way'], ['the way'], []]);
+			// Not said twice: the approach, and that it is being worked on
+			assert.ok(!t.text('.wm-title > small', 'three')[0]!.includes('the way') && !t.text('.wm-title > small')[0]!.includes(STATUS_WORD.doing));
+			assert.deepStrictEqual(t.text('.wm-want > *'), [TEXT.youWant, 'the wish', `${TEXT.youWrote}: “do it” · ${timeAgo(Date.now() - 90 * MINUTE)}`]);
+			assert.deepStrictEqual(t.text('.wm-left'), [`${TEXT.left} the rest`]);
+			const label = t.mapRow('one').getAttribute('aria-label')!;
+			assert.ok(['the way', 'the wish', 'do it', 'the rest'].every(part => label.includes(part)), label);
+			assert.deepStrictEqual([t.mapRow('one').getAttribute('aria-current'), t.mapRow('three').getAttribute('aria-current')], ['true', null]);
+			assert.deepStrictEqual(working({ remaining: '' }).text('.wm-left'), []);
+		});
+
+		test('words said after the last record come first, not as those behind the older intent', () => {
+			const t = working({ after: true, state: 'working' });
+			assert.deepStrictEqual(t.text('.wm-want > *'), [`${TEXT.youWrote} · ${timeAgo(Date.now() - 30 * MINUTE)}`, '“do it”', `${TEXT.before} the wish`]);
+			assert.deepStrictEqual(t.text('.wm-badge'), [currentLabel('front', true)]);
+		});
+
+		test('a chat without work in front: what was worked on last, framed, standing still', () => {
+			const t = working({ active: 'new', state: 'working' });
+			assert.deepStrictEqual([t.framed(), t.text('.wm-badge')], [['one', 'two'], [currentLabel('latest', false)]]);
+			assert.strictEqual(t.all('.wm-current').some(el => el.classList.contains('front') || el.classList.contains('running') || el.hasAttribute('aria-current')), false);
+			assert.strictEqual(t.all('.wm-live .moving').length, 0);
+		});
+
+		test('a line from each to the card is always there, its dashes move while the agent runs; none in one column', async () => {
+			const t = working();
+			const lines = () => t.all('.wm-live path.live').map(el => [el.dataset.row, el.classList.contains('moving')]);
+			assert.deepStrictEqual([lines(), t.all('.wm-live path.live-end').length], [[['one', false], ['two', false]], 1]);
+			t.data.rows = [row('chat-1', { state: 'working' })];
+			t.onRows.fire();
+			await settle();
+			assert.deepStrictEqual(lines(), [['one', true], ['two', true]]);
+			t.click(t.all('.wm-short')[0]);
+			assert.deepStrictEqual([lines(), t.framed()], [[['one', true], ['two', true]], ['one', 'two']]);
+			t.click(t.all('[data-column="sessions"]')[0]);
+			assert.deepStrictEqual([lines(), t.framed()], [[], ['one', 'two']]);
+		});
+
+		test('redraws do not start the animations over', () => {
+			const t = working({ state: 'working' });
+			const animations = () => [...t.all('.wm-now .wm-mark'), ...t.all('.wm-live .moving')].flatMap(el => el.getAnimations());
+			const before = animations();
+			assert.strictEqual(before.length, 4);
+			t.onMap.fire();
+			assert.deepStrictEqual(animations().map(a => before.includes(a)), Array(4).fill(true), 'nothing changed: the same ones');
+			const { map } = t.data.state!;
+			t.data.state = { ...t.data.state!, map: { ...map, goals: map.goals.map(g => g.id === 'one' ? { ...g, title: 'renamed' } : g) } };
+			t.onMap.fire();
+			assert.deepStrictEqual(animations().map(a => a.startTime), Array(4).fill(0), 'a mark drawn anew is in step with the others');
+		});
+
+		test('blinking can be turned off', async () => {
+			const t = working();
+			assert.strictEqual(t.widget.element.classList.contains('still'), false);
+			await t.configuration.setUserConfiguration('aiCli', { workMap: { enabled: true, blink: false } });
+			t.configuration.onDidChangeConfigurationEmitter.fire({ affectsConfiguration: (key: string) => key === 'aiCli.workMap.blink', source: ConfigurationTarget.USER } as unknown as IConfigurationChangeEvent);
+			assert.strictEqual(t.widget.element.classList.contains('still'), true);
+		});
 	});
 
 	test('hiding the tree and showing it again keeps its place', async () => {

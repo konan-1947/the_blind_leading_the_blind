@@ -26,6 +26,7 @@ export const enum AiCliSetting {
 	ClaudeCliPath = 'aiCli.claude.cliPath',
 	ClaudeAllowBypassPermissions = 'aiCli.claude.allowBypassPermissions',
 	WorkMapEnabled = 'aiCli.workMap.enabled',
+	WorkMapBlink = 'aiCli.workMap.blink',
 	SessionsRecap = 'aiCli.sessions.recap',
 	SoundNotifications = 'aiCli.soundNotifications',
 	OmpEnabled = 'aiCli.omp.enabled',
@@ -141,6 +142,11 @@ export function registerAiCliConfiguration(): void {
 				default: true,
 				scope: ConfigurationScope.MACHINE,
 				markdownDescription: localize('aiCli.workMap.enabled', "Let Claude chats keep a work map: a tree of the project's goals and where each stands, updated by Claude itself when it starts on something and at the end of a turn. It is stored on this computer outside the project and may quote your messages. Takes effect for conversations started after the change."),
+			},
+			[AiCliSetting.WorkMapBlink]: {
+				type: 'boolean',
+				default: true,
+				description: localize('aiCli.workMap.blink', "Blink the mark of the goals the chat in front works on in the work map, and move the dashes of their lines while its agent runs. When off, or when reduced motion is on, both stand still; the frame and its words say the same."),
 			},
 			[AiCliSetting.SessionsRecap]: {
 				type: 'boolean',
