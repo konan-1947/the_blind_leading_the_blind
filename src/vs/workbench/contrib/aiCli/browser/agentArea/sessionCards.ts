@@ -408,6 +408,13 @@ export class SessionCards extends Disposable {
 			parent.append(dom.$('span.ss-muted', undefined, localize('aiCli.sessions.waitingFor', "Waiting for {0}", names.join(', '))));
 			return;
 		}
+		if (row.subSessions?.length && (row.state === 'idle' || row.state === 'doneUnseen')) {
+			// Free, but not at the end of its work: their answers come to it
+			const count = row.subSessions.length;
+			parent.append(dom.$('span.ss-muted', undefined, row.subSessionsAsking?.length ? localize('aiCli.sessions.subAsks', "\"{0}\" is waiting for your answer", row.subSessionsAsking[0])
+				: count === 1 ? localize('aiCli.sessions.freeOneSub', "Free, 1 sub session is working") : localize('aiCli.sessions.freeSubs', "Free, {0} sub sessions are working", count)));
+			return;
+		}
 		if (!row.activity) {
 			return;
 		}

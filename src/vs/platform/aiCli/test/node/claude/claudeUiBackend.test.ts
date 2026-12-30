@@ -157,7 +157,7 @@ suite('AiCli Claude UI backend', () => {
 		}
 	});
 
-	test('a sub session opens its own chat, answers with its first turn, and leaves mail for its parent', async () => {
+	test('a sub session opens its own chat, and leaves mail for its parent', async () => {
 		const instantiation = createClaudeUiServices(new TestHost());
 		const webViews = instantiation.invokeFunction(accessor => accessor.get(IWebViewService));
 		const tabs = new ClaudeChatTabs();
@@ -166,7 +166,7 @@ suite('AiCli Claude UI backend', () => {
 		webViews.receive('parent', { type: 'launch_claude', channelId: 'c1' });
 		tabs.update('parent', { title: 'Main', sessionId: 's-parent' });
 
-		const answer = subSessions.spawn({ channelId: 'c1', title: 'Check tests', prompt: 'Run the tests', goal: { id: 'tests', parent: 'root', title: 'Tests fail', intent: 'Make the tests pass' } });
+		const started = subSessions.spawn({ channelId: 'c1', title: 'Check tests', prompt: 'Run the tests', goal: { id: 'tests', parent: 'root', title: 'Tests fail', intent: 'Make the tests pass' } });
 		assert.strictEqual(requests.length, 1);
 		const child = requests[0].newTabId!;
 		assert.deepStrictEqual({ ...requests[0], newTabId: undefined }, { kind: 'new', tabId: 'parent', newTabId: undefined, title: 'Check tests', initialPrompt: 'Run the tests', parentId: 'parent' });
@@ -177,7 +177,7 @@ suite('AiCli Claude UI backend', () => {
 		assert.deepStrictEqual([subSessions.takeGoal('c1'), subSessions.takeGoal('c2')?.id, subSessions.takeGoal('c2')], [undefined, 'tests', undefined]);
 		webViews.postMessage({ type: 'io_message', channelId: 'c2', message: { type: 'assistant', message: { content: [{ type: 'text', text: 'All green' }] } } });
 		webViews.postMessage({ type: 'io_message', channelId: 'c2', message: { type: 'result', subtype: 'success' } });
-		assert.deepStrictEqual(await answer, { text: 'All green', isError: undefined });
+		assert.match((await started).text, /^Sub session started: "Check tests"\./);
 
 		tabs.update(child, { title: '\u21b3 Check tests' });
 		assert.match(subSessions.sendToParent('c2', 'found a flaky one'), /Left for "Main" \(1 unread there\)/);
@@ -208,39 +208,56 @@ suite('AiCli Claude UI backend', () => {
 		return { webViews, tabs, requests, subSessions, posted, launch, answer, dispose: () => { sink.dispose(); subSessions.dispose(); instantiation.dispose(); } };
 	}
 
-	test('a sub session that stops, or whose chat never starts, does not keep its parent waiting', async () => {
+	test('starting a sub session does not keep the parent waiting: the answer comes into its chat', async () => {
+		const t = subSessionSetup();
+		const results = await Promise.all(['A', 'B'].map(title => t.subSessions.spawn({ channelId: 'c1', title, prompt: 'x' })));
+		assert.deepStrictEqual(results.map(r => [r.text.split('.')[0], r.isError]), [['Sub session started: "A"', undefined], ['Sub session started: "B"', undefined]]);
+		t.launch(0);
+		t.launch(1);
+		t.answer(1, 'B is done');
+		await timeout(0);
+		t.answer(0, 'A is done');
+		await timeout(0);
+		assert.deepStrictEqual(t.posted.map(p => [p.to, /from="(\w)" reason="watch"/.exec(p.text)?.[1], /\w is done/.exec(p.text)?.[0], /Still running: [^.]*|No other/.exec(p.text)?.[0]]),
+			[['parent', 'B', 'B is done', 'Still running: "A"'], ['parent', 'A', 'A is done', 'No other']]);
+		assert.ok(t.posted.every(p => p.text.includes('not the user')));
+		// Told once: not in the mailbox too, and what the user then talks about with it stays there
+		assert.deepStrictEqual(t.subSessions.mailboxes(), {});
+		t.answer(0, 'more');
+		await timeout(0);
+		assert.strictEqual(t.posted.length, 2);
+		t.dispose();
+	});
+
+	test('the parent is told of a sub session that stops, or whose chat never starts', async () => {
 		const clock = sinon.useFakeTimers();
 		const t = subSessionSetup();
+		const told = async () => { await clock.tickAsync(0); return t.posted.splice(0).map(p => p.text.split('\n')[3]); };
 		try {
-			const stopped = t.subSessions.spawn({ channelId: 'c1', title: 'A', prompt: 'x' });
+			await t.subSessions.spawn({ channelId: 'c1', title: 'A', prompt: 'x' });
 			t.launch(0);
 			t.webViews.postMessage({ type: 'close_channel', channelId: 'sub-0', error: 'Claude CLI not found' });
-			assert.deepStrictEqual(await stopped, { text: 'The sub session stopped before it answered: Claude CLI not found', isError: true });
-			const silent = t.subSessions.spawn({ channelId: 'c1', title: 'B', prompt: 'x' });
+			assert.deepStrictEqual(await told(), ['The sub session stopped before it answered: Claude CLI not found']);
+			await t.subSessions.spawn({ channelId: 'c1', title: 'B', prompt: 'x' });
 			clock.tick(120_000);
-			assert.strictEqual((await silent).isError, true);
+			assert.deepStrictEqual(await told(), ['The sub session did not start: nothing was heard from its chat.']);
 			// One that started may take as long as it needs
-			let done = false;
-			const slow = t.subSessions.spawn({ channelId: 'c1', title: 'C', prompt: 'x' }).then(result => { done = true; return result; });
+			await t.subSessions.spawn({ channelId: 'c1', title: 'C', prompt: 'x' });
 			t.launch(2);
 			clock.tick(3_600_000);
-			await Promise.resolve();
-			assert.strictEqual(done, false);
+			assert.deepStrictEqual(await told(), []);
 			t.answer(2, 'late');
-			assert.strictEqual((await slow).text, 'late');
+			assert.deepStrictEqual(await told(), ['late']);
 		} finally {
 			t.dispose();
 			clock.restore();
 		}
 	});
 
-	test('the answer of a sub session whose parent was interrupted, or the app restarted, reaches the mailbox', async () => {
+	test('the answer of a sub session whose parent was closed, or the app restarted, reaches the mailbox', async () => {
 		const t = subSessionSetup();
-		const abort = new AbortController();
-		const call = t.subSessions.spawn({ channelId: 'c1', title: 'A', prompt: 'x', signal: abort.signal });
+		await t.subSessions.spawn({ channelId: 'c1', title: 'A', prompt: 'x' });
 		t.launch(0);
-		abort.abort();
-		assert.match((await call).text, /^Interrupted/);
 		assert.strictEqual(t.subSessions.promptNote('c1'), undefined);
 		assert.strictEqual(t.subSessions.readInbox('c1'), 'No unread messages from sub sessions.');
 
@@ -253,30 +270,36 @@ suite('AiCli Claude UI backend', () => {
 		assert.match(next.readInbox('c1'), /reloaded or closed before this sub session finished/);
 		next.dispose();
 
-		// Not restarted: the window only connected again
+		// Not restarted: the window only connected again. The parent is closed, and opened again later
 		t.subSessions.restoreMail(saved);
+		t.tabs.close('parent');
 		t.answer(0, 'the answer');
+		await timeout(0);
+		assert.deepStrictEqual(t.posted, []);
+		t.tabs.update('parent', { title: 'Main', sessionId: 's-parent' });
 		assert.match(t.subSessions.readInbox('c1'), /^From "A" \([^)]*\):\nthe answer$/);
 		assert.deepStrictEqual(t.subSessions.mailboxes(), {});
 		t.dispose();
 	});
 
-	test('more sub sessions than may run at once wait for a place, and names stay apart', async () => {
+	test('more sub sessions than may run at once begin when there is a place, and names stay apart', async () => {
 		const t = subSessionSetup();
-		const abort = new AbortController();
-		const calls = [1, 2, 3, 4, 5, 6].map(() => t.subSessions.spawn({ channelId: 'c1', title: 'Fix', prompt: 'x' }));
-		const given = t.subSessions.spawn({ channelId: 'c1', title: 'Fix', prompt: 'x', signal: abort.signal });
-		await timeout(0);
+		const results = await Promise.all([1, 2, 3, 4, 5, 6].map(() => t.subSessions.spawn({ channelId: 'c1', title: 'Fix', prompt: 'x' })));
+		assert.deepStrictEqual(results.map(r => r.text.includes('it begins once')), [false, false, false, false, true, true]);
 		assert.deepStrictEqual(t.requests.map(r => r.title), ['Fix', 'Fix (2)', 'Fix (3)', 'Fix (4)']);
-		abort.abort();
-		assert.deepStrictEqual(await given, { text: 'Interrupted before the sub session was started.', isError: true });
 		t.launch(0);
 		t.answer(0, 'one');
-		assert.strictEqual((await calls[0]).text, 'one');
 		await timeout(0);
-		assert.strictEqual(t.requests.length, 5);
+		assert.strictEqual(t.requests.at(-1)!.title, 'Fix (5)');
+		assert.match(t.posted[0].text, /Still running: "Fix \(2\)", .*"Fix \(6\)"/);
+		// Closed by the user: nothing to start a turn of the parent for
 		t.tabs.close(t.requests[1].newTabId!);
-		assert.match((await calls[1]).text, /user closed/);
+		await timeout(0);
+		assert.deepStrictEqual([t.requests.length, t.requests.at(-1)!.title, t.posted.length], [6, 'Fix (6)', 1]);
+		assert.match(t.subSessions.readInbox('c1'), /user closed/);
+		// The parent is closed: those still waiting are not started
+		await t.subSessions.spawn({ channelId: 'c1', title: 'Late', prompt: 'x' });
+		t.tabs.close('parent');
 		await timeout(0);
 		assert.strictEqual(t.requests.length, 6);
 		t.dispose();
@@ -284,17 +307,19 @@ suite('AiCli Claude UI backend', () => {
 
 	test('a parent writes to an open sub session and gets its answer', async () => {
 		const t = subSessionSetup();
-		const first = t.subSessions.spawn({ channelId: 'c1', title: 'A', prompt: 'x', worktree: true });
+		await t.subSessions.spawn({ channelId: 'c1', title: 'A', prompt: 'x', worktree: true });
 		assert.match(t.requests[0].initialPrompt!, /^x\n\n.*EnterWorktree/s);
 		const child = t.launch(0);
 		t.answer(0, 'one');
-		await first;
-		t.webViews.receive(child, { type: 'io_message', channelId: 'sub-0', message: { type: 'user' } });
-		const calls = [t.subSessions.message('c1', '\u21b3 a', 'go left'), t.subSessions.message('c1', 'A', 'and up')];
 		await timeout(0);
-		assert.deepStrictEqual(t.posted.map(p => [p.to, /go left|and up/.exec(p.text)?.[0]]), [[child, 'go left'], [child, 'and up']]);
+		t.posted.length = 0;
+		t.webViews.receive(child, { type: 'io_message', channelId: 'sub-0', message: { type: 'user' } });
+		const calls = await Promise.all([t.subSessions.message('c1', '\u21b3 a', 'go left'), t.subSessions.message('c1', 'A', 'and up')]);
+		assert.ok(calls.every(r => !r.isError && r.text.startsWith('Sent to "A". It is working')));
+		assert.deepStrictEqual(t.posted.splice(0).map(p => [p.to, /go left|and up/.exec(p.text)?.[0]]), [[child, 'go left'], [child, 'and up']]);
 		t.answer(0, 'two');
-		assert.deepStrictEqual((await Promise.all(calls)).map(r => r.text.split('\n').at(-1)), ['two', 'two']);
+		await timeout(0);
+		assert.deepStrictEqual(t.posted.map(p => [p.to, p.text.split('\n')[3]]), [['parent', 'two']]);
 		assert.deepStrictEqual(await t.subSessions.message('c1', 'Z', 'x'), { text: 'No open sub session "Z". Open ones: "A".', isError: true });
 		t.dispose();
 	});
