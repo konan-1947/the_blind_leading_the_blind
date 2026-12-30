@@ -255,6 +255,7 @@ export class Session {
   });
 
   isOffline(): boolean {
+    if (this.released()) return true;
     return (
       !this.connection() &&
       !!this.sessionId() &&
@@ -311,6 +312,41 @@ export class Session {
     await this.launchClaude();
   }
 
+  /** `release` dropped the transcript: it is read again when the conversation is shown */
+  private readonly released = signal(false);
+  /** The channel `release` closed: what it still sends is not for the transcript */
+  private releasedChannel?: string;
+  /** What is shown is not what the saved transcript would give back (rewound, forked or cleared, and nothing sent since) */
+  private unsaved = false;
+
+  /**
+   * Another conversation is shown in this tab: drop this one's messages and its idle CLI process. It stays listed and
+   * loads again when opened. One that still runs, waits for the user or is not saved as shown is left alone.
+   */
+  release(): void {
+    if (
+      this.busy() || this.shellRunning() || this.isLoading() || this.error() || this.unsaved || this.silentInputs > 0 ||
+      this.inFlightPrompts().length > 0 || this.permissionRequests().length > 0 || this.activity.hasRunningTasks() ||
+      (this.messages().length > 0 && !this.sessionId())
+    ) {
+      return;
+    }
+    const channelId = this.claudeChannelId();
+    if (channelId) {
+      this.releasedChannel = channelId;
+      this.claudeChannelId(undefined);
+      this.connection()?.closeChannel(channelId);
+    }
+    if (!this.sessionId()) return;
+    this.messages([]);
+    this.activity.resetConversation();
+    this.todos([]);
+    this.lastPrompt = undefined;
+    this.lastSentSelection = undefined;
+    this.historyLoad = undefined;
+    this.released(true);
+  }
+
   /** Known by its id only (a restored tab, an older conversation): its transcript may be gone */
   mayHaveNoTranscript = false;
 
@@ -322,6 +358,7 @@ export class Session {
     if (this.historyLoad && this.isLoading()) return this.historyLoad;
     const load = this.loadHistory();
     this.historyLoad = load;
+    this.released(false);
     return load;
   }
 
@@ -433,6 +470,10 @@ export class Session {
     this.claudeChannelId(channelId);
 
     const connection = await this.getConnection();
+    // Released (another conversation was opened) before the connection was there
+    if (this.releasedChannel === channelId) {
+      return channelId;
+    }
 
     if (!this.cwd()) {
       this.cwd(connection.config()?.defaultCwd);
@@ -760,6 +801,7 @@ export class Session {
     this.silentInputs = 0;
     this.inFlightPrompts([]);
     this.messages(this.messages().slice(0, index));
+    this.unsaved = true;
     this.todos([]);
     this.lastSentSelection = undefined;
     if (parentUuid) {
@@ -780,6 +822,7 @@ export class Session {
   /** Resume this conversation as a fork (see forkOnLaunch); call before it loads */
   forkOnNextLaunch(): void {
     this.forkOnLaunch = true;
+    this.unsaved = true;
   }
 
   /**
@@ -964,9 +1007,11 @@ export class Session {
   private async readMessages(stream: AsyncIterable<any>, channelId: string): Promise<void> {
     try {
       for await (const event of stream) {
+        if (this.releasedChannel === channelId) continue;
         this.processIncomingMessage(event);
       }
     } catch (error) {
+      if (this.releasedChannel === channelId) return;
       this.error(error instanceof Error ? error.message : String(error));
       this.busy(false);
     } finally {
@@ -1108,6 +1153,8 @@ export class Session {
         this.silentInputs--;
       }
       this.busy(false);
+      // A turn ran: the transcript has what is shown
+      if (event.num_turns > 0) this.unsaved = false;
       this.updateCost(event);
       void this.refreshContextUsage();
       void this.refreshAppliedEffort();
@@ -1198,6 +1245,7 @@ export class Session {
 
   /** Forget the shown conversation after the CLI reset it (see conversation_reset). */
   private resetConversation(): void {
+    this.unsaved = true;
     this.inFlightPrompts([]);
     this.messages([]);
     this.activity.resetConversation();

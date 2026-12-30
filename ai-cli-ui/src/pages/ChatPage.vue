@@ -201,7 +201,7 @@
 </template>
 
 <script setup lang="ts">
-  import { ref, shallowRef, computed, inject, provide, onMounted, onUnmounted, nextTick, watch } from 'vue';
+  import { ref, shallowRef, computed, inject, provide, onMounted, onUnmounted, nextTick, watch, effectScope, type EffectScope } from 'vue';
   import { RuntimeKey } from '../composables/runtimeContext';
   import { useSession } from '../composables/useSession';
   import type { Session } from '../core/Session';
@@ -235,6 +235,7 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
   import { useModelCatalog } from '../composables/useModelCatalog';
   import { useTabTitle } from '../composables/useTabTitle';
   import { useCompactWelcome } from '../composables/useCompactWelcome';
+  import { clearLocalImages } from '../utils/localImages';
   import { availableModes, nextMode } from '../utils/permissionModes';
 
   const runtime = inject(RuntimeKey);
@@ -261,9 +262,13 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
   );
 
   // Convert alien-signals to Vue Refs with useSession
+  // (each in its own scope: the previous conversation's effects stop, or they would keep its messages)
+  let sessionScope: EffectScope | undefined;
   const session = computed(() => {
     const raw = activeSessionRaw.value;
-    return raw ? useSession(raw) : null;
+    sessionScope?.stop();
+    sessionScope = raw && effectScope(true);
+    return sessionScope?.run(() => useSession(raw!)) ?? null;
   });
 
   const chatTitle = useTabTitle(() => session.value?.summary.value);
@@ -608,6 +613,7 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
 
   watch(session, async () => {
     // Session switch: reset and scroll to the bottom
+    clearLocalImages();
     shownFromKey.value = undefined;
     prevCount = 0;
     await nextTick();
@@ -740,6 +746,7 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
   watch(chatItems, () => nextTick(scheduleStickyPrompt));
 
   onUnmounted(() => {
+    sessionScope?.stop();
     containerEl.value?.removeEventListener('scroll', onStickyScroll);
     clearTimeout(stickyIdle);
     stickyResize?.disconnect();

@@ -52,6 +52,29 @@ function mainArgument(input: any): { text: string; key: string } {
   return entry ? { text: entry[1] as string, key: entry[0] } : { text: '', key: '' };
 }
 
+/**
+ * What is kept of a subagent's message: its calls with their main argument, whether they failed, and its report. A
+ * subagent's file contents and command output are not shown anywhere, and an hour of them is a lot of memory.
+ */
+export function trimSubagentEvent(event: any): any {
+  const content = event?.message?.content;
+  if (!Array.isArray(content)) return event;
+  return {
+    ...event,
+    toolUseResult: undefined,
+    tool_use_result: undefined,
+    message: {
+      ...event.message,
+      content: content.map((block: any) => {
+        if (block?.type === 'tool_result') return { ...block, content: '' };
+        if (block?.type !== 'tool_use' || block.name === HANDBACK_TOOL) return block;
+        const { text, key } = mainArgument(block.input);
+        return { ...block, input: key ? { [key]: text } : {} };
+      }),
+    },
+  };
+}
+
 function shorten(name: string, text: string): string {
   const firstLine = text.split('\n')[0];
   if ((name === 'Read' || name === 'Write' || name === 'Edit') && /[\\/]/.test(firstLine)) {

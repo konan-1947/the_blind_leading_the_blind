@@ -4,6 +4,7 @@
 
 import { Message } from '../models/Message';
 import { ContentBlockWrapper } from '../models/ContentBlockWrapper';
+import { dropBinaryData } from './toolPayload';
 import type { ToolResultBlock, ToolUseContentBlock, ContentBlockType } from '../models/ContentBlock';
 
 /**
@@ -91,6 +92,8 @@ export function processAndAttachMessage(messages: Message[], rawEvent: any): voi
     if (rawEvent.type === 'user' && Array.isArray(rawEvent.message?.content)) {
         for (const block of rawEvent.message.content) {
             if (block.type === 'tool_result') {
+                dropBinaryData(block.content);
+                dropBinaryData(rawEvent.toolUseResult ?? rawEvent.tool_use_result);
                 const toolUseWrapper = findToolUseBlock(messages, block.tool_use_id);
                 if (toolUseWrapper) {
                     // Structured tool output: `tool_use_result` on live SDK messages,
