@@ -648,10 +648,7 @@ export async function handleGetSession(
 
 	try {
 		const cwd = workspaceService.getDefaultWorkspaceFolder()?.path || process.cwd();
-		const [messages, settings] = await Promise.all([
-			sessionService.getSession(request.sessionId, cwd),
-			sessionService.getSessionSettings(request.sessionId, cwd),
-		]);
+		const { messages, settings } = await sessionService.getSession(request.sessionId, cwd);
 
 		// What a tab reported while running beats the transcript, which only
 		// records a mode or model change with the next prompt

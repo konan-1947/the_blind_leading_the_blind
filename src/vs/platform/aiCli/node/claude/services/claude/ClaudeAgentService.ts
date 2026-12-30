@@ -36,6 +36,7 @@ import { IWebViewService } from '../webViewService.js';
 import { readConfigValues } from './configValues.js';
 import { memoryFiles, settingsFiles } from './claudeFiles.js';
 import { claudeConfigDir, showSessionInCliResume } from './resumeVisibility.js';
+import { withoutToolImages } from './transcriptReader.js';
 import { findTranscript } from '../../claudeSessionTitle.js';
 import { cacheKeepaliveWindowMs, computeColdResumeQuota } from '../../coldResumePricing.js';
 
@@ -603,7 +604,8 @@ export class ClaudeAgentService implements IClaudeAgentService {
 							channelId,
 							message: codeModeOn && message.type === 'system' && message.subtype === 'init'
 								? Object.assign({}, message, { uic_code_mode: true })
-								: message,
+								// Tool images are never shown: not kept by the page for its whole life
+								: withoutToolImages(message),
 							done: false
 						});
 
