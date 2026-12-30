@@ -9,7 +9,8 @@ import { SideBySideEditor, IEditorPane, GroupIdentifier, IUntitledTextResourceEd
 import { EditorInput } from '../../../common/editor/editorInput.js';
 import { SideBySideEditorInput } from '../../../common/editor/sideBySideEditorInput.js';
 import { ResourceMap, ResourceSet } from '../../../../base/common/map.js';
-import { IFileService, FileOperationEvent, FileOperation, FileChangesEvent, FileChangeType } from '../../../../platform/files/common/files.js';
+import { IFileService, IFilesConfiguration, FileOperationEvent, FileOperation, FileChangesEvent, FileChangeType } from '../../../../platform/files/common/files.js';
+import { parseWatcherPatterns } from '../../../../platform/files/common/watcher.js';
 import { Event, Emitter } from '../../../../base/common/event.js';
 import { URI } from '../../../../base/common/uri.js';
 import { joinPath } from '../../../../base/common/resources.js';
@@ -122,7 +123,13 @@ export class EditorService extends Disposable implements EditorServiceImpl {
 		}
 
 		// Configuration
-		this._register(this.configurationService.onDidChangeConfiguration(e => this.onConfigurationUpdated(e)));
+		this._register(this.configurationService.onDidChangeConfiguration(e => {
+			this.onConfigurationUpdated(e);
+
+			if (e.affectsConfiguration('files.watcherExclude')) {
+				this.handleVisibleEditorsChange();
+			}
+		}));
 	}
 
 	//#region Editor & group event handlers
@@ -196,7 +203,7 @@ export class EditorService extends Disposable implements EditorServiceImpl {
 
 	//#endregion
 
-	//#region Visible Editors Change: Install file watchers for out of workspace resources that became visible
+	//#region Visible Editors Change: Install file watchers for resources that became visible and the workspace watcher does not report
 
 	private readonly activeOutOfWorkspaceWatchers = new ResourceMap<IDisposable>();
 
@@ -210,7 +217,7 @@ export class EditorService extends Disposable implements EditorServiceImpl {
 			]), resource => resource.toString());
 
 			for (const resource of resources) {
-				if (this.fileService.hasProvider(resource) && !this.contextService.isInsideWorkspace(resource)) {
+				if (this.fileService.hasProvider(resource) && (!this.contextService.isInsideWorkspace(resource) || this.isExcludedFromWatching(resource))) {
 					visibleOutOfWorkspaceResources.add(resource);
 				}
 			}
@@ -231,6 +238,22 @@ export class EditorService extends Disposable implements EditorServiceImpl {
 				this.activeOutOfWorkspaceWatchers.set(resource, disposable);
 			}
 		}
+	}
+
+	/**
+	 * Whether `files.watcherExclude` keeps the workspace watcher from reporting changes
+	 * of this file, so that an editor showing it would not notice them.
+	 */
+	private isExcludedFromWatching(resource: URI): boolean {
+		const folder = this.contextService.getWorkspaceFolder(resource);
+		if (!folder) {
+			return false;
+		}
+
+		const watcherExclude = this.configurationService.getValue<IFilesConfiguration>({ resource: folder.uri })?.files?.watcherExclude ?? {};
+		const excludes = Object.keys(watcherExclude).filter(pattern => pattern && watcherExclude[pattern] === true);
+
+		return parseWatcherPatterns(folder.uri.fsPath, excludes, this.uriIdentityService.extUri.ignorePathCasing(resource)).some(matches => matches(resource.fsPath));
 	}
 
 	//#endregion

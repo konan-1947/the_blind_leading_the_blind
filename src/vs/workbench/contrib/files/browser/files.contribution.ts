@@ -310,7 +310,12 @@ configurationRegistry.registerConfiguration({
 				// `?*` instead of `*` matches the same paths, but keeps the
 				// TypeScript extension from mistaking this for the pre-1.94
 				// default and falling back to its own (legacy) file watching.
-				'**/node_modules/?*/**': true
+				'**/node_modules/?*/**': true,
+				// Git worktrees of Claude Code: each is a complete copy of the
+				// repository. Not `**/`, which is matched on absolute paths and
+				// would drop every event of a window opened on such a worktree.
+				'.claude/worktrees/**': true,
+				'*/.claude/worktrees/**': true
 			},
 			'markdownDescription': nls.localize('watcherExclude', "Configure paths or [glob patterns](https://aka.ms/vscode-glob-patterns) to exclude from file watching. Paths can either be relative to the watched folder or absolute. Glob patterns are matched relative from the watched folder. When you experience the file watcher process consuming a lot of CPU, make sure to exclude large folders that are of less interest (such as build output folders)."),
 			'scope': ConfigurationScope.RESOURCE
