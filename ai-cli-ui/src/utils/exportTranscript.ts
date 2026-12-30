@@ -64,6 +64,8 @@ function blockToMarkdown(wrapper: ContentBlockWrapper): string {
       return '[document]'
     case 'selection':
       return `[selection: ${block.label ?? block.filePath}]`
+    case 'split_sub_sessions':
+      return '_[Split into sub sessions]_'
     case 'opened_file':
       return ''
     case 'interrupt':

@@ -40,6 +40,7 @@ import { computed, inject, nextTick, ref, watch } from 'vue'
 import CommandPanel from './CommandPanel.vue'
 import { RuntimeKey } from '../../composables/runtimeContext'
 import { isUiCommand } from '../../providers/slashCommandProvider'
+import { SPLIT_SHORTCUT } from '../../utils/splitShortcut'
 import type { CommandAction } from '../../core/AppContext'
 
 const emit = defineEmits<{
@@ -51,6 +52,7 @@ const runtime = inject(RuntimeKey)
 
 const SHORTCUTS = [
   { keys: 'Enter', text: 'send (queued while Claude is working)' },
+  { keys: SPLIT_SHORTCUT, text: 'send, and tell Claude to split the work into sub sessions' },
   { keys: 'Shift+Enter', text: 'new line' },
   { keys: 'Esc', text: 'stop the running turn, or close a menu' },
   { keys: 'Ctrl+B', text: 'move running commands and agents to the background' },

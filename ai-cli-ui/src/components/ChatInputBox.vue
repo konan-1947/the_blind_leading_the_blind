@@ -228,7 +228,8 @@
       :show-thinking-toggle="showThinkingToggle"
       :effort-level="effortLevel"
       :effort-levels="effortLevels"
-      @submit="handleSubmit"
+      @submit="handleSubmit()"
+      @submit-split="handleSubmit(true)"
       @stop="handleStop"
       @add-attachment="handleAddFiles"
       @mention="handleMention"
@@ -343,6 +344,7 @@ import { usePromptHistory } from '../utils/promptHistory'
 import { transcriptToMarkdown, exportFileName } from '../utils/exportTranscript'
 import { IMAGE_MEDIA_TYPES, type AttachmentItem } from '../types/attachment'
 import ImageLightbox from './Common/ImageLightbox.vue'
+import { isSplitShortcut } from '../utils/splitShortcut'
 import type { ModeOption } from '../utils/permissionModes'
 import { Dropdown, DropdownItem } from './Dropdown'
 import { RuntimeKey } from '../composables/runtimeContext'
@@ -375,8 +377,9 @@ interface Props {
 }
 
 interface Emits {
-  (e: 'submit', content: string): void
-  (e: 'queueMessage', content: string): void
+  /** split: with the instruction to split the work into sub sessions; the content may then be empty */
+  (e: 'submit', content: string, split?: boolean): void
+  (e: 'queueMessage', content: string, split?: boolean): void
   /** Several commands from one panel (`/config`), sent in order even while busy */
   (e: 'runCommands', commands: string[]): void
   (e: 'stop'): void
@@ -1487,7 +1490,9 @@ function handleKeydown(event: KeyboardEvent) {
       return
     }
     event.preventDefault()
-    handleSubmit()
+    const split = isSplitShortcut(event)
+    // Held down, it would send the instruction again and again: it needs no text
+    if (!(split && event.repeat)) handleSubmit(split)
   }
 
   // Check for empty content later (after the key is handled)
@@ -1722,11 +1727,12 @@ async function handleDrop(event: DragEvent) {
   })
 }
 
-function handleSubmit() {
+/** split: Ctrl+Enter or its button; a `/command` or `!command` goes as with Enter */
+function handleSubmit(split = false) {
   const typed = content.value.trim()
-  if (!typed) return
+  if (!typed && !split) return
 
-  promptHistory.record(typed, runtime?.sessionStore.activeSession()?.sessionId())
+  if (typed) promptHistory.record(typed, runtime?.sessionStore.activeSession()?.sessionId())
   historyIndex.value = -1
 
   if (bashMode.value) {
@@ -1742,12 +1748,13 @@ function handleSubmit() {
     return
   }
 
+  const withSplit = split && !typed.startsWith('/')
   if (props.conversationWorking) {
     // Conversation busy: add to the queue
-    emit('queueMessage', content.value)
+    emit('queueMessage', content.value, withSplit)
   } else {
     // Conversation idle: send directly
-    emit('submit', content.value)
+    emit('submit', content.value, withSplit)
   }
 
   // Clear the input box

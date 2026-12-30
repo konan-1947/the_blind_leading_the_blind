@@ -79,7 +79,8 @@ export interface UseSessionReturn {
   send: (
     input: string,
     attachments?: Array<{ fileName: string; mediaType: string; data: string }>,
-    includeSelection?: boolean
+    includeSelection?: boolean,
+    split?: boolean
   ) => Promise<void>;
   /** "Resume this conversation?" due before sending (see Session.checkColdResume) */
   checkColdResume: () => Promise<ColdResumeInfo | undefined>;

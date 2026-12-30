@@ -9,7 +9,8 @@ import { tmpdir } from 'os';
 import { join } from '../../../../../base/common/path.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { getRandomTestPath } from '../../../../../base/test/node/testUtils.js';
-import { WorkMapTranscripts } from '../../../node/workMap/workMapTranscript.js';
+import { SPLIT_SUB_SESSIONS_INSTRUCTION } from '../../../node/claude/shared/splitSubSessions.js';
+import { readDialogue, WorkMapTranscripts } from '../../../node/workMap/workMapTranscript.js';
 
 suite('AiCli WorkMapTranscripts', () => {
 	ensureNoDisposablesAreLeakedInTestSuite();
@@ -56,6 +57,22 @@ suite('AiCli WorkMapTranscripts', () => {
 		assert.deepStrictEqual(await which(['typed as text', 'typed in a block', 'the open file', 'said by the agent', 'raw result text', 'answered in the dialog', 'output of a tool',
 			'answers of another tool', 'meta information', 'sidechain prompt', 'compaction summary', 'started with a tag']),
 			['typed as text', 'typed in a block', 'answered in the dialog']);
+	});
+
+	test('the instruction of "Split into sub sessions" is not the user\'s', async () => {
+		const instruction = { type: 'text', text: SPLIT_SUB_SESSIONS_INSTRUCTION };
+		const queued = (prompt: unknown) => JSON.stringify({ type: 'attachment', attachment: { type: 'queued_command', commandMode: 'prompt', prompt } }) + '\n';
+		await fs.writeFile(file, [
+			entry('user', [instruction]),
+			entry('user', SPLIT_SUB_SESSIONS_INSTRUCTION),
+			entry('user', [instruction, { type: 'text', text: 'redo the three pages' }]),
+			entry('user', `${SPLIT_SUB_SESSIONS_INSTRUCTION}\njoined into one text`),
+			queued([instruction]),
+			queued([instruction, { type: 'text', text: 'and the footer too' }]),
+		].join(''));
+		assert.deepStrictEqual(await which(['redo the three pages', 'joined into one text', 'and the footer too', 'split the work into independent parts', 'Split into sub sessions', 'do the work yourself']),
+			['redo the three pages', 'joined into one text', 'and the footer too']);
+		assert.deepStrictEqual((await readDialogue(file)).map(({ text }) => text), ['redo the three pages', 'joined into one text', 'and the footer too']);
 	});
 
 	test('messages sent while a turn runs count, what others sent does not', async () => {

@@ -78,6 +78,11 @@ export interface OpenedFileBlock {
   label: string;
 }
 
+/** The message was sent with the instruction to split the work into sub sessions */
+export interface SplitSubSessionsBlock {
+  type: 'split_sub_sessions';
+}
+
 export interface DiagnosticsEntry {
   filePath: string;
   line: number;
@@ -159,6 +164,7 @@ export type ContentBlockType =
   | LLMErrorBlock
   | SelectionBlock
   | OpenedFileBlock
+  | SplitSubSessionsBlock
   | DiagnosticsBlock
   | SlashCommandResultBlock
   | TabResultBlock

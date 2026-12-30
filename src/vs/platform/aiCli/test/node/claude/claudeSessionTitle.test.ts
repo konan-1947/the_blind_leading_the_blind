@@ -9,6 +9,7 @@ import { tmpdir } from 'os';
 import { join } from '../../../../../base/common/path.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { getRandomTestPath } from '../../../../../base/test/node/testUtils.js';
+import { SPLIT_SUB_SESSIONS_INSTRUCTION } from '../../../node/claude/shared/splitSubSessions.js';
 import { cleanTitle, findTranscript, promptText, titleSource } from '../../../node/claude/claudeSessionTitle.js';
 
 suite('AiCli Claude session titles', () => {
@@ -26,6 +27,15 @@ suite('AiCli Claude session titles', () => {
 
 		const head = [line({ type: 'summary' }), line({ type: 'user', isMeta: true, message: { content: 'caveat' } }), line({ type: 'user', message: { content: 'rename the API' } })].join('\n');
 		assert.deepStrictEqual(titleSource(head, ''), { prompt: 'rename the API' });
+	});
+
+	test('the instruction of "Split into sub sessions" names nothing', () => {
+		const instruction = { type: 'text', text: SPLIT_SUB_SESSIONS_INSTRUCTION };
+		const alone = { type: 'user', message: { content: [instruction] } };
+		assert.strictEqual(promptText(alone), '');
+		assert.strictEqual(promptText({ type: 'user', message: { content: SPLIT_SUB_SESSIONS_INSTRUCTION } }), '');
+		const typed = { type: 'user', message: { content: [instruction, { type: 'text', text: 'redo the three pages' }] } };
+		assert.deepStrictEqual(titleSource([line(alone), line(typed)].join('\n'), ''), { prompt: 'redo the three pages' });
 	});
 
 	test('a conversation with a title keeps it: the last one, the tail before the head', () => {
