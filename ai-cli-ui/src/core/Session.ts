@@ -117,6 +117,9 @@ export interface SessionContext {
   openURL?: (url: string) => void;
 }
 
+/** Tools after which the CLI starts a turn by itself later */
+const WAKES_LATER = new Set(['CronCreate', 'ScheduleWakeup', 'Monitor']);
+
 export class Session {
   private readonly claudeChannelId = signal<string | undefined>(undefined);
 
@@ -327,7 +330,7 @@ export class Session {
     if (
       this.busy() || this.shellRunning() || this.isLoading() || this.error() || this.unsaved || this.silentInputs > 0 ||
       this.inFlightPrompts().length > 0 || this.permissionRequests().length > 0 || this.activity.hasRunningTasks() ||
-      (this.messages().length > 0 && !this.sessionId())
+      (this.messages().length > 0 && !this.sessionId()) || this.runsLater()
     ) {
       return;
     }
@@ -345,6 +348,17 @@ export class Session {
     this.lastSentSelection = undefined;
     this.historyLoad = undefined;
     this.released(true);
+  }
+
+  /** It asked to be woken up (a timer, a monitor), which only its running CLI process does */
+  private runsLater(): boolean {
+    return this.messages().some((message) => {
+      const content = message.message?.content;
+      return Array.isArray(content) && content.some((wrapper) => {
+        const block = wrapper.content as { type?: string; name?: string };
+        return block.type === 'tool_use' && !!block.name && WAKES_LATER.has(block.name);
+      });
+    });
   }
 
   /** Known by its id only (a restored tab, an older conversation): its transcript may be gone */
