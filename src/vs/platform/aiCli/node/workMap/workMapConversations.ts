@@ -8,23 +8,29 @@ import { Limiter } from '../../../../base/common/async.js';
 import { join } from '../../../../base/common/path.js';
 import { IWorkMapTranscript } from '../../common/workMap.js';
 import { cleanTitle, readEnds, titleSource } from '../claude/claudeSessionTitle.js';
+import type { AgentStartedSessions } from './workMapAgentSessions.js';
+import { ILastSaidRead, readLastSaid } from './workMapTranscript.js';
 
 /** Transcripts read at once */
 const MAX_READS = 8;
 const TIMESTAMP = /"timestamp":"([^"\\]+)"/g;
 
 interface IKnownTranscript {
-	/** Path, size and time of the file when it was read */
+	readonly file: string;
+	readonly startedByAgent: boolean;
+	/** Size and time of the file when it was read */
 	readonly stamp: string;
+	readonly lastSaid: ILastSaidRead | undefined;
 	readonly about: Omit<IWorkMapTranscript, 'sessionId' | 'canResume'>;
 }
 
-/** What the transcripts say of conversations. Reads only their ends, and those only when they changed. */
+/** What the transcripts say of conversations. Reads only their ends (for the user's last message as far back as needed), and those only when they changed. */
 export class WorkMapConversations {
 
 	private readonly known = new Map<string, IKnownTranscript>();
 
-	constructor(private readonly configDir: () => string) { }
+	/** @param agentStarted tells the sub sessions, whose first message is not the user's; without it nobody asks what the user said last */
+	constructor(private readonly configDir: () => string, private readonly agentStarted?: Pick<AgentStartedSessions, 'has'>) { }
 
 	/** The conversations asked for, then the others a chat of the folder can resume: no goal names those */
 	async read(folder: string, sessionIds: readonly string[]): Promise<IWorkMapTranscript[]> {
@@ -49,8 +55,13 @@ export class WorkMapConversations {
 	private async about(sessionId: string, file: string): Promise<IKnownTranscript['about'] | undefined> {
 		try {
 			const { size, mtimeMs } = await fs.stat(file);
-			const stamp = `${file}:${size}:${mtimeMs}`;
+			const stamp = `${size}:${mtimeMs}`;
+			// Unsure: rather leave a message out than take an agent's words for the user's
+			const startedByAgent = await this.agentStarted?.has(sessionId).catch(() => true) ?? false;
 			let known = this.known.get(sessionId);
+			if (known && (known.file !== file || known.startedByAgent !== startedByAgent)) {
+				known = undefined;
+			}
 			if (known?.stamp !== stamp) {
 				const { head, tail } = await readEnds(file);
 				const times = (text: string) => [...text.matchAll(TIMESTAMP)].map(match => Date.parse(match[1])).filter(time => !isNaN(time));
@@ -59,7 +70,8 @@ export class WorkMapConversations {
 				const startedAt = first.at(0) ?? mtimeMs;
 				const lastActivityAt = times(tail).at(-1) ?? (tail ? mtimeMs : first.at(-1) ?? mtimeMs);
 				const { title, prompt } = titleSource(head, tail);
-				known = { stamp, about: { title, ...prompt ? { prompt: cleanTitle(prompt) } : {}, startedAt, lastActivityAt } };
+				const lastSaid = this.agentStarted && await readLastSaid(file, startedByAgent, known?.lastSaid);
+				known = { file, startedByAgent, stamp, lastSaid, about: { title, ...prompt ? { prompt: cleanTitle(prompt) } : {}, startedAt, lastActivityAt, ...lastSaid?.said ? { lastSaid: lastSaid.said } : {} } };
 				this.known.set(sessionId, known);
 			}
 			return known.about;

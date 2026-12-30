@@ -62,7 +62,7 @@ suite('AiCli work map widget', () => {
 			onDidChange: onRows.event, rows: () => data.rows, get activeKey() { return data.active; }, reveal: (key: string) => calls.push(`reveal ${key}`),
 			conversationOf: options.conversationOf ?? (() => undefined), waitsFor: () => [], isChat: (key: string) => key !== 'omp',
 		} as unknown as IAiCliSessionsService);
-		instantiation.stub(IAiCliWorkMapService, { onDidChange: onMap.event, get state() { return data.state; }, failed: !!options.failed, load: async () => { }, open: async (id: string) => { calls.push(`open ${id}`); }, buildFromHistory: () => { calls.push('build'); return 'builder'; } } as unknown as IAiCliWorkMapService);
+		instantiation.stub(IAiCliWorkMapService, { onDidChange: onMap.event, get state() { return data.state; }, failed: !!options.failed, load: async () => { }, open: async (id: string) => { calls.push(`open ${id}`); }, buildFromHistory: () => { calls.push('build'); return 'builder'; }, rebuild: () => { calls.push('rebuild'); } } as unknown as IAiCliWorkMapService);
 		instantiation.stub(IAiCliDiffService, { onDidChangeDiffs: Event.None, onDidChangeAttribution: Event.None, getStats: async () => [], sessionsOf: () => [], pendingFilesOf: () => [] } as unknown as IAiCliDiffService);
 		instantiation.stub(IAiCliDiffEditorService, {} as IAiCliDiffEditorService);
 		instantiation.stub(IEditorService, {} as IEditorService);
@@ -549,6 +549,19 @@ suite('AiCli work map widget', () => {
 		t.click(t.all('[data-level="all"]')[0]);
 		t.click(t.all('[data-action="days"][data-value="3"]')[0]);
 		assert.deepStrictEqual(t.all('[aria-pressed="true"]').map(el => el.dataset.column ?? el.dataset.level ?? el.dataset.value), ['goals', 'sessions', 'all', '3']);
+	});
+
+	test('the menu can build the tree again, once there is one', () => {
+		const t = setup();
+		t.widget.toggleMenu(true);
+		const button = t.all('.wm-menu [data-action="rebuild"]')[0];
+		assert.deepStrictEqual([button.textContent, button.parentElement?.title, t.all('.wm-menu p').at(-1)?.textContent], [TEXT.rebuild, TEXT.rebuildTitle, TEXT.rebuildAbout]);
+		t.click(button);
+		assert.deepStrictEqual([t.calls, t.widget.menuOpen], [['rebuild'], false]);
+
+		const empty = setup({ state: { projectName: 'p', map: { goals: [goals[0]], journal: [] }, conversations: new Map() } });
+		empty.widget.toggleMenu(true);
+		assert.deepStrictEqual(empty.all('[data-action="rebuild"]'), []);
 	});
 
 	test('goals only: the open sessions without a button are listed', () => {

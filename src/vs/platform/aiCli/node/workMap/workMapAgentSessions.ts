@@ -7,6 +7,9 @@ import { promises as fs } from 'fs';
 import { join } from '../../../../base/common/path.js';
 import { workMapsRoot } from './workMapLocation.js';
 
+/** In the folder of the maps; no project's folder starts with a dot */
+export const AGENT_STARTED_DIR = '.agent-started';
+
 /**
  * Remembers which conversations an agent started (sub sessions), so their first message is never
  * taken for the user's words: a chat loses the link to its parent when that one is closed. One
@@ -14,8 +17,7 @@ import { workMapsRoot } from './workMapLocation.js';
  */
 export class AgentStartedSessions {
 
-	/** No project's folder starts with a dot */
-	constructor(private readonly dir = join(workMapsRoot(), '.agent-started')) { }
+	constructor(private readonly dir = join(workMapsRoot(), AGENT_STARTED_DIR)) { }
 
 	async has(sessionId: string): Promise<boolean> {
 		try {

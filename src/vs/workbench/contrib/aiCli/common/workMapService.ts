@@ -57,4 +57,7 @@ export interface IAiCliWorkMapService {
 
 	/** Opens a chat in which Claude puts the folder's earlier conversations on the map. Returns the chat's id. */
 	buildFromHistory(): string;
+
+	/** Opens a chat in which Claude words all goals and approaches of the map anew, once the user agreed. */
+	rebuild(): void;
 }

@@ -6,11 +6,16 @@
 import { promises as fs } from 'fs';
 import { Sequencer } from '../../../../base/common/async.js';
 import { LRUCache } from '../../../../base/common/map.js';
+import { IWorkMapTranscript } from '../../common/workMap.js';
 
 const CHUNK_BYTES = 1024 * 1024;
 /** How much of what was already read is compared to notice a replaced file */
 const FINGERPRINT_BYTES = 1024;
 const NEWLINE = 10;
+/** How far back the user's last message is looked for: between two of them an agent may write a lot */
+const LAST_SAID_BYTES = 64 * 1024 * 1024;
+const FIRST_CHUNK_BYTES = 64 * 1024;
+const LAST_SAID_CHARS = 200;
 /** Shorter quotes ("ok") are found in too many messages: they must be a whole one */
 export const MIN_PARTIAL_QUOTE_CHARS = 8;
 
@@ -93,6 +98,10 @@ interface ITranscriptState {
 	readonly texts: IUserText[];
 }
 
+function newState(dialogue?: IWorkMapUtterance[]): ITranscriptState {
+	return { dialogue, offset: 0, fingerprint: Buffer.alloc(0), hasOpening: false, questionIds: new Set(), texts: [] };
+}
+
 /** Quotes are compared without quotation marks, case and white space differences. */
 export function normalizeQuote(text: string): string {
 	return text.normalize('NFC').toLowerCase().replace(/[“”"'‘’]/g, '').replace(/\s+/g, ' ').trim();
@@ -126,7 +135,7 @@ export class WorkMapTranscripts {
 		try {
 			let state = this.states.get(file);
 			if (!state || !state.fingerprint.equals(await readBefore(handle, state.offset))) {
-				state = { offset: 0, fingerprint: Buffer.alloc(0), hasOpening: false, questionIds: new Set(), texts: [] };
+				state = newState();
 			}
 			// Not kept while half read: an error below must not leave offset and fingerprint apart
 			this.states.delete(file);
@@ -148,11 +157,125 @@ export async function readDialogue(file: string): Promise<readonly IWorkMapUtter
 	const dialogue: IWorkMapUtterance[] = [];
 	const handle = await fs.open(file, 'r');
 	try {
-		await readNewLines(handle, { offset: 0, fingerprint: Buffer.alloc(0), hasOpening: false, questionIds: new Set(), texts: [], dialogue });
+		await readNewLines(handle, newState(dialogue));
 	} finally {
 		await handle.close();
 	}
 	return dialogue.filter(({ who }, i) => who === 'user' || dialogue[i + 1]?.who !== 'agent');
+}
+
+type LastSaid = NonNullable<IWorkMapTranscript['lastSaid']>;
+
+/** What `readLastSaid` found, and up to where it looked: always after a whole line */
+export interface ILastSaidRead {
+	readonly said?: LastSaid;
+	readonly offset: number;
+	/** Where the parent agent's message ends in a sub session: nothing before it is the user's */
+	readonly start: number;
+}
+
+/**
+ * The user's last message, by the rules of `userWrote`. Reads backwards from the end, as a transcript
+ * may be hundreds of megabytes; with `before`, what the last read found, only what was added since.
+ */
+export async function readLastSaid(file: string, startedByAgent: boolean, before?: ILastSaidRead): Promise<ILastSaidRead> {
+	const handle = await fs.open(file, 'r');
+	try {
+		const { size } = await handle.stat();
+		let known = before && before.offset <= size ? before : undefined;
+		if (!known && startedByAgent) {
+			known = await readOpening(handle);
+			if (!known) {
+				return { offset: 0, start: 0 }; // the parent's message may still come
+			}
+		}
+		const { said, offset, start } = known ?? { offset: 0, start: 0 };
+		let end: number | undefined;
+		/** Answers to a question that is further up, newest first */
+		const answers: Buffer[] = [];
+		for await (const { line, position } of linesBackwards(handle, size, Math.max(start, size - LAST_SAID_BYTES))) {
+			// What follows the last newline is read again next time: it may still be being written
+			end ??= position;
+			if (position < offset && !answers.length) {
+				break;
+			}
+			let found: LastSaid | undefined;
+			if (line.includes('"user"') || line.includes('"queued_command"')) {
+				found = saidIn(line);
+				if (!found && line.includes('"tool_result"') && line.includes('"answers"')) {
+					answers.push(line);
+				}
+			} else if (answers.length && line.includes('AskUserQuestion')) {
+				for (const answer of answers) {
+					found ??= saidIn(line, answer);
+				}
+			}
+			if (found) {
+				return { said: found, offset: end, start };
+			}
+		}
+		return { said, offset: Math.max(offset, end ?? 0), start };
+	} finally {
+		await handle.close();
+	}
+}
+
+/** Reads a sub session up to the message its parent wrote; undefined when that is not there. */
+async function readOpening(handle: fs.FileHandle): Promise<ILastSaidRead | undefined> {
+	const dialogue: IWorkMapUtterance[] = [];
+	const state = newState(dialogue);
+	await readNewLines(handle, state, () => state.hasOpening || state.offset > LAST_SAID_BYTES);
+	// The user may have said something before it, or with it (to a plan)
+	return state.hasOpening ? { said: lastSaidOf(dialogue.filter(({ opening }) => !opening)), offset: state.offset, start: state.offset } : undefined;
+}
+
+/** What the user says in the last of `lines`; the ones before it are what it answers. */
+function saidIn(...lines: readonly Buffer[]): LastSaid | undefined {
+	const dialogue: IWorkMapUtterance[] = [];
+	const state = newState(dialogue);
+	lines.forEach(line => addLine(state, line));
+	return lastSaidOf(dialogue);
+}
+
+/** The words of the last entry in which the user says something: a message or a dialog may have several parts. */
+function lastSaidOf(dialogue: readonly IWorkMapUtterance[]): LastSaid | undefined {
+	const words = dialogue.filter(({ who }) => who === 'user');
+	const last = words.at(-1)?.at;
+	const at = Date.parse(last ?? '');
+	if (isNaN(at)) {
+		return undefined;
+	}
+	const text = words.filter(word => word.at === last).map(word => word.text).join('\n');
+	const start = [...text.slice(0, 2 * LAST_SAID_CHARS)].slice(0, LAST_SAID_CHARS).join(''); // no half emoji
+	return { text: start.length < text.length ? `${start.trimEnd()}…` : text, at };
+}
+
+/** The lines between `from` and `end`, last one first; the first one may be cut by `from`. */
+async function* linesBackwards(handle: fs.FileHandle, end: number, from: number): AsyncIterable<{ readonly line: Buffer; readonly position: number }> {
+	/** The parts read of a line whose beginning is further up */
+	let rest: Buffer[] = [];
+	for (let length = FIRST_CHUNK_BYTES; end > from; length = Math.min(length * 2, CHUNK_BYTES)) {
+		const start = Math.max(from, end - length);
+		const chunk = Buffer.allocUnsafe(end - start);
+		const { bytesRead } = await handle.read(chunk, 0, chunk.length, start);
+		if (bytesRead < chunk.length) {
+			return; // the file was cut meanwhile
+		}
+		let lineEnd = chunk.length;
+		while (lineEnd > 0) {
+			const newline = chunk.lastIndexOf(NEWLINE, lineEnd - 1);
+			if (newline < 0) {
+				break;
+			}
+			const line = Buffer.concat([chunk.subarray(newline + 1, lineEnd), ...rest]);
+			rest = [];
+			lineEnd = newline;
+			yield { line, position: start + newline + 1 };
+		}
+		rest.unshift(chunk.subarray(0, lineEnd));
+		end = start;
+	}
+	yield { line: Buffer.concat(rest), position: from };
 }
 
 /** The last bytes before `offset`; fewer when the file is shorter now. */
@@ -163,7 +286,8 @@ async function readBefore(handle: fs.FileHandle, offset: number): Promise<Buffer
 	return buffer.subarray(0, bytesRead);
 }
 
-async function readNewLines(handle: fs.FileHandle, state: ITranscriptState): Promise<void> {
+/** @param enough asked after each line: stops there */
+async function readNewLines(handle: fs.FileHandle, state: ITranscriptState, enough = () => false): Promise<void> {
 	const chunk = Buffer.allocUnsafe(CHUNK_BYTES);
 	let position = state.offset;
 	let partial: Buffer[] = [];
@@ -179,6 +303,9 @@ async function readNewLines(handle: fs.FileHandle, state: ITranscriptState): Pro
 			partial = [];
 			start = end + 1;
 			state.offset = position + start;
+			if (enough()) {
+				return;
+			}
 		}
 		if (start < bytesRead) {
 			partial.push(Buffer.from(data.subarray(start)));

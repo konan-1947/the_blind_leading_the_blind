@@ -10,7 +10,7 @@ import { join } from '../../../../../base/common/path.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { getRandomTestPath } from '../../../../../base/test/node/testUtils.js';
 import { SPLIT_SUB_SESSIONS_INSTRUCTION } from '../../../node/claude/shared/splitSubSessions.js';
-import { readDialogue, WorkMapTranscripts } from '../../../node/workMap/workMapTranscript.js';
+import { readDialogue, readLastSaid, WorkMapTranscripts } from '../../../node/workMap/workMapTranscript.js';
 
 suite('AiCli WorkMapTranscripts', () => {
 	ensureNoDisposablesAreLeakedInTestSuite();
@@ -203,6 +203,72 @@ suite('AiCli WorkMapTranscripts', () => {
 		assert.deepStrictEqual(await which(['shorter message', 'a longer replacement', 'with two lines']), ['a longer replacement', 'with two lines']);
 		await fs.rm(file);
 		assert.strictEqual(await said('a longer replacement'), undefined);
+	});
+
+	suite('last said', () => {
+		const at = (minute: number) => ({ timestamp: new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString() });
+		const ask = (id: string) => entry('assistant', [{ type: 'tool_use', id, name: 'AskUserQuestion', input: {} }]);
+		const answer = (id: string, toolUseResult: object, minute: number) => entry('user', [{ type: 'tool_result', tool_use_id: id, content: '' }], { toolUseResult, ...at(minute) });
+		const filler = (bytes: number) => entry('assistant', 'x'.repeat(1000)).repeat(Math.ceil(bytes / 1000));
+		const last = async (startedByAgent = false) => {
+			const { said } = await readLastSaid(file, startedByAgent);
+			return said && [said.text, (said.at - Date.UTC(2026, 0, 1)) / 60_000];
+		};
+
+		test('the last words of the user, not what others wrote after them', async () => {
+			await fs.writeFile(file, [
+				entry('user', 'an earlier message', at(1)),
+				entry('user', [{ type: 'text', text: '<system-reminder>a reminder</system-reminder>Dùng logo gốc' }, { type: 'text', text: 'rồi đóng gói' }], at(2)),
+				filler(3_000_000),
+				entry('user', 'meta', { isMeta: true, ...at(3) }),
+				entry('user', 'sidechain', { isSidechain: true, ...at(3) }),
+				entry('user', 'summary', { isCompactSummary: true, ...at(3) }),
+				entry('user', '<task-notification>done</task-notification>', at(3)),
+				entry('user', 'from a peer', { origin: { kind: 'peer' }, ...at(3) }),
+				entry('user', [{ type: 'tool_result', tool_use_id: 't', content: 'output' }], { toolUseResult: { answers: { x: 'of another tool' } }, ...at(3) }),
+				'{"type":"user", half',
+			].join(''));
+			assert.deepStrictEqual(await last(), ['Dùng logo gốc\nrồi đóng gói', 2]);
+			await fs.appendFile(file, '\n' + JSON.stringify({ type: 'attachment', attachment: { type: 'queued_command', commandMode: 'prompt', prompt: 'có' }, ...at(4) }));
+			assert.deepStrictEqual(await last(), ['có', 4]);
+		});
+
+		test('answers to a question count, a dialog that closed by itself does not', async () => {
+			await fs.writeFile(file, entry('user', 'typed', at(1)) + ask('q1') + filler(200_000) + answer('q1', { answers: { a: 'Màu xanh' }, annotations: { a: { notes: 'nhạt thôi' } } }, 2)
+				+ ask('q2') + answer('q2', { answers: { a: 'by timeout' }, afkTimeoutMs: 1 }, 3));
+			assert.deepStrictEqual(await last(), ['Màu xanh\nnhạt thôi', 2]);
+		});
+
+		test('nothing of the message a parent agent wrote', async () => {
+			await fs.writeFile(file, entry('mode', ''));
+			assert.strictEqual(await last(true), undefined);
+			await fs.appendFile(file, entry('user', 'task from the parent', at(1)) + filler(100_000));
+			assert.deepStrictEqual([await last(true), await last()], [undefined, ['task from the parent', 1]]);
+			await fs.appendFile(file, entry('user', 'words of the user', at(2)));
+			assert.deepStrictEqual(await last(true), ['words of the user', 2]);
+		});
+
+		test('long messages are cut, not in the middle of a letter', async () => {
+			await fs.writeFile(file, entry('user', '🎉'.repeat(300), at(1)));
+			assert.deepStrictEqual(await last(), ['🎉'.repeat(200) + '…', 1]);
+			await fs.writeFile(file, entry('user', [{ type: 'image', source: 'A'.repeat(2_500_000) }, { type: 'text', text: 'look' }], at(1)) + filler(100_000));
+			assert.deepStrictEqual(await last(), ['look', 1]);
+		});
+
+		test('reads only what was added, and further back for the question of an answer', async () => {
+			await fs.writeFile(file, entry('user', 'first', at(1)) + ask('q') + '{"type":"user","ti');
+			const first = await readLastSaid(file, false);
+			// Same length: still known shows that it was not read again
+			await fs.writeFile(file, entry('user', 'other', at(1)) + ask('q') + filler(100_000));
+			const second = await readLastSaid(file, false, first);
+			assert.deepStrictEqual([first.said?.text, second.said?.text], ['first', 'first']);
+			await fs.appendFile(file, answer('q', { answers: { a: 'yes' } }, 2));
+			const third = await readLastSaid(file, false, second);
+			assert.strictEqual(third.said?.text, 'yes');
+			// Shorter than before: another file
+			await fs.writeFile(file, entry('user', 'new', at(3)));
+			assert.strictEqual((await readLastSaid(file, false, third)).said?.text, 'new');
+		});
 	});
 
 	test('lines longer than one read', async () => {

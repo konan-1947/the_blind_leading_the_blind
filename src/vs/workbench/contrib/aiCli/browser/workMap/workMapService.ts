@@ -120,6 +120,10 @@ export class AiCliWorkMapService extends Disposable implements IAiCliWorkMapServ
 		return id;
 	}
 
+	rebuild(): void {
+		this.claudeChats.open({ title: TEXT.rebuild, prompt: TEXT.rebuildPrompt });
+	}
+
 	/** The folder the window's chats run in; undefined while there is no map to show */
 	private folder(): string | undefined {
 		return this.configurationService.getValue<boolean>(AiCliSetting.WorkMapEnabled)
