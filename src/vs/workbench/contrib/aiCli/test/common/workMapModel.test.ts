@@ -6,7 +6,7 @@
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { IWorkMapApproach, IWorkMapGoal, IWorkMapLine, IWorkMapSnapshot } from '../../../../../platform/aiCli/common/workMap.js';
-import { closedSessionRows, FINISHED_GOALS, isRecentlyClosed, IWorkMapFolding, linkLanes, openSessionRows, WorkMapRow, workMapRows, WorkMapSessions, workMapTree } from '../../common/workMapModel.js';
+import { closedSessionRows, currentWork, FINISHED_GOALS, isRecentlyClosed, IWorkMapFolding, linkLanes, openSessionRows, wayOf, WorkMapRow, workMapRows, WorkMapSessions, workMapTree } from '../../common/workMapModel.js';
 import { IWorkMapConversation } from '../../common/workMapService.js';
 
 const NOW = Date.parse('2026-12-25T10:00:00.000Z');
@@ -196,6 +196,73 @@ suite('AiCli work map model', () => {
 		// y and z are neighbours with the same single session: one card
 		assert.deepStrictEqual(rows.flatMap(row => row.type === 'goal' ? [[row.key, row.cards.join(), row.more, row.sharedWith]] : []),
 			[['root', '', 0, undefined], ['y', 'commits', 0, undefined], ['z', 'commits', 0, 'y'], ['x', 'works,commits', 1, undefined]]);
+	});
+
+	const said = (text: string, at: string) => ({ text, at: Date.parse(at) });
+	/** What `front` works on, in short */
+	function currentOf(map: IWorkMapSnapshot, front?: string, words: Record<string, ReturnType<typeof said>> = {}) {
+		const conversations = new Map(Object.entries(words).map(([sessionId, lastSaid]): [string, IWorkMapConversation] => [sessionId, { sessionId, title: '', startedAt: 1, lastActivityAt: 1, rowKey: undefined, canOpen: true, lastSaid }]));
+		const now = currentWork({ projectName: 'p', map, conversations }, workMapTree(map)!, new WorkMapSessions(map, id => id), front);
+		return now && [now.kind, now.card, now.intent, [...now.goals.keys()], now.said && [now.said.text, now.said.newer]];
+	}
+
+	test('being worked on: the goals of the session\'s last line with unfinished ones, of a branch only those under it', () => {
+		const work: IWorkMapSnapshot = {
+			goals: [
+				goal('root', undefined, 'doing', [1, 2, 3, 4]), goal('big', 'root', 'doing', [2]), goal('one', 'big', 'doing', [2]), goal('two', 'big', 'todo', [2]),
+				goal('alone', 'root', 'doing', [1]), goal('done', 'big', 'merged', [3]), goal('other', 'root', 'needs_user', [4]),
+			],
+			journal: [line(1, 'a', 1), line(2, 'a', 2), line(3, 'a', 3), line(4, 'b', 4)],
+		};
+		const words = { a: said('ok', '2026-12-03T00:00:00.000Z'), b: said(' go on ', '2026-12-04T09:00:00.000Z') };
+		// Its last line is about finished work: an older one, without the words, which are not about that
+		assert.deepStrictEqual(currentOf(work, 'a', words), ['front', 'a', 'goal 2', ['one', 'two'], undefined]);
+		// Said before and after the line was recorded
+		assert.deepStrictEqual(currentOf(work, 'b', words), ['front', 'b', 'goal 4', ['other'], ['go on', true]]);
+		assert.deepStrictEqual(currentOf(work, 'b', { b: said('go on', '2026-12-04T01:00:00.000Z') }), ['front', 'b', 'goal 4', ['other'], ['go on', false]]);
+		// No chat in front, or one without work: what was worked on last
+		assert.deepStrictEqual([undefined, 'new'].map(front => currentOf(work, front)), Array(2).fill(['latest', 'b', 'goal 4', ['other'], undefined]));
+		// The session that worked last has nothing left: the one before it
+		const closed = { ...work, goals: work.goals.map(g => g.id === 'other' ? { ...g, status: 'merged' as const } : g) };
+		assert.deepStrictEqual(currentOf(closed), ['latest', 'a', 'goal 2', ['one', 'two'], undefined]);
+		assert.strictEqual(currentOf({ ...work, goals: work.goals.map(g => ({ ...g, status: 'merged' as const })) }), undefined);
+	});
+
+	test('being worked on: a session that tidied the map does not work on all of it', () => {
+		const many = Array.from({ length: 6 }, (_, i) => goal(`g${i}`, 'root', 'todo', i ? [2] : [1, 2]));
+		const tidied: IWorkMapSnapshot = { goals: [goal('root', undefined, 'doing'), ...many], journal: [line(1, 'a', 1), line(2, 'a', 2), line(3, 'b', 3)] };
+		assert.deepStrictEqual(currentOf(tidied, 'a')?.[3], ['g0']);
+		assert.strictEqual((currentOf({ ...tidied, journal: [line(2, 'a', 2)] }, 'a')?.[3] as string[]).length, 6, 'when there is nothing else');
+	});
+
+	test('being worked on: what is left is told by the last line about the goal, of any session', () => {
+		const left: IWorkMapSnapshot = {
+			goals: [goal('root', undefined, 'doing'), goal('one', 'root', 'doing', [1, 2]), goal('two', 'root', 'doing', [1])],
+			journal: [{ ...line(1, 'a', 1), remaining: 'both' }, { ...line(2, 'b', 2), remaining: ' tests ' }],
+		};
+		const now = currentWork({ projectName: 'p', map: left, conversations: new Map() }, workMapTree(left)!, new WorkMapSessions(left, id => id), 'a');
+		assert.deepStrictEqual([...now!.goals], [['one', 'tests'], ['two', 'both']]);
+	});
+
+	test('being worked on: in sight at every level, in a folded branch and in the short tree, beside its session', () => {
+		// `b` did most of it, `a` is the one at it
+		const work: IWorkMapSnapshot = {
+			goals: [goal('root', undefined, 'doing'), goal('big', 'root', 'doing'), goal('one', 'big', 'doing', [1, 2, 3]), goal('two', 'big', 'todo')],
+			journal: [line(1, 'b', 1), line(2, 'b', 2), line(3, 'a', 3)],
+		};
+		const current = { card: 'a', goals: new Map([['one', '']]) };
+		assert.deepStrictEqual(outline(rowsOf(work, { level: 'goals' })), ['root', '.big']);
+		assert.deepStrictEqual(outline(rowsOf(work, { level: 'goals', current })), ['root', '.big', '..one']);
+		assert.deepStrictEqual(outline(rowsOf(work, { folded: new Map([['big', true]]), current })), ['root', '.big', '..one']);
+		assert.deepStrictEqual(outline(rowsOf(work, { only: { goals: new Set(), opened: new Set() }, current })), ['root', '.big', '..big/*others:two', '..one']);
+		const cards = (over: Partial<IWorkMapFolding>) => rowsOf(work, over).flatMap(row => row.type === 'goal' && row.key === 'one' ? [row.cards, row.more] : []);
+		assert.deepStrictEqual([cards({}), cards({ current })], [[['b'], 1], [['a'], 1]]);
+	});
+
+	test('the way to a goal: chosen, else tried; none for one only proposed or a closed goal', () => {
+		const way = (status: IWorkMapGoal['status'], ...approaches: IWorkMapApproach[]) => wayOf(goal('g', 'root', status, [], approaches))?.id;
+		assert.deepStrictEqual([way('doing', approach('a', 'trying'), approach('b', 'chosen')), way('doing', approach('a', 'idea'), approach('b', 'trying')), way('doing', approach('a', 'idea')), way('doing', approach('a', 'rejected')), way('dropped', approach('a', 'chosen')), way('merged', approach('a', 'chosen'))],
+			['b', 'b', undefined, undefined, undefined, 'a']);
 	});
 
 	test('the cards of open and closed conversations', () => {

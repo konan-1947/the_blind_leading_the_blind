@@ -161,13 +161,12 @@ suite('AiCli work map service', () => {
 		assert.deepStrictEqual(t.rowKeys(), ['old:terminal:1', 'cleared:c1', 'second:c2']);
 		assert.deepStrictEqual(t.reads(), [`workMap ${folder} old,cleared,second`]);
 
-		// Read again once a turn ended, and what the transcript says is there
-		t.sessions[2].state = 'working';
-		await t.changed(3000);
-		assert.deepStrictEqual(t.reads(), []);
-		t.sessions[2].state = 'doneUnseen';
-		await t.changed(3000);
-		assert.strictEqual(t.reads().length, 1);
+		// Read again once the user said something and once the turn ended; not after a permission
+		for (const [state, reads] of [['working', 1], ['needs', 1], ['working', 0], ['doneUnseen', 1]] as const) {
+			t.sessions[2].state = state;
+			await t.changed(3000);
+			assert.strictEqual(t.reads().length, reads, state);
+		}
 
 		// Closed chats the journal does not know stay known
 		t.sessions.splice(1, 2);
@@ -189,6 +188,17 @@ suite('AiCli work map service', () => {
 		t.sessions.shift();
 		await t.changed();
 		assert.strictEqual(t.rowKeys()?.[0], 'old:c2');
+	}));
+
+	test('the user\'s last words are passed on', () => runWithFakedTimers({}, async () => {
+		const t = setup();
+		const answer = t.host.workMap!, lastSaid = { text: 'go on', at: 5 };
+		t.host.workMap = async (folder, ids) => {
+			const map = await answer(folder, ids);
+			return { ...map, conversations: map.conversations.map(c => ({ ...c, lastSaid })) };
+		};
+		await t.service.load();
+		assert.deepStrictEqual(t.service.state?.conversations.get('old')?.lastSaid, lastSaid);
 	}));
 
 	test('open: the open tab, else a chat resuming the conversation', () => runWithFakedTimers({}, async () => {

@@ -5,7 +5,7 @@
 
 import { localize } from '../../../../../nls.js';
 import { IWorkMapApproach, WorkMapApproachStatus, WorkMapStatus } from '../../../../../platform/aiCli/common/workMap.js';
-import { IWorkMapCounts, IWorkMapNode, WorkMapColumns, WorkMapDays, WorkMapLevel } from '../../common/workMapModel.js';
+import { IWorkMapCounts, IWorkMapCurrent, IWorkMapNode, wayOf, WorkMapColumns, WorkMapDays, WorkMapLevel } from '../../common/workMapModel.js';
 
 /**
  * Every text of the work map view, in one place so that the wording is easy to change. One word per idea:
@@ -100,6 +100,10 @@ export const TEXT = {
 	goalAbove: localize('aiCli.workMap.goalAbove', "↑ ở trên"),
 	goalBelow: localize('aiCli.workMap.goalBelow', "↓ ở dưới"),
 	goalHidden: localize('aiCli.workMap.goalHidden', "đang ẩn"),
+	youWant: localize('aiCli.workMap.youWant', "Bạn đang muốn"),
+	youWrote: localize('aiCli.workMap.youWrote', "Bạn nhắn"),
+	before: localize('aiCli.workMap.beforeThat', "Trước đó:"),
+	left: localize('aiCli.workMap.left', "Còn lại:"),
 	showGoal: localize('aiCli.workMap.showGoal', "Cuộn tới việc này trên cây"),
 	cannotOpen: localize('aiCli.workMap.cardCannotOpen', "Không mở lại được ở đây: phiên đã bị xoá, hoặc thuộc thư mục khác (worktree)."),
 };
@@ -143,10 +147,39 @@ export function lastDay(node: IWorkMapNode, now = new Date()): string {
 	return at.getFullYear() === now.getFullYear() ? day : `${day}/${at.getFullYear()}`;
 }
 
-/** The line below a goal's title: how it is now. The approach is told only where there is no note, and never as if a closed goal were still being worked on. */
-export function goalNow(node: IWorkMapNode, approach: IWorkMapApproach | undefined): string {
+/**
+ * The small line of a goal: how it is now. An approach is told only where there is no note, never as if a closed goal
+ * were still being worked on, and not the one that has its own line (`wayOf`).
+ * @param framed its frame says already that it is being worked on
+ */
+export function goalNow(node: IWorkMapNode, approach: IWorkMapApproach | undefined, framed = false): string {
 	const { note } = node.goal;
-	return `${STATUS_WORD[node.status]}${note ? `. ${note}` : approach && node.status !== 'dropped' ? `. ${approachName(approach)}` : ''}`;
+	return [
+		...framed && node.status === 'doing' ? [] : [STATUS_WORD[node.status]],
+		...note ? [note] : approach && node.status !== 'dropped' && approach !== wayOf(node.goal) ? [approachName(approach)] : [],
+	].join('. ');
+}
+
+/** What the frame of a goal being worked on is headed with */
+export function currentLabel(kind: IWorkMapCurrent['kind'], running: boolean): string {
+	return kind === 'latest' ? localize('aiCli.workMap.workedOnLast', "Làm gần nhất")
+		: running ? localize('aiCli.workMap.workingOn', "▶ Đang làm") : localize('aiCli.workMap.leftAt', "▶ Đang làm dở");
+}
+
+export function timeAgo(at: number, now = Date.now()): string {
+	const minutes = Math.floor((now - at) / 60_000), hours = Math.floor(minutes / 60), days = Math.floor(hours / 24);
+	return minutes < 1 ? localize('aiCli.workMap.justNow', "vừa xong")
+		: hours < 1 ? localize('aiCli.workMap.minutesAgo', "{0} phút trước", minutes)
+			: days < 1 ? localize('aiCli.workMap.hoursAgo', "{0} giờ trước", hours) : localize('aiCli.workMap.daysAgo', "{0} ngày trước", days);
+}
+
+export const quoted = (text: string) => `“${text}”`;
+/** The text of a goal being worked on as one sentence, for a screen reader; in the order it is shown */
+export function currentText({ intent, said, goals }: IWorkMapCurrent, goal: string): string {
+	const wanted = said?.newer ? [`${TEXT.youWrote} ${timeAgo(said.at)}: ${quoted(said.text)}`, `${TEXT.before} ${intent}`]
+		: [`${TEXT.youWant}: ${intent}`, ...said ? [`${TEXT.youWrote}: ${quoted(said.text)}, ${timeAgo(said.at)}`] : []];
+	const left = goals.get(goal);
+	return [...wanted, ...left ? [`${TEXT.left} ${left}`] : []].join('. ');
 }
 
 /** Why the approach stands where it does; `nameOf` names what replaced it */
