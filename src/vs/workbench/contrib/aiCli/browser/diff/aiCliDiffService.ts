@@ -146,6 +146,12 @@ const SNAPSHOTS_KEY = 'aiCli.snapshots';
 const ATTRIBUTION_KEY = 'aiCli.attribution';
 const IMPORTED_KEY = 'aiCli.legacyImported';
 
+/**
+ * How long a pending file's size and time on disk are taken as unchanged when no write was reported.
+ * Only a limit for files nobody reports writes of (outside the workspace, or excluded from watching).
+ */
+const STAT_TRUST_MS = 10_000;
+
 /** First save after a quiet spell runs at once, later ones in a burst are merged (issue #37, HOT-2). */
 /** Pending snapshots are saved at most this often (and at shutdown) */
 const SAVE_DELAY_MS = 2000;
@@ -175,6 +181,10 @@ export class AiCliDiffService extends Disposable implements IAiCliDiffService {
 	private sessionList: readonly IAiCliSessionState[] = [];
 	private readonly sessionsBySource = new Map<AiCliSessionSource, readonly IAiCliSessionState[]>();
 	private readonly statsCache: ResourceMap<{ baseline: string; stamp: string; stats: IAiCliDiffStats | undefined }>;
+	/** When the size and time in a file's `statsCache` stamp were read; forgotten when it is written */
+	private readonly statReadAt: ResourceMap<number>;
+	/** Counts the reported writes: a stat that one of them overtook is not kept */
+	private writesReported = 0;
 
 	private readonly _onDidChange = this._register(new Emitter<readonly URI[]>());
 	readonly onDidChange = this._onDidChange.event;
@@ -211,6 +221,7 @@ export class AiCliDiffService extends Disposable implements IAiCliDiffService {
 		const key = (uri: URI) => this.uriIdentityService.extUri.getComparisonKey(uri);
 		this.baselines = new ResourceMap<IAiCliBaseline>(key);
 		this.statsCache = new ResourceMap(key);
+		this.statReadAt = new ResourceMap(key);
 		this.ledger = new AttributionLedger({
 			get: () => this.storageService.get(ATTRIBUTION_KEY, StorageScope.WORKSPACE),
 			set: value => this.storageService.store(ATTRIBUTION_KEY, value, StorageScope.WORKSPACE, StorageTarget.MACHINE),
@@ -218,6 +229,8 @@ export class AiCliDiffService extends Disposable implements IAiCliDiffService {
 		this.load();
 		this._register(lifecycleService.onWillShutdown(() => this.flush()));
 		this._register(this.storageService.onWillSaveState(() => this.flush()));
+		this._register(this.fileService.onDidFilesChange(e => this.forgetStats(file => e.affects(file))));
+		this._register(this.fileService.onDidRunOperation(e => this.forgetStats(file => this.uriIdentityService.extUri.isEqualOrParent(file, e.resource) || (!!e.target && this.uriIdentityService.extUri.isEqualOrParent(file, e.target.resource)))));
 		// Typing in a pending file changes its counters.
 		this._register(this.textFileService.files.onDidChangeDirty(model => {
 			if (this.baselines.has(model.resource)) {
@@ -565,6 +578,7 @@ export class AiCliDiffService extends Disposable implements IAiCliDiffService {
 	private clearBaselines(): void {
 		this.baselines.clear();
 		this.statsCache.clear();
+		this.statReadAt.clear();
 		this.order = undefined;
 		this.ledger.clear();
 		this.attributionChangedSoon.schedule();
@@ -638,6 +652,16 @@ export class AiCliDiffService extends Disposable implements IAiCliDiffService {
 		return !this.sameText(baseline.content, current) || !baseline.existedBefore;
 	}
 
+	/** The files `written` says were written: their size and time are read again */
+	private forgetStats(written: (file: URI) => boolean): void {
+		this.writesReported++;
+		for (const file of [...this.statReadAt.keys()]) {
+			if (written(file)) {
+				this.statReadAt.delete(file);
+			}
+		}
+	}
+
 	async getStats(): Promise<IAiCliDiffStats[]> {
 		const result: IAiCliDiffStats[] = [];
 		for (const file of this.files()) {
@@ -645,19 +669,26 @@ export class AiCliDiffService extends Disposable implements IAiCliDiffService {
 			if (!baseline) {
 				continue;
 			}
+			const cached = this.statsCache.get(file);
 			const model = this.modelService.getModel(file);
 			let stamp: string;
 			if (model) {
 				stamp = `m${model.getVersionId()}:${model.id}`;
+				this.statReadAt.delete(file);
+			} else if (cached && Date.now() - (this.statReadAt.get(file) ?? 0) < STAT_TRUST_MS) {
+				stamp = cached.stamp;
 			} else {
+				const writes = this.writesReported;
 				try {
 					const stat = await this.fileService.stat(file);
 					stamp = `d${stat.mtime}:${stat.size}`;
 				} catch {
 					stamp = 'missing';
 				}
+				if (writes === this.writesReported) {
+					this.statReadAt.set(file, Date.now());
+				}
 			}
-			const cached = this.statsCache.get(file);
 			if (cached && cached.baseline === baseline.content && cached.stamp === stamp) {
 				if (cached.stats) {
 					result.push(cached.stats);

@@ -261,7 +261,8 @@
 .monaco-workbench .aicli-popup .ss-tool.now { color: var(--ss-fg); }
 .monaco-workbench .aicli-popup .ss-tool.now::before { content: ''; flex: 0 0 6px; height: 6px; margin-top: 7px; border-radius: 50%; background: var(--ss-claude); }
 
-/* The state: the dot at the mascot's bottom right and the mascot's moves */
+/* The state: the dot at the mascot's bottom right and the mascot's moves. In steps (per keyframe): a smooth
+change is a new picture 60 times a second for as long as a card is shown, also between two blinks */
 .monaco-workbench .aicli-popup .ss-row.state-working { --glow: var(--ss-claude); }
 .monaco-workbench .aicli-popup .ss-row.state-needs { --glow: var(--ss-warn); }
 .monaco-workbench .aicli-popup .ss-row.state-doneUnseen { --glow: var(--ss-info); }
@@ -274,7 +275,7 @@
 .monaco-workbench .aicli-popup .ss-icon > .codicon { font-size: 14px; }
 .monaco-workbench .aicli-popup .ss-dot { z-index: 1; position: absolute; right: -3px; bottom: 1px; width: 6px; height: 6px; border-radius: 50%; background: var(--glow); box-shadow: 0 0 0 1.5px var(--ring), 0 0 4px color-mix(in srgb, var(--glow) 70%, transparent); }
 .monaco-workbench .aicli-popup .ss-row.state-working .ss-dot,
-.monaco-workbench .aicli-popup .ss-row.state-needs .ss-dot { animation: aicli-ss-dot 1.2s ease-in-out infinite; }
+.monaco-workbench .aicli-popup .ss-row.state-needs .ss-dot { animation: aicli-ss-dot 1.2s steps(4) infinite; }
 @keyframes aicli-ss-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 .monaco-workbench .aicli-popup .ss-row.state-ended .ss-dot { background: var(--ring); box-shadow: 0 0 0 1.5px var(--ring), inset 0 0 0 1.5px var(--ss-fg-36); }
 .monaco-workbench .aicli-popup .ss-badge { z-index: 2; position: absolute; top: -3px; right: -10px; min-width: 11px; height: 11px; padding: 0 2px; border-radius: 6px; background: var(--vscode-activityBarBadge-background, #007acc); color: var(--vscode-activityBarBadge-foreground, #fff); box-shadow: 0 0 0 1.5px var(--ring); font-size: 8px; font-weight: 700; line-height: 11px; text-align: center; }
@@ -289,14 +290,14 @@
 .monaco-workbench .aicli-popup .ss-row.state-working .cw-eyes { animation: aicli-cw-read 3.2s steps(1, end) infinite; }
 .monaco-workbench .aicli-popup .ss-row.state-working .cw-arm-l { animation: aicli-cw-type 0.5s steps(1, end) infinite; }
 .monaco-workbench .aicli-popup .ss-row.state-working .cw-arm-r { animation: aicli-cw-type 0.5s steps(1, end) -0.25s infinite; }
-.monaco-workbench .aicli-popup .ss-row.state-needs .cw-jump { animation: aicli-cw-hop 1.6s ease-in-out infinite; }
-.monaco-workbench .aicli-popup .ss-row.state-needs .cw-top { animation: aicli-cw-crouch 1.6s ease-in-out infinite; }
-.monaco-workbench .aicli-popup .ss-row.state-needs .cw-legs { animation: aicli-cw-tuck 1.6s ease-in-out infinite; }
+.monaco-workbench .aicli-popup .ss-row.state-needs .cw-jump { animation: aicli-cw-hop 1.6s steps(4) infinite; }
+.monaco-workbench .aicli-popup .ss-row.state-needs .cw-top { animation: aicli-cw-crouch 1.6s steps(2) infinite; }
+.monaco-workbench .aicli-popup .ss-row.state-needs .cw-legs { animation: aicli-cw-tuck 1.6s steps(3) infinite; }
 .monaco-workbench .aicli-popup .ss-row.state-needs .cw-arm-l { animation: aicli-cw-wave-l 1.6s steps(1, end) infinite; }
 .monaco-workbench .aicli-popup .ss-row.state-needs .cw-arm-r { animation: aicli-cw-wave-r 1.6s steps(1, end) infinite; }
 .monaco-workbench .aicli-popup .ss-row.state-doneUnseen .cw-arm { transform: translateY(-9px); }
 .monaco-workbench .aicli-popup .ss-row.state-error .cw-eyes rect { transform: scaleY(0.3); }
-.monaco-workbench .aicli-popup .ss-row.state-idle .cw-eyes rect { animation: aicli-cw-blink 4.5s ease-in-out infinite; }
+.monaco-workbench .aicli-popup .ss-row.state-idle .cw-eyes rect { animation: aicli-cw-blink 4.5s steps(2) infinite; }
 .monaco-workbench .aicli-popup .ss-row.state-ended .cw-eyes rect { transform: scaleY(0.15); }
 @keyframes aicli-cw-read { 0% { transform: translateX(0); } 25% { transform: translateX(-2px); } 50% { transform: translateX(2px); } 75% { transform: translateX(0); } }
 @keyframes aicli-cw-type { 0% { transform: translateY(0); } 50% { transform: translateY(2px); } }

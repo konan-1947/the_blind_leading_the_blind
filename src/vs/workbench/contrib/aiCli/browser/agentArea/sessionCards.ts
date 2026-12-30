@@ -140,6 +140,9 @@ export class SessionCards extends Disposable {
 	private pressed = false;
 	private held: IPageSessionRow[] | undefined;
 	private readonly pressStore = this._register(new DisposableStore());
+	/** Not on screen: nothing is drawn, `stale` says that something changed meanwhile */
+	private hidden = false;
+	private stale = false;
 	private readonly releaseSoon = this._register(new RunOnceScheduler(() => {
 		if (!this.pressed && this.held) {
 			this.renderRows(this.held);
@@ -219,9 +222,31 @@ export class SessionCards extends Disposable {
 		void this.render();
 	}
 
+	/**
+	 * Whether the list is on screen. While it is not, changes only mark it: agents at work change the
+	 * sessions several times a second, and each drawing reads the pending files and lays out every card.
+	 */
+	setVisible(visible: boolean): void {
+		if (visible !== this.hidden) {
+			return;
+		}
+		this.hidden = !visible;
+		if (visible) {
+			this.refreshTimes();
+			if (this.stale) {
+				this.stale = false;
+				void this.render();
+			}
+		}
+	}
+
 	/** Draws again with the same rows (what the owner shows around the cards changed) */
 	redraw(): void {
 		this.drawn = undefined;
+		if (this.hidden) {
+			this.stale = true;
+			return;
+		}
 		this.renderRows(this.held ?? this.rows);
 	}
 
@@ -232,6 +257,10 @@ export class SessionCards extends Disposable {
 
 	/** The rows with the pending files each session wrote */
 	private async render(): Promise<void> {
+		if (this.hidden) {
+			this.stale = true;
+			return;
+		}
 		const generation = ++this.generation;
 		const stats = await this.diffService.getStats();
 		if (generation !== this.generation || this._store.isDisposed) {
@@ -417,6 +446,9 @@ export class SessionCards extends Disposable {
 	}
 
 	private refreshTimes(): void {
+		if (this.hidden) {
+			return;
+		}
 		const now = Date.now();
 		// eslint-disable-next-line no-restricted-syntax
 		this.list.querySelectorAll<HTMLElement>('.ss-time[data-since]').forEach(el => {

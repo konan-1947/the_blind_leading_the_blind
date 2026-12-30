@@ -54,6 +54,16 @@ enum Path {
 
 suite('Watcher', () => {
 
+	(isWindows ? test.skip : test)('parseWatcherPatterns - worktrees below the watched folder, not a watched worktree', () => {
+		const patterns = ['.claude/worktrees/**', '*/.claude/worktrees/**'];
+		const excludes = (folder: string, path: string) => parseWatcherPatterns(folder, patterns, false).some(pattern => pattern(path));
+
+		assert.strictEqual(excludes('/data/repo', '/data/repo/.claude/worktrees/x/src/a.ts'), true);
+		assert.strictEqual(excludes('/data/repo', '/data/repo/.claude/settings.json'), false);
+		assert.strictEqual(excludes('/data', '/data/repo/.claude/worktrees/x/src/a.ts'), true);
+		assert.strictEqual(excludes('/data/repo/.claude/worktrees/x', '/data/repo/.claude/worktrees/x/src/a.ts'), false);
+	});
+
 	(isWindows ? test.skip : test)('parseWatcherPatterns - posix', () => {
 		const path = '/users/data/src';
 		let parsedPattern = parseWatcherPatterns(path, ['*.js'], false)[0];
