@@ -63,7 +63,6 @@ export class ChannelActivity {
 	}
 
 	/** A message of the CLI */
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	received(message: any): void {
 		this.lastActive = this.now();
 		if (message?.type === 'result') {

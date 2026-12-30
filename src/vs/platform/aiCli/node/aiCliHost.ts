@@ -90,12 +90,23 @@ export class AiCliHost extends Disposable implements IAiCliHost {
 
 	async recapClaude(target: { readonly tabId?: string; readonly sessionId?: string }, configuredCli: string): Promise<string | undefined> {
 		const sessionId = target.tabId ? this.claudeUiBackend?.tabInfo(target.tabId)?.sessionId : target.sessionId;
-		const cli = sessionId ? await this.locateClaudeCli(configuredCli) : undefined;
-		if (!sessionId || !cli) {
+		if (!sessionId) {
 			return undefined;
 		}
-		const configDir = this.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
-		return recapClaudeSession(cli.path, configDir, sessionId, this.env, line => this.log(LogLevel.Info, line));
+		// A new prompt makes the recap outdated: it is stopped, or not even started
+		const outdated = new AbortController();
+		const listener = this.claudeUiBackend?.onTabActivity(({ tabId, dir, message }) => {
+			if (tabId === target.tabId && dir === 'in' && (message as { type?: string } | undefined)?.type === 'io_message') {
+				outdated.abort();
+			}
+		});
+		try {
+			const cli = await this.locateClaudeCli(configuredCli);
+			const configDir = this.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
+			return cli && await recapClaudeSession(cli.path, configDir, sessionId, this.env, line => this.log(LogLevel.Info, line), outdated.signal);
+		} finally {
+			listener?.dispose();
+		}
 	}
 
 	private readonly _onClaudeSubSessionMail = this._register(new Emitter<IClaudeSubSessionMail>());

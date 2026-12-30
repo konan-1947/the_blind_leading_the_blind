@@ -15,14 +15,18 @@ import { findTranscript } from './claudeSessionTitle.js';
  * costs one short request; a cold cache costs about ten times more):
  * `claude -p /recap --resume <id> --fork-session --no-session-persistence` in the conversation's
  * folder, with the model of its last answer (another model would not hit the cache). The fork
- * leaves the conversation untouched and writes no transcript.
+ * leaves the conversation untouched and writes no transcript. The user's hooks do not run for it;
+ * their MCP servers do load, as without them the tools, and so the cached prompt, would differ.
  */
 
 const TIMEOUT_MS = 90_000;
 /** Bytes read from the end of the transcript for its folder and last model */
 const TAIL_BYTES = 256 * 1024;
-/** `--settings` that lets a Code Mode conversation be resumed (the CLI refuses it otherwise) */
-const CODE_MODE_SETTINGS = JSON.stringify({ env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1' } });
+/** `--settings` of a recap. With Code Mode a Code Mode conversation can be resumed (the CLI refuses it otherwise) */
+const recapSettings = (withCodeMode: boolean) => JSON.stringify({
+	disableAllHooks: true,
+	...(withCodeMode ? { env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1' } } : {}),
+});
 
 /** The folder a conversation runs in and the model of its last answer, from its transcript's last lines */
 export function conversationPlace(tail: string): { readonly cwd?: string; readonly model?: string } {
@@ -63,8 +67,8 @@ async function readTail(file: string): Promise<string> {
 /** Conversations that need Code Mode to be resumed */
 const codeMode = new Set<string>();
 
-/** The `/recap` of the conversation `sessionId` (undefined when its transcript or folder is unknown) */
-export async function recapClaudeSession(cliPath: string, configDir: string, sessionId: string, env: NodeJS.ProcessEnv, log: (line: string) => void): Promise<string | undefined> {
+/** The `/recap` of the conversation `sessionId` (undefined when its transcript or folder is unknown, or `signal` stopped it) */
+export async function recapClaudeSession(cliPath: string, configDir: string, sessionId: string, env: NodeJS.ProcessEnv, log: (line: string) => void, signal?: AbortSignal): Promise<string | undefined> {
 	const file = await findTranscript(configDir, sessionId);
 	if (!file) {
 		return undefined;
@@ -73,14 +77,20 @@ export async function recapClaudeSession(cliPath: string, configDir: string, ses
 	if (!cwd) {
 		return undefined;
 	}
-	const first = await run(cliPath, sessionId, cwd, model, codeMode.has(sessionId), env, log);
+	const first = await run(cliPath, sessionId, cwd, model, codeMode.has(sessionId), env, log, signal);
+	if (signal?.aborted) {
+		return undefined;
+	}
 	if (first.ok) {
 		return first.text;
 	}
 	// A Code Mode conversation is only resumed with Code Mode on (and the CLI says so for free)
 	if (!codeMode.has(sessionId) && /code mode/i.test(first.text)) {
 		codeMode.add(sessionId);
-		const again = await run(cliPath, sessionId, cwd, model, true, env, log);
+		const again = await run(cliPath, sessionId, cwd, model, true, env, log, signal);
+		if (signal?.aborted) {
+			return undefined;
+		}
 		if (again.ok) {
 			return again.text;
 		}
@@ -89,12 +99,15 @@ export async function recapClaudeSession(cliPath: string, configDir: string, ses
 	throw new Error(first.text);
 }
 
-async function run(cliPath: string, sessionId: string, cwd: string, model: string | undefined, withCodeMode: boolean, baseEnv: NodeJS.ProcessEnv, log: (line: string) => void): Promise<{ ok: boolean; text: string }> {
+async function run(cliPath: string, sessionId: string, cwd: string, model: string | undefined, withCodeMode: boolean, baseEnv: NodeJS.ProcessEnv, log: (line: string) => void, signal: AbortSignal | undefined): Promise<{ ok: boolean; text: string }> {
+	if (signal?.aborted) {
+		return { ok: false, text: '' };
+	}
 	const args = [
 		'-p', '/recap', '--resume', sessionId, '--fork-session', '--no-session-persistence',
 		'--output-format', 'json',
 		...(model ? ['--model', model] : []),
-		...(withCodeMode ? ['--settings', CODE_MODE_SETTINGS] : []),
+		'--settings', recapSettings(withCodeMode),
 	];
 	const [command, argv] = /\.(c|m)?js$/i.test(cliPath) ? [process.execPath, [cliPath, ...args]] : [cliPath, args];
 	const env: NodeJS.ProcessEnv = { ...baseEnv };
@@ -110,8 +123,11 @@ async function run(cliPath: string, sessionId: string, cwd: string, model: strin
 		child.stdout.on('data', chunk => { stdout += chunk; });
 		child.stderr.on('data', () => undefined);
 		const timer = setTimeout(() => child.kill(), TIMEOUT_MS);
-		child.on('error', error => { clearTimeout(timer); reject(error); });
-		child.on('close', code => { clearTimeout(timer); resolve({ code, stdout }); });
+		const stop = () => { child.kill(); };
+		signal?.addEventListener('abort', stop);
+		const ended = () => { clearTimeout(timer); signal?.removeEventListener('abort', stop); };
+		child.on('error', error => { ended(); reject(error); });
+		child.on('close', code => { ended(); resolve({ code, stdout }); });
 	});
 	let result;
 	try {
