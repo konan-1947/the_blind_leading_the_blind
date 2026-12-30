@@ -46,11 +46,12 @@ export interface IWorkMapEvidence {
 
 /** What an agent did, with its evidence. Kept as one journal line. */
 export interface IWorkMapWork {
+	/** What the user wants at that moment, told in full: not the title of a goal of the tree */
 	readonly goal: string;
 	readonly result: string;
 	readonly outcome: WorkMapOutcome;
 	readonly evidence?: readonly IWorkMapEvidence[];
-	/** What is still open; empty when nothing is */
+	/** What is still open, a short phrase for the user; empty when nothing is */
 	readonly remaining: string;
 	/** What the user changed their mind about, and why */
 	readonly changedMind?: string;
@@ -91,6 +92,8 @@ export interface IWorkMapSubGoal {
 	readonly id: string;
 	readonly parent: string;
 	readonly title: string;
+	/** What the user wants from the sub session */
+	readonly intent: string;
 }
 
 /** The conversation an update comes from. */
@@ -157,6 +160,8 @@ export interface IWorkMapTranscript {
 	/** Epoch ms; undefined when there is no transcript (any more) */
 	readonly startedAt?: number;
 	readonly lastActivityAt?: number;
+	/** The user's last message in it, as typed (the start of it), and when (epoch ms) */
+	readonly lastSaid?: { readonly text: string; readonly at: number };
 	/** A chat of the folder can resume it: Claude Code only looks in the folder's own transcripts */
 	readonly canResume: boolean;
 }
@@ -168,5 +173,3 @@ export interface IWorkMapOfFolder {
 	/** The conversations of the journal and those asked for, then the folder's others in which something was said */
 	readonly conversations: readonly IWorkMapTranscript[];
 }
-	/** The user's last message in it, as typed (the start of it), and when (epoch ms) */
-	readonly lastSaid?: { readonly text: string; readonly at: number };

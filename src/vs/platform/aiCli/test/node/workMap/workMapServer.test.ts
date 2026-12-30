@@ -124,11 +124,13 @@ suite('AiCli work map server', () => {
 	});
 
 	test('a sub session gets a goal of its own under its parent\'s, and is put there at its first prompt', async () => {
-		const goal = { id: 'part', parent: 'ship', title: 'A part' };
+		const goal = { id: 'part', parent: 'ship', title: 'A part', intent: 'Have the part' };
 		const parent = createServer();
 		await parent.server.beforePrompt(userPrompt('main'));
 		assert.strictEqual(await parent.server.startSubGoal(goal), undefined);
 		assert.deepStrictEqual(parent.updates.map(u => [u.session.sessionId, u.update.ops]), [['main', [{ op: 'attach', id: 'ship' }, { op: 'add', id: 'part', parent: 'ship', title: 'A part', status: 'doing' }]]]);
+		// What the user wants, not the title of the goal, which names the problem
+		assert.deepStrictEqual(parent.updates[0].update.work, { goal: 'Have the part', result: '', outcome: 'unfinished', remaining: '' });
 
 		const child = createServer(undefined, true, undefined, undefined, undefined, [goal]);
 		const output = (await child.server.beforePrompt(userPrompt('sub'))).hookSpecificOutput;

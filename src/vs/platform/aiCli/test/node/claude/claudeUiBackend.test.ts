@@ -149,7 +149,7 @@ suite('AiCli Claude UI backend', () => {
 		webViews.receive('parent', { type: 'launch_claude', channelId: 'c1' });
 		tabs.update('parent', { title: 'Main', sessionId: 's-parent' });
 
-		const answer = subSessions.spawn({ channelId: 'c1', title: 'Check tests', prompt: 'Run the tests', goal: { id: 'tests', parent: 'root', title: 'Tests pass' } });
+		const answer = subSessions.spawn({ channelId: 'c1', title: 'Check tests', prompt: 'Run the tests', goal: { id: 'tests', parent: 'root', title: 'Tests fail', intent: 'Make the tests pass' } });
 		assert.strictEqual(requests.length, 1);
 		const child = requests[0].newTabId!;
 		assert.deepStrictEqual({ ...requests[0], newTabId: undefined }, { kind: 'new', tabId: 'parent', newTabId: undefined, title: 'Check tests', initialPrompt: 'Run the tests', parentId: 'parent' });
