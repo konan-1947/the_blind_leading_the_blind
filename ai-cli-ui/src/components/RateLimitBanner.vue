@@ -12,7 +12,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
+import { useNow } from '../composables/usePageClock';
 import type { RateLimitInfo } from '../core/LiveActivity';
 
 /**
@@ -32,10 +33,7 @@ const LIMIT_NAMES: Record<string, string> = {
   overage: 'extra usage limit',
 };
 
-const now = ref(Date.now());
-let timer: ReturnType<typeof setInterval> | undefined;
-onMounted(() => { timer = setInterval(() => { now.value = Date.now(); }, 30_000); });
-onBeforeUnmount(() => { if (timer) clearInterval(timer); });
+const now = useNow(30_000, () => !!info.value);
 
 // A dismissed warning comes back when the limit or its window changes
 const dismissedKey = ref('');

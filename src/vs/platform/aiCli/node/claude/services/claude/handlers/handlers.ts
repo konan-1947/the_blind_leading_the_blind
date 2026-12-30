@@ -158,8 +158,6 @@ import {
 	runPluginCommand
 } from '../claudeCli.js';
 import type { HandlerContext } from './types.js';
-import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import { AsyncStream } from '../transport/AsyncStream.js';
 /**
  * Init request
  */
@@ -292,6 +290,7 @@ export async function handleSwitchProfile(
 	context: HandlerContext
 ): Promise<SwitchProfileResponse> {
 	await context.configService.switchProfile(request.profile);
+	context.sdkService.forgetConfig();
 	return {
 		type: 'switch_profile_response',
 		success: true
@@ -352,6 +351,7 @@ export async function handleUpdateSetting(
 	// Default to 'global' if target not specified
 	const target = request.target || 'global';
 	await context.configService.updateSetting(request.key, request.value, target);
+	context.sdkService.forgetConfig();
 	return {
 		type: 'update_setting_response',
 		success: true
@@ -366,6 +366,7 @@ export async function handleResetSetting(
 	context: HandlerContext
 ): Promise<ResetSettingResponse> {
 	await context.configService.resetSetting(request.key, request.target);
+	context.sdkService.forgetConfig();
 	return {
 		type: 'reset_setting_response',
 		success: true
@@ -424,8 +425,11 @@ export async function handleOpenFile(
 	const { filePath, location } = request;
 
 	try {
-		const searchResults = await fileSystemService.findFiles(filePath, cwd);
-		const resolvedPath = await fileSystemService.resolveExistingPath(filePath, cwd, searchResults);
+		// The project is searched only for a path that is not there as it is
+		const direct = fileSystemService.resolveFilePath(filePath, cwd);
+		const resolvedPath = await fileSystemService.pathExists(direct)
+			? direct
+			: await fileSystemService.resolveExistingPath(filePath, cwd, await fileSystemService.findFiles(filePath, cwd));
 		const stat = await fs.promises.stat(resolvedPath);
 
 		if (stat.isDirectory()) {
@@ -648,10 +652,7 @@ export async function handleGetSession(
 
 	try {
 		const cwd = workspaceService.getDefaultWorkspaceFolder()?.path || process.cwd();
-		const [messages, settings] = await Promise.all([
-			sessionService.getSession(request.sessionId, cwd),
-			sessionService.getSessionSettings(request.sessionId, cwd),
-		]);
+		const { messages, settings } = await sessionService.getSession(request.sessionId, cwd);
 
 		// What a tab reported while running beats the transcript, which only
 		// records a mode or model change with the next prompt
@@ -1068,6 +1069,7 @@ export async function handlePluginAction(
 		if (!result.ok) {
 			return { type: 'plugin_action_response', error: result.error, confirm: result.confirm };
 		}
+		context.sdkService.forgetConfig();
 		await context.agentService.reloadPlugins();
 		return { type: 'plugin_action_response', message: result.message };
 	} catch (error) {
@@ -1122,6 +1124,7 @@ export async function handleMarketplaceAction(
 		// `add` and `update` fetch the marketplace (git clone / download)
 		const result = await runPluginCommand(cli, ['plugin', 'marketplace', request.action, target], workspaceCwd(context), 5 * 60_000);
 		availablePluginsCache = undefined;
+		context.sdkService.forgetConfig();
 		if (!result.ok) {
 			return { type: 'marketplace_action_response', error: result.error };
 		}
@@ -1195,6 +1198,7 @@ const loginProcesses = new Map<string, { process: LoginProcess; url?: string }>(
 
 /** Once the credentials changed, every session restarts on its next message */
 async function afterCredentialChange(context: HandlerContext): Promise<void> {
+	context.sdkService.forgetConfig();
 	await context.agentService.closeAllChannelsWithCredentialChange();
 }
 
@@ -1425,34 +1429,14 @@ async function withCommandSource(commands: any[], cwd: string): Promise<any[]> {
 async function loadConfig(context: HandlerContext): Promise<any> {
 	const { logService, sdkService, workspaceService } = context;
 
-	logService.info('Loading config cache by launching Claude...');
-
-	const inputStream = new AsyncStream<SDKUserMessage>();
 	const cwd = workspaceService.getDefaultWorkspaceFolder()?.path || process.cwd();
-
-	const query = await sdkService.query({
-		inputStream,
-		resume: null,
-		canUseTool: async () => ({
-			behavior: 'deny' as const,
-			message: 'Config loading only'
-		}),
-		model: 'default',
-		cwd,
-		permissionMode: 'default'
-	});
-
-	inputStream.done();
-
-	const commands = await (query as any).supportedCommands?.() || [];
+	const { supportedCommands, supportedModels, accountInfo } = await sdkService.readConfig(cwd);
 	const config = {
-		slashCommands: await withCommandSource(commands, cwd),
-		models: await (query as any).supportedModels?.() || [],
-		accountInfo: await (query as any).accountInfo?.() || null
+		slashCommands: await withCommandSource(supportedCommands || [], cwd),
+		models: supportedModels || [],
+		accountInfo: accountInfo || null
 	};
-
-	logService.info(`  - Config: [${JSON.stringify(config)}]`);
-	await query.return?.();
+	logService.info(`  - Config: ${config.slashCommands.length} commands, ${config.models.length} models`);
 
 	return config;
 }

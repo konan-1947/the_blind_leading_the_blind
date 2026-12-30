@@ -17,6 +17,7 @@
  * - IConfigurationService: configuration service
  */
 
+import { raceTimeout } from '../../../../../../base/common/async.js';
 import * as path from '../../../../../../base/common/path.js';
 import * as os from 'os';
 import { createDecorator } from '../../../../../instantiation/common/instantiation.js';
@@ -29,7 +30,9 @@ import { homedir } from 'os';
 import { dirname, join } from '../../../../../../base/common/path.js';
 import { locateClaudeCli } from '../../../claudeCliLocator.js';
 import { IClaudeUiHost } from '../claudeUiHost.js';
+import { ConfigProbe } from './configProbe.js';
 import { fileCheckpointingEnabled } from './configValues.js';
+import { claudeConfigDir } from './resumeVisibility.js';
 import { IWorkMapSubGoal } from '../../../../common/workMap.js';
 import { AgentStartedSessions } from '../../../workMap/workMapAgentSessions.js';
 import { WorkMapHistory } from '../../../workMap/workMapHistory.js';
@@ -163,6 +166,11 @@ export interface SdkProbeResult {
 	errors?: Record<string, string>;
 }
 
+/** What `readConfig` asks the CLI for */
+const CONFIG_CAPABILITIES = ['supportedCommands', 'supportedModels', 'accountInfo'];
+const CONFIG_TIMEOUT_MS = 60_000;
+export type CliConfig = Record<string, any>;
+
 /**
  * SDK service interface
  */
@@ -178,6 +186,12 @@ export interface IClaudeSdkService {
 	 * Probe SDK capabilities once and release immediately
 	 */
 	probe(params: SdkProbeParams): Promise<SdkProbeResult>;
+
+	/** Commands, models and account of the CLI in `cwd`, asked once while its settings stay the same */
+	readConfig(cwd: string): Promise<CliConfig>;
+
+	/** The CLI's configuration changed: ask it again next time */
+	forgetConfig(): void;
 
 	/**
 	 * Run one local slash command (e.g. bare `/config`) in a throwaway CLI
@@ -281,6 +295,13 @@ export class ClaudeSdkService implements IClaudeSdkService {
 	private beforeFileWrite?: BeforeFileWrite;
 	private afterFileWrite?: (filePath: string) => void;
 	private subSessions?: SubSessionHost;
+	private readonly config = new ConfigProbe<CliConfig>(async cwd => {
+		const { data, errors } = await this.probeNow({ capabilities: CONFIG_CAPABILITIES, cwd, timeoutMs: CONFIG_TIMEOUT_MS });
+		if (errors) {
+			throw new Error(Object.values(errors)[0]);
+		}
+		return data;
+	});
 
 	constructor(
 		@IClaudeUiHost private readonly host: IClaudeUiHost,
@@ -484,8 +505,8 @@ export class ClaudeSdkService implements IClaudeSdkService {
 			// --settings points to ai-cli-diff-view-settings.json; Profile switches sync content into this file via ConfigurationService
 			// The CLI watches this file for changes, giving hot reload
 			extraArgs: {
-				'debug': null,
-				'debug-to-stderr': null,
+				// (hundreds of lines per turn, for the CLI to write and this process to read)
+				...(this.logService.isVerbose() ? { 'debug': null, 'debug-to-stderr': null } : {}),
 				// 'enable-auth-status': null,
 				'settings': FLAG_SETTINGS_PATH,
 			} satisfies Record<string, string | null>,
@@ -552,6 +573,32 @@ export class ClaudeSdkService implements IClaudeSdkService {
 	 * Probe SDK capabilities once and release immediately (lightweight version)
 	 */
 	async probe(params: SdkProbeParams): Promise<SdkProbeResult> {
+		const { capabilities } = params;
+		if (!capabilities?.length || !capabilities.every(capability => CONFIG_CAPABILITIES.includes(capability))) {
+			return this.probeNow(params);
+		}
+		let late = false;
+		const config = await raceTimeout(this.readConfig(params.cwd), Math.max(1000, params.timeoutMs ?? 10000), () => late = true);
+		if (late || !config) {
+			throw new Error('SDK probe timed out');
+		}
+		return { data: Object.fromEntries(capabilities.map(capability => [capability, config[capability]])) };
+	}
+
+	readConfig(cwd: string): Promise<CliConfig> {
+		const projectDir = path.join(cwd, '.claude');
+		return this.config.get(cwd, [
+			FLAG_SETTINGS_PATH,
+			path.join(claudeConfigDir(), '.credentials.json'),
+			...[claudeConfigDir(), projectDir].flatMap(dir => ['settings.json', 'settings.local.json', 'commands', 'skills'].map(name => path.join(dir, name))),
+		]);
+	}
+
+	forgetConfig(): void {
+		this.config.forget();
+	}
+
+	private async probeNow(params: SdkProbeParams): Promise<SdkProbeResult> {
 		const capabilities = Array.from(new Set(params.capabilities ?? [])).filter(Boolean);
 		if (capabilities.length === 0) {
 			return { data: {} };

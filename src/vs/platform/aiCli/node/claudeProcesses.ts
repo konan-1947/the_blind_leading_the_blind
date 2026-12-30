@@ -8,6 +8,7 @@ import { RunOnceScheduler } from '../../../base/common/async.js';
 import { Disposable, toDisposable } from '../../../base/common/lifecycle.js';
 import { join, relative, isAbsolute } from '../../../base/common/path.js';
 import { IClaudeProcessUpdate, IClaudeProcessSession } from '../common/aiCliHost.js';
+import { withoutToolImages } from './claude/services/claude/transcriptReader.js';
 
 /**
  * Safety net only: changes are picked up by watching the registry folder and the live sessions'
@@ -188,7 +189,7 @@ export class ClaudeProcessWatcher extends Disposable {
 			sessions.push({ ...reg, rootPid });
 			const read = await this.readTranscript(reg);
 			if (read.length) {
-				entries.push({ sessionId: reg.sessionId, entries: read });
+				entries.push({ sessionId: reg.sessionId, entries: read.map(withoutToolImages) });
 			}
 		}
 		const live = new Set(sessions.map(session => session.sessionId));

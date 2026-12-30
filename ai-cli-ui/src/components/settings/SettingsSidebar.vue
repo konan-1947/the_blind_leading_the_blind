@@ -113,19 +113,8 @@ const handleProfileSwitch = (val: string) => {
   }
 };
 
-/**
- * Return the class for an icon name
- * Supports both codicon (codicon-xxx) and mdi (mdi-xxx) icons
- */
-const getIconClass = (icon: string): string[] => {
-  if (icon.startsWith('codicon-')) {
-    return ['codicon', icon];
-  } else if (icon.startsWith('mdi-')) {
-    return ['mdi', icon];
-  }
-  // Treat as an mdi icon by default
-  return ['mdi', icon];
-};
+/** The classes for an icon name (codicon-xxx) */
+const getIconClass = (icon: string): string[] => ['codicon', icon];
 </script>
 
 <style scoped>

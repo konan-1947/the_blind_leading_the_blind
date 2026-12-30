@@ -93,6 +93,15 @@ export class AiCliPathFilter extends Disposable {
 		return this.textRules.isTextFile(inFolder ? inFolder.relParts.join('/') : file.path.split('/').pop() ?? '');
 	}
 
+	/**
+	 * Below a built-in excluded folder (or one itself), as far as the path alone tells: no I/O, so
+	 * not the NuGet `packages` folders. For events that come by the thousand (an install, a build).
+	 */
+	hasExcludedName(file: URI): boolean {
+		const inFolder = this.split(file);
+		return !!inFolder && hasExcludedSegment(inFolder.relParts, () => false);
+	}
+
 	/** Built-in excluded folder names only (cheap, no I/O but the NuGet check). */
 	async hasExcludedSegment(file: URI): Promise<boolean> {
 		const inFolder = this.split(file);

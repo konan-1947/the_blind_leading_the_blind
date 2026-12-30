@@ -19,7 +19,7 @@ import { IWebViewService } from '../../../node/claude/services/webViewService.js
 import { IClaudeAgentService } from '../../../node/claude/services/claude/ClaudeAgentService.js';
 import { IClaudeSdkService } from '../../../node/claude/services/claude/ClaudeSdkService.js';
 import { createClaudeUiServices } from '../../../node/claude/services/serviceRegistry.js';
-import { ClaudeUiBackend } from '../../../node/claude/claudeUiBackend.js';
+import { ClaudeUiBackend, sessionActivity } from '../../../node/claude/claudeUiBackend.js';
 import { ClaudeChatTabs, ClaudeSubSessions } from '../../../node/claude/claudeSubSessions.js';
 import { IAiCliClaudeUiMessage, IAiCliClaudeUiTabRequest } from '../../../common/aiCliHost.js';
 
@@ -71,6 +71,23 @@ suite('AiCli Claude UI backend', () => {
 		assert.strictEqual(webViews.tabOfChannel('c1'), undefined);
 		assert.strictEqual(webViews.sessionOwner('s1'), undefined);
 		instantiation.dispose();
+	});
+
+	test('the sessions list gets only what it reads of a message', () => {
+		const long = 'x'.repeat(100_000);
+		const io = (message: object) => ({ type: 'io_message', channelId: 'c', message });
+		const image = { type: 'image', source: { data: long } };
+		assert.deepStrictEqual(sessionActivity('in', io({ type: 'user', message: { content: [{ type: 'text', text: 'hi' }, image] } })),
+			{ type: 'io_message', message: { type: 'user', message: { content: [{ type: 'text', text: 'hi' }] } } });
+		assert.strictEqual(sessionActivity('out', io({ type: 'user', message: { content: [{ type: 'tool_result', content: long }] } })), undefined);
+		assert.strictEqual(sessionActivity('out', io({ type: 'stream_event' })), undefined);
+		assert.strictEqual(sessionActivity('out', io({ type: 'assistant', parent_tool_use_id: 'p', message: { content: [] } })), undefined);
+		assert.deepStrictEqual(sessionActivity('out', io({
+			type: 'assistant', message: { content: [{ type: 'thinking', thinking: long }, { type: 'text', text: long }, { type: 'tool_use', name: 'Write', input: { file_path: '/a', content: long } }] }
+		})), {
+			type: 'io_message', message: { type: 'assistant', message: { content: [{ type: 'text', text: long }, { type: 'tool_use', name: 'Write', input: { file_path: '/a', content: long.slice(0, 2000) } }] } }
+		});
+		assert.deepStrictEqual(sessionActivity('out', { type: 'close_channel', channelId: 'c', error: 'e' }), { type: 'close_channel', error: 'e' });
 	});
 
 	test('a chat request is answered through the backend, with the window state the renderer sent', async () => {

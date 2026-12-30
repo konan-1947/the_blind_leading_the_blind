@@ -2,7 +2,7 @@
   <span class="k-image">
     <img v-if="src" class="k-img" :src="src" :alt="alt" :style="style" @click.stop="zoom = src" />
     <span v-else class="k-logo" :class="{ big: (node.p.w || 0) > 40, builtin: !!node.p.builtin }">{{ node.p.builtin === 'omp' ? 'π' : alt || 'image' }}</span>
-    <ImageLightbox v-if="src" :src="zoom" @close="zoom = null" />
+    <ImageLightbox v-if="src && zoom" :src="zoom" @close="zoom = null" />
   </span>
 </template>
 

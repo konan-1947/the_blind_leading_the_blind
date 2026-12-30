@@ -397,6 +397,11 @@ export class WorkMapWidget extends Disposable {
 		return this.columns;
 	}
 
+	/** Not drawn while the view is hidden, but once when it is shown again */
+	setVisible(visible: boolean): void {
+		this.cards.setVisible(visible);
+	}
+
 	layout(width: number): void {
 		const narrow = width < NARROW_WIDTH;
 		if (narrow !== this.narrow) {

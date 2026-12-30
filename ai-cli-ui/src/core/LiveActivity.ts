@@ -1,5 +1,6 @@
 import { signal } from 'alien-signals';
 import type { Message } from '../models/Message';
+import { trimSubagentEvent } from '../utils/subagentCalls';
 import { processAndAttachMessage } from '../utils/messageUtils';
 
 /**
@@ -94,6 +95,15 @@ export class LiveActivity {
     this.resetLiveMessage();
     this.turnTokens(0);
     this.apiRetry(undefined);
+  }
+
+  /** A task runs in the background */
+  hasRunningTasks(): boolean {
+    const tasks = this.tasks();
+    return (
+      this.backgroundTasks().some((t) => !isTaskFinished(tasks[t.taskId])) ||
+      Object.values(tasks).some((t) => t.backgrounded && !isTaskFinished(t))
+    );
   }
 
   /** /clear: the transcript (and so the Agent cards) is gone */
@@ -249,7 +259,7 @@ export class LiveActivity {
   private addSubagentMessage(parentId: string, event: any): void {
     const all = this.subagentMessages();
     const list = [...(all[parentId] ?? [])];
-    processAndAttachMessage(list, event);
+    processAndAttachMessage(list, trimSubagentEvent(event));
     this.subagentMessages({ ...all, [parentId]: list });
   }
 

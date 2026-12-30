@@ -13,7 +13,8 @@
 
 <script setup lang="ts">
 /** omp.thinking*: the model's reasoning as the Claude UI's "Thought" step row; opens to the text */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed } from 'vue';
+import { useNow } from '../../composables/usePageClock';
 import TspKids from '../TspKids.vue';
 import type { TspNode } from '../doc';
 import { fmtElapsed } from '../format';
@@ -31,11 +32,8 @@ const elapsed = computed(() => {
   const el = head?.c.map((c) => ctx.doc.get(c)).find((n) => n?.k === 'elapsed');
   return el ? el.p : null;
 });
-const now = ref(Date.now());
+const now = useNow(1000, () => !!elapsed.value && elapsed.value.stopped == null);
 const start = Date.now();
-let timer: ReturnType<typeof setInterval> | undefined;
-onMounted(() => { timer = setInterval(() => { now.value = Date.now(); }, 1000); });
-onBeforeUnmount(() => clearInterval(timer));
 const detail = computed(() => {
   const e = elapsed.value;
   if (!e) return '';

@@ -37,7 +37,10 @@
           <template v-if="messages.length === 0" />
           <template v-else>
             <!-- <div class="msg-list"> -->
-              <template v-for="item in chatItems" :key="item.key">
+              <button v-if="hasEarlier" type="button" class="show-earlier" @click="showEarlier(true)">
+                Show earlier messages
+              </button>
+              <template v-for="item in shownItems" :key="item.key">
                 <TurnView
                   v-if="item.kind === 'turn'"
                   :data-turn-key="item.key"
@@ -198,7 +201,7 @@
 </template>
 
 <script setup lang="ts">
-  import { ref, shallowRef, computed, inject, provide, onMounted, onUnmounted, nextTick, watch } from 'vue';
+  import { ref, shallowRef, computed, inject, provide, onMounted, onUnmounted, nextTick, watch, effectScope, type EffectScope } from 'vue';
   import { RuntimeKey } from '../composables/runtimeContext';
   import { useSession } from '../composables/useSession';
   import type { Session } from '../core/Session';
@@ -224,7 +227,7 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
   import TurnView from '../components/Messages/TurnView.vue';
   import StickyPrompt from '../components/Messages/StickyPrompt.vue';
   import { userMessageText } from '../utils/userText';
-  import { buildChatItems, formatAgo } from '../utils/turns';
+  import { buildChatItems, formatAgo, reuseChatItems, windowStart, type ChatItem } from '../utils/turns';
   import { useKeybinding } from '../utils/useKeybinding';
   import { transcriptDetail, toggleTranscriptDetail } from '../composables/useTranscriptDetail';
   import { useSignal } from '@gn8/alien-signals-vue';
@@ -232,6 +235,7 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
   import { useModelCatalog } from '../composables/useModelCatalog';
   import { useTabTitle } from '../composables/useTabTitle';
   import { useCompactWelcome } from '../composables/useCompactWelcome';
+  import { clearLocalImages } from '../utils/localImages';
   import { availableModes, nextMode } from '../utils/permissionModes';
 
   const runtime = inject(RuntimeKey);
@@ -258,9 +262,13 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
   );
 
   // Convert alien-signals to Vue Refs with useSession
+  // (each in its own scope: the previous conversation's effects stop, or they would keep its messages)
+  let sessionScope: EffectScope | undefined;
   const session = computed(() => {
     const raw = activeSessionRaw.value;
-    return raw ? useSession(raw) : null;
+    sessionScope?.stop();
+    sessionScope = raw && effectScope(true);
+    return sessionScope?.run(() => useSession(raw!)) ?? null;
   });
 
   const chatTitle = useTabTitle(() => session.value?.summary.value);
@@ -275,7 +283,32 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
   const shellRunning = computed(() => session.value?.shellRunning.value ?? false);
 
   // Turns shown the way Cursor does: one user message + everything the assistant did
-  const chatItems = computed(() => buildChatItems(messages.value));
+  const chatItems = computed<ChatItem[]>((previous) => reuseChatItems(buildChatItems(messages.value), previous));
+
+  // Only the latest turns are rendered; earlier ones are added when the user scrolls up to them,
+  // asks for them, or searches (Ctrl+F finds only what is rendered). Sending a message while at
+  // the bottom lets them go again.
+  /** Key of the first item rendered; undefined: not chosen yet for this conversation */
+  const shownFromKey = ref<number | undefined>(undefined);
+  const shownStart = computed(() => {
+    const items = chatItems.value;
+    const recent = windowStart(items);
+    if (shownFromKey.value === undefined) return recent;
+    const index = items.findIndex((item) => item.key >= shownFromKey.value!);
+    // Never less than the recent ones: a rewind may have dropped most of what showed
+    return index < 0 ? recent : Math.min(index, recent);
+  });
+  const shownItems = computed(() => (shownStart.value ? chatItems.value.slice(shownStart.value) : chatItems.value));
+  const hasEarlier = computed(() => shownStart.value > 0);
+
+  /** Keep the first rendered item as it is: new output must not push the ones being read out */
+  function pinShownStart(): void {
+    shownFromKey.value = shownItems.value[0]?.key;
+  }
+  watch([shownItems, shownFromKey] as const, ([items, from]) => {
+    if (from === undefined && items.length) pinShownStart();
+  }, { immediate: true });
+
   const lastTurnKey = computed(() => {
     for (let i = chatItems.value.length - 1; i >= 0; i--) {
       if (chatItems.value[i].kind === 'turn') return chatItems.value[i].key;
@@ -300,6 +333,7 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
       liveTurnKey.value = lastTurnKey.value;
       turnStartedAt.value = Date.now();
       activity.beginTurn();
+      if (following) shownFromKey.value = undefined;
     }
   });
   const permissionMode = computed(
@@ -481,11 +515,38 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
     // Judging by the move alone used to drop following then. So only a move up
     // right after the user's own wheel / key / touch / scrollbar drag stops
     // following, and anywhere within FOLLOW_SLACK of the bottom resumes it.
+    if (top < EARLIER_SLACK && hasEarlier.value && userScrolling()) showEarlier();
     if (atBottom(el)) following = true;
     else if (top < lastScrollTop - 1 && userScrolling()) following = false;
     lastScrollTop = top;
     if (following) newBelow.value = false;
   }
+
+  /** Scrolled by the user to within this distance (px) of the top, earlier turns are added */
+  const EARLIER_SLACK = 400;
+  let addingEarlier = false;
+
+  /** Render the turns before the first one shown (`all`: every one), leaving the view where it is */
+  async function showEarlier(asked = false, all = false): Promise<void> {
+    const el = containerEl.value;
+    if (addingEarlier || !hasEarlier.value || !el) return;
+    addingEarlier = true;
+    // Asked for with the button: what comes is above, so do not jump back to the bottom
+    if (asked) following = false;
+    const anchor = el.querySelector(':scope > :not(.show-earlier)');
+    const before = anchor?.getBoundingClientRect().top ?? 0;
+    shownFromKey.value = chatItems.value[all ? 0 : windowStart(chatItems.value, shownStart.value)].key;
+    await nextTick();
+    if (anchor?.isConnected && !following) el.scrollTop += anchor.getBoundingClientRect().top - before;
+    lastScrollTop = el.scrollTop;
+    addingEarlier = false;
+  }
+
+  // The editor's find widget searches the page as rendered
+  function onFindKey(e: KeyboardEvent): void {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f') void showEarlier(false, true);
+  }
+  window.addEventListener('keydown', onFindKey, true);
 
   /** Synchronous: called from ResizeObserver, before the frame is painted */
   function stickToBottom(): void {
@@ -552,6 +613,8 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
 
   watch(session, async () => {
     // Session switch: reset and scroll to the bottom
+    clearLocalImages();
+    shownFromKey.value = undefined;
     prevCount = 0;
     await nextTick();
     followLatest();
@@ -683,10 +746,12 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
   watch(chatItems, () => nextTick(scheduleStickyPrompt));
 
   onUnmounted(() => {
+    sessionScope?.stop();
     containerEl.value?.removeEventListener('scroll', onStickyScroll);
     clearTimeout(stickyIdle);
     stickyResize?.disconnect();
     containerEl.value?.removeEventListener('scroll', onFollowScroll);
+    window.removeEventListener('keydown', onFindKey, true);
     window.removeEventListener('pointerup', onFollowPointerUp, true);
     window.removeEventListener('pointercancel', onFollowPointerUp, true);
     followResize?.disconnect();
@@ -1427,6 +1492,20 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
     width: 100%;
     max-width: var(--cs-column-max);
     margin-inline: auto;
+  }
+  .show-earlier {
+    flex: none;
+    padding: 4px 0;
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--cs-fg-60);
+    background: none;
+    border: none;
+    cursor: pointer;
+  }
+  .show-earlier:hover {
+    color: var(--vscode-foreground);
   }
   .spinnerRow {
     padding: 0 calc(var(--cs-edge) + var(--cs-row-inset));

@@ -117,9 +117,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import SubagentDetail from './Messages/SubagentDetail.vue';
 import BackgroundShellDetail, { type BackgroundShell } from './BackgroundShellDetail.vue';
+import { useNow } from '../composables/usePageClock';
 import { subagentCalls, subagentStatus } from '../utils/subagentCalls';
 import agentIcon from '@/assets/view-diff.png';
 import type { BackgroundTask, TaskInfo } from '../core/LiveActivity';
@@ -158,11 +159,8 @@ const emit = defineEmits<{
 const stopping = reactive<Record<string, boolean>>({});
 const errors = reactive<Record<string, string>>({});
 
-const now = ref(Date.now());
-let timer: ReturnType<typeof setInterval> | undefined;
-onMounted(() => { timer = setInterval(() => { now.value = Date.now(); }, 1000); });
+const now = useNow(1000, () => rows.value.length > 0);
 onBeforeUnmount(() => {
-  if (timer) clearInterval(timer);
   if (open.value) emit('openChange', false);
 });
 

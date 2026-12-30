@@ -6,6 +6,9 @@
 import { createDecorator } from '../../../../instantiation/common/instantiation.js';
 import { ClaudeUiLogLevel, IClaudeUiHost } from './claudeUiHost.js';
 
+/** Claude chats log every message, and the CLI's own debug output (the window's log level does not reach this process) */
+export const CLAUDE_VERBOSE_LOG_SETTING = 'aiCli.claude.verboseLog';
+
 export const ILogService = createDecorator<ILogService>('claudeUi.logService');
 
 export { ClaudeUiLogLevel as LogLevel };
@@ -19,6 +22,8 @@ export interface ILogService {
 	warn(message: string, ...args: unknown[]): void;
 	error(message: string | Error, ...args: unknown[]): void;
 	setLevel(level: ClaudeUiLogLevel): void;
+	/** Whether debug and trace lines are wanted */
+	isVerbose(): boolean;
 }
 
 function format(message: string, args: unknown[]): string {
@@ -52,9 +57,16 @@ export class LogService implements ILogService {
 		this.level = level;
 	}
 
+	isVerbose(): boolean {
+		return this.level < ClaudeUiLogLevel.Info || this.host.getSetting<boolean>(CLAUDE_VERBOSE_LOG_SETTING) === true;
+	}
+
 	private write(level: ClaudeUiLogLevel, message: string, args: unknown[]): void {
 		if (this.level <= level) {
 			this.host.log(level, format(message, args));
+		} else if (this.isVerbose()) {
+			// As info: the output shows no lower level unless it is told to as well
+			this.host.log(ClaudeUiLogLevel.Info, format(message, args));
 		}
 	}
 

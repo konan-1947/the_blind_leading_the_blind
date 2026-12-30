@@ -9,7 +9,7 @@
       @error="handleError"
     />
     <div v-else class="image-placeholder">Image failed to load</div>
-    <ImageLightbox :src="open ? imageSrc : null" @close="open = false" />
+    <ImageLightbox v-if="open" :src="imageSrc" @close="open = false" />
   </div>
 </template>
 

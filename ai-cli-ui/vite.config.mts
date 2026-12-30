@@ -19,19 +19,26 @@ import { fileURLToPath } from 'node:url';
  * - vendor/mermaid/: the Mermaid library those load on first use, with its license.
  */
 
-/** Keep only the woff2 source of the Material Design Icons font (drops eot/woff/ttf). */
-function mdiWoff2Only(): Plugin {
+/**
+ * Writes main.js and style.css in plain ASCII. They are kept as strings (the page fetches them, builds a document
+ * around them, and the iframe has it as an attribute), and a single character above U+00FF makes V8 and Blink store
+ * the whole string with two bytes a character.
+ */
+function asciiOutput(): Plugin {
+  const nonAscii = /[^\x00-\x7f]/g;
   return {
-    name: 'mdi-woff2-only',
-    enforce: 'pre',
-    transform(code, id) {
-      if (!id.includes('materialdesignicons') || !id.endsWith('.css')) {
-        return null;
+    name: 'claude-ui-ascii-output',
+    // After Vite's own CSS plugin, which adds style.css to the bundle
+    enforce: 'post',
+    generateBundle(_options, bundle) {
+      for (const item of Object.values(bundle)) {
+        if (item.type === 'chunk') {
+          item.code = item.code.replace(nonAscii, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+        } else if (item.fileName.endsWith('.css')) {
+          const css = typeof item.source === 'string' ? item.source : new TextDecoder().decode(item.source);
+          item.source = css.replace(/[^\x00-\x7f]/gu, (c) => `\\${c.codePointAt(0)!.toString(16)} `);
+        }
       }
-      return code.replace(
-        /@font-face\{font-family:"Material Design Icons";[^}]*\}/,
-        '@font-face{font-family:"Material Design Icons";src:url("../fonts/materialdesignicons-webfont.woff2?v=7.4.47") format("woff2");font-weight:normal;font-style:normal}'
-      );
     },
   };
 }
@@ -59,9 +66,9 @@ function copyFrameAssets(): Plugin {
 export default defineConfig({
   root: __dirname,
   plugins: [
-    mdiWoff2Only(),
     vue(),
     tailwindcss(),
+    asciiOutput(),
     copyFrameAssets(),
   ],
   resolve: {

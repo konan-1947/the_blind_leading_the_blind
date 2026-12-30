@@ -190,8 +190,9 @@
       </template>
     </div>
     <ImageLightbox
-      :src="preview ? attachmentSrc(preview) : null"
-      :alt="preview?.fileName"
+      v-if="preview"
+      :src="attachmentSrc(preview)"
+      :alt="preview.fileName"
       @close="preview = null"
     />
 
@@ -2039,7 +2040,6 @@ defineExpose({
 }
 
 /* Make sure icon styles apply (use :deep to reach inside FileIcon) */
-.attachment-item .attachment-icon :deep(.mdi),
 .attachment-item .attachment-icon :deep(.codicon) {
   color: var(--vscode-foreground);
   opacity: 0.8;

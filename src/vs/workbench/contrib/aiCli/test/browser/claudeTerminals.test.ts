@@ -14,11 +14,16 @@ import { testWorkspace } from '../../../../../platform/workspace/test/common/tes
 import { TestContextService } from '../../../../test/common/workbenchTestServices.js';
 import { ITerminalInstance, ITerminalService } from '../../../terminal/browser/terminal.js';
 import { IAiCliDiffService } from '../../browser/diff/aiCliDiffService.js';
-import { AiCliClaudeTerminals, terminalSessionKey } from '../../browser/sessions/claudeTerminals.js';
+import { AiCliClaudeTerminals, terminalSessionKey, terminalSessionTitle } from '../../browser/sessions/claudeTerminals.js';
 import { AiCliSessionMonitor } from '../../browser/sessions/sessionMonitor.js';
 
 suite('AiCli claude in terminals', () => {
 	const store = ensureNoDisposablesAreLeakedInTestSuite();
+
+	test('the name of a terminal session does not follow the spinner in its title', () => {
+		assert.deepStrictEqual(['\u2733 Fix tests', '\u2802 Fix tests', '\u2810 Fix tests', 'Fix tests', 'zsh', '\u2733', ''].map(terminalSessionTitle),
+			['Fix tests', 'Fix tests', 'Fix tests', 'Fix tests', 'zsh', '\u2733', '']);
+	});
 
 	test('a `claude` under a terminal\'s shell is that terminal\'s session, until the terminal goes', () => {
 		const terminal = { instanceId: 4, processId: 1, title: 'zsh' } as unknown as ITerminalInstance;

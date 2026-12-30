@@ -15,7 +15,7 @@
                   :aria-label="`View image ${i + 1}`"
                   @click.stop="preview = img"
                 >
-                  <img :src="img" :alt="`Image ${i + 1}`" />
+                  <img :src="img" :alt="`Image ${i + 1}`" loading="lazy" decoding="async" />
                 </button>
               </div>
               <div
@@ -59,17 +59,18 @@
         </div>
       </div>
     </div>
-    <ImageLightbox :src="preview" @close="preview = null" />
+    <ImageLightbox v-if="preview" :src="preview" @close="preview = null" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, inject, watch, onBeforeUnmount } from 'vue';
+import { ref, shallowRef, computed, inject, watch, onBeforeUnmount } from 'vue';
 import { RestoreCheckpointKey } from '../../composables/runtimeContext';
 import type { Message } from '../../models/Message';
 import type { ToolContext } from '../../types/tool';
 import Tooltip from '../Common/Tooltip.vue';
 import ImageLightbox from '../Common/ImageLightbox.vue';
+import { base64BlobUrl } from '../../utils/base64';
 import { isSplitMessage, userMessageText } from '../../utils/userText';
 import { SPLIT_LABEL } from '../../utils/splitShortcut';
 
@@ -85,19 +86,33 @@ const displayContent = computed(() => userMessageText(props.message));
 
 const isSplit = computed(() => isSplitMessage(props.message));
 
-// Images the user attached (data: URLs), shown as thumbnails above the text
-const images = computed(() => {
-  const content = props.message.message.content;
+// Images the user attached, shown as thumbnails above the text: blob: URLs, so that the
+// page does not hold their base64 text a second and third time (string, attribute)
+const images = shallowRef<string[]>([]);
+const revokeImages = () => images.value.forEach((url) => URL.revokeObjectURL(url));
+watch(
+  () => props.message,
+  (message) => {
+    revokeImages();
+    images.value = imageUrls(message);
+  },
+  { immediate: true }
+);
+onBeforeUnmount(revokeImages);
+
+function imageUrls(message: Message): string[] {
+  const content = message.message.content;
   if (!Array.isArray(content)) return [];
   const out: string[] = [];
   for (const wrapper of content) {
     const block = wrapper.content;
     if (block.type === 'image' && block.source?.type === 'base64' && block.source.data) {
-      out.push(`data:${block.source.media_type};base64,${block.source.data}`);
+      const { media_type: type, data } = block.source;
+      out.push(base64BlobUrl(type, data) ?? `data:${type};base64,${data}`);
     }
   }
   return out;
-});
+}
 
 // A long prompt is clamped to a few lines; "Show more" opens it in place
 const bodyRef = ref<HTMLElement | null>(null);

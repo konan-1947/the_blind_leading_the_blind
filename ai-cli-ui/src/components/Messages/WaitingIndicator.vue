@@ -13,6 +13,7 @@
 <script setup lang="ts">
   import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
   import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk';
+  import { pageVisible, useNow, useTicker } from '../../composables/usePageClock';
   import type { ApiRetryInfo } from '../../core/LiveActivity';
   import { formatDuration, formatTokenCount } from '../../core/LiveActivity';
 
@@ -41,14 +42,7 @@
     icon: true,
   });
 
-  const now = ref(Date.now());
-  let clockTimer: any;
-  onMounted(() => {
-    clockTimer = setInterval(() => { now.value = Date.now(); }, 1000);
-  });
-  onBeforeUnmount(() => {
-    if (clockTimer) clearInterval(clockTimer);
-  });
+  const now = useNow(1000);
 
   const statsText = computed(() => {
     const parts: string[] = [];
@@ -91,7 +85,10 @@
   const verb = ref(randomVerb());
   const currentIcon = computed(() => ANIMATION_ICONS[iconIndex.value]);
 
-  let iconTimer: any;
+  useTicker(() => {
+    iconIndex.value = (iconIndex.value + 1) % ANIMATION_ICONS.length;
+  }, 120, () => props.icon);
+
   let verbTimer: any;
   let rafId: number | null = null;
 
@@ -105,17 +102,11 @@
   const stepMs = 40;
 
   onMounted(() => {
-    if (props.icon) {
-      iconTimer = setInterval(() => {
-        iconIndex.value = (iconIndex.value + 1) % ANIMATION_ICONS.length;
-      }, 120);
-    }
-
     // 2s/3s/5s in turn, then a fixed 5s interval
     const intervals = [2000, 3000, 5000];
     let count = 0;
     const schedule = () => {
-      if (!props.label) verb.value = randomVerb();
+      if (!props.label && pageVisible.value) verb.value = randomVerb();
       const next = count < intervals.length ? intervals[count++] : 5000;
       verbTimer = setTimeout(schedule, next);
     };
@@ -126,7 +117,6 @@
   });
 
   onBeforeUnmount(() => {
-    if (iconTimer) clearInterval(iconTimer);
     if (verbTimer) clearTimeout(verbTimer);
     stopTextAnimation();
   });

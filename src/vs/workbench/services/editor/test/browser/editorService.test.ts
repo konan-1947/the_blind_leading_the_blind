@@ -5,6 +5,7 @@
 
 import assert from 'assert';
 import { EditorActivation, IResourceEditorInput } from '../../../../../platform/editor/common/editor.js';
+import { joinPath } from '../../../../../base/common/resources.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { Event } from '../../../../../base/common/event.js';
 import { DEFAULT_EDITOR_ASSOCIATION, EditorCloseContext, EditorsOrder, IEditorCloseEvent, EditorInputWithOptions, IEditorPane, IResourceDiffEditorInput, isEditorInputWithOptions, IUntitledTextResourceEditorInput, IUntypedEditorInput, SideBySideEditor, isEditorInput, EditorInputCapabilities } from '../../../../common/editor.js';
@@ -2480,6 +2481,25 @@ suite('EditorService', () => {
 
 		await editor?.group.closeAllEditors();
 		assert.strictEqual(accessor.fileService.watches.length, 0);
+	});
+
+	test('file watcher gets installed for workspace files excluded from watching', async function () {
+		const configurationService = new TestConfigurationService({ files: { watcherExclude: { '.claude/worktrees/**': true, '*/off/**': false } } });
+		const instantiationService = workbenchInstantiationService({ configurationService: () => configurationService }, disposables);
+		const [, service, accessor] = await createEditorService(instantiationService);
+		const folder = accessor.contextService.getWorkspace().folders[0].uri;
+
+		const watched = createTestFileEditorInput(joinPath(folder, 'src', 'a.ts'), TEST_EDITOR_INPUT_ID);
+		const excluded = createTestFileEditorInput(joinPath(folder, '.claude', 'worktrees', 'w', 'a.ts'), TEST_EDITOR_INPUT_ID);
+		await service.openEditor(watched, { pinned: true });
+		assert.deepStrictEqual(accessor.fileService.watches.map(String), []);
+
+		await service.openEditor(excluded, { pinned: true });
+		assert.deepStrictEqual(accessor.fileService.watches.map(String), [excluded.resource.toString()]);
+
+		const editor = await service.openEditor(watched, { pinned: true });
+		assert.deepStrictEqual(accessor.fileService.watches.map(String), []);
+		await editor?.group.closeAllEditors();
 	});
 
 	test('activeEditorPane scopedContextKeyService', async function () {

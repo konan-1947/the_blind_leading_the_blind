@@ -23,6 +23,7 @@ import { createDecorator } from '../../../../../instantiation/common/instantiati
 import { ILogService } from '../logService.js';
 import type { SessionSettings } from '../../shared/messages.js';
 import { sweepProject } from './resumeVisibility.js';
+import { readTranscript, withoutToolImages } from './transcriptReader.js';
 
 export const IClaudeSessionService = createDecorator<IClaudeSessionService>('claudeUi.claudeSessionService');
 
@@ -79,6 +80,12 @@ export interface SessionList {
 	hasMore: boolean;
 }
 
+/** A session as the chat page gets it */
+export interface SessionContent {
+	messages: any[];
+	settings: SessionSettings;
+}
+
 /**
  * Session service interface
  */
@@ -91,18 +98,15 @@ export interface IClaudeSessionService {
 	listSessions(cwd: string, limit?: number): Promise<SessionList>;
 
 	/**
-	 * Get all messages of a session
+	 * All messages of a session, and the model / effort / permission mode it last ran with
 	 */
-	getSession(sessionIdOrPath: string, cwd: string): Promise<any[]>;
+	getSession(sessionId: string, cwd: string): Promise<SessionContent>;
 
 	/**
 	 * Transcript entry just before a user message (its parentUuid): where a
 	 * rewind resumes the conversation. null = it was the first entry.
 	 */
 	getRewindPoint(sessionId: string, userMessageId: string, cwd: string): Promise<{ found: boolean; parentUuid: string | null }>;
-
-	/** Model / effort / permission mode the conversation last ran with (see SessionSettings) */
-	getSessionSettings(sessionId: string, cwd: string): Promise<SessionSettings>;
 }
 
 // ============================================================================
@@ -140,32 +144,6 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
  */
 function validateSessionId(id: string): string | null {
 	return typeof id !== 'string' ? null : UUID_REGEX.test(id) ? id : null;
-}
-
-/**
- * Read a JSONL file
- */
-async function readJSONL(filePath: string): Promise<SessionMessage[]> {
-	try {
-		const content = await fs.readFile(filePath, 'utf8');
-		if (!content.trim()) {
-			return [];
-		}
-
-		return content
-			.split('\n')
-			.filter(line => line.trim())
-			.map(line => {
-				try {
-					return JSON.parse(line);
-				} catch {
-					return null;
-				}
-			})
-			.filter(obj => obj !== null) as SessionMessage[];
-	} catch {
-		return [];
-	}
 }
 
 /**
@@ -310,54 +288,25 @@ function extractUserText(msg: SessionMessage): string {
 	return SYNTHETIC_PROMPT_REGEX.test(text) ? '' : text.trim();
 }
 
-/**
- * Generate a session summary from the first real user prompt
- */
-function generateSummary(messages: SessionMessage[]): string {
-	let text = '';
-
-	for (const msg of messages) {
-		if (msg.type !== 'user' || msg.isMeta || msg.isCompactSummary) {
-			continue;
-		}
-		text = extractUserText(msg);
-		if (text) {
-			break;
-		}
-	}
-
-	if (!text) {
-		return 'No prompt';
-	}
-
+/** The first real user prompt as a list row's title */
+function summaryOf(prompt: string): string {
 	// Strip newlines and truncate
-	text = text.replace(/\s*\n\s*/g, ' ');
-	if (text.length > 45) {
-		text = text.slice(0, 45) + '...';
-	}
-
-	return text;
+	const text = prompt.replace(/\s*\n\s*/g, ' ');
+	return text.length > 45 ? text.slice(0, 45) + '...' : text;
 }
-
 
 // ============================================================================
 // ClaudeSessionService implementation
 // ============================================================================
 
-/**
- * Session data container
- */
-interface SessionData {
-	sessionMessages: Map<string, Set<string>>;
-	messages: Map<string, SessionMessage>;
-	summaries: Map<string, string>;
-	/** Session name written by the CLI (`custom-title` from /rename wins over `ai-title`), keyed by session id */
-	titles: Map<string, string>;
+/** A transcript entry of a conversation: what links it to the others, and what the page gets of it */
+interface TranscriptNode {
+	readonly uuid: string;
+	readonly parent: string | undefined;
+	readonly time: number;
+	readonly shown: any | undefined;
 }
 
-/**
- * Load the session history of a project
- */
 /**
  * Transcript files of a project, newest first. Only stats them: reading is
  * what costs (a project can hold GBs of transcripts).
@@ -391,166 +340,134 @@ async function listTranscriptFiles(cwd: string): Promise<string[]> {
 		.map(file => file.name);
 }
 
-/**
- * Load the session history of a project: every transcript, or only the
- * `limit` most recently written ones.
- */
-async function loadProjectData(cwd: string, limit?: number): Promise<SessionData & { hasMore: boolean }> {
-	const files = await listTranscriptFiles(cwd);
-	const picked = limit === undefined ? files : files.slice(0, limit);
-	return { ...(await loadFiles(picked)), hasMore: picked.length < files.length };
+const MESSAGE_TYPES = new Set(['user', 'assistant', 'attachment', 'system']);
+
+/** Adds the messages of a transcript to `nodes`; answers the uuid of its newest one, and its settings */
+async function loadTranscript(file: string, nodes: Map<string, TranscriptNode>): Promise<{ newest?: string; settings: SessionSettings }> {
+	const settings: SessionSettings = {};
+	let newest: TranscriptNode | undefined;
+	await readTranscript(file, (entry: SessionMessage) => {
+		noteSettings(settings, entry);
+		if (!MESSAGE_TYPES.has(entry.type) || typeof entry.uuid !== 'string') {
+			return;
+		}
+		// Converted right away: the line itself (image data, attachments) is let go
+		const node: TranscriptNode = {
+			uuid: entry.uuid,
+			// A compact_boundary has no parentUuid, only logicalParentUuid
+			parent: entry.parentUuid ?? entry.logicalParentUuid ?? undefined,
+			time: new Date(entry.timestamp).getTime(),
+			shown: convertMessage(withoutToolImages(entry))
+		};
+		nodes.set(node.uuid, node);
+		if (!newest || node.time > newest.time) {
+			newest = node;
+		}
+	});
+	return { newest: newest?.uuid, settings };
 }
 
 /**
- * Parse the given transcript files. Read one after another: each file's text
- * is dropped before the next is read, instead of every file's at once.
+ * The conversation chain ending at `uuid`, oldest first. Crosses compactions, so a resumed
+ * conversation still shows what came before /compact, as the CLI's transcript does.
  */
-async function loadFiles(paths: string[]): Promise<SessionData> {
-	const loadedData: Array<{
-		sessionId: string | null;
-		sessionMessages: Map<string, SessionMessage>;
-		summaries: Map<string, string>;
-		titles: Map<string, string>;
-	}> = [];
-	// Oldest first, so a message a newer file repeats (fork) wins
-	for (const name of [...paths].reverse()) {
-		loadedData.push(await (async (file: { name: string }) => {
-			const sessionId = validateSessionId(path.basename(file.name, '.jsonl'));
-
-			if (!sessionId) {
-				return {
-					sessionId,
-					sessionMessages: new Map<string, SessionMessage>(),
-					summaries: new Map<string, string>(),
-					titles: new Map<string, string>()
-				};
-			}
-
-			const messages = new Map<string, SessionMessage>();
-			const summaries = new Map<string, string>();
-			let aiTitle: string | undefined;
-			let customTitle: string | undefined;
-
-			try {
-				for (const msg of await readJSONL(file.name)) {
-					if (
-						msg.type === 'user' ||
-						msg.type === 'assistant' ||
-						msg.type === 'attachment' ||
-						msg.type === 'system'
-					) {
-						messages.set(msg.uuid, msg);
-					} else if (msg.type === 'summary' && msg.leafUuid) {
-						summaries.set(msg.leafUuid, msg.summary!);
-					} else if (msg.type === 'ai-title' && msg.aiTitle) {
-						aiTitle = msg.aiTitle;
-					} else if (msg.type === 'custom-title' && msg.customTitle) {
-						customTitle = msg.customTitle;
-					}
-				}
-			} catch {
-			}
-
-			const titles = new Map<string, string>();
-			const title = customTitle || aiTitle;
-			if (title) {
-				titles.set(sessionId, title);
-			}
-
-			return { sessionId, sessionMessages: messages, summaries, titles };
-		})({ name }));
-	}
-
-	const sessionMessages = new Map<string, Set<string>>();
-	const allMessages = new Map<string, SessionMessage>();
-	const allSummaries = new Map<string, string>();
-
-	const allTitles = new Map<string, string>();
-
-	for (const { sessionId, sessionMessages: messages, summaries, titles } of loadedData) {
-		if (!sessionId) { continue; }
-
-		sessionMessages.set(sessionId, new Set(messages.keys()));
-
-		for (const [uuid, msg] of messages.entries()) {
-			allMessages.set(uuid, msg);
-		}
-
-		for (const [uuid, summary] of summaries.entries()) {
-			allSummaries.set(uuid, summary);
-		}
-
-		for (const [id, title] of titles.entries()) {
-			allTitles.set(id, title);
-		}
-	}
-
-	return {
-		sessionMessages,
-		messages: allMessages,
-		summaries: allSummaries,
-		titles: allTitles
-	};
-}
-
-/**
- * Get the conversation chains of all sessions
- */
-function getTranscripts(data: SessionData): SessionMessage[][] {
-	const allMessages = [...data.messages.values()];
-
-	// A compaction links back through logicalParentUuid: the pre-compaction
-	// leaf is not a conversation of its own.
-	const referencedUuids = new Set(
-		allMessages.map(msg => msg.parentUuid ?? msg.logicalParentUuid).filter(Boolean) as string[]
-	);
-
-	const rootMessages = allMessages.filter(msg => !referencedUuids.has(msg.uuid));
-
-	return rootMessages
-		.map(msg => getTranscript(msg, data))
-		.filter(transcript => transcript.length > 0);
-}
-
-/**
- * The conversation of a session: the chain ending at its newest message.
- * undefined when the data holds no message of it.
- */
-function sessionTranscript(sessionId: string, data: SessionData): SessionMessage[] | undefined {
-	const messageUuids = data.sessionMessages.get(sessionId);
-	if (!messageUuids) {
-		return undefined;
-	}
-	let latest: SessionMessage | undefined;
-	for (const uuid of messageUuids) {
-		const msg = data.messages.get(uuid);
-		if (msg && (!latest || new Date(msg.timestamp).getTime() > new Date(latest.timestamp).getTime())) {
-			latest = msg;
-		}
-	}
-	return latest ? getTranscript(latest, data) : undefined;
-}
-
-/**
- * Rebuild the full conversation chain. Crosses compactions (a compact_boundary
- * has no parentUuid, only logicalParentUuid), so a resumed conversation still
- * shows what came before /compact, as the CLI's transcript does.
- */
-function getTranscript(message: SessionMessage, data: SessionData): SessionMessage[] {
-	const result: SessionMessage[] = [];
+function chainTo(uuid: string, nodes: ReadonlyMap<string, TranscriptNode>): TranscriptNode[] {
+	const chain: TranscriptNode[] = [];
 	const seen = new Set<string>();
-	let current: SessionMessage | undefined = message;
-
-	while (current && !seen.has(current.uuid)) {
-		seen.add(current.uuid);
-		result.unshift(current);
-		const parent: string | undefined = current.parentUuid ?? current.logicalParentUuid;
-		current = parent ? data.messages.get(parent) : undefined;
+	for (let node = nodes.get(uuid); node && !seen.has(node.uuid); node = node.parent ? nodes.get(node.parent) : undefined) {
+		seen.add(node.uuid);
+		chain.push(node);
 	}
-
-	return result;
+	return chain.reverse();
 }
 
+// ----------------------------------------------------------------------------
+// Session list
+// ----------------------------------------------------------------------------
+
+/** Read from the end of a transcript for its title and last message, and from its start for its first prompt */
+const TAIL_BYTES = 64 * 1024;
+const HEAD_BYTES = 256 * 1024;
+/** Lines can be MBs long (images): how far to look when the first read has no whole line of use */
+const MAX_END_BYTES = 8 * 1024 * 1024;
+
+/** The parsed lines of a part of a file; a line the part cuts off is left out */
+async function readPart(handle: fs.FileHandle, position: number, length: number, size: number): Promise<any[]> {
+	const buffer = Buffer.alloc(length);
+	const { bytesRead } = await handle.read(buffer, 0, length, position);
+	let text = buffer.toString('utf8', 0, bytesRead);
+	if (position > 0) {
+		text = text.slice(text.indexOf('\n') + 1);
+	}
+	if (position + bytesRead < size) {
+		text = text.slice(0, text.lastIndexOf('\n') + 1);
+	}
+	const entries: any[] = [];
+	for (const line of text.split('\n')) {
+		try {
+			const entry = JSON.parse(line);
+			if (entry && typeof entry === 'object') {
+				entries.push(entry);
+			}
+		} catch {
+			// blank or damaged
+		}
+	}
+	return entries;
+}
+
+const lastTitle = (entries: readonly any[], type: string, key: string): string | undefined =>
+	entries.findLast(entry => entry.type === type && typeof entry[key] === 'string' && entry[key])?.[key];
+
+/** A list row from the ends of a transcript; undefined when it holds no message */
+async function readSessionRow(file: string, id: string, size: number, mtime: number): Promise<SessionInfo | undefined> {
+	const handle = await fs.open(file, 'r');
+	try {
+		let tail: any[] = [];
+		let last: any;
+		for (let length = TAIL_BYTES; ; length *= 8) {
+			const part = Math.min(length, size);
+			tail = await readPart(handle, size - part, part, size);
+			last = tail.findLast(entry => MESSAGE_TYPES.has(entry.type) && !Number.isNaN(Date.parse(entry.timestamp)));
+			if (last || part === size || length >= MAX_END_BYTES) {
+				if (!last && part === size) {
+					return undefined;
+				}
+				break;
+			}
+		}
+
+		// The CLI repeats the title lines as the file grows. `custom-title` (/rename) wins.
+		const custom = lastTitle(tail, 'custom-title', 'customTitle');
+		let title = custom ?? lastTitle(tail, 'ai-title', 'aiTitle');
+		let head: any[] = [];
+		if (!custom) {
+			head = await readPart(handle, 0, Math.min(HEAD_BYTES, size), size);
+			title = lastTitle(head, 'custom-title', 'customTitle') ?? title ?? lastTitle(head, 'ai-title', 'aiTitle')
+				?? [...head, ...tail].find(entry => entry.type === 'summary' && entry.leafUuid === last?.uuid)?.summary;
+		}
+		if (!title) {
+			const firstPrompt = (entries: readonly any[]) => entries
+				.map(entry => entry.type !== 'user' || entry.isMeta || entry.isCompactSummary ? '' : extractUserText(entry)).find(Boolean);
+			let prompt = firstPrompt(head);
+			if (!prompt && size > HEAD_BYTES) {
+				prompt = firstPrompt(await readPart(handle, 0, Math.min(MAX_END_BYTES, size), size));
+			}
+			title = prompt ? summaryOf(prompt) : 'No prompt';
+		}
+		return {
+			id,
+			lastModified: last ? Date.parse(last.timestamp) : mtime,
+			// Only known by reading the whole transcript; no list shows it
+			messageCount: 0,
+			isSidechain: last?.isSidechain,
+			summary: title,
+			isCurrentWorkspace: true
+		};
+	} finally {
+		await handle.close();
+	}
+}
 
 // ============================================================================
 // ClaudeSessionService implementation
@@ -568,6 +485,9 @@ export class ClaudeSessionService implements IClaudeSessionService {
 		this.logService.info('[ClaudeSessionService] Initialized');
 	}
 
+	/** List rows by transcript file, valid while the file keeps its size and time */
+	private readonly rows = new Map<string, { readonly size: number; readonly mtime: number; readonly row: SessionInfo | undefined }>();
+
 	/**
 	 * List all sessions for a working directory
 	 */
@@ -578,102 +498,112 @@ export class ClaudeSessionService implements IClaudeSessionService {
 			// Conversations Claude UI made earlier: listed by `claude --resume` too
 			await sweepProject(cwd);
 
-			const data = await loadProjectData(cwd, limit);
+			const files = await listTranscriptFiles(cwd);
+			const picked = limit === undefined ? files : files.slice(0, limit);
+			const sessions: SessionInfo[] = [];
+			for (const file of picked) {
+				const row = await this.sessionRow(file);
+				if (row) {
+					sessions.push(row);
+				}
+			}
 
-			const transcripts = getTranscripts(data);
-
-			const sessions = transcripts.map(transcript => {
-				const lastMessage = transcript[transcript.length - 1];
-				const firstMessage = transcript[0];
-				const summary = generateSummary(transcript);
-
-				return {
-					lastModified: new Date(lastMessage.timestamp).getTime(),
-					messageCount: transcript.length,
-					isSidechain: firstMessage.isSidechain,
-					id: lastMessage.sessionId,
-					summary: data.titles.get(lastMessage.sessionId) || data.summaries.get(lastMessage.uuid) || summary,
-					isCurrentWorkspace: true
-				};
-			});
-
-			this.logService.info(`[ClaudeSessionService] Found ${sessions.length} session(s)${data.hasMore ? ', older transcripts not read' : ''}`);
-			return { sessions, hasMore: data.hasMore };
+			const hasMore = picked.length < files.length;
+			this.logService.info(`[ClaudeSessionService] Found ${sessions.length} session(s)${hasMore ? ', older transcripts not read' : ''}`);
+			return { sessions, hasMore };
 		} catch (error) {
 			this.logService.error(`[ClaudeSessionService] Failed to load session list:`, error);
 			return { sessions: [], hasMore: false };
 		}
 	}
 
-	/**
-	 * Get all messages of a session
-	 */
-	async getSession(sessionIdOrPath: string, cwd: string): Promise<any[]> {
+	private async sessionRow(file: string): Promise<SessionInfo | undefined> {
+		const id = validateSessionId(path.basename(file, '.jsonl'));
+		if (!id) {
+			return undefined;
+		}
 		try {
-			this.logService.info(`[ClaudeSessionService] Getting session messages: ${sessionIdOrPath}`);
-
-			if (sessionIdOrPath.endsWith('.jsonl')) {
-				const messages: any[] = [];
-				for (const msg of await readJSONL(sessionIdOrPath)) {
-					messages.push(msg);
-				}
-				return messages;
+			const { size, mtimeMs: mtime } = await fs.stat(file);
+			const known = this.rows.get(file);
+			if (known && known.size === size && known.mtime === mtime) {
+				return known.row;
 			}
-
-			// Its own transcript is enough, unless the conversation goes on
-			// from a message only another transcript holds.
-			const id = validateSessionId(sessionIdOrPath);
-			let data: SessionData = id
-				? await loadFiles([path.join(getProjectHistoryDir(cwd), `${id}.jsonl`)])
-				: await loadProjectData(cwd);
-			let chain = sessionTranscript(sessionIdOrPath, data);
-			const root = chain?.[0];
-			if (id && (!chain || (root && (root.parentUuid ?? root.logicalParentUuid)))) {
-				this.logService.info(`[ClaudeSessionService] ${id} continues another transcript: reading the project`);
-				data = await loadProjectData(cwd);
-				chain = sessionTranscript(sessionIdOrPath, data);
-			}
-			if (!chain) {
-				return [];
-			}
-
-			const result = chain
-				.map(convertMessage)
-				.filter(msg => !!msg);
-
-			this.logService.info(`[ClaudeSessionService] Got ${result.length} message(s)`);
-			return result;
-		} catch (error) {
-			this.logService.error(`[ClaudeSessionService] Failed to get session messages:`, error);
-			return [];
+			const row = await readSessionRow(file, id, size, mtime);
+			this.rows.set(file, { size, mtime, row });
+			return row;
+		} catch {
+			// Deleted meanwhile
+			return undefined;
 		}
 	}
 
-	async getSessionSettings(sessionId: string, cwd: string): Promise<SessionSettings> {
+	/**
+	 * Get all messages of a session, in one pass over its transcript
+	 */
+	async getSession(sessionId: string, cwd: string): Promise<SessionContent> {
 		const id = validateSessionId(sessionId);
 		if (!id) {
-			return {};
+			return { messages: [], settings: {} };
 		}
 		try {
-			return readSessionSettings(await readJSONL(path.join(getProjectHistoryDir(cwd), `${id}.jsonl`)));
-		} catch {
-			return {};
+			this.logService.info(`[ClaudeSessionService] Getting session messages: ${id}`);
+
+			const own = path.join(getProjectHistoryDir(cwd), `${id}.jsonl`);
+			const nodes = new Map<string, TranscriptNode>();
+			const { newest, settings } = await loadTranscript(own, nodes);
+			if (!newest) {
+				return { messages: [], settings };
+			}
+
+			// Its own transcript is enough, unless the conversation goes on from a message only
+			// another transcript holds: then that one is added, wherever it is.
+			let chain = chainTo(newest, nodes);
+			if (chain[0].parent && !nodes.has(chain[0].parent)) {
+				this.logService.info(`[ClaudeSessionService] ${id} continues another transcript: reading the project`);
+				for (const file of await listTranscriptFiles(cwd)) {
+					const missing = chain[0].parent;
+					if (!missing || nodes.has(missing)) {
+						break;
+					}
+					if (file === own) {
+						continue;
+					}
+					const others = new Map<string, TranscriptNode>();
+					await loadTranscript(file, others);
+					if (others.has(missing)) {
+						for (const [uuid, node] of others) {
+							if (!nodes.has(uuid)) {
+								nodes.set(uuid, node);
+							}
+						}
+						chain = chainTo(newest, nodes);
+					}
+				}
+			}
+
+			const messages = chain.map(node => node.shown).filter(shown => !!shown);
+			this.logService.info(`[ClaudeSessionService] Got ${messages.length} message(s)`);
+			return { messages, settings };
+		} catch (error) {
+			this.logService.error(`[ClaudeSessionService] Failed to get session messages:`, error);
+			return { messages: [], settings: {} };
 		}
 	}
 
 	async getRewindPoint(sessionId: string, userMessageId: string, cwd: string): Promise<{ found: boolean; parentUuid: string | null }> {
 		const id = validateSessionId(sessionId);
-		if (!id) {
-			return { found: false, parentUuid: null };
+		let point: { found: boolean; parentUuid: string | null } = { found: false, parentUuid: null };
+		if (id) {
+			await readTranscript(path.join(getProjectHistoryDir(cwd), `${id}.jsonl`), entry => {
+				if (entry.uuid === userMessageId) {
+					point = { found: true, parentUuid: entry.parentUuid ?? null };
+					return false;
+				}
+				return true;
+			});
 		}
-		const entries = await readJSONL(path.join(getProjectHistoryDir(cwd), `${id}.jsonl`));
-		const entry = entries.find(msg => msg.uuid === userMessageId);
-		if (!entry) {
-			return { found: false, parentUuid: null };
-		}
-		return { found: true, parentUuid: entry.parentUuid ?? null };
+		return point;
 	}
-
 }
 
 /**
@@ -743,23 +673,19 @@ function hookAttachment(att: any): Record<string, unknown> | undefined {
  * entries are sidechains and may run another model). `<synthetic>` is the
  * model the CLI writes on messages it made up (an interrupted turn).
  */
-function readSessionSettings(entries: any[]): SessionSettings {
-	const settings: SessionSettings = {};
-	for (const entry of entries) {
-		if (!entry || entry.isSidechain) { continue; }
-		if (entry.type === 'assistant') {
-			const model = typeof entry.requestedModel === 'string' && entry.requestedModel
-				? entry.requestedModel
-				: entry.message?.model;
-			if (typeof model === 'string' && model && model !== '<synthetic>') {
-				settings.model = model;
-			}
-			if (typeof entry.effort === 'string' && entry.effort) {
-				settings.effort = entry.effort;
-			}
-		} else if (entry.type === 'user' && typeof entry.permissionMode === 'string' && entry.permissionMode) {
-			settings.permissionMode = entry.permissionMode;
+function noteSettings(settings: SessionSettings, entry: any): void {
+	if (entry.isSidechain) { return; }
+	if (entry.type === 'assistant') {
+		const model = typeof entry.requestedModel === 'string' && entry.requestedModel
+			? entry.requestedModel
+			: entry.message?.model;
+		if (typeof model === 'string' && model && model !== '<synthetic>') {
+			settings.model = model;
 		}
+		if (typeof entry.effort === 'string' && entry.effort) {
+			settings.effort = entry.effort;
+		}
+	} else if (entry.type === 'user' && typeof entry.permissionMode === 'string' && entry.permissionMode) {
+		settings.permissionMode = entry.permissionMode;
 	}
-	return settings;
 }

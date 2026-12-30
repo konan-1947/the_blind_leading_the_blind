@@ -9,7 +9,7 @@ import { combinedDisposable, Disposable, MutableDisposable, toDisposable } from 
 import { createDecorator, IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
 import { ITerminalEditorService, ITerminalService } from '../../../terminal/browser/terminal.js';
-import { AiCliClaudeTerminals, terminalSessionKey } from './claudeTerminals.js';
+import { AiCliClaudeTerminals, terminalSessionKey, terminalSessionTitle } from './claudeTerminals.js';
 import { AiCliTabLinks } from './tabLinks.js';
 import { ILabelService } from '../../../../../platform/label/common/label.js';
 import { INotificationHandle, INotificationService, Severity } from '../../../../../platform/notification/common/notification.js';
@@ -115,7 +115,7 @@ export class AiCliCoreSessions extends Disposable implements IAiCliSessionsServi
 			tabs: () => [
 				...this.claudeChats.chats().map(chat => ({ ...chat, kind: 'claude' as const })),
 				...ompTabs.tabs().map(tab => ({ ...tab, kind: 'omp' as const })),
-				...terminalService.instances.map(instance => ({ id: terminalSessionKey(instance), title: instance.title, kind: 'terminal' as const })),
+				...terminalService.instances.map(instance => ({ id: terminalSessionKey(instance), title: terminalSessionTitle(instance.title), kind: 'terminal' as const })),
 			],
 			get activeId() {
 				const terminal = editorService.activeEditor?.typeId === TERMINAL_EDITOR_TYPE_ID ? terminalEditorService.activeInstance : undefined;

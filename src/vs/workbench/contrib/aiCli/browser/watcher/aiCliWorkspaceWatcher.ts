@@ -55,6 +55,8 @@ const COMPACT_ABOVE_FILES = 1000;
 const COMPACT_DELAY_MS = 30_000;
 /** A file written this recently keeps its baseline through a compaction */
 const RECENT_WRITE_MS = 5000;
+/** The per-file state of events is cleaned up at most this often: it goes through all of it */
+const PRUNE_INTERVAL_MS = 1000;
 /** Captured text of open editors and created files, forgotten after this */
 const EVENT_STATE_TTL_MS = 60_000;
 
@@ -104,7 +106,8 @@ interface IHeldWrite {
  * git a write before the start is not shown unless its file is open.
  *
  * A write is handled in this order: count it for burst detection, drop
- * excluded paths and VS Code's own saves, debounce per file (500 ms, plus one
+ * the built-in excluded folders (nothing is kept for their files: they change
+ * by the thousand) and VS Code's own saves, debounce per file (500 ms, plus one
  * trailing run), wait 200 ms, read, drop binary and over-limit files, then
  * compare with the content before. During a git operation (`notifyExternalBatch`)
  * writes only refresh the baselines of files that have one; files without one
@@ -173,6 +176,7 @@ export class AiCliWorkspaceWatcher extends Disposable implements IAiCliWorkspace
 	private readonly compactor = this._register(new RunOnceScheduler(() => void this.compact(), COMPACT_DELAY_MS));
 	private suppressUntil = 0;
 	private lastAutoOpenAt = 0;
+	private lastPrunedAt = 0;
 
 	private holdMs = 2000;
 	private maxAutoOpen = 50;
@@ -557,10 +561,16 @@ export class AiCliWorkspaceWatcher extends Disposable implements IAiCliWorkspace
 			}
 		}
 		for (const file of e.rawUpdated) {
+			if (this.isExcludedEvent(file)) {
+				continue;
+			}
 			this.capture(file);
 			this.handleWrite(file);
 		}
 		for (const file of e.rawAdded) {
+			if (this.isExcludedEvent(file)) {
+				continue;
+			}
 			this.created.set(file, Date.now());
 			this.capture(file);
 			this.handleCreate(file);
@@ -568,6 +578,15 @@ export class AiCliWorkspaceWatcher extends Disposable implements IAiCliWorkspace
 		for (const file of e.rawDeleted) {
 			this.handleDelete(file);
 		}
+	}
+
+	/** A write below a built-in excluded folder only counts for the burst detection */
+	private isExcludedEvent(file: URI): boolean {
+		if (!this.filter.hasExcludedName(file)) {
+			return false;
+		}
+		this.burstMeter.record();
+		return true;
 	}
 
 	/**
@@ -781,6 +800,10 @@ export class AiCliWorkspaceWatcher extends Disposable implements IAiCliWorkspace
 	}
 
 	private pruneOld(now: number): void {
+		if (now - this.lastPrunedAt < PRUNE_INTERVAL_MS) {
+			return;
+		}
+		this.lastPrunedAt = now;
 		for (const [file, at] of [...this.lastProcessed]) {
 			if (now - at > 60_000) {
 				this.lastProcessed.delete(file);

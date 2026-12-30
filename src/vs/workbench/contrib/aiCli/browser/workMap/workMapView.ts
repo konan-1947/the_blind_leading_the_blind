@@ -54,6 +54,7 @@ export class WorkMapView extends ViewPane {
 	) {
 		super(options, keybindingService, contextMenuService, configurationService, contextKeyService, viewDescriptorService, instantiationService, openerService, themeService, hoverService);
 		this._register(this.onDidChangeBodyVisibility(visible => {
+			this.widget.value?.setVisible(visible);
 			if (visible) {
 				void this.workMapService.load();
 				this.widget.value?.showEnd();
@@ -93,6 +94,7 @@ export class WorkMapView extends ViewPane {
 				widget.closeMenuFrom(e.target);
 			}
 		}, true));
+		widget.setVisible(this.isBodyVisible());
 		this.updateMenuButton();
 		// The default side bar is too narrow for both columns: once, then the user's width counts
 		if (this.storageService.get(WIDTHS_KEY, StorageScope.PROFILE) === undefined) {

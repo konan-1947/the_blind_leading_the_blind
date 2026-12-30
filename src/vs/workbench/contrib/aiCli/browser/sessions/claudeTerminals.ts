@@ -26,6 +26,14 @@ export function terminalSessionKey(instance: Pick<ITerminalInstance, 'instanceId
 }
 
 /**
+ * A terminal's title without the sign Claude Code puts before the topic ("\u2733 Topic", and a spinner that
+ * turns several times a second while it works): the session's name does not change with it.
+ */
+export function terminalSessionTitle(title: string): string {
+	return title.replace(/^[\u00b7\u2722\u2733\u2736\u273b\u273d\u2800-\u28ff]\s+(?=\S)/, '');
+}
+
+/**
  * `claude` in the window's terminals (the agent area's terminal tabs are core terminals): the host
  * finds the CLIs under the terminals' shells and reads their transcripts; each one becomes the
  * session of its terminal (`terminal:<instanceId>`), and the files its transcript says it wrote

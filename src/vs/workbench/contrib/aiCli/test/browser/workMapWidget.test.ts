@@ -96,6 +96,22 @@ suite('AiCli work map widget', () => {
 		return { widget, configuration, calls, data, onRows, onMap, storage, menu: () => menu, all, mapRow, card, click: (el: HTMLElement) => el.click(), listed: (id: string) => all(`.wm-sessions[data-row="list:${id}"] .ss-row`).map(el => el.dataset.key) };
 	}
 
+	test('hidden: nothing is drawn; shown again: drawn once, with all that changed', async () => {
+		const t = setup();
+		await settle();
+		t.widget.setVisible(false);
+		const before = t.widget.element.innerHTML;
+		t.data.rows = [row('chat-1', { label: 'Renamed' })];
+		t.onRows.fire();
+		t.onMap.fire();
+		await settle();
+		assert.strictEqual(t.widget.element.innerHTML, before);
+
+		t.widget.setVisible(true);
+		await settle();
+		assert.strictEqual(t.card('chat-1').querySelector('.ss-name')?.textContent, 'Renamed');
+	});
+
 	test('open sessions: on their goal; the others below the tree, only at "all"', async () => {
 		const t = setup();
 		await settle();

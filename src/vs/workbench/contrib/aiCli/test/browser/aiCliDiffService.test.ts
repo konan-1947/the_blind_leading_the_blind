@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import assert from 'assert';
+import { timeout } from '../../../../../base/common/async.js';
 import { VSBuffer } from '../../../../../base/common/buffer.js';
 import { Schemas } from '../../../../../base/common/network.js';
 import { URI } from '../../../../../base/common/uri.js';
@@ -117,6 +118,27 @@ suite('AiCli - AiCliDiffService', () => {
 		service.loadSnapshot(a, 'one\ntwo\nthree\n', true);
 		const [stats] = await service.getStats();
 		assert.deepStrictEqual({ additions: stats.additions, deletions: stats.deletions, hunks: stats.hunks }, { additions: 2, deletions: 1, hunks: 2 });
+	});
+
+	test('stats read a pending file\'s size on disk again only after a write', async () => {
+		const a = file('a.ts');
+		await write(a, 'one\nTWO\n');
+		service.loadSnapshot(a, 'one\ntwo\n', true);
+		await timeout(20); // the write's own change event
+		const stats = async () => (await service.getStats()).map(({ additions, deletions }) => [additions, deletions]);
+		assert.deepStrictEqual(await stats(), [[1, 1]]);
+
+		let read = 0;
+		const stat = fileService.stat.bind(fileService);
+		fileService.stat = resource => { read++; return stat(resource); };
+		await stats();
+		await stats();
+		assert.strictEqual(read, 0);
+
+		await write(a, 'one\nTWO\nthree\n');
+		read = 0;
+		assert.deepStrictEqual(await stats(), [[2, 1]]);
+		assert.strictEqual(read, 1);
 	});
 
 	test('snapshotBefore reads the file, or records a file that does not exist yet', async () => {
