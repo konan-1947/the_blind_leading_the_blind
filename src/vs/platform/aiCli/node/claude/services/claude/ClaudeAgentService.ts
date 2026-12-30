@@ -636,6 +636,10 @@ export class ClaudeAgentService implements IClaudeAgentService {
 				activity: new ChannelActivity()
 			};
 			this.channels.set(channelId, channel);
+			if (codeModeOn) {
+				// Its tools are called from scripts: a wakeup or schedule it sets up is not seen here
+				channel.activity.keep();
+			}
 			this.watchIdle();
 			this.logService.info(`  Channel registered, ${this.channels.size} active session(s)`);
 
@@ -805,8 +809,9 @@ export class ClaudeAgentService implements IClaudeAgentService {
 			if (await findTranscript(claudeConfigDir(), launch.resume) !== transcript || (channel.init && channel.init.cwd !== cwd)) {
 				return;
 			}
-			// Set up in an earlier run of the conversation, they came back with it
-			if (await transcriptMentions(transcript, ['"name":"CronCreate"', '"name":"ScheduleWakeup"'])) {
+			// Set up in an earlier run of the conversation, they came back with it. (Calls only: the
+			// CLI also saves the definitions of all tools, where `description` follows the name.)
+			if (await transcriptMentions(transcript, ['"name":"CronCreate","input"', '"name":"ScheduleWakeup","input"'])) {
 				channel.activity.keep();
 				return;
 			}

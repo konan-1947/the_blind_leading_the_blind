@@ -96,7 +96,9 @@ suite('AiCli Claude idle chats', () => {
 		await fs.rm(root, { recursive: true, force: true });
 	});
 
-	async function saved(id: string, text = '{}\n', folder = cwd): Promise<void> {
+	/** Every transcript has the definitions of the tools */
+	const TOOLS = '{"tools":[{"name":"CronCreate","description":"d"},{"name":"ScheduleWakeup","description":"d"}]}\n';
+	async function saved(id: string, text = TOOLS, folder = cwd): Promise<void> {
 		const dir = join(root, 'config', 'projects', folder.replace(/[^a-zA-Z0-9]/g, '-'));
 		await fs.mkdir(dir, { recursive: true });
 		await fs.writeFile(join(dir, `${id}.jsonl`), text);
@@ -172,7 +174,7 @@ suite('AiCli Claude idle chats', () => {
 		await processes[0].says(...turn('elsewhere'));
 		await idle();
 		assert.strictEqual(processes[0].closed, false, 'stored under another folder');
-		await saved('scheduled', '{"content":[{"type":"tool_use","name":"CronCreate"}]}\n');
+		await saved('scheduled', '{"content":[{"type":"tool_use","name":"CronCreate","input":{}}]}\n');
 		await processes[0].says(...turn('scheduled'));
 		await idle();
 		assert.strictEqual(processes[0].closed, false, 'has a schedule');

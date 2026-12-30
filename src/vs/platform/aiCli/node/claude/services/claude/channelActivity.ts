@@ -9,7 +9,7 @@ export const CLAUDE_IDLE_DEFAULT_MINUTES = 30;
 
 const FINISHED = new Set(['completed', 'failed', 'killed', 'stopped']);
 /** Tools that leave something in the process that acts later, on its own */
-const SCHEDULING_TOOLS = new Set(['CronCreate', 'ScheduleWakeup', 'Monitor', 'TeamCreate', 'SendMessage']);
+const SCHEDULING_TOOLS = new Set(['CronCreate', 'ScheduleWakeup', 'Monitor', 'TeamCreate']);
 /** Commands that change the running session only, or make it act on its own: a resumed one would not have that */
 const SESSION_COMMANDS = /^\s*\/(?:model|effort|fast|add-dir|goal|loop|remote-control|rc|mcp|config|permissions|plugin)\b/;
 
