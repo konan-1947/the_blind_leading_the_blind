@@ -270,6 +270,18 @@ suite('AiCli work map model', () => {
 		assert.strictEqual(currentOf({ ...noted, goals: noted.goals.filter(g => g.id !== 'now') }, 'b'), undefined);
 	});
 
+	test('a question: being asked it is under way, beside the work; answered it is finished', () => {
+		const asked = (status: IWorkMapGoal['status']): IWorkMapSnapshot => ({
+			goals: [goal('root', undefined, 'doing'), goal('big', 'root', 'merged'), { ...goal('why', 'big', status, [2]), kind: 'question', note: 'because' }, goal('work', 'root', 'doing', [1])],
+			journal: [line(1, 'a', 1), line(2, 'a', 2)],
+		});
+		assert.deepStrictEqual(currentOf(asked('doing'), 'a')?.[3], ['why', 'work']);
+		assert.deepStrictEqual(outline(rowsOf(asked('doing'))), ['root', '.work', '.big', '..why']);
+		assert.deepStrictEqual(currentOf(asked('answered'), 'a')?.[3], ['work']);
+		assert.deepStrictEqual(outline(rowsOf(asked('answered'))), ['root', '.work']);
+		assert.deepStrictEqual(outline(rowsOf(asked('answered'), { level: 'all' })), ['root', `.${FINISHED_GOALS}`, '..big', '...why', '.work']);
+	});
+
 	test('being worked on: a session that tidied the map does not work on all of it', () => {
 		const many = Array.from({ length: 6 }, (_, i) => goal(`g${i}`, 'root', 'doing', i ? [2] : [1, 2]));
 		const tidied: IWorkMapSnapshot = { goals: [goal('root', undefined, 'doing'), ...many], journal: [line(1, 'a', 1), line(2, 'a', 2), line(3, 'b', 3)] };

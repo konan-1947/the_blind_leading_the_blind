@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { WorkMapApproachStatus, WorkMapStatus } from '../../../../../platform/aiCli/common/workMap.js';
+import { isFinished } from '../../common/workMapModel.js';
 import { svg } from '../agentArea/popupParts.js';
 
 /**
@@ -46,6 +47,14 @@ export function goalMark(status: WorkMapStatus, size = 18): SVGElement {
 	const path = GOAL_SIGN[status];
 	const text = status === 'needs_user' ? '!' : status === 'unchecked' ? '?' : undefined;
 	return mark(`goal-${status}`, size, shape, ...path ? [sign(path, size, r)] : text ? [letter(text, size, r)] : []);
+}
+
+/** A question: a speech bubble, as a ring with "?" is work the user has not checked; ticked once it is answered */
+export function questionMark(status: WorkMapStatus, size = 18): SVGElement {
+	const at = (n: number) => n * size / 18;
+	const path = status === 'dropped' ? CROSS : isFinished(status) ? CHECK : undefined;
+	const bubble = svg('svg', { x: 0, y: at(-1.6), width: size, height: size, overflow: 'visible' }, ...path ? [sign(path, size, at(6))] : [letter('?', size, at(6.4))]);
+	return mark('goal-question', size, svg('path', { class: 'shape', transform: `scale(${size / 18})`, d: 'M3.5 1.5H14.5A2.5 2.5 0 0 1 17 4V10.5A2.5 2.5 0 0 1 14.5 13H9L5 16.8V13H3.5A2.5 2.5 0 0 1 1 10.5V4A2.5 2.5 0 0 1 3.5 1.5Z' }), bubble);
 }
 
 /** A goal with sub goals: a ring, with a plus while its branch is folded */

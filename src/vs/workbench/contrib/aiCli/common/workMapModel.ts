@@ -141,7 +141,7 @@ export const FRONT_SECTION = '*front';
 export const sessionRowKey = (goal: string) => `${goal}/*session`;
 
 /** Most pressing first */
-const ORDER: readonly WorkMapStatus[] = ['needs_user', 'doing', 'unchecked', 'todo', 'unknown', 'merged', 'confirmed', 'dropped'];
+const ORDER: readonly WorkMapStatus[] = ['needs_user', 'doing', 'unchecked', 'todo', 'unknown', 'merged', 'confirmed', 'answered', 'dropped'];
 const FIRST_FINISHED = ORDER.indexOf('merged');
 /** Finished ones are equal */
 const pressing = (status: WorkMapStatus) => Math.min(ORDER.indexOf(status), FIRST_FINISHED);
