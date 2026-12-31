@@ -2698,6 +2698,9 @@ written authorization of the copyright holder.
 vscode-codicons 0.0.46-0 - MIT and Creative Commons Attribution 4.0
 https://github.com/microsoft/vscode-codicons
 
+Changed by The Blind Leading the Blind: some glyphs of the icon font were redrawn, see
+branding/icons/README.md in the source repository. The other glyphs are unchanged.
+
 Attribution 4.0 International
 
 =======================================================================
@@ -4102,6 +4105,9 @@ Apache License
 
 @vscode/codicons 0.0.45 - CC-BY-4.0
 https://github.com/microsoft/vscode-codicons
+
+Changed by The Blind Leading the Blind: some glyphs of the icon font were redrawn, see
+branding/icons/README.md in the source repository. The other glyphs are unchanged.
 
 Attribution 4.0 International
 

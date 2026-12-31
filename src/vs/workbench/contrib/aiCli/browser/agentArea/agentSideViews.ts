@@ -20,7 +20,7 @@ import { TEXT as WORK_MAP_TEXT } from '../workMap/workMapStrings.js';
 export const AGENT_VIEW_CONTAINER_ID = 'workbench.view.aiCliAgent';
 export const AGENT_SESSIONS_VIEW_ID = 'aiCli.sessionsView';
 
-/** The extension's activity bar icon: two rounded panes */
+/** The activity bar icon: a small tree, like the work map */
 const agentViewIcon = FileAccess.asBrowserUri('vs/workbench/contrib/aiCli/browser/agentArea/media/agent-view.svg');
 
 export function registerAgentSideViews(): void {
