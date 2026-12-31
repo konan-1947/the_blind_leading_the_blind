@@ -15,6 +15,7 @@ import { ServicesAccessor } from '../../../../../platform/instantiation/common/i
 import { INotificationService, Severity } from '../../../../../platform/notification/common/notification.js';
 import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
 import { IQuickInputService } from '../../../../../platform/quickinput/common/quickInput.js';
+import { DEFAULT_EDITOR_ASSOCIATION } from '../../../../common/editor.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
 import { IPreferencesService } from '../../../../services/preferences/common/preferences.js';
 import { ITextFileService } from '../../../../services/textfile/common/textfiles.js';
@@ -145,7 +146,8 @@ register('editFile', async (accessor, path: string) => {
 	const editorService = accessor.get(IEditorService);
 	const textFileService = accessor.get(ITextFileService);
 	const resource = URI.file(path);
-	await editorService.openEditor({ resource, options: { pinned: true } });
+	// As text: a preview has nothing to save
+	await editorService.openEditor({ resource, options: { pinned: true, override: DEFAULT_EDITOR_ASSOCIATION.id } });
 	return new Promise<string | undefined>(resolve => {
 		const store = new DisposableStore();
 		const done = (value: string | undefined) => {

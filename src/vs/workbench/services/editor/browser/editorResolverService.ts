@@ -170,7 +170,12 @@ export class EditorResolverService extends Disposable implements IEditorResolver
 		}
 
 		// Resolved the editor ID as much as possible, now find a given editor
-		let { editor: selectedEditor, conflictingDefault } = this.getEditor(resource, untypedEditor.options?.override, editorAssociationType);
+		const selection = this.getEditor(resource, untypedEditor.options?.override, editorAssociationType);
+		let { editor: selectedEditor, conflictingDefault } = selection;
+		// Fork: previews that are the default editor of a file leave some inputs to the text editor
+		if (editorAssociationType === EditorAssociationType.Editor && selection.source === EditorSelectionSource.EditorPriority && selectedEditor?.options?.opensAsText?.(untypedEditor)) {
+			selectedEditor = undefined;
+		}
 		// If no editor was found and this was a typed editor or an editor with an explicit override we could not resolve it
 		if (!selectedEditor && (untypedEditor.options?.override || isEditorInputWithOptions(editor))) {
 			return ResolvedStatus.NONE;

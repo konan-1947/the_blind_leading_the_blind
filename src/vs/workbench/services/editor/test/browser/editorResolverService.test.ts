@@ -92,6 +92,34 @@ suite('EditorResolverService', () => {
 		}(configuration);
 	}
 
+	test('Fork: opensAsText leaves an input to the text editor, unless the editor was chosen', async () => {
+		const PREVIEW = 'test.preview';
+		const configurationService = new TestConfigurationService();
+		const instantiationService = workbenchInstantiationService({ configurationService: () => configurationService }, disposables);
+		const [part, service] = await createEditorResolverService(instantiationService);
+		registerDefaultEditorTestEditors(service);
+		const createInput = (id: string): EditorInputFactoryObject => ({ createEditorInput: ({ resource }) => ({ editor: disposables.add(new TestFileEditorInput(resource, id)) }) });
+		disposables.add(service.registerEditor('*.preview', { id: PREVIEW, label: 'Preview', priority: RegisteredEditorPriority.builtin }, {
+			opensAsText: editor => !!(editor.options as { selection?: unknown } | undefined)?.selection
+		}, createInput(PREVIEW)));
+
+		const resolve = async (options: object) => {
+			const result = await service.resolveEditor({ resource: URI.file('/a.preview'), options: { ...options } }, part.activeGroup);
+			assert.ok(typeof result !== 'number');
+			disposables.add(result.editor);
+			return result.options?.override;
+		};
+		const selection = { startLineNumber: 1, startColumn: 1 };
+		assert.strictEqual(await resolve({}), PREVIEW);
+		assert.strictEqual(await resolve({ selection }), DEFAULT_EDITOR_ASSOCIATION.id);
+		assert.strictEqual(await resolve({ selection, override: PREVIEW }), PREVIEW);
+
+		await configurationService.setUserConfiguration(editorsAssociationsSettingId, { '*.preview': PREVIEW });
+		assert.strictEqual(await resolve({ selection }), PREVIEW);
+		await configurationService.setUserConfiguration(editorsAssociationsSettingId, { '*.preview': DEFAULT_EDITOR_ASSOCIATION.id });
+		assert.strictEqual(await resolve({}), DEFAULT_EDITOR_ASSOCIATION.id);
+	});
+
 	test('Simple Resolve', async () => {
 		const [part, service] = await createEditorResolverService();
 		const registeredEditor = service.registerEditor('*.test',
