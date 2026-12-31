@@ -8,7 +8,7 @@ import * as dom from '../../../../../base/browser/dom.js';
 import { mainWindow } from '../../../../../base/browser/window.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { Event } from '../../../../../base/common/event.js';
-import { Disposable, DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { Disposable, DisposableStore, IDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { localize, localize2 } from '../../../../../nls.js';
 import { Action2, MenuId, registerAction2 } from '../../../../../platform/actions/common/actions.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
@@ -29,7 +29,7 @@ import { IPaneCompositePartService } from '../../../../services/panecomposite/br
 import { ITerminalService } from '../../../terminal/browser/terminal.js';
 import { AiCliAgentModeActive } from '../../common/aiCli.js';
 import { IAiCliClaudeChats } from '../claudeUi/claudeChats.js';
-import { IAiCliAgentPopups, registerAgentPopup } from './agentPopups.js';
+import { AGENT_AREA_MENU_GROUP, IAiCliAgentPopups, registerAgentPopup } from './agentPopups.js';
 import { contextGroup, createShellTerminal, NEW_CLAUDE_UI_COMMAND_ID } from './agentTerminals.js';
 import { IntroducePopup } from './introducePopup.js';
 import { PendingPopup } from './pendingPopup.js';
@@ -159,23 +159,29 @@ export class AiCliAgentAreaStartup extends Disposable implements IWorkbenchContr
 	}
 }
 
-// --- The buttons right of the tabs (the extension's header buttons)
+// --- The buttons right of the tabs (the extension's header buttons), the ones used less in their "⋯" menu
 
-const sessionsIcon = registerIcon('aicli-tab-sessions', Codicon.listTree, localize('aiCli.sessionsIcon', "Icon of the agent area's Sessions button."));
-// Ids of their own: agentArea.css hides VS Code's split button by its icon
 const splitIcon = registerIcon('aicli-tab-split', Codicon.splitHorizontal, localize('aiCli.splitIcon', "Icon of the agent area's Split button."));
 const joinIcon = registerIcon('aicli-tab-join', Codicon.combine, localize('aiCli.joinIcon', "Icon of the agent area's Join All Groups button."));
 const pendingIcon = registerIcon('aicli-tab-pending', Codicon.diffMultiple, localize('aiCli.pendingIcon', "Icon of the agent area's Pending files button."));
-const introduceIcon = registerIcon('aicli-tab-introduce', Codicon.info, localize('aiCli.introduceIcon', "Icon of the agent area's Introduce button."));
 const sideBarIcon = registerIcon('aicli-tab-side-bar', Codicon.layoutSidebarRightOff, localize('aiCli.sideBarIcon', "Icon of the agent area's button that shows the secondary side bar."));
 const sideBarShownIcon = registerIcon('aicli-tab-side-bar-shown', Codicon.layoutSidebarRight, localize('aiCli.sideBarShownIcon', "Icon of the agent area's button that hides the secondary side bar."));
-const settingsIcon = registerIcon('aicli-tab-settings', Codicon.settingsGear, localize('aiCli.settingsIcon', "Icon of the agent area's Settings button."));
 
 /** Once per tab bar row: in the top right editor group */
 const tabBarButtons = ContextKeyExpr.and(AiCliAgentModeActive, IsTopRightEditorGroupContext);
 const category = localize2('aiCli', "AI CLI");
 
+/** Splits the tab in front (or the chat of the arguments), as the tab menu's Split does */
+function split(accessor: ServicesAccessor, context: ISplitArguments | undefined, direction: GroupDirection): void {
+	const groups = accessor.get(IEditorGroupsService);
+	const commandService = accessor.get(ICommandService);
+	const chat = context?.chat !== undefined ? accessor.get(IAiCliClaudeChats).editorOf(context.chat) : undefined;
+	const group = chat?.group !== undefined ? groups.getGroup(chat.group) : undefined;
+	splitTab(groups, group ?? contextGroup(groups, context), chat, direction, groupId => void commandService.executeCommand(NEW_CLAUDE_UI_COMMAND_ID, { groupId }));
+}
+
 export const AGENT_AREA_SESSIONS_COMMAND_ID = 'aiCli.agentArea.sessions';
+export const AGENT_AREA_SPLIT_DOWN_COMMAND_ID = 'aiCli.agentArea.splitDown';
 export const AGENT_AREA_JOIN_COMMAND_ID = 'aiCli.agentArea.joinGroups';
 export const AGENT_AREA_PENDING_COMMAND_ID = 'aiCli.agentArea.pendingFiles';
 export const AGENT_AREA_INTRODUCE_COMMAND_ID = 'aiCli.agentArea.introduce';
@@ -190,27 +196,28 @@ export function registerAgentAreaPopups(): void {
 	registerAgentPopup('introduce', instantiationService => instantiationService.createInstance(IntroducePopup));
 }
 
-export function registerAgentAreaButtons(): void {
-	// The buttons stay when another group is active: the top right group carries them for the whole tab bar
-	for (const id of [AGENT_AREA_SESSIONS_COMMAND_ID, AGENT_AREA_PENDING_COMMAND_ID, AGENT_AREA_INTRODUCE_COMMAND_ID, AGENT_AREA_SETTINGS_COMMAND_ID, AGENT_AREA_SIDE_BAR_COMMAND_ID, SPLIT_CHAT_COMMAND_ID, AGENT_AREA_JOIN_COMMAND_ID]) {
+export function registerAgentAreaButtons(): IDisposable {
+	const store = new DisposableStore();
+	// The buttons stay when another group is active (the top right group carries them for the whole tab bar), and never move into "⋯"
+	for (const id of [AGENT_AREA_PENDING_COMMAND_ID, AGENT_AREA_SIDE_BAR_COMMAND_ID, SPLIT_CHAT_COMMAND_ID, AGENT_AREA_JOIN_COMMAND_ID]) {
 		alwaysShownEditorActionIds.add(id);
+		store.add(toDisposable(() => alwaysShownEditorActionIds.delete(id)));
 	}
-	registerAction2(class extends Action2 {
+	// In "⋯": AiCliSessionsBadge (agentPopups.ts) adds its menu item, whose title says how many sessions wait
+	store.add(registerAction2(class extends Action2 {
 		constructor() {
 			super({
 				id: AGENT_AREA_SESSIONS_COMMAND_ID,
 				title: localize2('aiCli.agentArea.sessions', "Sessions"),
 				category,
-				icon: sessionsIcon,
 				f1: true,
 			});
 		}
 		run(accessor: ServicesAccessor): void {
 			accessor.get(IAiCliAgentPopups).toggle('sessions');
 		}
-	});
-	// The chats' tabs, and with them their menu, are hidden beside the work map: splitting stays in reach here and on the cards
-	registerAction2(class extends Action2 {
+	}));
+	store.add(registerAction2(class extends Action2 {
 		constructor() {
 			super({
 				id: SPLIT_CHAT_COMMAND_ID,
@@ -222,13 +229,24 @@ export function registerAgentAreaButtons(): void {
 			});
 		}
 		run(accessor: ServicesAccessor, context?: ISplitArguments): void {
-			const groups = accessor.get(IEditorGroupsService);
-			const chat = context?.chat !== undefined ? accessor.get(IAiCliClaudeChats).editorOf(context.chat) : undefined;
-			const group = chat?.group !== undefined ? groups.getGroup(chat.group) : undefined;
-			splitTab(groups, group ?? contextGroup(groups, context), chat, context?.down ? GroupDirection.DOWN : GroupDirection.RIGHT, groupId => void accessor.get(ICommandService).executeCommand(NEW_CLAUDE_UI_COMMAND_ID, { groupId }));
+			split(accessor, context, context?.down ? GroupDirection.DOWN : GroupDirection.RIGHT);
 		}
-	});
-	registerAction2(class extends Action2 {
+	}));
+	store.add(registerAction2(class extends Action2 {
+		constructor() {
+			super({
+				id: AGENT_AREA_SPLIT_DOWN_COMMAND_ID,
+				title: localize2('aiCli.agentArea.splitDown', "Split Down"),
+				category,
+				f1: true,
+				menu: { id: MenuId.EditorTitle, group: '0_split', order: 1, when: AiCliAgentModeActive },
+			});
+		}
+		run(accessor: ServicesAccessor, context?: ISplitArguments): void {
+			split(accessor, context, GroupDirection.DOWN);
+		}
+	}));
+	store.add(registerAction2(class extends Action2 {
 		constructor() {
 			super({
 				id: AGENT_AREA_JOIN_COMMAND_ID,
@@ -243,8 +261,8 @@ export function registerAgentAreaButtons(): void {
 			const groups = accessor.get(IEditorGroupsService);
 			groups.mergeAllGroups(groups.activeGroup);
 		}
-	});
-	registerAction2(class extends Action2 {
+	}));
+	store.add(registerAction2(class extends Action2 {
 		constructor() {
 			super({
 				id: AGENT_AREA_PENDING_COMMAND_ID,
@@ -258,39 +276,37 @@ export function registerAgentAreaButtons(): void {
 		run(accessor: ServicesAccessor): void {
 			accessor.get(IAiCliAgentPopups).toggle('pending');
 		}
-	});
-	registerAction2(class extends Action2 {
+	}));
+	store.add(registerAction2(class extends Action2 {
 		constructor() {
 			super({
 				id: AGENT_AREA_INTRODUCE_COMMAND_ID,
 				title: localize2('aiCli.agentArea.introduce', "Introduce"),
 				category,
-				icon: introduceIcon,
 				f1: true,
-				menu: { id: MenuId.EditorTitle, group: 'navigation', order: 1002, when: tabBarButtons },
+				menu: { id: MenuId.EditorTitle, group: AGENT_AREA_MENU_GROUP, order: 3, when: tabBarButtons },
 			});
 		}
 		run(accessor: ServicesAccessor): void {
 			accessor.get(IAiCliAgentPopups).toggle('introduce');
 		}
-	});
-	registerAction2(class extends Action2 {
+	}));
+	store.add(registerAction2(class extends Action2 {
 		constructor() {
 			super({
 				id: AGENT_AREA_SETTINGS_COMMAND_ID,
 				title: localize2('aiCli.agentArea.settings', "Agent Settings"),
 				category,
-				icon: settingsIcon,
 				f1: true,
-				menu: { id: MenuId.EditorTitle, group: 'navigation', order: 1003, when: tabBarButtons },
+				menu: { id: MenuId.EditorTitle, group: AGENT_AREA_MENU_GROUP, order: 2, when: tabBarButtons },
 			});
 		}
 		run(accessor: ServicesAccessor): void {
 			accessor.get(IAiCliAgentPopups).toggle('settings');
 		}
-	});
+	}));
 	// Not in the Command Palette: "Toggle Secondary Side Bar Visibility" is there
-	registerAction2(class extends Action2 {
+	store.add(registerAction2(class extends Action2 {
 		constructor() {
 			super({
 				id: AGENT_AREA_SIDE_BAR_COMMAND_ID,
@@ -299,12 +315,13 @@ export function registerAgentAreaButtons(): void {
 				icon: sideBarIcon,
 				toggled: { condition: AuxiliaryBarVisibleContext, icon: sideBarShownIcon, title: localize('aiCli.agentArea.hideSideBar', "Hide Files, Search and Source Control") },
 				f1: false,
-				menu: { id: MenuId.EditorTitle, group: 'navigation', order: 1004, when: tabBarButtons },
+				menu: { id: MenuId.EditorTitle, group: 'navigation', order: 1002, when: tabBarButtons },
 			});
 		}
 		run(accessor: ServicesAccessor): void {
 			const layoutService = accessor.get(IWorkbenchLayoutService);
 			layoutService.setPartHidden(layoutService.isVisible(Parts.AUXILIARYBAR_PART), Parts.AUXILIARYBAR_PART);
 		}
-	});
+	}));
+	return store;
 }

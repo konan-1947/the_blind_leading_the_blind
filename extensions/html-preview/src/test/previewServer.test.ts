@@ -9,17 +9,19 @@ import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
 import { DiskFileRoot } from '../fileRoot';
-import { PreviewServer } from '../previewServer';
+import { AllowedScripts, PreviewServer } from '../previewServer';
 
 suite('HTML Preview: server', () => {
 	let folder: string;
 	let server: PreviewServer;
 	let requested: string[];
+	let blocked: number;
 
-	const start = (scripts = true) => PreviewServer.start({
+	const start = (scripts: AllowedScripts = 'all') => PreviewServer.start({
 		root: new DiskFileRoot(path.join(folder, 'root')),
 		scripts,
 		helperScript: '/* helper */',
+		onDidBlockScripts: () => blocked++,
 		onDidRequestFile: segments => requested.push(segments.join('/')),
 	});
 
@@ -35,6 +37,7 @@ suite('HTML Preview: server', () => {
 
 	setup(async () => {
 		requested = [];
+		blocked = 0;
 		folder = fs.mkdtempSync(path.join(os.tmpdir(), 'html-preview-'));
 		const write = (name: string, content: string) => {
 			fs.mkdirSync(path.dirname(path.join(folder, name)), { recursive: true });
@@ -79,10 +82,30 @@ suite('HTML Preview: server', () => {
 
 	test('does not add the script without trust', async () => {
 		server.dispose();
-		server = await start(false);
+		server = await start('none');
 		const page = await get('/index.html');
 		assert.strictEqual(page.body, '<!DOCTYPE html><p>home</p>');
 		assert.match(String(page.headers['content-security-policy']), /script-src 'none'/);
+	});
+
+	test('only runs the helper until the page is allowed to run scripts', async () => {
+		fs.writeFileSync(path.join(folder, 'root/script.html'), '<p>x</p><script>1</script>');
+		await get('/script.html');
+		assert.strictEqual(blocked, 0);
+
+		server.dispose();
+		server = await start('helper');
+		const page = await get('/index.html');
+		assert.ok(page.body.startsWith('<!DOCTYPE html><script src="/__html_preview__/'), page.body);
+		assert.strictEqual(blocked, 0);
+		await get('/script.html');
+		assert.strictEqual(blocked, 1);
+		for (const { headers } of [page, await get('/empty.js'), await get('/missing'), await get('/../x')]) {
+			const policy = String(headers['content-security-policy']).split('; ');
+			assert.ok(policy.includes(`default-src 'none'`), policy.join());
+			assert.ok(policy.includes(`script-src ${server.origin}/__html_preview__/pageHelper.js`), policy.join());
+			assert.ok(policy.includes(`form-action 'none'`), policy.join());
+		}
 	});
 
 	test('stays inside of the folder', async () => {

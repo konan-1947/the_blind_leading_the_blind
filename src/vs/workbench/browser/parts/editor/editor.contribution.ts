@@ -529,13 +529,15 @@ const CLOSE_ORDER = 1000000; // towards the far end
 // Editor Title Menu: Split Editor
 // In the agents window the split editor action is moved into the overflow (...)
 // menu (see below) rather than being shown as a primary toolbar icon.
+// Fork: not in the AI CLI's agent area (`AiCliAgentModeActive`), which has its own Split Right and Split Down.
+const noAgentArea = ContextKeyExpr.not('aiCli.agentModeActive');
 appendEditorToolItem(
 	{
 		id: SPLIT_EDITOR,
 		title: localize('splitEditorRight', "Split Editor Right"),
 		icon: Codicon.splitHorizontal
 	},
-	SplitEditorsVertically.negate(),
+	ContextKeyExpr.and(noAgentArea, SplitEditorsVertically.negate()),
 	SPLIT_ORDER,
 	{
 		id: SPLIT_EDITOR_DOWN,
@@ -550,7 +552,7 @@ appendEditorToolItem(
 		title: localize('splitEditorDown', "Split Editor Down"),
 		icon: Codicon.splitVertical
 	},
-	SplitEditorsVertically,
+	ContextKeyExpr.and(noAgentArea, SplitEditorsVertically),
 	SPLIT_ORDER,
 	{
 		id: SPLIT_EDITOR_RIGHT,

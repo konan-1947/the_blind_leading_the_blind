@@ -27,6 +27,7 @@ import { ILanguageService } from '../../../../editor/common/languages/language.j
 import { localize } from '../../../../nls.js';
 import { IWorkingCopyService } from '../../../services/workingCopy/common/workingCopyService.js';
 import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
+import { isPreviewOfText } from '../../customEditor/browser/previewByDefault.js';
 import { IWorkbenchEditorConfiguration, EditorResourceAccessor, isEditorInput } from '../../../common/editor.js';
 import { EditorInput } from '../../../common/editor/editorInput.js';
 import { IEditorService, SIDE_GROUP, ACTIVE_GROUP } from '../../../services/editor/common/editorService.js';
@@ -1206,6 +1207,12 @@ export class AnythingQuickAccessProvider extends PickerQuickAccessProvider<IAnyt
 		// Restore any view state if the target is the side group
 		if (targetGroup === SIDE_GROUP) {
 			await this.pickState.editorViewState.restore();
+		}
+
+		// Fork: a preview in the history opens anew by its file, as text if a line was given or the file is being edited
+		const viewType = URI.isUri(resourceOrEditor) ? undefined : isEditorInput(resourceOrEditor) ? resourceOrEditor.editorId : resourceOrEditor.options?.override;
+		if (!URI.isUri(resourceOrEditor) && resourceOrEditor.resource && typeof viewType === 'string' && isPreviewOfText(viewType, resourceOrEditor.resource)) {
+			resourceOrEditor = resourceOrEditor.resource;
 		}
 
 		// Open editor (typed)

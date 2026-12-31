@@ -60,6 +60,7 @@ import { Categories } from '../../../../platform/action/common/actionCommonCateg
 import { ILocalizedString } from '../../../../platform/action/common/action.js';
 import { VSBuffer } from '../../../../base/common/buffer.js';
 import { getPathForFile } from '../../../../platform/dnd/browser/dnd.js';
+import { ITextEditorOptions } from '../../../../platform/editor/common/editor.js';
 
 export const NEW_FILE_COMMAND_ID = 'explorer.newFile';
 export const NEW_FILE_LABEL = nls.localize2('newFile', "New File...");
@@ -954,7 +955,9 @@ async function openExplorerAndCreate(accessor: ServicesAccessor, isFolder: boole
 			if (isFolder) {
 				await explorerService.select(resourceToCreate, true);
 			} else {
-				await editorService.openEditor({ resource: resourceToCreate, options: { pinned: true } });
+				// Fork: the selection opens a new Markdown or HTML file as text, since its preview would be empty
+				const options: ITextEditorOptions = { pinned: true, selection: { startLineNumber: 1, startColumn: 1 } };
+				await editorService.openEditor({ resource: resourceToCreate, options });
 			}
 		} catch (error) {
 			onErrorWithRetry(notificationService, error, () => onSuccess(value));

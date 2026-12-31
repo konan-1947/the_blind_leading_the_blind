@@ -83,6 +83,12 @@ export function injectScript(html: Buffer, src: string): Buffer {
 	return Buffer.concat([html.subarray(0, offset), Buffer.from(`<script src="${src}"></script>`, 'latin1'), html.subarray(offset)]);
 }
 
+/** Whether the page seems to have scripts. Only decides about a hint, so it may be wrong. */
+export function hasScripts(html: Buffer): boolean {
+	const text = html.toString(isUtf16(html) ? 'utf16le' : 'latin1');
+	return /<script[\s>]|<[^>]+\son[a-z]+\s*=|javascript:/i.test(text);
+}
+
 /** A `Range` header: `undefined` if there is none to honor, `'invalid'` if it is outside of the file. */
 export function parseRange(header: string | undefined, size: number): { readonly start: number; readonly end: number } | 'invalid' | undefined {
 	const match = /^bytes=(\d*)-(\d*)$/.exec(header ?? '');

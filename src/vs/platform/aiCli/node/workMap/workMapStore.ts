@@ -22,7 +22,8 @@ const TRANSCRIPT_LAG_MS = 500;
 const LOCK_HELD_CODES = new Set(['ENOTEMPTY', 'EEXIST', 'EPERM', 'EACCES']);
 
 const DONE: ReadonlySet<WorkMapStatus> = new Set<WorkMapStatus>(['merged', 'confirmed']);
-const CLOSED: ReadonlySet<WorkMapStatus> = new Set<WorkMapStatus>([...DONE, 'dropped']);
+const CLOSED: ReadonlySet<WorkMapStatus> = new Set<WorkMapStatus>([...DONE, 'answered', 'dropped']);
+const QUESTION_STATUSES: ReadonlySet<WorkMapStatus> = new Set<WorkMapStatus>(['doing', 'answered', 'dropped']);
 const NEEDS_REASON: ReadonlySet<WorkMapApproachStatus> = new Set<WorkMapApproachStatus>(['chosen', 'rejected', 'agent_dropped', 'replaced']);
 
 const SECRETS = [
@@ -60,6 +61,11 @@ interface IOpsRecord {
 interface IStoredOp extends IWorkMapOp {
 	/** Not work on the goal: made by the store itself, or only a new wording */
 	readonly automatic?: boolean;
+	/**
+	 * Its status is `answered`. `status` is then `dropped`: an app from before there were questions
+	 * takes one it does not know for unfinished work, but this for something closed.
+	 */
+	readonly answered?: boolean;
 }
 
 interface IApproach {
@@ -75,6 +81,8 @@ interface IApproach {
 interface IGoal {
 	readonly id: string;
 	readonly parent: string | undefined;
+	readonly kind?: 'question';
+	from?: string;
 	title: string;
 	status: WorkMapStatus;
 	note: string;
@@ -359,23 +367,24 @@ function opLabel(op: IWorkMapOp, index: number): string {
 	return `op ${index + 1} (${op.op} ${op.id})`;
 }
 
-function addGoal(goals: Goals, id: string, parent: string | undefined, title: string, status: WorkMapStatus, note = ''): void {
-	goals.set(id, { id, parent, title, status, note, approaches: new Map(), lines: [] });
+function addGoal(goals: Goals, id: string, parent: string | undefined, title: string, status: WorkMapStatus, note = '', kind?: 'question'): void {
+	goals.set(id, { id, parent, kind, title, status, note, approaches: new Map(), lines: [] });
 }
 
 /** Applies an op without checking the rules, so that old maps still load after a rule changes. */
 function applyOp(goals: Goals, op: IStoredOp, line: number): void {
+	const status = op.answered ? 'answered' : op.status;
 	if (op.op === 'add' && !goals.has(op.id)) {
 		// The parent is only missing when its own line was lost
 		const parent = op.parent !== undefined && goals.has(op.parent) ? op.parent : WORK_MAP_UNSORTED;
-		addGoal(goals, op.id, parent, op.title ?? op.id, op.status ?? 'unknown', op.note);
+		addGoal(goals, op.id, parent, op.title ?? op.id, status ?? 'unknown', op.note, op.kind);
 	}
 	const goal = goals.get(op.id);
 	if (!goal) {
 		return;
 	}
-	if (op.op === 'status' && op.status) {
-		goal.status = op.status;
+	if (op.op === 'status' && status) {
+		goal.status = status;
 	} else if (op.op === 'approach' && op.approach && op.approachStatus) {
 		const before = goal.approaches.get(op.approach);
 		goal.approaches.set(op.approach, {
@@ -398,6 +407,9 @@ function applyOp(goals: Goals, op: IStoredOp, line: number): void {
 	}
 	if (op.note) {
 		goal.note = op.note;
+	}
+	if (op.from) {
+		goal.from = op.from;
 	}
 	if (!op.automatic && !goal.lines.includes(line)) {
 		goal.lines.push(line);
@@ -432,7 +444,7 @@ function planOps(goals: Goals, asked: readonly IWorkMapOp[], line: ICheckedLine)
 			problems.push(`${opLabel(op, index)}: ${problem}`);
 		}
 		// Also after a problem: the ops after it would complain about what this one did not do
-		const stored: IStoredOp = op.op === 'reword' ? { ...op, automatic: true } : op;
+		const stored: IStoredOp = op.op === 'reword' ? { ...op, automatic: true } : op.status === 'answered' ? { ...op, status: 'dropped', answered: true } : op;
 		applyOp(goals, stored, line.line);
 		ops.push(stored);
 		if ((op.op === 'add' || op.op === 'status') && op.status && !CLOSED.has(op.status)) {
@@ -471,12 +483,26 @@ function* problemsOf(goals: Goals, op: IWorkMapOp, asked: readonly IWorkMapOp[],
 			yield `there is no parent goal "${op.parent ?? ''}"`;
 		} else if (op.parent === WORK_MAP_UNSORTED) {
 			yield `nothing can be added under "${WORK_MAP_UNSORTED}"`;
+		} else if (goals.get(op.parent)!.kind === 'question') {
+			yield `nothing can be added under a question: add it under "${goals.get(op.parent)!.parent}", with from "${op.parent}"`;
 		} else if (ancestorsOf(goals, op.parent).length >= WORK_MAP_MAX_DEPTH) {
 			yield `the tree may have at most ${WORK_MAP_MAX_DEPTH} levels under the root`;
 		}
 	} else if (!goals.has(op.id)) {
 		yield `there is no goal "${op.id}"`;
 		return;
+	}
+	const isQuestion = (op.op === 'add' ? op : goals.get(op.id)!).kind === 'question';
+	if (op.kind && (op.kind !== 'question' || !isQuestion)) {
+		yield 'kind can only be "question", and only from the start: add the question as a new goal';
+	}
+	if (op.from !== undefined) {
+		if (op.op !== 'add' && op.op !== 'attach') {
+			yield 'from goes with add or attach';
+		}
+		if (op.from === op.id || goals.get(op.from)?.kind !== 'question') {
+			yield `from must be the id of another goal that is a question; "${op.from}" is not`;
+		}
 	}
 	if ((op.op === 'add' || op.op === 'reword') && op.title && op.title.trim().split(/\s+/).length > WORK_MAP_TITLE_MAX_WORDS) {
 		yield `the title may have at most ${WORK_MAP_TITLE_MAX_WORDS} words`;
@@ -488,7 +514,7 @@ function* problemsOf(goals: Goals, op: IWorkMapOp, asked: readonly IWorkMapOp[],
 		yield `the note has ${op.note.length} characters, at most ${WORK_MAP_NOTE_MAX_CHARS} are allowed`;
 	}
 	if (op.op === 'add' || op.op === 'status') {
-		yield* statusProblems(goals, op, asked, line);
+		yield* statusProblems(goals, op, isQuestion, asked, line);
 	} else if (op.op === 'approach') {
 		yield* approachProblems(goals, op, line);
 	} else if (op.op === 'reword') {
@@ -519,11 +545,22 @@ function* rewordProblems(goals: Goals, op: IWorkMapOp): Iterable<string> {
 	}
 }
 
-function* statusProblems(goals: Goals, op: IWorkMapOp, asked: readonly IWorkMapOp[], line: ICheckedLine): Iterable<string> {
+function* statusProblems(goals: Goals, op: IWorkMapOp, isQuestion: boolean, asked: readonly IWorkMapOp[], line: ICheckedLine): Iterable<string> {
 	const status = op.status;
 	if (!status || !WORK_MAP_STATUSES.includes(status)) {
 		yield `status must be one of ${WORK_MAP_STATUSES.join(', ')}`;
 		return;
+	}
+	if (isQuestion && !QUESTION_STATUSES.has(status)) {
+		yield `a question is only ${[...QUESTION_STATUSES].join(', ')}: doing while it is being asked, answered once it has a conclusion`;
+		return;
+	}
+	if (status === 'answered') {
+		if (!isQuestion) {
+			yield 'answered is only for a question (added with kind "question")';
+		} else if (!op.note?.trim() && !goals.get(op.id)?.note.trim()) {
+			yield 'answered needs the conclusion: give it as note';
+		}
 	}
 	if (status === 'dropped' && !op.reason?.trim()) {
 		yield 'dropped needs a reason';
@@ -555,6 +592,9 @@ function* approachProblems(goals: Goals, op: IWorkMapOp, line: ICheckedLine): It
 	const status = op.approachStatus;
 	if (op.id === WORK_MAP_ROOT || op.id === WORK_MAP_UNSORTED) {
 		yield 'an approach belongs to a specific goal';
+	}
+	if (goals.get(op.id)!.kind === 'question') {
+		yield `a question has no approaches: put its conclusion in note, and work that comes of it in a goal of its own with from "${op.id}"`;
 	}
 	if (!op.approach) {
 		yield 'the approach\'s id is needed';
@@ -633,11 +673,15 @@ function reviewApproaches(goals: Goals, ops: readonly IStoredOp[]): string[] {
 	return result;
 }
 
+function stateOf(goal: IGoal): string {
+	return goal.kind === 'question' ? `[question, ${goal.status}]` : `[${goal.status}]`;
+}
+
 function viewShort(goals: Goals): string {
 	const lines: string[] = [];
 	const visit = (goal: IGoal, depth: number) => {
 		const count = goal.approaches.size;
-		lines.push(`${'  '.repeat(depth)}- ${goal.title} (${goal.id}) [${goal.status}]${count ? ` · ${count} ${count === 1 ? 'approach' : 'approaches'}` : ''}`);
+		lines.push(`${'  '.repeat(depth)}- ${goal.title} (${goal.id}) ${stateOf(goal)}${count ? ` · ${count} ${count === 1 ? 'approach' : 'approaches'}` : ''}`);
 		childrenOf(goals, goal.id).forEach(child => visit(child, depth + 1));
 	};
 	visit(goals.get(WORK_MAP_ROOT)!, 0);
@@ -648,7 +692,7 @@ function viewDetails(goals: Goals, id: string): string {
 	const lines: string[] = [];
 	const visit = (goal: IGoal, depth: number) => {
 		const indent = '  '.repeat(depth);
-		lines.push(`${indent}- ${goal.title} (${goal.id}) [${goal.status}]${goal.lines.length ? ` · journal ${goal.lines.join(', ')}` : ''}${goal.note ? ` — ${goal.note}` : ''}`);
+		lines.push(`${indent}- ${goal.title} (${goal.id}) ${stateOf(goal)}${goal.from ? ` · from question "${goal.from}"` : ''}${goal.lines.length ? ` · journal ${goal.lines.join(', ')}` : ''}${goal.note ? ` — ${goal.note}` : ''}`);
 		for (const a of goal.approaches.values()) {
 			lines.push(`${indent}    approach "${a.title}" (${a.id}) [${a.status}]${a.reason ? `: ${a.reason}` : ''}${a.quote ? ` · the user said: "${a.quote}"` : ''}${a.replacedBy ? ` · replaced by ${a.replacedBy}` : ''}`);
 		}

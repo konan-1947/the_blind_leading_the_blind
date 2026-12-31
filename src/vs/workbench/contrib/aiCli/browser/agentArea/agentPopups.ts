@@ -7,8 +7,7 @@ import './media/agentPopups.css';
 import * as dom from '../../../../../base/browser/dom.js';
 import { Emitter, Event } from '../../../../../base/common/event.js';
 import { Disposable, DisposableStore, IDisposable, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
-import { ThemeIcon } from '../../../../../base/common/themables.js';
-import { isIMenuItem, MenuId, MenuRegistry } from '../../../../../platform/actions/common/actions.js';
+import { MenuId, MenuRegistry } from '../../../../../platform/actions/common/actions.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { ContextKeyExpr } from '../../../../../platform/contextkey/common/contextkey.js';
 import { createDecorator, IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
@@ -31,8 +30,11 @@ const SESSIONS_MENU_WIDTH = 360;
 
 export type AgentPopupKind = 'sessions' | 'pending' | 'settings' | 'introduce';
 
+/** The first group of the tab bar's "⋯" menu: Sessions, Agent Settings, Introduce */
+export const AGENT_AREA_MENU_GROUP = '0_agent';
+
 /**
- * Where a popup goes: under its tab bar button (`anchor`), over the editor area below the tab
+ * Where a popup goes: under the tab bar's "⋯" menu that opens it (`anchor`), over the editor area below the tab
  * strip (`area`), or over the whole editor area (`modal`).
  */
 export type AgentPopupPlacement = 'anchor' | 'area' | 'modal';
@@ -48,17 +50,14 @@ export interface IAgentPopupContent extends IDisposable {
 	keepOpenOnBlur?(): boolean;
 }
 
-/** The codicon class of each popup's tab bar button (agentArea.ts) */
-const ANCHOR_ICON: Record<AgentPopupKind, string> = {
-	sessions: 'codicon-aicli-tab-sessions',
+/** The codicon class of the tab bar button of the popups that have one (agentArea.ts); the others open from "⋯" */
+const BUTTON_ICON: { readonly [kind in AgentPopupKind]?: string } = {
 	pending: 'codicon-aicli-tab-pending',
-	introduce: 'codicon-aicli-tab-introduce',
-	settings: 'codicon-aicli-tab-settings',
 };
 
 export const IAiCliAgentPopups = createDecorator<IAiCliAgentPopups>('aiCliAgentPopups');
 
-/** The popups of the agent area's tab bar buttons, one at a time. */
+/** The popups of the agent area's tab bar buttons and "⋯" menu, one at a time. */
 export interface IAiCliAgentPopups {
 	readonly _serviceBrand: undefined;
 	/** The popup shown, if any */
@@ -132,7 +131,7 @@ export class AiCliAgentPopups extends Disposable implements IAiCliAgentPopups {
 		container.appendChild(element);
 		store.add(toDisposable(() => element.remove()));
 
-		const layout = () => this.layout(kind, content, container, targetWindow);
+		const layout = () => this.layout(content, container, targetWindow);
 		layout();
 		store.add(this.layoutService.onDidLayoutContainer(layout));
 		store.add(dom.addDisposableListener(targetWindow, dom.EventType.RESIZE, layout));
@@ -145,13 +144,13 @@ export class AiCliAgentPopups extends Disposable implements IAiCliAgentPopups {
 			}
 		}));
 		if (content.placement === 'anchor') {
-			// A click outside the menu (but not on its button, which toggles it) closes it
+			// A click outside the menu closes it
 			store.add(dom.addDisposableListener(targetWindow.document, dom.EventType.MOUSE_DOWN, (e: MouseEvent) => {
 				const node = e.target as Element | null;
 				if (!node || typeof node.closest !== 'function') {
 					return;
 				}
-				if (element.contains(node) || this.anchorOf(kind, container)?.contains(node) || node.closest(KEEP_OPEN_SELECTOR)) {
+				if (element.contains(node) || node.closest(KEEP_OPEN_SELECTOR)) {
 					return;
 				}
 				this.close(false);
@@ -166,8 +165,8 @@ export class AiCliAgentPopups extends Disposable implements IAiCliAgentPopups {
 			// Another tab picked (or a file opened from the popup): the editor shows again
 			store.add(this.editorService.onDidActiveEditorChange(() => this.close(false)));
 		}
-		this.anchorOf(kind, container)?.setAttribute('aria-expanded', 'true');
-		store.add(toDisposable(() => this.anchorOf(kind, container)?.setAttribute('aria-expanded', 'false')));
+		this.buttonOf(kind, container)?.setAttribute('aria-expanded', 'true');
+		store.add(toDisposable(() => this.buttonOf(kind, container)?.setAttribute('aria-expanded', 'false')));
 		this._onDidChangeVisible.fire(kind);
 		content.focus();
 	}
@@ -192,22 +191,23 @@ export class AiCliAgentPopups extends Disposable implements IAiCliAgentPopups {
 		return !!active && !!active.closest?.('.aicli-popup:not(.aicli-in-view)');
 	}
 
-	/** The popup's button in the tab bar of the window, when shown */
-	private anchorOf(kind: AgentPopupKind, container: HTMLElement): HTMLElement | undefined {
+	/** The popup's button in the tab bar of the window, when it has one */
+	private buttonOf(kind: AgentPopupKind, container: HTMLElement): HTMLElement | undefined {
+		const id = BUTTON_ICON[kind];
 		// eslint-disable-next-line no-restricted-syntax
-		const icon = container.querySelector<HTMLElement>(`.part.editor .editor-actions .action-label.${ANCHOR_ICON[kind]}`);
+		const icon = id ? container.querySelector<HTMLElement>(`.part.editor .editor-actions .action-label.${id}`) : undefined;
 		return icon?.closest<HTMLElement>('.action-item') ?? icon ?? undefined;
 	}
 
-	private layout(kind: AgentPopupKind, content: IAgentPopupContent, container: HTMLElement, targetWindow: Window): void {
+	private layout(content: IAgentPopupContent, container: HTMLElement, targetWindow: Window): void {
 		const style = content.element.style;
 		const part = this.layoutService.getContainer(targetWindow, Parts.EDITOR_PART);
 		const area = (part ?? container).getBoundingClientRect();
 		if (content.placement === 'anchor') {
-			const anchor = this.anchorOf(kind, container)?.getBoundingClientRect();
+			// Under "⋯", at the right end of the tab strip
 			const width = Math.min(SESSIONS_MENU_WIDTH, targetWindow.innerWidth - 16);
-			const top = anchor && anchor.width > 0 ? anchor.bottom + 4 : area.top + TAB_STRIP_HEIGHT;
-			const right = anchor && anchor.width > 0 ? anchor.right : area.right - 8;
+			const top = area.top + TAB_STRIP_HEIGHT;
+			const right = area.right - 8;
 			style.top = `${Math.round(top)}px`;
 			style.left = `${Math.round(Math.max(8, Math.min(right - width, targetWindow.innerWidth - width - 8)))}px`;
 			style.maxHeight = `${Math.max(120, Math.round(targetWindow.innerHeight - top - 12))}px`;
@@ -221,16 +221,15 @@ export class AiCliAgentPopups extends Disposable implements IAiCliAgentPopups {
 	}
 }
 
-/** `AGENT_AREA_SESSIONS_COMMAND_ID` and the icon of agentArea.ts (not imported: it imports this file) */
+/** `AGENT_AREA_SESSIONS_COMMAND_ID` of agentArea.ts (not imported: it imports this file) */
 const SESSIONS_COMMAND_ID = 'aiCli.agentArea.sessions';
-const SESSIONS_ICON = ThemeIcon.fromId('aicli-tab-sessions');
 
 /**
- * The Sessions button's badge, as the extension's: an orange count of the sessions that need the
- * user, else a green dot while one finished unseen. Drawn by agentPopups.css from classes (and the
- * count) on the window containers, so it needs no view item of its own.
- * Its tooltip and accessible name say the same ("Sessions: 2 need you"): the button's menu item is
- * registered here with that title, unless the Sessions action still brings its own (agentArea.ts).
+ * Which sessions wait for the user. The work map's cards say it while the side bar shows; while it
+ * is hidden the tab bar's "⋯" has a badge: an orange count of the sessions that need the user, else
+ * a green dot while one finished unseen. Drawn by agentPopups.css from classes (and the count) on
+ * the window containers, so it needs no view item of its own.
+ * The Sessions item of "⋯" says the same ("Sessions: 2 need you"): it is registered here with that title.
  */
 export class AiCliSessionsBadge extends Disposable implements IWorkbenchContribution {
 	static readonly ID = 'workbench.contrib.aiCli.sessionsBadge';
@@ -266,7 +265,7 @@ export class AiCliSessionsBadge extends Disposable implements IWorkbenchContribu
 		applySessionsBadge(container, this.badge.needs, this.badge.unseen > 0);
 	}
 
-	/** The button with the badge's words as its tooltip (a new title re-renders the button) */
+	/** Sessions in "⋯", with the badge's words */
 	private updateMenuItem(): void {
 		const label = sessionsButtonLabel(this.badge.needs, this.badge.unseen);
 		if (label === this.label) {
@@ -274,14 +273,10 @@ export class AiCliSessionsBadge extends Disposable implements IWorkbenchContribu
 		}
 		this.label = label;
 		this.menuItem.clear();
-		if (MenuRegistry.getMenuItems(MenuId.EditorTitle).some(item => isIMenuItem(item) && item.command.id === SESSIONS_COMMAND_ID)) {
-			// The action still has its own menu item: keep it (no second button)
-			return;
-		}
 		this.menuItem.value = MenuRegistry.appendMenuItem(MenuId.EditorTitle, {
-			command: { id: SESSIONS_COMMAND_ID, title: label, icon: SESSIONS_ICON },
-			group: 'navigation',
-			order: 1000,
+			command: { id: SESSIONS_COMMAND_ID, title: label },
+			group: AGENT_AREA_MENU_GROUP,
+			order: 1,
 			when: ContextKeyExpr.and(AiCliAgentModeActive, IsTopRightEditorGroupContext),
 		});
 	}

@@ -37,7 +37,8 @@ export const CONNECTED_EDITOR_TABS_SELECTOR = `.${CONNECTED_EDITOR_TABS_CLASS}`;
 
 /**
  * Fork hook: ids of editor title actions shown in inactive groups too (core shows only Unlock there
- * unless `workbench.editor.alwaysShowEditorActions` is on). The AI CLI's tab bar buttons use it.
+ * unless `workbench.editor.alwaysShowEditorActions` is on) and never moved into the "⋯" menu. The AI
+ * CLI's tab bar buttons use it.
  */
 export const alwaysShownEditorActionIds = new Set<string>();
 

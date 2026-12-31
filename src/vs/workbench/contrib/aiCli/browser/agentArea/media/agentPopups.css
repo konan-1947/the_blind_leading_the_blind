@@ -92,14 +92,17 @@
 	transform: none;
 }
 
-/* ---- The Sessions button's badge (agentPopups.ts sets the classes and the count) ---- */
+/*
+ * ---- Sessions waiting for the user, on "⋯" (its menu has Sessions) while the side bar with the work map is hidden ----
+ * agentPopups.ts sets the classes and the count. Only the top right group's "⋯", the one beside Pending Files.
+ */
 
-.monaco-workbench.aicli-agent-area .part.editor .editor-actions .action-label.codicon-aicli-tab-sessions {
+.monaco-workbench.nosidebar .part.editor .editor-actions:has(.codicon-aicli-tab-pending) .action-label.codicon-toolbar-more {
 	position: relative;
 }
 
-.monaco-workbench.aicli-sessions-needs .part.editor .editor-actions .action-label.codicon-aicli-tab-sessions::after,
-.monaco-workbench.aicli-sessions-unseen .part.editor .editor-actions .action-label.codicon-aicli-tab-sessions::after {
+.monaco-workbench.nosidebar.aicli-sessions-needs .part.editor .editor-actions:has(.codicon-aicli-tab-pending) .action-label.codicon-toolbar-more::after,
+.monaco-workbench.nosidebar.aicli-sessions-unseen .part.editor .editor-actions:has(.codicon-aicli-tab-pending) .action-label.codicon-toolbar-more::after {
 	position: absolute;
 	top: 1px;
 	right: 1px;
@@ -107,7 +110,7 @@
 	pointer-events: none;
 }
 
-.monaco-workbench.aicli-sessions-needs .part.editor .editor-actions .action-label.codicon-aicli-tab-sessions::after {
+.monaco-workbench.nosidebar.aicli-sessions-needs .part.editor .editor-actions:has(.codicon-aicli-tab-pending) .action-label.codicon-toolbar-more::after {
 	content: var(--aicli-sessions-needs, '');
 	min-width: 13px;
 	height: 13px;
@@ -122,7 +125,7 @@
 	background: #d29922;
 }
 
-.monaco-workbench.aicli-sessions-unseen:not(.aicli-sessions-needs) .part.editor .editor-actions .action-label.codicon-aicli-tab-sessions::after {
+.monaco-workbench.nosidebar.aicli-sessions-unseen:not(.aicli-sessions-needs) .part.editor .editor-actions:has(.codicon-aicli-tab-pending) .action-label.codicon-toolbar-more::after {
 	content: '';
 	top: 3px;
 	right: 3px;
@@ -132,7 +135,7 @@
 	background: #3fb950;
 }
 
-/* ---- Sessions menu: 360px under the button, the extension's `.agent-menu.sessions-menu` ---- */
+/* ---- Sessions menu: 360px under "⋯", the extension's `.agent-menu.sessions-menu` ---- */
 
 .monaco-workbench .aicli-popup.aicli-sessions-menu {
 	width: 360px;
@@ -604,13 +607,6 @@ change is a new picture 60 times a second for as long as a card is shown, also b
 .monaco-workbench .aicli-popup .intro-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.25)); }
 .monaco-workbench .aicli-popup .intro-counter { opacity: 0.7; font-size: 11px; }
 .monaco-workbench .aicli-popup .intro-nav { display: flex; gap: 8px; }
-
-/* ---- The agent area: no Split Editor button in the tab bar ---- */
-
-.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .editor-actions .action-item:has(> .codicon-split-horizontal),
-.monaco-workbench.aicli-agent-area .part.editor > .content .editor-group-container > .title .editor-actions .action-item:has(> .codicon-split-vertical) {
-	display: none;
-}
 
 /* ---- Terminal colours of Settings: the area around the terminal's text too ---- */
 

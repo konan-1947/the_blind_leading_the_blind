@@ -16,14 +16,14 @@ import { IWorkspaceContextService, WorkbenchState } from '../../../../../platfor
 import { WORK_MAP_APPROACH_STATUSES, WORK_MAP_ROOT, WORK_MAP_UNSORTED, WorkMapStatus } from '../../../../../platform/aiCli/common/workMap.js';
 import { AiCliSetting } from '../../common/aiCliConfiguration.js';
 import { IPageSessionRow } from '../../common/sessionRows.js';
-import { cardOfConversation, closedConversation, closedOffTheMap, closedSessionRows, currentWork, familyOf, FINISHED_GOALS, foldedByLevel, FRONT_SECTION, isPastApproach, isRecentlyClosed, linkLanes, openSessionRows, sessionRowKey, IWorkMapApproachRow, IWorkMapCurrent, IWorkMapFolding, IWorkMapGoalRow, IWorkMapNode, visitGoals, wayOf, WORK_MAP_DAYS, WorkMapColumns, WorkMapDays, WorkMapLevel, WorkMapRow, workMapRows, WorkMapSessions, workMapTree } from '../../common/workMapModel.js';
+import { cardOfConversation, closedConversation, closedOffTheMap, closedSessionRows, currentWork, familyOf, FINISHED_GOALS, foldedByLevel, FRONT_SECTION, isPastApproach, isRecentlyClosed, IWorkMapBlockPlace, leaves, linkLanes, openSessionRows, sessionRowKey, IWorkMapApproachRow, IWorkMapCurrent, IWorkMapFolding, IWorkMapGoalRow, IWorkMapNode, visitGoals, wayOf, WORK_MAP_DAYS, workMapBlocks, WorkMapColumns, WorkMapDays, WorkMapLevel, WorkMapRow, workMapRows, WorkMapSessions, workMapTree } from '../../common/workMapModel.js';
 import { IAiCliWorkMapService, IWorkMapState } from '../../common/workMapService.js';
 import { NEW_CLAUDE_UI_COMMAND_ID } from '../agentArea/agentTerminals.js';
 import { SessionCards, sessionRowName } from '../agentArea/sessionCards.js';
 import { childOf } from '../agentArea/sessionsPopup.js';
 import { IAiCliSessionsService } from '../sessions/aiCliCoreSessions.js';
 import { svg } from '../agentArea/popupParts.js';
-import { approachMark, branchMark, columnIcon, goalMark } from './workMapMarks.js';
+import { approachMark, branchMark, columnIcon, goalMark, questionMark } from './workMapMarks.js';
 import * as strings from './workMapStrings.js';
 
 const { TEXT } = strings;
@@ -36,11 +36,11 @@ const NARROW_WIDTH = 440;
 /** Heights of the name beside a card, so that its line meets the card's middle */
 const OPEN_CARD_HEIGHT = 80;
 const CLOSED_CARD_HEIGHT = 54;
-const SHARED_CARD_HEIGHT = 44;
-const NO_CARD_HEIGHT = 36;
-const GOALS_ONLY_HEIGHT = 38;
+const SHARED_CARD_HEIGHT = 32;
+const NO_CARD_HEIGHT = 30;
+const GOALS_ONLY_HEIGHT = 32;
 const APPROACH_HEIGHT = 40;
-const SMALL_ROW_HEIGHT = 32;
+const SMALL_ROW_HEIGHT = 28;
 /** Lines to cards at other rows run at the right of the cards: the first lane's distance from them, and that between lanes */
 const LINK_FIRST_LANE = 20;
 const LINK_LANE_WIDTH = 10;
@@ -72,8 +72,11 @@ const CARD_GOALS = 3;
 const RELATE_DELAY = 80;
 
 /** The middle of a mark, and its radius */
-const markX = (depth: number) => 18 + depth * 18;
+const markX = (depth: number, inset: number) => 18 + depth * 18 + inset * BLOCK_INSET;
 const MARK_RADIUS = 9;
+/** What a box moves its content to the right, so that its edge is clear of the line its big goal hangs on; and from that edge to the middle of the goal's mark */
+const BLOCK_INSET = 9;
+const BLOCK_TO_MARK = 18;
 /** Of the line that marks the row whose text is open; the style sheet draws it as wide */
 const OPEN_MARK_WIDTH = 3;
 
@@ -109,6 +112,11 @@ const MIN_IN_SIGHT = 20;
 function outOfSight(rect: DOMRect, view: DOMRect): 'above' | 'below' | undefined {
 	return rect.bottom < view.top + MIN_IN_SIGHT ? 'above' : rect.top > view.bottom - MIN_IN_SIGHT ? 'below' : undefined;
 }
+
+const isQuestion = (node: IWorkMapNode | undefined) => node?.goal.kind === 'question';
+/** Of the hue of a goal; a question has none of its own */
+const goalClass = (node: IWorkMapNode) => isQuestion(node) ? 'goal-question' : `goal-${node.status}`;
+const markOf = (node: IWorkMapNode, size?: number) => (isQuestion(node) ? questionMark : goalMark)(node.status, size);
 
 type CardRow = IWorkMapGoalRow | IWorkMapApproachRow;
 const hasCards = (row: WorkMapRow): row is CardRow => row.type === 'goal' || row.type === 'approach';
@@ -247,6 +255,8 @@ export class WorkMapWidget extends Disposable {
 	/** Each goal, with the big goal it is under */
 	private readonly goals = new Map<string, { readonly node: IWorkMapNode; readonly branch: IWorkMapNode }>();
 	private rows: readonly WorkMapRow[] = [];
+	/** The boxes around the big goals, by row */
+	private blocks: ReadonlyMap<string, IWorkMapBlockPlace> = new Map();
 	/** What is being worked on, framed; and whether its agent is at it */
 	private now: IWorkMapCurrent | undefined;
 	private running = false;
@@ -315,6 +325,7 @@ export class WorkMapWidget extends Disposable {
 		this._register(dom.addDisposableListener(this.newSession, dom.EventType.CLICK, () => void commandService.executeCommand(NEW_CLAUDE_UI_COMMAND_ID)));
 		this.legend = dom.append(this.element, dom.$('.wm-legend', { hidden: 'hidden' },
 			...LEGEND_STATUSES.map(status => dom.$('span', undefined, goalMark(status, 14) as Element as HTMLElement, strings.STATUS_WORD[status])),
+			...(['doing', 'answered'] as const).map(status => dom.$('span', undefined, questionMark(status, 14) as Element as HTMLElement, strings.statusWord({ kind: 'question' }, status))),
 			...LEGEND_APPROACHES.map(status => dom.$('span', undefined, approachMark(status) as Element as HTMLElement, strings.approachLegend(status)))));
 		this.menu = dom.append(this.element, dom.$('.wm-menu', { hidden: 'hidden' }));
 		this.jump = dom.$('button.wm-jump', { type: 'button', hidden: 'hidden', title: TEXT.chatOutOfSight });
@@ -879,8 +890,9 @@ export class WorkMapWidget extends Disposable {
 		return dom.$('.wm-card-goals', undefined,
 			dom.$('button.head', { type: 'button', 'data-goals': open ? 'closed' : 'open', 'aria-expanded': String(open) }, strings.goalsOfSession(goals.length, open)),
 			...listed.map(goal => {
-				const button = dom.$(`button.goal-${goal.status}`, { type: 'button', 'data-goal': goal.id, title: `${goal.title}\n${strings.STATUS_WORD[goal.status]}\n${TEXT.showGoal}` });
-				button.append(goalMark(goal.status, 14), dom.$('span.name', undefined, goal.title, ...goal.branch ? [dom.$('small', undefined, strings.inBranch(goal.branch))] : []), dom.$('span.where', undefined, goal.where));
+				const { node } = this.goals.get(goal.id)!;
+				const button = dom.$(`button.${goalClass(node)}`, { type: 'button', 'data-goal': goal.id, title: `${goal.title}\n${strings.statusWord(node.goal, goal.status)}\n${TEXT.showGoal}` });
+				button.append(markOf(node, 14), dom.$('span.name', undefined, goal.title, ...goal.branch ? [dom.$('small', undefined, strings.inBranch(goal.branch))] : []), dom.$('span.where', undefined, goal.where));
 				return button;
 			}),
 			...open && listed.length < goals.length ? [dom.$('button.head', { type: 'button', 'data-goals': 'all' }, strings.moreGoals(goals.length - listed.length))] : []);
@@ -917,7 +929,9 @@ export class WorkMapWidget extends Disposable {
 
 	private drawTree(): void {
 		const from = this.rows.findIndex(row => row.key === FRONT_SECTION) + 1;
+		this.blocks = workMapBlocks(this.rows);
 		const drawn = this.rows.map(row => this.drawRow(row));
+		this.drawBlocks();
 		const section = from ? this.rows[from - 1] : undefined;
 		if (section?.type === 'section') {
 			const beside = this.columns === 'both' ? section.cards : [];
@@ -928,6 +942,27 @@ export class WorkMapWidget extends Disposable {
 			this.front.classList.toggle('single', this.rows.filter(row => row.type === 'goal' && row.sharedWith === FRONT_SECTION).length === 1);
 		}
 		place(this.tree, [...this.tree.getElementsByClassName('wm-lines'), this.liveLines, ...section ? [...drawn.slice(0, from), this.front] : drawn]);
+	}
+
+	private markX(row: WorkMapRow): number {
+		return markX(row.depth, this.blocks.get(row.key)?.inset ?? 0);
+	}
+
+	/** Each row draws its part of the box it is in: an element around them would have to be moved, with the focus in it, when its rows change */
+	private drawBlocks(): void {
+		let left = '';
+		for (const row of this.rows) {
+			const { element } = this.drawnRows.get(row.key)!;
+			const block = this.blocks.get(row.key)?.block;
+			if (block?.first) {
+				left = `${this.markX(row) - BLOCK_TO_MARK}px`;
+			}
+			element.classList.toggle('wm-block', !!block);
+			element.classList.toggle('wm-block-first', !!block?.first);
+			element.classList.toggle('wm-block-last', !!block?.last);
+			element.classList.toggle('wm-block-head', !!block?.headEnd);
+			element.style.setProperty('--wm-block-left', block ? left : null);
+		}
 	}
 
 	private drawRow(row: WorkMapRow): HTMLElement {
@@ -948,10 +983,10 @@ export class WorkMapWidget extends Disposable {
 		}
 		// The goal's sub tree and texts not shown in the row are left out by naming what is
 		const slot = hasCards(row) ? { main: row.cards[0], name: this.cardName(row.cards[0]), count: row.more + row.cards.length, open: this.isOpenCard(row.cards[0]), current: row.cards.length > 0 && this.isShown(row.cards[0]), shared: !!row.sharedWith, more: row.more, moreOpen: row.moreOpen, own: ownCards(row).map(card => this.isOpenCard(card)) } : undefined;
-		const shown = row.type === 'goal' ? [row.node.goal.title, row.node.status, row.node.finished, row.node.kids.length > 0, row.folded, row.node.goal.note, strings.lastDay(row.node), row.approaches, row.approachesOpen, row.approach, wayOf(row.node.goal), row.counts, this.isNow(row) && [this.now, this.now!.goals.get(row.key), this.now!.wanted.has(row.key), this.running], row.short && [row.short.section, row.short.again, row.short.branch?.goal.title]]
+		const shown = row.type === 'goal' ? [row.node.goal.title, row.node.status, row.node.finished, row.node.kids.length > 0, leaves(row.node).length, row.folded, row.node.goal.note, isQuestion(row.node), this.questionOf(row), strings.lastDay(row.node), row.approaches, row.approachesOpen, row.approach, wayOf(row.node.goal), row.counts, this.isNow(row) && [this.now, this.now!.goals.get(row.key), this.now!.wanted.has(row.key), this.running], row.short && [row.short.section, row.short.again, row.short.branch?.goal.title]]
 			: row.type === 'approach' ? [row.approach, this.reasonOf(row.approach)] : [row.count, row.type === 'others' ? row.branches : row.open];
 		const isExpanded = this.expanded === row.key;
-		const drawn = JSON.stringify([row.type, row.depth, shown, slot, isExpanded, this.columns, this.narrow]);
+		const drawn = JSON.stringify([row.type, this.markX(row), shown, slot, isExpanded, this.columns, this.narrow]);
 		if (entry.drawn !== drawn) {
 			entry.drawn = drawn;
 			this.buildRow(row, entry, isExpanded);
@@ -970,6 +1005,12 @@ export class WorkMapWidget extends Disposable {
 
 	private isNow(row: WorkMapRow): row is IWorkMapGoalRow {
 		return row.type === 'goal' && !!this.now?.goals.has(row.key);
+	}
+
+	/** The question a goal came from, as told below its title */
+	private questionOf(row: IWorkMapGoalRow): string | undefined {
+		const question = row.node.goal.from !== undefined ? this.goals.get(row.node.goal.from)?.node : undefined;
+		return question && strings.fromQuestion(question.goal.title);
 	}
 
 	private cardName(card: string | undefined): string {
@@ -1002,7 +1043,7 @@ export class WorkMapWidget extends Disposable {
 
 	private buildRow(row: WorkMapRow, entry: IDrawnRow, isExpanded: boolean): void {
 		const { element } = entry;
-		const name = dom.$('.wm-name', { style: `min-height:${this.rowHeight(row)}px;padding-left:${markX(row.depth) - MARK_RADIUS}px` });
+		const name = dom.$('.wm-name', { style: `min-height:${this.rowHeight(row)}px;padding-left:${this.markX(row) - MARK_RADIUS}px` });
 		const attributes: Record<string, string> = { role: 'treeitem', 'aria-level': String(row.depth + 1), 'aria-selected': String(isExpanded) };
 		const classes = ['wm-row', `depth-${row.depth}`];
 		switch (row.type) {
@@ -1011,21 +1052,26 @@ export class WorkMapWidget extends Disposable {
 				const framed = this.isNow(row) ? this.now : undefined;
 				const box = framed ? dom.append(name, dom.$('.wm-now')) : name;
 				const title = this.goalTitle(row.node);
-				const branch = kids.length > 0;
-				classes.push(`goal-${status}`, ...finished ? ['past'] : [], ...framed ? ['wm-current', this.running && framed.wanted.has(row.key) ? 'running' : framed.kind] : []);
+				const branch = kids.length > 0, question = isQuestion(row.node);
+				classes.push('wm-goal', goalClass(row.node), ...finished ? ['past'] : [], ...framed ? ['wm-current', ...question ? ['wm-asking'] : [], this.running && framed.wanted.has(row.key) ? 'running' : framed.kind] : []);
 				attributes['aria-label'] = this.goalLabel(row);
 				if (framed?.kind === 'front') {
 					attributes['aria-current'] = 'true';
 				}
 				if (branch && !row.short) {
 					attributes['aria-expanded'] = String(!row.folded);
+				} else if (row.short?.section !== 'others') {
+					// Nothing to fold: its text
+					attributes['aria-expanded'] = String(isExpanded);
 				}
 				const beside = row.short?.section === 'others' ? row.short.again ? TEXT.againInFront : row.short.branch ? this.goalTitle(row.short.branch) : '' : undefined;
 				const now = beside !== undefined ? beside : goal.id === WORK_MAP_ROOT || goal.id === WORK_MAP_UNSORTED ? '' : [strings.lastDay(row.node), strings.goalNow(row.node, row.approach, framed?.kind === 'front')].filter(part => part).join(' · ');
 				const way = goal.id === WORK_MAP_ROOT ? undefined : wayOf(goal);
-				element.title = [title, ...way ? [`→ ${way.title}`] : [], now || strings.STATUS_WORD[status]].join('\n');
+				// Not where a goal is only named, in the short tree
+				const conclusion = beside === undefined ? strings.conclusionOf(goal) : '', from = beside === undefined ? this.questionOf(row) : undefined;
+				element.title = [title, ...way ? [`→ ${way.title}`] : [], now || strings.statusWord(goal, status), ...conclusion ? [conclusion] : [], ...from ? [from] : []].join('\n');
 				if (!branch) {
-					box.append(goalMark(status));
+					box.append(markOf(row.node));
 				} else if (goal.id === WORK_MAP_ROOT || row.short) {
 					box.append(branchMark(false, finished));
 				} else {
@@ -1033,15 +1079,27 @@ export class WorkMapWidget extends Disposable {
 					twist.append(branchMark(row.folded, finished));
 					box.append(twist);
 				}
-				const head = framed && dom.$('.wm-now-head', undefined, dom.$('span.wm-badge', undefined, strings.currentLabel(framed.kind, this.running && framed.wanted.has(row.key))));
-				box.append(dom.$('.wm-title', undefined, ...head ? [head] : [], dom.$('span.wm-t', undefined, title),
-					...way ? [dom.$('.wm-way', undefined, dom.$('i', undefined, '→'), dom.$('span', undefined, way.title))] : [],
-					...now ? [dom.$('small', undefined, now)] : [], ...framed ? this.wanted(framed, row.key) : []));
+				const head = framed && dom.$('.wm-now-head', undefined, dom.$('span.wm-badge', undefined, strings.currentLabel(framed.kind, this.running && framed.wanted.has(row.key), question)));
+				const state = head ?? dom.$('.wm-state');
+				const wayLine = way && (!finished || isExpanded) ? dom.$('.wm-way', undefined, dom.$('i', undefined, '→'), dom.$('span', undefined, way.title)) : undefined;
+				// The day and the note are in its open text
+				box.append(dom.$('.wm-title', undefined, ...head ? [head] : [], dom.$('.wm-head', undefined, dom.$('span.wm-t', undefined, title), ...head ? [] : [state]),
+					...wayLine ? [wayLine] : [],
+					...beside ? [dom.$('small', undefined, beside)] : [], ...from && (!finished || isExpanded) ? [dom.$('small.wm-from', undefined, from)] : [], ...framed ? this.wanted(framed, row.key, question) : [],
+					// Its open text has it in full
+					...conclusion && !isExpanded ? [dom.$('.wm-answer', undefined, dom.$('b', undefined, TEXT.conclusion), ` ${goal.note}`)] : []));
+				// Of a branch the number of goals; that one waits for the user is always said. The frame says itself that the chat in front is at it.
+				if (goal.id !== WORK_MAP_ROOT && (!branch || status === 'needs_user') && !(framed?.kind === 'front' && status === 'doing')) {
+					state.append(dom.$(`span.wm-status${status === 'needs_user' ? '.needs' : ''}`, undefined, strings.statusWord(goal, status, true)));
+				}
+				if (branch && !row.counts && goal.id !== WORK_MAP_ROOT) {
+					state.append(dom.$('span.wm-counts', undefined, strings.goalCount(leaves(row.node).length)));
+				}
 				if (row.approaches.length) {
-					(head ?? box).append(this.approachStrip(row));
+					(head ?? wayLine ?? state).append(this.approachStrip(row));
 				}
 				if (row.counts) {
-					(head ?? box).append(dom.$('span.wm-counts', { title: strings.countsTitle(row.counts) }, strings.doneOf(row.counts),
+					state.append(dom.$('span.wm-counts', { title: strings.countsTitle(row.counts) }, strings.doneOf(row.counts),
 						...row.counts.needsUser ? [dom.$('b', undefined, goalMark('needs_user', 13) as Element as HTMLElement, String(row.counts.needsUser))] : [],
 						...row.counts.open ? [dom.$('b', undefined, '●')] : []));
 				}
@@ -1102,7 +1160,7 @@ export class WorkMapWidget extends Disposable {
 					cards.append(dom.$('.wm-more', undefined, dom.$('button', { type: 'button', 'data-action': 'sessions', 'aria-expanded': String(row.moreOpen) }, row.moreOpen ? TEXT.lessSessions : strings.moreSessions(row.more))));
 				}
 				if (this.narrow) {
-					cards.style.paddingLeft = `${markX(row.depth) + MARK_RADIUS}px`;
+					cards.style.paddingLeft = `${this.markX(row) + MARK_RADIUS}px`;
 				}
 				parts.push(cards);
 			}
@@ -1118,20 +1176,22 @@ export class WorkMapWidget extends Disposable {
 		const { goal, status } = row.node;
 		const now = this.isNow(row) ? this.now : undefined;
 		const way = goal.id === WORK_MAP_ROOT ? undefined : wayOf(goal);
+		const question = isQuestion(row.node), named = row.short?.section === 'others', conclusion = named ? '' : strings.conclusionOf(goal), from = named ? undefined : this.questionOf(row);
 		return [
-			...now ? [strings.currentLabel(now.kind, this.running && now.wanted.has(row.key)).replace('▶ ', '')] : [], this.goalTitle(row.node), ...way ? [strings.approachName(way)] : [], strings.STATUS_WORD[status],
-			...row.counts ? [strings.countsTitle(row.counts)] : [], ...now ? [strings.currentText(now, row.key)] : [],
+			...now ? [strings.currentLabel(now.kind, this.running && now.wanted.has(row.key), question).replace(/^[▶?] /, '')] : [], this.goalTitle(row.node), ...way ? [strings.approachName(way)] : [], strings.statusWord(goal, status), ...from ? [from] : [],
+			...row.counts ? [strings.countsTitle(row.counts)] : [], ...now ? [strings.currentText(now, row.key, question)] : [], ...conclusion ? [conclusion] : [],
 		].join(', ');
 	}
 
 	/** What the user wanted of a goal being worked on (told once, at the goals it is about), and what is left of it */
-	private wanted({ intent, said, goals, wanted }: IWorkMapCurrent, goal: string): HTMLElement[] {
+	private wanted({ intent, said, goals, wanted }: IWorkMapCurrent, goal: string, question: boolean): HTMLElement[] {
 		const ago = said && dom.$('span.wm-ago', { title: new Date(said.at).toLocaleString() }, strings.timeAgo(said.at));
 		const left = goals.get(goal);
 		return [
 			// Said after the intent was recorded: they are not the words behind it, and come first
 			...!wanted.has(goal) ? [] : [said?.newer
 				? dom.$('.wm-want', undefined, dom.$('small', undefined, `${TEXT.youWrote} · `, ago!), dom.$('b', { title: said.text }, strings.quoted(said.text)), dom.$('small', { title: intent }, `${TEXT.before} ${intent}`))
+				: question ? dom.$('.wm-want', undefined, dom.$('small', undefined, TEXT.youAsked), dom.$('b', { title: said?.text ?? intent }, said ? strings.quoted(said.text) : intent), ...ago ? [dom.$('small', undefined, ago)] : [])
 				: dom.$('.wm-want', undefined, dom.$('small', undefined, TEXT.youWant), dom.$('b', { title: intent }, intent),
 					...said ? [dom.$('small', { title: said.text }, `${TEXT.youWrote}: ${strings.quoted(said.text)} · `, ago!)] : [])],
 			...left ? [dom.$('small.wm-left', { title: left }, dom.$('b', undefined, TEXT.left), ` ${left}`)] : [],
@@ -1190,15 +1250,16 @@ export class WorkMapWidget extends Disposable {
 		const text = row.type === 'goalText'
 			? strings.goalText(row.node, row.approach, row.approach ? this.reasonOf(row.approach) : '')
 			: strings.approachText(row.approach, this.reasonOf(row.approach));
-		const kind = row.type === 'goalText' ? `goal-${row.node.status}` : `approach-${row.approach.status}`;
-		const drawn = JSON.stringify([title, text, row.depth, kind]);
+		const kind = row.type === 'goalText' ? goalClass(row.node) : `approach-${row.approach.status}`;
+		const drawn = JSON.stringify([title, text, this.markX(row), kind]);
 		if (entry.drawn !== drawn) {
 			entry.drawn = drawn;
 			entry.element.className = `wm-text ${kind}`;
 			entry.element.id = this.textId(row.key.replace(/#text$/, ''));
 			entry.element.setAttribute('role', 'none');
-			entry.element.style.paddingLeft = `${markX(row.depth) + 18}px`;
-			dom.reset(entry.element, dom.$('div', undefined, dom.$('b', undefined, title), `\n${text}`));
+			entry.element.style.paddingLeft = `${this.markX(row) + 18}px`;
+			// The row of a goal shows its whole name while this is open
+			dom.reset(entry.element, dom.$('div', undefined, ...row.type === 'goalText' ? [text] : [dom.$('b', undefined, title), `\n${text}`]));
 		}
 	}
 
@@ -1231,7 +1292,7 @@ export class WorkMapWidget extends Disposable {
 				const line = name.lastElementChild?.classList.contains('wm-line') ? name.lastElementChild.getBoundingClientRect().left - base.left : undefined;
 				// In a frame it is beside the first line, not in the middle
 				const at = this.isNow(row) ? name.getElementsByClassName('wm-mark')[0].getBoundingClientRect() : rect;
-				middle.set(row.key, { x: markX(row.depth), y: at.top - base.top + at.height / 2, lineX: line });
+				middle.set(row.key, { x: this.markX(row), y: at.top - base.top + at.height / 2, lineX: line });
 			}
 		}
 		this.drawnLines = [];
@@ -1348,12 +1409,13 @@ export class WorkMapWidget extends Disposable {
 
 	private drawLive(live: readonly ILive[], base: DOMRect): void {
 		const used = new Set<string>();
-		const put = (key: string, tag: 'path' | 'circle', attributes: Record<string, string | number>) => {
+		// The line to a question is dashed; below that of a goal where they come together
+		const put = (key: string, tag: 'path' | 'circle', attributes: Record<string, string | number>, asking: boolean) => {
 			used.add(key);
 			let element = this.drawnLive.get(key);
 			if (!element) {
 				this.drawnLive.set(key, element = svg(tag, {}));
-				this.liveLines.append(element);
+				this.liveLines[asking ? 'prepend' : 'append'](element);
 			}
 			for (const [name, value] of Object.entries(attributes)) {
 				if (element.getAttribute(name) !== String(value)) {
@@ -1363,12 +1425,13 @@ export class WorkMapWidget extends Disposable {
 			return element as SVGPathElement;
 		};
 		for (const { row, d, head, dot } of live) {
-			const line = put(`line:${row}`, 'path', { class: this.running ? 'live moving' : 'live', 'data-row': row, d });
+			const asking = isQuestion(this.goals.get(row)?.node), ask = asking ? ' asking' : '';
+			const line = put(`line:${row}`, 'path', { class: `live${this.running ? ' moving' : ''}${ask}`, 'data-row': row, d }, asking);
 			// The dashes are counted from the card, so that those of lines that come together lie on each other
 			line.style.setProperty('--wm-length', String(line.getTotalLength()));
-			put(`head:${head}`, 'path', { class: 'live-end', d: head });
+			put(`head${ask}:${head}`, 'path', { class: `live-end${ask}`, d: head }, asking);
 			if (dot) {
-				put(`dot:${row}`, 'circle', { class: 'live-end', cx: dot.x, cy: dot.y, r: LINK_DOT_RADIUS + 1 });
+				put(`dot:${row}`, 'circle', { class: `live-end${ask}`, cx: dot.x, cy: dot.y, r: LINK_DOT_RADIUS + 1 }, asking);
 			}
 		}
 		for (const [key, element] of [...this.drawnLive]) {
@@ -1450,9 +1513,10 @@ export class WorkMapWidget extends Disposable {
 			return [];
 		}
 		const a = from.getBoundingClientRect(), b = to.getBoundingClientRect(), half = OPEN_MARK_WIDTH / 2;
-		const x = a.left - base.left + half, textX = b.left - base.left + half, y = a.bottom - base.top;
+		const edge = this.blocks.get(row.key)?.block ? parseFloat(from.style.getPropertyValue('--wm-block-left')) : 0;
+		const x = a.left - base.left + edge + half, textX = b.left - base.left + half, y = a.bottom - base.top;
 		const bend = Math.min(10, (textX - x) / 2);
-		const kind = row.type === 'goal' ? `goal-${row.node.status}` : `approach-${row.approach.status}`;
+		const kind = row.type === 'goal' ? goalClass(row.node) : `approach-${row.approach.status}`;
 		const path = svg('path', {
 			class: `open-mark ${kind}`,
 			d: `M${x} ${a.top - base.top}V${y - bend}Q${x} ${y} ${x + bend} ${y}H${textX - bend}Q${textX} ${y} ${textX} ${y + bend}V${b.bottom - base.top}`,
@@ -1470,7 +1534,7 @@ export class WorkMapWidget extends Disposable {
 		}
 		const x = cards[0].getBoundingClientRect().left - base.left, joint = x - 12, bend = 6;
 		const isShared = !!row.sharedWith || this.rows.some(other => hasCards(other) && other.sharedWith === row.key);
-		const kind = isShared ? 'shared' : row.type === 'goal' ? `goal-${row.node.status}` : `approach-${row.approach.status}`;
+		const kind = isShared ? 'shared' : row.type === 'goal' ? goalClass(row.node) : `approach-${row.approach.status}`;
 		const result: SVGElement[] = [];
 		cards.forEach((card, i) => {
 			if (i > 0 && card.classList.contains('child')) {

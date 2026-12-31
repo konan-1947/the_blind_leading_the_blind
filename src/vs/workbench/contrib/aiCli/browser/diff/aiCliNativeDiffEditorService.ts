@@ -18,7 +18,7 @@ import { FileChangeType, IFileService } from '../../../../../platform/files/comm
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { ILabelService } from '../../../../../platform/label/common/label.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
-import { IEditorSerializer } from '../../../../common/editor.js';
+import { DEFAULT_EDITOR_ASSOCIATION, IEditorSerializer } from '../../../../common/editor.js';
 import { EditorInput } from '../../../../common/editor/editorInput.js';
 import { IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
 import { ACTIVE_GROUP, IEditorService, SIDE_GROUP } from '../../../../services/editor/common/editorService.js';
@@ -185,7 +185,7 @@ export class AiCliNativeDiffEditorService extends Disposable implements IAiCliDi
 	}
 
 	async openBeside(file: URI): Promise<ICodeEditor | undefined> {
-		const pane = await this.editorService.openEditor({ resource: file, options: { pinned: true } }, SIDE_GROUP);
+		const pane = await this.editorService.openEditor({ resource: file, options: { pinned: true, override: DEFAULT_EDITOR_ASSOCIATION.id } }, SIDE_GROUP);
 		const control = pane?.getControl();
 		return isCodeEditor(control) ? control : undefined;
 	}
@@ -208,7 +208,7 @@ export class AiCliNativeDiffEditorService extends Disposable implements IAiCliDi
 			return false;
 		}
 		const wasOpen = this.editorService.findEditors(file).length > 0;
-		const pane = await this.editorService.openEditor({ resource: file, options: { pinned: true, preserveFocus: options?.preserveFocus, revealIfOpened: true } }, ACTIVE_GROUP);
+		const pane = await this.editorService.openEditor({ resource: file, options: { pinned: true, preserveFocus: options?.preserveFocus, revealIfOpened: true, override: DEFAULT_EDITOR_ASSOCIATION.id } }, ACTIVE_GROUP);
 		const control = pane?.getControl();
 		// An editor already open where you work keeps its cursor when a diff opens by itself.
 		if (isCodeEditor(control) && (!wasOpen || !options?.preserveFocus)) {

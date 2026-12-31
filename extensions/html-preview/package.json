@@ -28,7 +28,7 @@
       {
         "viewType": "htmlPreview.editor",
         "displayName": "%customEditor.displayName%",
-        "priority": "option",
+        "priority": "builtin",
         "selector": [
           {
             "filenamePattern": "*.{html,htm}"
@@ -59,7 +59,7 @@
         "command": "htmlPreview.showSource",
         "title": "%command.showSource%",
         "category": "HTML Preview",
-        "icon": "$(go-to-file)"
+        "icon": "$(file-code)"
       }
     ],
     "menus": {

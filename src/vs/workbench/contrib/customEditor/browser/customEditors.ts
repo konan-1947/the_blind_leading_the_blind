@@ -33,6 +33,7 @@ import { IExtensionService } from '../../../services/extensions/common/extension
 import { ContributedCustomEditors } from '../common/contributedCustomEditors.js';
 import { CustomEditorDiffInput, CustomEditorSideBySideDiffInput } from './customEditorDiffInput.js';
 import { CustomEditorInput } from './customEditorInput.js';
+import { isPreviewOfText, opensAsText } from './previewByDefault.js';
 
 interface CustomEditorDiffInputInfo {
 	readonly viewType: string;
@@ -182,7 +183,9 @@ export class CustomEditorService extends Disposable implements ICustomEditorServ
 						priority: contributedEditor.priority,
 					},
 					{
-						singlePerResource: () => !(this.getCustomEditorCapabilities(contributedEditor.id)?.supportsMultipleEditorsPerDocument ?? false)
+						singlePerResource: () => !(this.getCustomEditorCapabilities(contributedEditor.id)?.supportsMultipleEditorsPerDocument ?? false),
+						// Fork: Markdown, HTML and SVG files open as a preview, but not where their text is needed
+						opensAsText: editor => this.instantiationService.invokeFunction(opensAsText, editor, contributedEditor.id)
 					},
 					{
 						createEditorInput: ({ resource, label }, group) => {
@@ -426,6 +429,7 @@ export class CustomEditorService extends Disposable implements ICustomEditorServ
 				if (this._fileEditorFactory.isFileEditor(editor)
 					&& !(editor instanceof CustomEditorInput)
 					&& isEqual(editor.resource, newResource)
+					&& !(possibleEditors.defaultEditor && isPreviewOfText(possibleEditors.defaultEditor.id, newResource)) // Fork: text stays text
 				) {
 					let entry = editorsToReplace.get(group.id);
 					if (!entry) {

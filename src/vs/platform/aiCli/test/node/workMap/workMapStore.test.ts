@@ -79,6 +79,35 @@ suite('AiCli WorkMapStore', () => {
 	const exists = (path: string) => fs.stat(path).then(() => true, () => false);
 	const goal = async (id: string) => (await store.snapshot()).goals.find(g => g.id === id)!;
 
+	test('a question: asked, answered with a conclusion, asked again; work names it', async () => {
+		await write({}, add('area', { status: 'unchecked' }), add('why', { parent: 'area', kind: 'question', title: 'Vì sao chậm?' }));
+		await refused(write({}, { op: 'status', id: 'why', status: 'answered' }), /answered needs the conclusion/);
+		await refused(write({}, { op: 'status', id: 'why', status: 'unchecked' }), /a question is only doing, answered, dropped/);
+		await refused(write({}, { op: 'status', id: 'area', status: 'answered', note: 'x' }), /only for a question/);
+		await refused(write({}, { op: 'attach', id: 'area', kind: 'question' }), /only from the start/);
+		await refused(write({}, add('kid', { parent: 'why' })), /under a question: add it under "area", with from "why"/);
+		await refused(write({}, approach('why', 'x', 'trying')), /a question has no approaches/);
+		await refused(write({}, add('work', { from: 'area' })), /from must be the id of another goal that is a question; "area" is not/);
+		await refused(write({}, { op: 'note', id: 'area', note: 'x', from: 'why' }), /from goes with add or attach/);
+
+		// Neither the user's words nor git; the conclusion may have come before
+		await write({}, { op: 'note', id: 'why', note: 'Vì đọc cả file.' });
+		await refused(write({ evidence: [ref('#7')] }, { op: 'status', id: 'area', status: 'merged' }), /not finished: why/);
+		await write({ remaining: 'sửa' }, { op: 'status', id: 'why', status: 'answered' }, add('fix', { from: 'why' }));
+		const why = await goal('why');
+		assert.deepStrictEqual([why.kind, why.status, why.note, (await goal('fix')).from], ['question', 'answered', 'Vì đọc cả file.', 'why']);
+		assert.match(await store.view(), /Vì sao chậm\? \(why\) \[question, answered\]/);
+		assert.match(await store.view('fix'), /\[doing\] · from question "why"/);
+		await write({ evidence: [ref('#7')] }, { op: 'status', id: 'area', status: 'merged' });
+
+		// An app from before there were questions reads something closed, from a status it knows
+		const stored = (await fs.readFile(join(dir, 'ops.jsonl'), 'utf8')).split('\n').filter(text => text.includes('"answered"')).map(text => JSON.parse(text).ops[0]);
+		assert.deepStrictEqual(stored, [{ op: 'status', id: 'why', status: 'dropped', answered: true }]);
+
+		assert.match(await write({}, { op: 'status', id: 'why', status: 'doing' }), /"area" was reopened/);
+		assert.deepStrictEqual([(await goal('why')).status, (await goal('why')).note], ['doing', 'Vì đọc cả file.']);
+	});
+
 	test('git: PRs and commits, merged locally or on origin only', async () => {
 		const checks = await Promise.all(['#7', 'PR 12', '#8', unmerged, '--help', 'abcdef1234'].map(r => new WorkMapGit(repo).check(r)));
 		assert.deepStrictEqual(checks.map(c => [c.found, c.merged]), [[true, true], [true, true], [false, false], [true, false], [false, false], [false, false]]);

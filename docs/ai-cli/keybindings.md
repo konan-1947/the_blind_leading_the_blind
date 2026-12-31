@@ -20,8 +20,9 @@ workbench, khai báo ở `contrib/aiCli/browser/diff/aiCliDiffActions.ts` và ch
 | (không) | `ai-cli-diff-view.startSession` | | Ctrl+Shift+A, **bỏ** |
 
 Lệnh không có phím: `aiCli.acceptAll` (nút "Accept All Changes" của popup Pending), `aiCli.openPendingFile` (quick pick,
-mở file pending bằng editor chữ), `aiCli.agentArea.sessions`, `aiCli.agentArea.pendingFiles`, `aiCli.agentArea.introduce`,
-`aiCli.agentArea.settings` (các nút bên phải hàng tab), `aiCli.claudeUi.new`, `aiCli.omp.new` (mục của nút "+").
+mở file pending bằng editor chữ), `aiCli.agentArea.pendingFiles`
+(nút bên phải hàng tab), `aiCli.agentArea.sessions`, `aiCli.agentArea.settings`, `aiCli.agentArea.introduce`,
+`aiCli.agentArea.splitDown` (trong menu ⋯ của hàng tab), `aiCli.claudeUi.new`, `aiCli.omp.new` (mục của nút "+").
 
 Ctrl+Shift+Y/Z ngoài editor chữ áp dụng cho file pending đang active, không có thì file pending đang mở, không có nữa thì
 file pending đầu tiên (như `getActiveDiffFilePath` của bản cũ). Ctrl+S, Ctrl+Z, Ctrl+Shift+Z trong editor là của core
