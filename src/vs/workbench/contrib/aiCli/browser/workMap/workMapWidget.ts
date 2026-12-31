@@ -948,7 +948,7 @@ export class WorkMapWidget extends Disposable {
 		}
 		// The goal's sub tree and texts not shown in the row are left out by naming what is
 		const slot = hasCards(row) ? { main: row.cards[0], name: this.cardName(row.cards[0]), count: row.more + row.cards.length, open: this.isOpenCard(row.cards[0]), current: row.cards.length > 0 && this.isShown(row.cards[0]), shared: !!row.sharedWith, more: row.more, moreOpen: row.moreOpen, own: ownCards(row).map(card => this.isOpenCard(card)) } : undefined;
-		const shown = row.type === 'goal' ? [row.node.goal.title, row.node.status, row.node.finished, row.node.kids.length > 0, row.folded, row.node.goal.note, strings.lastDay(row.node), row.approaches, row.approachesOpen, row.approach, wayOf(row.node.goal), row.counts, this.isNow(row) && [this.now, this.now!.goals.get(row.key), this.running], row.short && [row.short.section, row.short.again, row.short.branch?.goal.title]]
+		const shown = row.type === 'goal' ? [row.node.goal.title, row.node.status, row.node.finished, row.node.kids.length > 0, row.folded, row.node.goal.note, strings.lastDay(row.node), row.approaches, row.approachesOpen, row.approach, wayOf(row.node.goal), row.counts, this.isNow(row) && [this.now, this.now!.goals.get(row.key), this.now!.wanted.has(row.key), this.running], row.short && [row.short.section, row.short.again, row.short.branch?.goal.title]]
 			: row.type === 'approach' ? [row.approach, this.reasonOf(row.approach)] : [row.count, row.type === 'others' ? row.branches : row.open];
 		const isExpanded = this.expanded === row.key;
 		const drawn = JSON.stringify([row.type, row.depth, shown, slot, isExpanded, this.columns, this.narrow]);
@@ -1012,7 +1012,7 @@ export class WorkMapWidget extends Disposable {
 				const box = framed ? dom.append(name, dom.$('.wm-now')) : name;
 				const title = this.goalTitle(row.node);
 				const branch = kids.length > 0;
-				classes.push(`goal-${status}`, ...finished ? ['past'] : [], ...framed ? ['wm-current', this.running ? 'running' : framed.kind] : []);
+				classes.push(`goal-${status}`, ...finished ? ['past'] : [], ...framed ? ['wm-current', this.running && framed.wanted.has(row.key) ? 'running' : framed.kind] : []);
 				attributes['aria-label'] = this.goalLabel(row);
 				if (framed?.kind === 'front') {
 					attributes['aria-current'] = 'true';
@@ -1033,7 +1033,7 @@ export class WorkMapWidget extends Disposable {
 					twist.append(branchMark(row.folded, finished));
 					box.append(twist);
 				}
-				const head = framed && dom.$('.wm-now-head', undefined, dom.$('span.wm-badge', undefined, strings.currentLabel(framed.kind, this.running)));
+				const head = framed && dom.$('.wm-now-head', undefined, dom.$('span.wm-badge', undefined, strings.currentLabel(framed.kind, this.running && framed.wanted.has(row.key))));
 				box.append(dom.$('.wm-title', undefined, ...head ? [head] : [], dom.$('span.wm-t', undefined, title),
 					...way ? [dom.$('.wm-way', undefined, dom.$('i', undefined, '→'), dom.$('span', undefined, way.title))] : [],
 					...now ? [dom.$('small', undefined, now)] : [], ...framed ? this.wanted(framed, row.key) : []));
@@ -1119,21 +1119,21 @@ export class WorkMapWidget extends Disposable {
 		const now = this.isNow(row) ? this.now : undefined;
 		const way = goal.id === WORK_MAP_ROOT ? undefined : wayOf(goal);
 		return [
-			...now ? [strings.currentLabel(now.kind, this.running).replace('▶ ', '')] : [], this.goalTitle(row.node), ...way ? [strings.approachName(way)] : [], strings.STATUS_WORD[status],
+			...now ? [strings.currentLabel(now.kind, this.running && now.wanted.has(row.key)).replace('▶ ', '')] : [], this.goalTitle(row.node), ...way ? [strings.approachName(way)] : [], strings.STATUS_WORD[status],
 			...row.counts ? [strings.countsTitle(row.counts)] : [], ...now ? [strings.currentText(now, row.key)] : [],
 		].join(', ');
 	}
 
-	/** What the user wanted of a goal being worked on, and what is left of it */
-	private wanted({ intent, said, goals }: IWorkMapCurrent, goal: string): HTMLElement[] {
+	/** What the user wanted of a goal being worked on (told once, at the goals it is about), and what is left of it */
+	private wanted({ intent, said, goals, wanted }: IWorkMapCurrent, goal: string): HTMLElement[] {
 		const ago = said && dom.$('span.wm-ago', { title: new Date(said.at).toLocaleString() }, strings.timeAgo(said.at));
 		const left = goals.get(goal);
 		return [
 			// Said after the intent was recorded: they are not the words behind it, and come first
-			said?.newer
+			...!wanted.has(goal) ? [] : [said?.newer
 				? dom.$('.wm-want', undefined, dom.$('small', undefined, `${TEXT.youWrote} · `, ago!), dom.$('b', { title: said.text }, strings.quoted(said.text)), dom.$('small', { title: intent }, `${TEXT.before} ${intent}`))
 				: dom.$('.wm-want', undefined, dom.$('small', undefined, TEXT.youWant), dom.$('b', { title: intent }, intent),
-					...said ? [dom.$('small', { title: said.text }, `${TEXT.youWrote}: ${strings.quoted(said.text)} · `, ago!)] : []),
+					...said ? [dom.$('small', { title: said.text }, `${TEXT.youWrote}: ${strings.quoted(said.text)} · `, ago!)] : [])],
 			...left ? [dom.$('small.wm-left', { title: left }, dom.$('b', undefined, TEXT.left), ` ${left}`)] : [],
 		];
 	}

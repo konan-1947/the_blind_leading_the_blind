@@ -225,14 +225,14 @@ suite('AiCli work map model', () => {
 	test('being worked on: the goals of the session\'s last line with unfinished ones, of a branch only those under it', () => {
 		const work: IWorkMapSnapshot = {
 			goals: [
-				goal('root', undefined, 'doing', [1, 2, 3, 4]), goal('big', 'root', 'doing', [2]), goal('one', 'big', 'doing', [2]), goal('two', 'big', 'todo', [2]),
+				goal('root', undefined, 'doing', [1, 2, 3, 4]), goal('big', 'root', 'doing', [2]), goal('one', 'big', 'doing', [2]), goal('two', 'big', 'doing', [2]), goal('next', 'big', 'todo', [2]),
 				goal('alone', 'root', 'doing', [1]), goal('done', 'big', 'merged', [3]), goal('other', 'root', 'needs_user', [4]),
 			],
 			journal: [line(1, 'a', 1), line(2, 'a', 2), line(3, 'a', 3), line(4, 'b', 4)],
 		};
 		const words = { a: said('ok', '2026-12-03T00:00:00.000Z'), b: said(' go on ', '2026-12-04T09:00:00.000Z') };
 		// Its last line is about finished work: an older one, without the words, which are not about that
-		assert.deepStrictEqual(currentOf(work, 'a', words), ['front', 'a', 'goal 2', ['one', 'two'], undefined]);
+		assert.deepStrictEqual(currentOf(work, 'a', words), ['front', 'a', 'goal 2', ['one', 'two', 'alone'], undefined]);
 		// Said before and after the line was recorded
 		assert.deepStrictEqual(currentOf(work, 'b', words), ['front', 'b', 'goal 4', ['other'], ['go on', true]]);
 		assert.deepStrictEqual(currentOf(work, 'b', { b: said('go on', '2026-12-04T01:00:00.000Z') }), ['front', 'b', 'goal 4', ['other'], ['go on', false]]);
@@ -242,6 +242,21 @@ suite('AiCli work map model', () => {
 		const closed = { ...work, goals: work.goals.map(g => g.id === 'other' ? { ...g, status: 'merged' as const } : g) };
 		assert.deepStrictEqual(currentOf(closed), ['latest', 'a', 'goal 2', ['one', 'two'], undefined]);
 		assert.strictEqual(currentOf({ ...work, goals: work.goals.map(g => ({ ...g, status: 'merged' as const })) }), undefined);
+	});
+
+	test('being worked on: also what else the chat in front left under way, but not what it says it wants now', () => {
+		const work: IWorkMapSnapshot = {
+			goals: [
+				goal('root', undefined, 'doing'), goal('now', 'root', 'doing', [5]), goal('before', 'root', 'doing', [1]), goal('waits', 'root', 'needs_user', [2]),
+				// Not under way: not started, given up, waiting for a check; and one another session took over
+				goal('later', 'root', 'todo', [2]), goal('gone', 'root', 'dropped', [2]), goal('check', 'root', 'unchecked', [2]), goal('taken', 'root', 'doing', [2, 4]),
+			],
+			journal: [line(1, 'a', 1), line(2, 'a', 2), line(4, 'b', 4), line(5, 'a', 5)],
+		};
+		const current = (front?: string) => currentWork({ projectName: 'p', map: work, conversations: new Map() }, workMapTree(work)!, new WorkMapSessions(work, id => id), front)!;
+		assert.deepStrictEqual([[...current('a').goals.keys()], [...current('a').wanted]], [['now', 'before', 'waits'], ['now']]);
+		// The last work of no chat in front: only that
+		assert.deepStrictEqual([...current().goals.keys()], ['now']);
 	});
 
 	test('being worked on: a session that tidied the map does not work on all of it', () => {
