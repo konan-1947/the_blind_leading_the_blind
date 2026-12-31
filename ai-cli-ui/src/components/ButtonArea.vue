@@ -308,16 +308,17 @@ function handleFileUpload(event: Event) {
   opacity: 1;
 }
 
-/* An outline of its own: as strong as the send button, not mistaken for it */
+/* Longer than the send button and blue, in every theme: not mistaken for it */
 .split-button {
   opacity: 1;
-  border: 1px solid var(--cs-fg-36);
-  border-radius: 5px;
-  box-sizing: border-box;
+  width: 44px;
+  border-radius: 10px;
+  background-color: #2f6fb5;
+  color: #fff;
 }
 
 .split-button:hover {
-  background-color: var(--cs-fg-8);
+  background-color: #265d99;
 }
 
 /* Think button only: cancel the hover opacity effect to avoid confusion in the off state */
@@ -381,6 +382,9 @@ function handleFileUpload(event: Event) {
   }
 }
 @media (max-width: 340px) {
+  .split-button {
+    width: 32px;
+  }
   .controls-section :deep(.mode-dropdown .dropdown-text) {
     display: none;
   }
