@@ -16,11 +16,11 @@ import { IAiCliDiffService } from '../diff/aiCliDiffService.js';
 import { WorkMapView } from '../workMap/workMapView.js';
 import { TEXT as WORK_MAP_TEXT } from '../workMap/workMapStrings.js';
 
-/** The "Agent" container of the activity bar: the work map with the sessions, always there */
+/** The "Agent" container, the only one of the primary side bar: the work map with the sessions. Files, Git and the like are in the secondary side bar. */
 export const AGENT_VIEW_CONTAINER_ID = 'workbench.view.aiCliAgent';
 export const AGENT_SESSIONS_VIEW_ID = 'aiCli.sessionsView';
 
-/** The activity bar icon: a small tree, like the work map */
+/** The two people of the app's logo (branding/logo.svg) */
 const agentViewIcon = FileAccess.asBrowserUri('vs/workbench/contrib/aiCli/browser/agentArea/media/agent-view.svg');
 
 export function registerAgentSideViews(): void {
@@ -32,7 +32,7 @@ export function registerAgentSideViews(): void {
 		// Not merged: the work map's buttons are in the view's own header
 		ctorDescriptor: new SyncDescriptor(ViewPaneContainer, [AGENT_VIEW_CONTAINER_ID, { mergeViewWithContainerWhenSingleView: false }]),
 		storageId: AGENT_VIEW_CONTAINER_ID,
-	}, ViewContainerLocation.Sidebar);
+	}, ViewContainerLocation.Sidebar, { isDefault: true });
 
 	Registry.as<IViewsRegistry>(ViewExtensions.ViewsRegistry).registerViews([{
 		id: AGENT_SESSIONS_VIEW_ID,

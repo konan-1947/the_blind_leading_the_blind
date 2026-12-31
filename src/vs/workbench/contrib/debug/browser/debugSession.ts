@@ -1390,7 +1390,7 @@ export class DebugSession implements IDebugSession {
 
 							if (thread.stoppedDetails && !token.isCancellationRequested) {
 								if (thread.stoppedDetails.reason === 'breakpoint' && this.configurationService.getValue<IDebugConfiguration>('debug').openDebug === 'openOnDebugBreak' && !this.suppressDebugView) {
-									await this.paneCompositeService.openPaneComposite(VIEWLET_ID, ViewContainerLocation.Sidebar);
+									await this.paneCompositeService.openPaneComposite(VIEWLET_ID, ViewContainerLocation.AuxiliaryBar);
 								}
 
 								if (this.configurationService.getValue<IDebugConfiguration>('debug').focusWindowOnBreak && !this.workbenchEnvironmentService.extensionTestsLocationURI) {

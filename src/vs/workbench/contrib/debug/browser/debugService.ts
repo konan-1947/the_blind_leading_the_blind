@@ -645,7 +645,7 @@ export class DebugService implements IDebugService {
 		// Open debug viewlet based on the visibility of the side bar and openDebug setting. Do not open for 'run without debug'.
 		// Note: 'openOnDebugBreak' is intentionally excluded here - that case is handled in debugSession when a breakpoint is hit.
 		if (!configuration.resolved.noDebug && (openDebug === 'openOnSessionStart' || (openDebug === 'openOnFirstSessionStart' && this.viewModel.firstSessionStart)) && !session.suppressDebugView) {
-			await this.paneCompositeService.openPaneComposite(VIEWLET_ID, ViewContainerLocation.Sidebar);
+			await this.paneCompositeService.openPaneComposite(VIEWLET_ID, ViewContainerLocation.AuxiliaryBar);
 		}
 
 		try {
@@ -789,8 +789,8 @@ export class DebugService implements IDebugService {
 			if (this.model.getSessions().length === 0) {
 				this.viewModel.setMultiSessionView(false);
 
-				if (this.layoutService.isVisible(Parts.SIDEBAR_PART) && this.configurationService.getValue<IDebugConfiguration>('debug').openExplorerOnEnd) {
-					this.paneCompositeService.openPaneComposite(EXPLORER_VIEWLET_ID, ViewContainerLocation.Sidebar);
+				if (this.layoutService.isVisible(Parts.AUXILIARYBAR_PART) && this.configurationService.getValue<IDebugConfiguration>('debug').openExplorerOnEnd) {
+					this.paneCompositeService.openPaneComposite(EXPLORER_VIEWLET_ID, ViewContainerLocation.AuxiliaryBar);
 				}
 
 				// Data breakpoints that can not be persisted should be cleared when a session ends

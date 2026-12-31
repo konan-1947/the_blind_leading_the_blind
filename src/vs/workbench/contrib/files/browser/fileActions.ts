@@ -643,7 +643,7 @@ export class FocusFilesExplorer extends Action2 {
 
 	override async run(accessor: ServicesAccessor): Promise<void> {
 		const paneCompositeService = accessor.get(IPaneCompositePartService);
-		await paneCompositeService.openPaneComposite(VIEWLET_ID, ViewContainerLocation.Sidebar, true);
+		await paneCompositeService.openPaneComposite(VIEWLET_ID, ViewContainerLocation.AuxiliaryBar, true);
 	}
 }
 
