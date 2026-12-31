@@ -30,7 +30,7 @@ import { IAiCliDiffEditorService } from '../../browser/diff/aiCliDiffEditorServi
 import { IAiCliDiffService } from '../../browser/diff/aiCliDiffService.js';
 import { IAiCliSessionsService } from '../../browser/sessions/aiCliCoreSessions.js';
 import { ISessionRow } from '../../browser/sessions/sessionMonitor.js';
-import { askHistory, currentLabel, inBranch, sessionCount, shownSessionGoals, STATUS_WORD, TEXT, timeAgo } from '../../browser/workMap/workMapStrings.js';
+import { askHistory, currentLabel, goalCount, inBranch, sessionCount, shownSessionGoals, STATUS_SHORT, STATUS_WORD, TEXT, timeAgo } from '../../browser/workMap/workMapStrings.js';
 import { WorkMapWidget } from '../../browser/workMap/workMapWidget.js';
 import { IAiCliWorkMapService, IWorkMapConversation, IWorkMapState } from '../../common/workMapService.js';
 
@@ -266,7 +266,7 @@ suite('AiCli work map widget', () => {
 	test('clicks: a goal opens its text in place, a card its chat', () => {
 		const t = setup();
 		t.click(t.mapRow('one'));
-		assert.strictEqual(t.mapRow('one').nextElementSibling?.textContent, `one\n${STATUS_WORD.todo}. note of one`);
+		assert.strictEqual(t.mapRow('one').nextElementSibling?.textContent, `2/12 · ${STATUS_WORD.todo}. note of one`);
 		assert.deepStrictEqual(t.calls, []);
 		t.click(t.card('chat-1'));
 		t.click(t.card('closed:s2'));
@@ -281,6 +281,43 @@ suite('AiCli work map widget', () => {
 		// A chat's Split is here too, as in its tab's menu
 		t.card('chat-1').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
 		assert.deepStrictEqual(t.menu().slice(3, 5), ['Split Right', 'Split Down']);
+	});
+
+	test('a goal: its name and how it stands, one that waits for the user always in words; the rest when it is open', () => {
+		const state = fullState();
+		const way = { id: 'w', title: 'the way', status: 'chosen' as const, reason: 'it is short', quote: '', replacedBy: '', lines: [] };
+		const status = { one: 'needs_user', three: 'merged' } as Record<string, IWorkMapGoal['status']>;
+		const t = setup({ state: { ...state, map: { ...state.map, goals: goals.map(g => ({ ...g, status: status[g.id] ?? g.status, approaches: g.id === 'three' ? [way] : [] })) } } });
+		t.click(t.all('[data-level="all"]')[0]);
+		const text = (key: string, selector: string) => [...t.mapRow(key).querySelectorAll(selector)].map(el => el.textContent);
+		assert.deepStrictEqual(['big', 'one', 'three'].map(key => [text(key, '.wm-status'), text(key, '.wm-counts')]),
+			[[[STATUS_WORD.needs_user], [goalCount(3)]], [[STATUS_WORD.needs_user], []], [[STATUS_SHORT.merged], []]]);
+		// Folded away: the branch still says it
+		t.click(t.mapRow('big').querySelector<HTMLElement>('.wm-twist')!);
+		assert.deepStrictEqual(text('big', '.wm-status'), [STATUS_WORD.needs_user]);
+		t.click(t.mapRow('big').querySelector<HTMLElement>('.wm-twist')!);
+
+		assert.deepStrictEqual([text('three', '.wm-way'), t.mapRow('three').getAttribute('aria-expanded'), t.mapRow('three').textContent!.includes('note of')], [[], 'false', false]);
+		const press = () => { t.mapRow('three').focus(); t.mapRow('three').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); };
+		press();
+		assert.deepStrictEqual([text('three', '.wm-way span'), t.mapRow('three').getAttribute('aria-expanded')], [['the way'], 'true']);
+		const open = t.all('.wm-text')[0];
+		assert.ok(open.id === t.mapRow('three').getAttribute('aria-describedby') && ['3/12', STATUS_WORD.merged, 'note of three', 'it is short'].every(part => open.textContent!.includes(part)), open.textContent!);
+		press();
+		assert.deepStrictEqual([t.all('.wm-text').length, t.mapRow('three').getAttribute('aria-expanded')], [0, 'false']);
+	});
+
+	test('the box around a big goal goes on over its open text and follows what is folded', () => {
+		const t = setup();
+		const boxes = () => t.all('.wm-block').map(el => [el.dataset.row, ...['first', 'head', 'last'].filter(part => el.classList.contains(`wm-block-${part}`))].join(' '));
+		assert.deepStrictEqual(boxes(), ['big first head', 'two', 'one', 'three last']);
+		const kept = t.mapRow('two');
+		t.click(t.mapRow('big'));
+		t.click(t.mapRow('three'));
+		assert.deepStrictEqual(boxes(), ['big first head', 'two', 'one', 'three', 'three#text last']);
+		t.click(t.mapRow('big'));
+		assert.deepStrictEqual(boxes(), ['big first', 'big#text head', 'two', 'one', 'three last']);
+		assert.strictEqual(t.mapRow('two'), kept);
 	});
 
 	test('updates keep what is open and focused, and the untouched cards', async () => {
@@ -475,7 +512,8 @@ suite('AiCli work map widget', () => {
 
 	test('opened at its end, and there until the user touches it or another chat comes to front', async () => {
 		const { t, scroller, seen, moveTo, touch } = await far('chat-2');
-		const fromEnd = () => Math.round(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop);
+		// The height is rounded, the scroll position is not
+		const fromEnd = () => Math.floor(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop);
 		assert.deepStrictEqual([fromEnd(), scroller.scrollTop > 0, seen('chat-2')], [0, true, false]);
 		moveTo('g20');
 		await settle();
@@ -559,8 +597,8 @@ suite('AiCli work map widget', () => {
 			const t = working();
 			assert.deepStrictEqual([t.framed(), t.text('.wm-badge')], [['one', 'two'], [currentLabel('front', false)]]);
 			assert.deepStrictEqual([t.text('.wm-way span'), t.text('.wm-way span', 'three'), t.text('.wm-way', 'two')], [['the way'], ['the way'], []]);
-			// Not said twice: the approach, and that it is being worked on
-			assert.ok(!t.text('.wm-title > small', 'three')[0]!.includes('the way') && !t.text('.wm-title > small')[0]!.includes(STATUS_WORD.doing));
+			// The note is in the open text; the frame says itself that it is being worked on
+			assert.deepStrictEqual([t.text('.wm-title > small', 'three'), t.text('.wm-status'), t.text('.wm-status', 'three')], [[], [], [STATUS_SHORT[t.data.state!.map.goals.find(g => g.id === 'three')!.status]]]);
 			assert.deepStrictEqual(t.text('.wm-want > *'), [TEXT.youWant, 'the wish', `${TEXT.youWrote}: “do it” · ${timeAgo(Date.now() - 90 * MINUTE)}`]);
 			assert.deepStrictEqual(t.text('.wm-left'), [`${TEXT.left} the rest`]);
 			const label = t.mapRow('one').getAttribute('aria-label')!;
@@ -821,7 +859,8 @@ suite('AiCli work map widget', () => {
 			assert.ok(!others.length && mark.classList.contains(status) && text.classList.contains(status));
 			const base = t.all('.wm-tree')[0].getBoundingClientRect(), row = t.mapRow('own').getBoundingClientRect(), inner = text.firstElementChild!.getBoundingClientRect();
 			const near = (point: DOMPoint, x: number, y: number) => assert.ok(Math.abs(point.x - x) < 0.1 && Math.abs(point.y - y) < 0.1, `${width}: ${point.x},${point.y} is not ${x},${y}`);
-			near(mark.getPointAtLength(0), row.left - base.left + 1.5, row.top - base.top);
+			// At the edge of the box it is in
+			near(mark.getPointAtLength(0), row.left - base.left + parseFloat(t.mapRow('own').style.getPropertyValue('--wm-block-left')) + 1.5, row.top - base.top);
 			near(mark.getPointAtLength(mark.getTotalLength()), inner.left - base.left + 1.5, inner.bottom - base.top);
 			assert.strictEqual(mark.getAttribute('d')!.match(/M/g)!.length, 1);
 			t.click(t.mapRow('own'));
