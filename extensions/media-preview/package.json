@@ -139,7 +139,7 @@
       "editor/title": [
         {
           "command": "imagePreview.reopenAsPreview",
-          "when": "editorFocus && resourceExtname == '.svg' && !hasCustomImagePreview",
+          "when": "activeEditor == workbench.editors.files.textFileEditor && resourceExtname == '.svg' && !hasCustomImagePreview",
           "group": "navigation"
         },
         {

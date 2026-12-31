@@ -1942,7 +1942,7 @@
         "displayName": "Markdown Preview",
         "priority": {
           "diffEditor": "option",
-          "textEditor": "option"
+          "textEditor": "builtin"
         },
         "selector": [
           {

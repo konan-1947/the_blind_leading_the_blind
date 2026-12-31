@@ -113,6 +113,12 @@ export type RegisteredEditorOptions = {
 	 * If omitted we assume you can open everything
 	 */
 	canSupportResource?: (resource: URI) => boolean;
+
+	/**
+	 * Fork: whether to open this input in the text editor, although this editor is the default for the resource.
+	 * Not asked when the user or the caller chose the editor.
+	 */
+	opensAsText?: (editor: IUntypedEditorInput) => boolean;
 };
 
 export interface IEditorResolverServiceGetEditorsOptions {
