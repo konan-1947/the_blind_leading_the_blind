@@ -129,3 +129,8 @@
 .monaco-workbench .part.sidebar > .header-or-footer.header > .composite-bar-container {
 	justify-content: center;
 }
+
+/* The work map: its own header is the title (sidebarPart.ts) */
+.monaco-workbench .part.sidebar.untitled > .composite.title {
+	display: none;
+}

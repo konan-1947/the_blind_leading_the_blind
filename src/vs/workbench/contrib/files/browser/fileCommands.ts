@@ -627,7 +627,7 @@ KeybindingsRegistry.registerCommandAndKeybindingRule({
 	id: PREVIOUS_COMPRESSED_FOLDER,
 	handler: accessor => {
 		const paneCompositeService = accessor.get(IPaneCompositePartService);
-		const viewlet = paneCompositeService.getActivePaneComposite(ViewContainerLocation.Sidebar);
+		const viewlet = paneCompositeService.getActivePaneComposite(ViewContainerLocation.AuxiliaryBar);
 
 		if (viewlet?.getId() !== VIEWLET_ID) {
 			return;
@@ -646,7 +646,7 @@ KeybindingsRegistry.registerCommandAndKeybindingRule({
 	id: NEXT_COMPRESSED_FOLDER,
 	handler: accessor => {
 		const paneCompositeService = accessor.get(IPaneCompositePartService);
-		const viewlet = paneCompositeService.getActivePaneComposite(ViewContainerLocation.Sidebar);
+		const viewlet = paneCompositeService.getActivePaneComposite(ViewContainerLocation.AuxiliaryBar);
 
 		if (viewlet?.getId() !== VIEWLET_ID) {
 			return;
@@ -665,7 +665,7 @@ KeybindingsRegistry.registerCommandAndKeybindingRule({
 	id: FIRST_COMPRESSED_FOLDER,
 	handler: accessor => {
 		const paneCompositeService = accessor.get(IPaneCompositePartService);
-		const viewlet = paneCompositeService.getActivePaneComposite(ViewContainerLocation.Sidebar);
+		const viewlet = paneCompositeService.getActivePaneComposite(ViewContainerLocation.AuxiliaryBar);
 
 		if (viewlet?.getId() !== VIEWLET_ID) {
 			return;
@@ -684,7 +684,7 @@ KeybindingsRegistry.registerCommandAndKeybindingRule({
 	id: LAST_COMPRESSED_FOLDER,
 	handler: accessor => {
 		const paneCompositeService = accessor.get(IPaneCompositePartService);
-		const viewlet = paneCompositeService.getActivePaneComposite(ViewContainerLocation.Sidebar);
+		const viewlet = paneCompositeService.getActivePaneComposite(ViewContainerLocation.AuxiliaryBar);
 
 		if (viewlet?.getId() !== VIEWLET_ID) {
 			return;

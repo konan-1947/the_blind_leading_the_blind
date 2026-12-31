@@ -39,6 +39,9 @@ import { Extensions } from '../../panecomposite.js';
 
 const PRIMARY_SIDE_BAR_SASH_CLASS = 'primary-sidebar-sash';
 
+/** Fork: the work map's container (agentSideViews.ts). Its view has a title and buttons of its own, a second title above says nothing new. */
+const UNTITLED_VIEW_CONTAINER_ID = 'workbench.view.aiCliAgent';
+
 export class SidebarPart extends AbstractPaneCompositePart {
 
 	static readonly activeViewletSettingsKey = 'workbench.sidebar.activeviewletid';
@@ -91,7 +94,7 @@ export class SidebarPart extends AbstractPaneCompositePart {
 	) {
 		super(
 			Parts.SIDEBAR_PART,
-			{ hasTitle: true, trailingSeparator: false, borderWidth: () => (this.getColor(SIDE_BAR_BORDER) || this.getColor(contrastBorder)) ? 1 : 0 },
+			{ hasTitle: true, titleHeight: () => this.isTitleHidden() ? 0 : undefined, trailingSeparator: false, borderWidth: () => (this.getColor(SIDE_BAR_BORDER) || this.getColor(contrastBorder)) ? 1 : 0 },
 			SidebarPart.activeViewletSettingsKey,
 			ActiveViewletContext.bindTo(contextKeyService),
 			SidebarFocusContext.bindTo(contextKeyService),
@@ -131,7 +134,25 @@ export class SidebarPart extends AbstractPaneCompositePart {
 			}
 		}));
 
+		this._register(this.onDidPaneCompositeOpen(() => this.updateTitleVisibility()));
+
 		this.registerActions();
+	}
+
+	private isTitleHidden(): boolean {
+		// Not when the title has the icons of the view containers
+		return this.getActiveComposite()?.getId() === UNTITLED_VIEW_CONTAINER_ID && !(this.shouldShowCompositeBar() && this.getCompositeBarPosition() === CompositeBarPosition.TITLE);
+	}
+
+	private updateTitleVisibility(): void {
+		const hidden = this.isTitleHidden();
+		if (this.element?.classList.contains('untitled') !== hidden) {
+			this.element?.classList.toggle('untitled', hidden);
+			const dimension = this.getRelayoutDimension();
+			if (dimension) {
+				this.layout(dimension.width, dimension.height, 0, 0);
+			}
+		}
 	}
 
 	private onDidChangeAutoHideViewContainers(e: { before: number; after: number }): void {

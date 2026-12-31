@@ -105,11 +105,11 @@ export class ProgressService extends Disposable implements IProgressService {
 				return this.withNotificationProgress({ delay: 150 /* default for ProgressLocation.Window */, ...options, priority: NotificationPriority.SILENT, location: ProgressLocation.Notification, type }, task, onDidCancel);
 			}
 			case ProgressLocation.Explorer:
-				return this.withPaneCompositeProgress('workbench.view.explorer', ViewContainerLocation.Sidebar, task, { ...options, location });
+				return this.withPaneCompositeProgress('workbench.view.explorer', ViewContainerLocation.AuxiliaryBar, task, { ...options, location });
 			case ProgressLocation.Scm:
 				return handleStringLocation('workbench.scm');
 			case ProgressLocation.Extensions:
-				return this.withPaneCompositeProgress('workbench.view.extensions', ViewContainerLocation.Sidebar, task, { ...options, location });
+				return this.withPaneCompositeProgress('workbench.view.extensions', ViewContainerLocation.AuxiliaryBar, task, { ...options, location });
 			case ProgressLocation.Dialog:
 				return this.withDialogProgress(options, task, onDidCancel);
 			default:

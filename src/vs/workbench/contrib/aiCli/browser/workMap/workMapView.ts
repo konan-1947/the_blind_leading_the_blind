@@ -4,8 +4,10 @@
  *--------------------------------------------------------------------------------------------*/
 
 import './media/workMap.css';
+import { asCSSUrl } from '../../../../../base/browser/cssValue.js';
 import * as dom from '../../../../../base/browser/dom.js';
 import { MutableDisposable } from '../../../../../base/common/lifecycle.js';
+import { FileAccess } from '../../../../../base/common/network.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { IContextKeyService } from '../../../../../platform/contextkey/common/contextkey.js';
@@ -26,6 +28,7 @@ import { TEXT } from './workMapStrings.js';
 import { WorkMapWidget } from './workMapWidget.js';
 
 /** Widths of the side bar per columns shown, as the user last left them */
+const LOGO = FileAccess.asBrowserUri('vs/workbench/contrib/aiCli/browser/agentArea/media/agent-view.svg');
 const WIDTHS_KEY = 'aiCli.workMap.widths';
 const PREFERRED_WIDTHS: Readonly<Record<WorkMapColumns, number>> = { both: 600, goals: 420, sessions: 280 };
 /** The chat beside it keeps this much of the window */
@@ -65,6 +68,9 @@ export class WorkMapView extends ViewPane {
 	protected override renderHeader(container: HTMLElement): void {
 		super.renderHeader(container);
 		container.classList.add('aicli-work-map-header');
+		const logo = dom.$('.wm-logo', { 'aria-hidden': 'true' });
+		logo.style.setProperty('--wm-logo', asCSSUrl(LOGO));
+		container.insertBefore(logo, container.getElementsByClassName('title')[0] ?? null);
 		const button = (label: string, title: string, run: () => void) => {
 			const element = dom.$<HTMLButtonElement>('button', { type: 'button', title, 'aria-label': title }, label);
 			this._register(dom.addDisposableListener(element, dom.EventType.CLICK, run));

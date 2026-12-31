@@ -182,7 +182,7 @@ export class TextFileEditor extends AbstractTextCodeEditor<ICodeEditorViewState>
 			if (this.contextService.isInsideWorkspace(input.preferredResource)) {
 				actions.push(toAction({
 					id: 'workbench.files.action.reveal', label: localize('reveal', "Reveal Folder"), run: async () => {
-						await this.paneCompositeService.openPaneComposite(VIEWLET_ID, ViewContainerLocation.Sidebar, true);
+						await this.paneCompositeService.openPaneComposite(VIEWLET_ID, ViewContainerLocation.AuxiliaryBar, true);
 
 						return this.explorerService.select(input.preferredResource, true);
 					}

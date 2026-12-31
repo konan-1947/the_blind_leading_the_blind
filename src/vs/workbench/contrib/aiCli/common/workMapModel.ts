@@ -275,28 +275,41 @@ export class WorkMapSessions {
 	/**
 	 * What a card's session works on: the goals of its latest line that has any unfinished ones, and that line.
 	 * Not the root; of a branch and goals under it only the latter. As in `home`, a line at many goals counts
-	 * only when there is no other.
+	 * only when there is no other. Goals only noted down for later (`todo`) count when it has none under way.
 	 */
 	workOf(card: string, tree: IWorkMapNode): IWorkMapWorkLine | undefined {
 		const lines = this.linesOf(card);
 		for (const line of this.fewFirst(lines)) {
 			const goals = new Set(this.goalsAtLine.get(line));
-			const found: string[] = [];
+			const found: IWorkMapNode[] = [];
 			/** Whether one was found in it */
 			const visit = (node: IWorkMapNode): boolean => {
 				const under = node.kids.map(visit).includes(true);
 				if (under || node === tree || node.finished || !goals.has(node.goal.id)) {
 					return under;
 				}
-				found.push(node.goal.id);
+				found.push(node);
 				return true;
 			};
 			visit(tree);
 			if (found.length) {
-				return { goals: found, line: this.lines.get(line)!, latest: line === lines[0] };
+				const started = found.filter(node => node.status !== 'todo');
+				return { goals: (started.length ? started : found).map(node => node.goal.id), line: this.lines.get(line)!, latest: line === lines[0] };
 			}
 		}
 		return undefined;
+	}
+
+	/** The other goals a card's session left under way: it was the last to record something about them, and that is not the end */
+	leftOf(card: string, tree: IWorkMapNode): string[] {
+		const found: string[] = [];
+		visitGoals(tree, ({ goal, kids, status }) => {
+			const last = !kids.length && (status === 'doing' || status === 'needs_user') ? this.lastLineOf(goal) : undefined;
+			if (last && this.cardOf(last.sessionId) === card && (this.goalsOfLine.get(last.line) ?? 0) <= FEW_GOALS) {
+				found.push(goal.id);
+			}
+		});
+		return found;
 	}
 
 	/** The last line about a goal, of any session */
@@ -344,8 +357,10 @@ export interface IWorkMapCurrent {
 	readonly intent: string;
 	/** The user's own last words. `newer`: said after `intent` was recorded, so not the words behind it. */
 	readonly said: { readonly text: string; readonly at: number; readonly newer: boolean } | undefined;
-	/** The goals, with what is left of each ('': nothing known) */
+	/** The goals, with what is left of each ('': nothing known): those of `intent`, and what else the chat in front left under way */
 	readonly goals: ReadonlyMap<string, string>;
+	/** Those of `goals` that `intent` and `said` are about */
+	readonly wanted: ReadonlySet<string>;
 }
 
 /** @param front the card of the chat in front */
@@ -362,7 +377,8 @@ export function currentWork(state: IWorkMapState, tree: IWorkMapNode, sessions: 
 		return {
 			kind, card, intent: work.line.goal,
 			said: said?.text.trim() ? { text: said.text.trim(), at: said.at, newer: said.at > Date.parse(work.line.at) } : undefined,
-			goals: new Map(work.goals.map(goal => [goal, sessions.lastLineOf(nodes.get(goal)!)?.remaining.trim() ?? ''])),
+			wanted: new Set(work.goals),
+			goals: new Map([...new Set([...work.goals, ...kind === 'front' ? sessions.leftOf(card, tree) : []])].map(goal => [goal, sessions.lastLineOf(nodes.get(goal)!)?.remaining.trim() ?? ''])),
 		};
 	};
 	const here = front !== undefined ? of('front', front) : undefined;

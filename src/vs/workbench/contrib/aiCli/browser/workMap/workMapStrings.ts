@@ -175,8 +175,8 @@ export function timeAgo(at: number, now = Date.now()): string {
 
 export const quoted = (text: string) => `“${text}”`;
 /** The text of a goal being worked on as one sentence, for a screen reader; in the order it is shown */
-export function currentText({ intent, said, goals }: IWorkMapCurrent, goal: string): string {
-	const wanted = said?.newer ? [`${TEXT.youWrote} ${timeAgo(said.at)}: ${quoted(said.text)}`, `${TEXT.before} ${intent}`]
+export function currentText({ intent, said, goals, wanted: wantedGoals }: IWorkMapCurrent, goal: string): string {
+	const wanted = !wantedGoals.has(goal) ? [] : said?.newer ? [`${TEXT.youWrote} ${timeAgo(said.at)}: ${quoted(said.text)}`, `${TEXT.before} ${intent}`]
 		: [`${TEXT.youWant}: ${intent}`, ...said ? [`${TEXT.youWrote}: ${quoted(said.text)}, ${timeAgo(said.at)}`] : []];
 	const left = goals.get(goal);
 	return [...wanted, ...left ? [`${TEXT.left} ${left}`] : []].join('. ');

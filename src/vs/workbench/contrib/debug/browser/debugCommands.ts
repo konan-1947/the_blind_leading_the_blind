@@ -1168,7 +1168,7 @@ KeybindingsRegistry.registerCommandAndKeybindingRule({
 	secondary: [KeyMod.CtrlCmd | KeyCode.F5],
 	handler: async (accessor) => {
 		const paneCompositeService = accessor.get(IPaneCompositePartService);
-		await paneCompositeService.openPaneComposite(VIEWLET_ID, ViewContainerLocation.Sidebar, true);
+		await paneCompositeService.openPaneComposite(VIEWLET_ID, ViewContainerLocation.AuxiliaryBar, true);
 	}
 });
 

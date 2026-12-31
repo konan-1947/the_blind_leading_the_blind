@@ -540,7 +540,7 @@ suite('AiCli work map widget', () => {
 			const state: IWorkMapState = {
 				projectName: 'p',
 				map: {
-					goals: [goal('root', undefined, 'doing'), goal('big', 'root', 'doing', [2]), { ...goal('one', 'big', 'doing', [2]), approaches: [chosen] }, goal('two', 'big', 'todo', [2]), { ...goal('three', 'big', 'todo', [1]), note: '', approaches: [chosen] }],
+					goals: [goal('root', undefined, 'doing'), goal('big', 'root', 'doing', [2]), { ...goal('one', 'big', 'doing', [2]), approaches: [chosen] }, goal('two', 'big', 'doing', [2]), { ...goal('three', 'big', 'todo', [1]), note: '', approaches: [chosen] }],
 					journal: [line(1, 's3'), { ...line(2, 's1'), at: new Date(at).toISOString(), goal: 'the wish', remaining: options.remaining ?? 'the rest' }],
 				},
 				conversations: new Map([conversation('s1', 'chat-1'), conversation('s3')].map(([id, c]): [string, IWorkMapConversation] => [id, id === 's1' ? { ...c, lastSaid } : c])),
@@ -567,6 +567,26 @@ suite('AiCli work map widget', () => {
 			assert.ok(['the way', 'the wish', 'do it', 'the rest'].every(part => label.includes(part)), label);
 			assert.deepStrictEqual([t.mapRow('one').getAttribute('aria-current'), t.mapRow('three').getAttribute('aria-current')], ['true', null]);
 			assert.deepStrictEqual(working({ remaining: '' }).text('.wm-left'), []);
+		});
+
+		test('another goal the chat in front left under way is framed with what is left of it, without the words and not as running', () => {
+			const at = new Date().toISOString();
+			const t = setup({
+				state: {
+					projectName: 'p',
+					map: {
+						goals: [goal('root', undefined, 'doing'), goal('now', 'root', 'doing', [2]), goal('before', 'root', 'doing', [1])],
+						journal: [{ ...line(1, 's1'), at, goal: 'the first wish', remaining: 'the tests' }, { ...line(2, 's1'), at, goal: 'the wish', remaining: '' }],
+					},
+					conversations: new Map([conversation('s1', 'chat-1')]),
+				},
+				rows: [row('chat-1', { state: 'working' })],
+			});
+			const text = (key: string, selector: string) => [...t.mapRow(key).querySelectorAll(selector)].map(el => el.textContent);
+			assert.deepStrictEqual(t.all('.wm-current').map(el => [el.dataset.row, el.classList.contains('running')]), [['now', true], ['before', false]]);
+			assert.deepStrictEqual([text('now', '.wm-badge'), text('before', '.wm-badge')], [[currentLabel('front', true)], [currentLabel('front', false)]]);
+			assert.deepStrictEqual([text('now', '.wm-want b'), text('before', '.wm-want'), text('before', '.wm-left')], [['the wish'], [], [`${TEXT.left} the tests`]]);
+			assert.ok(!t.mapRow('before').getAttribute('aria-label')!.includes('the wish'));
 		});
 
 		test('words said after the last record come first, not as those behind the older intent', () => {

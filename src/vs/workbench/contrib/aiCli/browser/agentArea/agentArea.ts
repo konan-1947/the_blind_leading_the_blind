@@ -18,7 +18,7 @@ import { ILogService } from '../../../../../platform/log/common/log.js';
 import { registerIcon } from '../../../../../platform/theme/common/iconRegistry.js';
 import { EditorTabsControl } from '../../../../browser/parts/editor/editorTabsControl.js';
 import { IWorkbenchContribution } from '../../../../common/contributions.js';
-import { EditorPartMultipleEditorGroupsContext, IsTopRightEditorGroupContext } from '../../../../common/contextkeys.js';
+import { AuxiliaryBarVisibleContext, EditorPartMultipleEditorGroupsContext, IsTopRightEditorGroupContext } from '../../../../common/contextkeys.js';
 import { IViewDescriptorService, ViewContainerLocation } from '../../../../common/views.js';
 import { GroupDirection, IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
 import { IExtensionService } from '../../../../services/extensions/common/extensions.js';
@@ -167,6 +167,8 @@ const splitIcon = registerIcon('aicli-tab-split', Codicon.splitHorizontal, local
 const joinIcon = registerIcon('aicli-tab-join', Codicon.combine, localize('aiCli.joinIcon', "Icon of the agent area's Join All Groups button."));
 const pendingIcon = registerIcon('aicli-tab-pending', Codicon.diffMultiple, localize('aiCli.pendingIcon', "Icon of the agent area's Pending files button."));
 const introduceIcon = registerIcon('aicli-tab-introduce', Codicon.info, localize('aiCli.introduceIcon', "Icon of the agent area's Introduce button."));
+const sideBarIcon = registerIcon('aicli-tab-side-bar', Codicon.layoutSidebarRightOff, localize('aiCli.sideBarIcon', "Icon of the agent area's button that shows the secondary side bar."));
+const sideBarShownIcon = registerIcon('aicli-tab-side-bar-shown', Codicon.layoutSidebarRight, localize('aiCli.sideBarShownIcon', "Icon of the agent area's button that hides the secondary side bar."));
 const settingsIcon = registerIcon('aicli-tab-settings', Codicon.settingsGear, localize('aiCli.settingsIcon', "Icon of the agent area's Settings button."));
 
 /** Once per tab bar row: in the top right editor group */
@@ -178,6 +180,7 @@ export const AGENT_AREA_JOIN_COMMAND_ID = 'aiCli.agentArea.joinGroups';
 export const AGENT_AREA_PENDING_COMMAND_ID = 'aiCli.agentArea.pendingFiles';
 export const AGENT_AREA_INTRODUCE_COMMAND_ID = 'aiCli.agentArea.introduce';
 export const AGENT_AREA_SETTINGS_COMMAND_ID = 'aiCli.agentArea.settings';
+export const AGENT_AREA_SIDE_BAR_COMMAND_ID = 'aiCli.agentArea.toggleSecondarySideBar';
 
 /** The popups of the buttons (agentPopups.ts) */
 export function registerAgentAreaPopups(): void {
@@ -189,7 +192,7 @@ export function registerAgentAreaPopups(): void {
 
 export function registerAgentAreaButtons(): void {
 	// The buttons stay when another group is active: the top right group carries them for the whole tab bar
-	for (const id of [AGENT_AREA_SESSIONS_COMMAND_ID, AGENT_AREA_PENDING_COMMAND_ID, AGENT_AREA_INTRODUCE_COMMAND_ID, AGENT_AREA_SETTINGS_COMMAND_ID, SPLIT_CHAT_COMMAND_ID, AGENT_AREA_JOIN_COMMAND_ID]) {
+	for (const id of [AGENT_AREA_SESSIONS_COMMAND_ID, AGENT_AREA_PENDING_COMMAND_ID, AGENT_AREA_INTRODUCE_COMMAND_ID, AGENT_AREA_SETTINGS_COMMAND_ID, AGENT_AREA_SIDE_BAR_COMMAND_ID, SPLIT_CHAT_COMMAND_ID, AGENT_AREA_JOIN_COMMAND_ID]) {
 		alwaysShownEditorActionIds.add(id);
 	}
 	registerAction2(class extends Action2 {
@@ -284,6 +287,24 @@ export function registerAgentAreaButtons(): void {
 		}
 		run(accessor: ServicesAccessor): void {
 			accessor.get(IAiCliAgentPopups).toggle('settings');
+		}
+	});
+	// Not in the Command Palette: "Toggle Secondary Side Bar Visibility" is there
+	registerAction2(class extends Action2 {
+		constructor() {
+			super({
+				id: AGENT_AREA_SIDE_BAR_COMMAND_ID,
+				title: localize2('aiCli.agentArea.showSideBar', "Show Files, Search and Source Control"),
+				category,
+				icon: sideBarIcon,
+				toggled: { condition: AuxiliaryBarVisibleContext, icon: sideBarShownIcon, title: localize('aiCli.agentArea.hideSideBar', "Hide Files, Search and Source Control") },
+				f1: false,
+				menu: { id: MenuId.EditorTitle, group: 'navigation', order: 1004, when: tabBarButtons },
+			});
+		}
+		run(accessor: ServicesAccessor): void {
+			const layoutService = accessor.get(IWorkbenchLayoutService);
+			layoutService.setPartHidden(layoutService.isVisible(Parts.AUXILIARYBAR_PART), Parts.AUXILIARYBAR_PART);
 		}
 	});
 }
