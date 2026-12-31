@@ -6,15 +6,15 @@
 /*
  * Modern UI module: "Editor Border".
  *
- * Frames the editor area as a distinct card by drawing a subtle 1px border with
- * rounded corners around the whole editor part (tabs, breadcrumbs and editor
+ * Frames the editor area as a distinct square card by drawing a subtle 1px border
+ * around the whole editor part (tabs, breadcrumbs and editor
  * body). This separates the editor from the surrounding chrome (side bar,
  * panel, auxiliary bar) and mirrors the card-like editor treatment used in the
  * Agents window (src/vs/sessions/browser/media/style.css).
  *
  * The border is drawn with `box-sizing: border-box` so it sits inside the area
  * the grid already allocates to the editor part — no margin is added, avoiding a
- * relayout. `overflow: hidden` clips the editor content to the rounded corners.
+ * relayout. `overflow: hidden` clips the editor content to the card.
  * The floating editor window part (`.modal-editor-part`) is excluded.
  *
  * All rules are gated behind the `.modern-ui` class, which the
@@ -25,14 +25,10 @@
 
 .modern-ui .monaco-grid-view .part.editor:not(.modal-editor-part) {
 	border: var(--vscode-strokeThickness) solid var(--vscode-editorGroup-border, color-mix(in srgb, var(--vscode-foreground) 12%, transparent));
-	border-radius: var(--vscode-cornerRadius-large);
+	border-radius: 0;
 	box-sizing: border-box;
 	overflow: hidden;
 	background-color: var(--vscode-editor-background);
-}
-
-.monaco-workbench.modern-ui.floating-panels.modern-ui-compact > .monaco-grid-view .part.editor:not(.modal-editor-part) {
-	border-radius: 0;
 }
 
 /*

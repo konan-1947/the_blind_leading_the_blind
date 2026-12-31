@@ -1219,7 +1219,7 @@ suite('ModernUIContribution', () => {
 		});
 	});
 
-	test('rounds activity bar corners exposed by horizontal panels', () => {
+	test('keeps activity bar corners square with horizontal panels', () => {
 		const root = document.createElement('div');
 		root.style.setProperty('--vscode-cornerRadius-large', '8px');
 		document.body.appendChild(root);
@@ -1249,14 +1249,14 @@ suite('ModernUIContribution', () => {
 			hiddenPanel: corners('panel-position-bottom panel-alignment-justify nopanel'),
 			compact: corners('modern-ui-compact panel-position-bottom panel-alignment-justify'),
 		}, {
-			bottomLeft: { left: ['8px', '0px', '8px', '8px'], right: ['0px', '8px', '8px', '0px'] },
-			bottomRight: { left: ['8px', '0px', '0px', '8px'], right: ['0px', '8px', '8px', '8px'] },
-			bottomJustify: { left: ['8px', '0px', '8px', '8px'], right: ['0px', '8px', '8px', '8px'] },
-			bottomCenter: { left: ['8px', '0px', '0px', '8px'], right: ['0px', '8px', '8px', '0px'] },
-			topLeft: { left: ['8px', '8px', '0px', '8px'], right: ['0px', '8px', '8px', '0px'] },
-			topRight: { left: ['8px', '0px', '0px', '8px'], right: ['8px', '8px', '8px', '0px'] },
-			topJustify: { left: ['8px', '8px', '0px', '8px'], right: ['8px', '8px', '8px', '0px'] },
-			hiddenPanel: { left: ['8px', '0px', '0px', '8px'], right: ['0px', '8px', '8px', '0px'] },
+			bottomLeft: { left: ['0px', '0px', '0px', '0px'], right: ['0px', '0px', '0px', '0px'] },
+			bottomRight: { left: ['0px', '0px', '0px', '0px'], right: ['0px', '0px', '0px', '0px'] },
+			bottomJustify: { left: ['0px', '0px', '0px', '0px'], right: ['0px', '0px', '0px', '0px'] },
+			bottomCenter: { left: ['0px', '0px', '0px', '0px'], right: ['0px', '0px', '0px', '0px'] },
+			topLeft: { left: ['0px', '0px', '0px', '0px'], right: ['0px', '0px', '0px', '0px'] },
+			topRight: { left: ['0px', '0px', '0px', '0px'], right: ['0px', '0px', '0px', '0px'] },
+			topJustify: { left: ['0px', '0px', '0px', '0px'], right: ['0px', '0px', '0px', '0px'] },
+			hiddenPanel: { left: ['0px', '0px', '0px', '0px'], right: ['0px', '0px', '0px', '0px'] },
 			compact: { left: ['0px', '0px', '0px', '0px'], right: ['0px', '0px', '0px', '0px'] },
 		});
 	});
@@ -1833,7 +1833,7 @@ suite('ModernUIContribution', () => {
 		});
 	});
 
-	test('compact auxiliary window editors keep their outer radius', () => {
+	test('auxiliary window editors are square like the main editor', () => {
 		const root = document.createElement('div');
 		root.className = 'monaco-workbench modern-ui modern-ui-compact';
 		root.style.setProperty('--vscode-cornerRadius-large', '8px');
@@ -1843,7 +1843,7 @@ suite('ModernUIContribution', () => {
 		const grid = appendElement(root, 'monaco-grid-view');
 		const editor = appendElement(grid, 'part editor');
 
-		assert.deepStrictEqual(getWindow(editor).getComputedStyle(editor).borderRadius, '8px');
+		assert.deepStrictEqual(getWindow(editor).getComputedStyle(editor).borderRadius, '0px');
 	});
 
 	test('matches exposed macOS window corners without changing internal card corners', () => {
@@ -1870,17 +1870,17 @@ suite('ModernUIContribution', () => {
 			const style = getWindow(element).getComputedStyle(element);
 			return [name, [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius]];
 		})), {
-			leftActivityBar: ['8px', '0px', '0px', '12px'],
-			rightActivityBar: ['0px', '8px', '12px', '0px'],
-			sidebar: ['8px', '8px', '8px', '12px'],
-			auxiliaryBar: ['8px', '8px', '12px', '8px'],
-			panel: ['8px', '8px', '12px', '12px'],
-			editor: ['8px', '8px', '12px', '12px'],
-			editorContent: ['8px', '8px', '11px', '11px'],
-			webview: ['8px', '8px', '11px', '11px'],
+			leftActivityBar: ['0px', '0px', '0px', '12px'],
+			rightActivityBar: ['0px', '0px', '12px', '0px'],
+			sidebar: ['0px', '0px', '0px', '12px'],
+			auxiliaryBar: ['0px', '0px', '12px', '0px'],
+			panel: ['0px', '0px', '12px', '12px'],
+			editor: ['0px', '0px', '12px', '12px'],
+			editorContent: ['0px', '0px', '11px', '11px'],
+			webview: ['0px', '0px', '11px', '11px'],
 			modalWebview: ['8px', '8px', '8px', '8px'],
-			internalPanel: ['8px', '8px', '8px', '8px'],
-			sidebarAbovePanel: ['8px', '8px', '8px', '8px'],
+			internalPanel: ['0px', '0px', '0px', '0px'],
+			sidebarAbovePanel: ['0px', '0px', '0px', '0px'],
 		});
 	});
 
@@ -1915,12 +1915,12 @@ suite('ModernUIContribution', () => {
 			zoomedIn: '4px',
 			zoomedOut: '28px',
 			clamped: '0px',
-			statusBar: '8px',
-			fullscreen: '8px',
+			statusBar: '0px',
+			fullscreen: '0px',
 			compact: '0px',
-			web: '8px',
-			windows: '8px',
-			linux: '8px',
+			web: '0px',
+			windows: '0px',
+			linux: '0px',
 		});
 	});
 

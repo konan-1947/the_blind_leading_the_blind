@@ -8,9 +8,8 @@
 /*
  * When `workbench.experimental.modernUI` (Modern UI Update) is set, the primary side
  * bar, secondary side bar and bottom panel are rendered as floating cards with a
- * margin, border and rounded corners — echoing the agents window design. The
- * matching content dimensions are reduced in code (AbstractPaneCompositePart) so
- * the inner layout stays in sync with this CSS. The margin and the 1px border
+ * margin, a border and square corners. The matching content dimensions are reduced in
+ * code (AbstractPaneCompositePart) so the inner layout stays in sync with this CSS. The margin and the 1px border
  * must match `FLOATING_PANEL_MARGIN`, `FLOATING_PANEL_INNER_MARGIN` and the border
  * inset used there. The outermost
  * card on a cluster edge gets the density-specific outer gutter (`.floating-part-outer-*`).
@@ -46,37 +45,32 @@
 	 * instead — that keeps the state rules below on the normal cascade. */
 	border-left-color: var(--modern-ui-floating-card-seam-left-color, var(--modern-ui-floating-card-edge-color)) !important;
 	border-right-color: var(--modern-ui-floating-card-seam-right-color, var(--modern-ui-floating-card-edge-color)) !important;
-	border-radius: var(--vscode-cornerRadius-large);
+	border-radius: 0;
 	background-color: var(--vscode-surface-background) !important;
 	color: var(--vscode-surface-foreground);
 }
 
 /*
  * The primary side bar meets the activity bar rail flush, so the two read as one connected
- * surface: the facing edge drops its gap and its rounded corners, and gives up its border so
- * the rail's own facing border is the single hairline seam. The rail has to be the one that
- * draws it — otherwise its visible interior would run past its transparent edge to the side
+ * surface: the facing edge drops its gap and gives up its border so the rail's
+ * own facing border is the single hairline seam. The rail has to be the one that draws it — otherwise its visible interior would run past its transparent edge to the side
  * bar's border, leaving an odd number of pixels around the icon column and pushing the items
  * 1px off-center. Kept in sync with `getFloatingPaneCompositeHorizontalMargins`.
  */
 .monaco-workbench.floating-panels:not(.noactivitybar) .part.sidebar.left {
 	--modern-ui-floating-card-seam-left-color: transparent;
 	margin-left: var(--modern-ui-floating-card-inner-margin);
-	border-top-left-radius: 0;
-	border-bottom-left-radius: 0;
 }
 
 .monaco-workbench.floating-panels:not(.noactivitybar) .part.sidebar.right {
 	--modern-ui-floating-card-seam-right-color: transparent;
-	border-top-right-radius: 0;
-	border-bottom-right-radius: 0;
 }
 
 /* Keep the panel surface aligned with the panel theme background in light theme. */
 .monaco-workbench.floating-panels .part.panel {
 	margin: var(--modern-ui-floating-card-inner-margin) var(--modern-ui-floating-card-inner-margin) var(--modern-ui-floating-card-margin) var(--modern-ui-floating-card-margin);
 	border: 1px solid var(--modern-ui-floating-card-border-color, var(--vscode-modernPanel-border, var(--vscode-surface-border, var(--vscode-widget-border, transparent)))) !important;
-	border-radius: var(--vscode-cornerRadius-large);
+	border-radius: 0;
 	background-color: var(--vscode-panel-background) !important;
 	color: var(--vscode-surface-foreground);
 }
@@ -102,28 +96,21 @@
 }
 
 .monaco-workbench.floating-panels .part.editor > .content {
-	border-radius: var(--vscode-cornerRadius-large, 8px);
+	border-radius: 0;
 }
 
 /*
  * Webviews are iframes that cannot be reparented, so they are mounted at the workbench
  * root and floated over their card via `OverlayLayoutElement` (see `overlayWebview.ts`).
- * The overlay content directly wraps the iframe and already clips its overflow, so a
- * `border-radius` here rounds the otherwise square iframe corners that would poke over the
- * card's rounded corners.
+ * The cards are square, so only a webview inside a modal editor is rounded, like the
+ * modal itself. The overlay content directly wraps the iframe and already clips its
+ * overflow, so a `border-radius` here rounds the otherwise square iframe corners.
  *
  * Note: rounding the overlay *root* instead does not work - its `clip-path` does not clip the
  * `position: fixed` content child, so the square iframe corners remain.
  */
-.monaco-workbench.floating-panels .webview-overlay-content {
+.monaco-workbench.floating-panels .webview-overlay-content.webview-overlay-modal {
 	border-radius: var(--vscode-cornerRadius-large, 8px);
-}
-
-/* Compact parts meet each other and the window chrome edge-to-edge. */
-.monaco-workbench.floating-panels.modern-ui-compact .part:is(.sidebar, .panel, .auxiliarybar),
-.monaco-workbench.floating-panels.modern-ui-compact .part.editor > .content,
-.monaco-workbench.floating-panels.modern-ui-compact .webview-overlay-content:not(.webview-overlay-modal) {
-	border-radius: 0;
 }
 
 /* Keep the auxiliary bar background aligned with the primary sidebar in light theme. */
@@ -214,8 +201,8 @@
 
 /*
  * The activity bar is the outermost card of the side bar cluster. It is inset by the
- * cluster's outer gutter, rounded on the window side and square where it meets the
- * primary side bar, so the rail and the side bar read as one connected surface.
+ * cluster's outer gutter and square like the other cards, so the rail and the side bar
+ * read as one connected surface.
  * The rail's own width carries the visual lane beside it (see the item centering below);
  * `ActivitybarPart.floatingHorizontalGutter` reserves both in the grid.
  */
@@ -239,38 +226,11 @@
 .monaco-workbench.floating-panels .part.activitybar.left {
 	margin-left: var(--modern-ui-floating-card-outer-margin);
 	margin-right: var(--modern-ui-floating-card-inner-margin);
-	border-radius: var(--vscode-cornerRadius-large) 0 0 var(--vscode-cornerRadius-large);
 }
 
 .monaco-workbench.floating-panels .part.activitybar.right {
 	margin-left: var(--modern-ui-floating-card-inner-margin);
 	margin-right: var(--modern-ui-floating-card-outer-margin);
-	border-radius: 0 var(--vscode-cornerRadius-large) var(--vscode-cornerRadius-large) 0;
-}
-
-/* A horizontal panel can shorten the primary side bar while the activity bar stays full-height.
- * Round the rail corner exposed beyond the attached side bar. Compact density stays connected. */
-.monaco-workbench.floating-panels:not(.modern-ui-compact).panel-position-top:not(.nopanel):is(.panel-alignment-justify, .panel-alignment-left) .part.activitybar.left {
-	border-top-right-radius: var(--vscode-cornerRadius-large);
-}
-
-.monaco-workbench.floating-panels:not(.modern-ui-compact).panel-position-top:not(.nopanel):is(.panel-alignment-justify, .panel-alignment-right) .part.activitybar.right {
-	border-top-left-radius: var(--vscode-cornerRadius-large);
-}
-
-.monaco-workbench.floating-panels:not(.modern-ui-compact).panel-position-bottom:not(.nopanel):is(.panel-alignment-justify, .panel-alignment-left) .part.activitybar.left {
-	border-bottom-right-radius: var(--vscode-cornerRadius-large);
-}
-
-.monaco-workbench.floating-panels:not(.modern-ui-compact).panel-position-bottom:not(.nopanel):is(.panel-alignment-justify, .panel-alignment-right) .part.activitybar.right {
-	border-bottom-left-radius: var(--vscode-cornerRadius-large);
-}
-
-/* With the primary side bar collapsed there is no card to connect to, so the rail closes up
- * as a standalone panel with every corner rounded. Its border is already opaque on all four
- * sides. Compact density keeps its cards joined edge to edge, so it is excluded. */
-.monaco-workbench.floating-panels:not(.modern-ui-compact).nosidebar .part.activitybar {
-	border-radius: var(--vscode-cornerRadius-large);
 }
 
 /* A left-hand rail gets its gap for free from the leading margin of the card beside it. A
@@ -294,7 +254,6 @@
 	--modern-ui-activitybar-lane: var(--vscode-spacing-size40);
 	margin-bottom: var(--modern-ui-floating-card-outer-margin);
 	height: calc(100% - var(--modern-ui-floating-card-outer-margin));
-	border-radius: 0;
 }
 
 .monaco-workbench.floating-panels.modern-ui-compact.top-window-edge .part.activitybar {
@@ -528,7 +487,7 @@
 	margin-bottom: var(--modern-ui-floating-card-outer-margin);
 }
 
-/* Window-facing curves are concentric with the native frame, not the internal card corners. */
+/* On macOS the window-facing corners stay round: concentric with the native frame. */
 .monaco-workbench.mac.floating-panels.nostatusbar:not(.web):not(.fullscreen):not(.modern-ui-compact) {
 	--modern-ui-window-corner-radius: max(0px, calc(var(--window-corner-radius) - var(--window-border-width, 0px) - var(--modern-ui-floating-card-outer-margin)));
 
