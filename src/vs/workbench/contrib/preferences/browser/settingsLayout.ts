@@ -133,7 +133,7 @@ export const tocData: ITOCEntry<string> = {
 				{
 					id: 'workbench/breadcrumbs',
 					label: localize('breadcrumbs', "Breadcrumbs"),
-					settings: ['breadcrumbs.*']
+					settings: ['breadcrumbs.*', 'outline.*']
 				},
 				{
 					id: 'workbench/editor',
@@ -191,7 +191,7 @@ export const tocData: ITOCEntry<string> = {
 				{
 					id: 'features/explorer',
 					label: localize('fileExplorer', "Explorer"),
-					settings: ['explorer.*', 'outline.*']
+					settings: ['explorer.*']
 				},
 				{
 					id: 'features/search',
@@ -247,11 +247,6 @@ export const tocData: ITOCEntry<string> = {
 					id: 'features/remote',
 					label: localize('remote', "Remote"),
 					settings: ['remote.*']
-				},
-				{
-					id: 'features/timeline',
-					label: localize('timeline', "Timeline"),
-					settings: ['timeline.*']
 				},
 				{
 					id: 'features/notebook',

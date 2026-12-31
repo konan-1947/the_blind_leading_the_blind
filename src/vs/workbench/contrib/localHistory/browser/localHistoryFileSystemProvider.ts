@@ -44,8 +44,8 @@ export class LocalHistoryFileSystemProvider implements IFileSystemProvider, IFil
 
 		// Try to preserve the associated resource as much as possible
 		// and only keep the `query` part dynamic. This enables other
-		// components (e.g. other timeline providers) to continue
-		// providing timeline entries even when our resource is active.
+		// components to continue
+		// working even when our resource is active.
 		return resource.associatedResource.with({
 			scheme: LocalHistoryFileSystemProvider.SCHEMA,
 			query: JSON.stringify(serializedLocalHistoryResource)

@@ -12,9 +12,9 @@ import { CancellationToken, CancellationTokenSource } from '../../../../base/com
 import { IWorkingCopyHistoryEntry, IWorkingCopyHistoryService } from '../../../services/workingCopy/common/workingCopyHistory.js';
 import { API_OPEN_DIFF_EDITOR_COMMAND_ID } from '../../../browser/parts/editor/editorCommands.js';
 import { LocalHistoryFileSystemProvider } from './localHistoryFileSystemProvider.js';
-import { ContextKeyExpr, IContextKeyService, RawContextKey } from '../../../../platform/contextkey/common/contextkey.js';
+import { ContextKeyExpr } from '../../../../platform/contextkey/common/contextkey.js';
 import { ServicesAccessor } from '../../../../editor/browser/editorExtensions.js';
-import { registerAction2, Action2, MenuId, MenuRegistry } from '../../../../platform/actions/common/actions.js';
+import { registerAction2, Action2, MenuId } from '../../../../platform/actions/common/actions.js';
 import { basename, basenameOrAuthority, dirname } from '../../../../base/common/resources.js';
 import { ICommandService } from '../../../../platform/commands/common/commands.js';
 import { EditorResourceAccessor, SaveSourceRegistry, SideBySideEditor } from '../../../common/editor.js';
@@ -29,185 +29,20 @@ import { IModelService } from '../../../../editor/common/services/model.js';
 import { ILanguageService } from '../../../../editor/common/languages/language.js';
 import { ILabelService } from '../../../../platform/label/common/label.js';
 import { coalesce } from '../../../../base/common/arrays.js';
-import { getLocalHistoryDateFormatter, LOCAL_HISTORY_ICON_RESTORE, LOCAL_HISTORY_MENU_CONTEXT_KEY, LOCAL_HISTORY_SINGLE_ITEM_MENU_CONTEXT_KEY } from './localHistory.js';
+import { getLocalHistoryDateFormatter, LOCAL_HISTORY_ICON_RESTORE } from './localHistory.js';
 import { IPathService } from '../../../services/path/common/pathService.js';
 import { ResourceSet } from '../../../../base/common/map.js';
 import { IHistoryService } from '../../../services/history/common/history.js';
 import { DisposableStore } from '../../../../base/common/lifecycle.js';
 import { IEditorOptions } from '../../../../platform/editor/common/editor.js';
-import { ITimelineService, TimelinePaneId } from '../../timeline/common/timeline.js';
-import { IViewsService } from '../../../services/views/common/viewsService.js';
 
 const LOCAL_HISTORY_CATEGORY = localize2('localHistory.category', 'Local History');
 const CTX_LOCAL_HISTORY_ENABLED = ContextKeyExpr.has('config.workbench.localHistory.enabled');
 
-export interface ITimelineCommandArgument {
+interface ILocalHistoryEntryDescriptor {
 	uri: URI;
 	handle: string;
-
-	/**
-	 * The identifier of the timeline provider when invoked on an item of the Timeline view.
-	 */
-	source?: string;
 }
-
-//#region Compare with File
-
-export const COMPARE_WITH_FILE_LABEL = localize2('localHistory.compareWithFile', 'Compare with File');
-
-registerAction2(class extends Action2 {
-	constructor() {
-		super({
-			id: 'workbench.action.localHistory.compareWithFile',
-			title: COMPARE_WITH_FILE_LABEL,
-			menu: {
-				id: MenuId.TimelineItemContext,
-				group: '1_compare',
-				order: 1,
-				when: LOCAL_HISTORY_SINGLE_ITEM_MENU_CONTEXT_KEY
-			}
-		});
-	}
-	async run(accessor: ServicesAccessor, item: ITimelineCommandArgument): Promise<void> {
-		const commandService = accessor.get(ICommandService);
-		const workingCopyHistoryService = accessor.get(IWorkingCopyHistoryService);
-
-		const { entry } = await findLocalHistoryEntry(workingCopyHistoryService, item);
-		if (entry) {
-			return commandService.executeCommand(API_OPEN_DIFF_EDITOR_COMMAND_ID, ...toDiffEditorArguments(entry, entry.workingCopy.resource));
-		}
-	}
-});
-
-//#endregion
-
-//#region Compare with Previous
-
-registerAction2(class extends Action2 {
-	constructor() {
-		super({
-			id: 'workbench.action.localHistory.compareWithPrevious',
-			title: localize2('localHistory.compareWithPrevious', 'Compare with Previous'),
-			menu: {
-				id: MenuId.TimelineItemContext,
-				group: '1_compare',
-				order: 2,
-				when: LOCAL_HISTORY_SINGLE_ITEM_MENU_CONTEXT_KEY
-			}
-		});
-	}
-	async run(accessor: ServicesAccessor, item: ITimelineCommandArgument): Promise<void> {
-		const commandService = accessor.get(ICommandService);
-		const workingCopyHistoryService = accessor.get(IWorkingCopyHistoryService);
-		const editorService = accessor.get(IEditorService);
-
-		const { entry, previous } = await findLocalHistoryEntry(workingCopyHistoryService, item);
-		if (entry) {
-
-			// Without a previous entry, just show the entry directly
-			if (!previous) {
-				return openEntry(entry, editorService);
-			}
-
-			// Open real diff editor
-			return commandService.executeCommand(API_OPEN_DIFF_EDITOR_COMMAND_ID, ...toDiffEditorArguments(previous, entry));
-		}
-	}
-});
-
-//#endregion
-
-//#region Select for Compare / Compare with Selected
-
-let itemSelectedForCompare: ITimelineCommandArgument | undefined = undefined;
-
-const LocalHistoryItemSelectedForCompare = new RawContextKey<boolean>('localHistoryItemSelectedForCompare', false, true);
-
-registerAction2(class extends Action2 {
-	constructor() {
-		super({
-			id: 'workbench.action.localHistory.selectForCompare',
-			title: localize2('localHistory.selectForCompare', 'Select for Compare'),
-			menu: {
-				id: MenuId.TimelineItemContext,
-				group: '2_compare_with',
-				order: 2,
-				when: LOCAL_HISTORY_SINGLE_ITEM_MENU_CONTEXT_KEY
-			}
-		});
-	}
-	async run(accessor: ServicesAccessor, item: ITimelineCommandArgument): Promise<void> {
-		const workingCopyHistoryService = accessor.get(IWorkingCopyHistoryService);
-		const contextKeyService = accessor.get(IContextKeyService);
-
-		const { entry } = await findLocalHistoryEntry(workingCopyHistoryService, item);
-		if (entry) {
-			itemSelectedForCompare = item;
-			LocalHistoryItemSelectedForCompare.bindTo(contextKeyService).set(true);
-		}
-	}
-});
-
-registerAction2(class extends Action2 {
-	constructor() {
-		super({
-			id: 'workbench.action.localHistory.compareWithSelected',
-			title: localize2('localHistory.compareWithSelected', 'Compare with Selected'),
-			menu: {
-				id: MenuId.TimelineItemContext,
-				group: '2_compare_with',
-				order: 1,
-				when: ContextKeyExpr.and(LOCAL_HISTORY_SINGLE_ITEM_MENU_CONTEXT_KEY, LocalHistoryItemSelectedForCompare)
-			}
-		});
-	}
-	async run(accessor: ServicesAccessor, item: ITimelineCommandArgument): Promise<void> {
-		const workingCopyHistoryService = accessor.get(IWorkingCopyHistoryService);
-		const commandService = accessor.get(ICommandService);
-
-		if (!itemSelectedForCompare) {
-			return;
-		}
-
-		const selectedEntry = (await findLocalHistoryEntry(workingCopyHistoryService, itemSelectedForCompare)).entry;
-		if (!selectedEntry) {
-			return;
-		}
-
-		const { entry } = await findLocalHistoryEntry(workingCopyHistoryService, item);
-		if (entry) {
-			return commandService.executeCommand(API_OPEN_DIFF_EDITOR_COMMAND_ID, ...toDiffEditorArguments(selectedEntry, entry));
-		}
-	}
-});
-
-//#endregion
-
-//#region Show Contents
-
-registerAction2(class extends Action2 {
-	constructor() {
-		super({
-			id: 'workbench.action.localHistory.open',
-			title: localize2('localHistory.open', 'Show Contents'),
-			menu: {
-				id: MenuId.TimelineItemContext,
-				group: '3_contents',
-				order: 1,
-				when: LOCAL_HISTORY_SINGLE_ITEM_MENU_CONTEXT_KEY
-			}
-		});
-	}
-	async run(accessor: ServicesAccessor, item: ITimelineCommandArgument): Promise<void> {
-		const workingCopyHistoryService = accessor.get(IWorkingCopyHistoryService);
-		const editorService = accessor.get(IEditorService);
-
-		const { entry } = await findLocalHistoryEntry(workingCopyHistoryService, item);
-		if (entry) {
-			return openEntry(entry, editorService);
-		}
-	}
-});
 
 //#region Restore Contents
 
@@ -234,27 +69,9 @@ registerAction2(class extends Action2 {
 	}
 });
 
-registerAction2(class extends Action2 {
-	constructor() {
-		super({
-			id: 'workbench.action.localHistory.restore',
-			title: RESTORE_CONTENTS_LABEL,
-			menu: {
-				id: MenuId.TimelineItemContext,
-				group: '3_contents',
-				order: 2,
-				when: LOCAL_HISTORY_SINGLE_ITEM_MENU_CONTEXT_KEY
-			}
-		});
-	}
-	async run(accessor: ServicesAccessor, item: ITimelineCommandArgument): Promise<void> {
-		return restore(accessor, item);
-	}
-});
-
 const restoreSaveSource = SaveSourceRegistry.registerSource('localHistoryRestore.source', localize('localHistoryRestore.source', "File Restored"));
 
-async function restore(accessor: ServicesAccessor, item: ITimelineCommandArgument): Promise<void> {
+async function restore(accessor: ServicesAccessor, item: ILocalHistoryEntryDescriptor): Promise<void> {
 	const fileService = accessor.get(IFileService);
 	const dialogService = accessor.get(IDialogService);
 	const workingCopyService = accessor.get(IWorkingCopyService);
@@ -435,123 +252,6 @@ registerAction2(class extends Action2 {
 	}
 });
 
-MenuRegistry.appendMenuItem(MenuId.TimelineTitle, { command: { id: 'workbench.action.localHistory.restoreViaPicker', title: localize2('localHistory.restoreViaPickerMenu', 'Local History: Find Entry to Restore...') }, group: 'submenu', order: 1, when: CTX_LOCAL_HISTORY_ENABLED });
-
-//#endregion
-
-//#region Rename
-
-registerAction2(class extends Action2 {
-	constructor() {
-		super({
-			id: 'workbench.action.localHistory.rename',
-			title: localize2('localHistory.rename', 'Rename'),
-			menu: {
-				id: MenuId.TimelineItemContext,
-				group: '5_edit',
-				order: 1,
-				when: LOCAL_HISTORY_SINGLE_ITEM_MENU_CONTEXT_KEY
-			}
-		});
-	}
-	async run(accessor: ServicesAccessor, item: ITimelineCommandArgument): Promise<void> {
-		const workingCopyHistoryService = accessor.get(IWorkingCopyHistoryService);
-		const quickInputService = accessor.get(IQuickInputService);
-		const timelineService = accessor.get(ITimelineService);
-		const viewsService = accessor.get(IViewsService);
-
-		const { entry } = await findLocalHistoryEntry(workingCopyHistoryService, item);
-		if (entry) {
-			const rename = (name: string) => {
-				if (name) {
-					workingCopyHistoryService.updateEntry(entry, { source: name }, CancellationToken.None);
-				}
-			};
-
-			// Rename inline when invoked on an item of the Timeline view
-			if (item.source && viewsService.isViewVisible(TimelinePaneId)) {
-				const timelineItem = { source: item.source, handle: item.handle };
-				timelineService.setEditable(timelineItem, {
-					validationMessage: () => null,
-					startingValue: SaveSourceRegistry.getSourceLabel(entry.source),
-					onFinish: async (value, success) => {
-						timelineService.setEditable(timelineItem, null);
-						if (success) {
-							rename(value);
-						}
-					}
-				});
-				return;
-			}
-
-			const disposables = new DisposableStore();
-			const inputBox = disposables.add(quickInputService.createInputBox());
-			inputBox.title = localize('renameLocalHistoryEntryTitle', "Rename Local History Entry");
-			inputBox.ignoreFocusOut = true;
-			inputBox.placeholder = localize('renameLocalHistoryPlaceholder', "Enter the new name of the local history entry");
-			inputBox.value = SaveSourceRegistry.getSourceLabel(entry.source);
-			inputBox.show();
-			disposables.add(inputBox.onDidAccept(() => {
-				rename(inputBox.value);
-				disposables.dispose();
-			}));
-		}
-	}
-});
-
-//#endregion
-
-//#region Delete
-
-registerAction2(class extends Action2 {
-	constructor() {
-		super({
-			id: 'workbench.action.localHistory.delete',
-			title: localize2('localHistory.delete', 'Delete'),
-			menu: {
-				id: MenuId.TimelineItemContext,
-				group: '5_edit',
-				order: 2,
-				when: LOCAL_HISTORY_MENU_CONTEXT_KEY
-			}
-		});
-	}
-	async run(accessor: ServicesAccessor, item: ITimelineCommandArgument, _uri?: URI, _source?: string, selection?: ITimelineCommandArgument[]): Promise<void> {
-		const workingCopyHistoryService = accessor.get(IWorkingCopyHistoryService);
-		const editorService = accessor.get(IEditorService);
-		const dialogService = accessor.get(IDialogService);
-
-		// Delete all selected entries when invoked on a multi-selection of the Timeline view
-		const entries = coalesce(await Promise.all((selection ?? [item]).map(async item => (await findLocalHistoryEntry(workingCopyHistoryService, item)).entry)));
-		if (entries.length === 0) {
-			return;
-		}
-
-		// Ask for confirmation
-		const { confirmed } = await dialogService.confirm({
-			type: 'warning',
-			message: entries.length === 1
-				? localize('confirmDeleteMessage', "Do you want to delete the local history entry of '{0}' from {1}?", entries[0].workingCopy.name, toLocalHistoryEntryDateLabel(entries[0].timestamp))
-				: localize('confirmDeleteMultipleMessage', "Do you want to delete {0} local history entries?", entries.length),
-			detail: localize('confirmDeleteDetail', "This action is irreversible!"),
-			primaryButton: localize({ key: 'deleteButtonLabel', comment: ['&& denotes a mnemonic'] }, "&&Delete"),
-		});
-
-		if (!confirmed) {
-			return;
-		}
-
-		for (const entry of entries) {
-
-			// Remove via service
-			await workingCopyHistoryService.removeEntry(entry, CancellationToken.None);
-
-			// Close any opened editors
-			await closeEntry(entry, editorService);
-		}
-	}
-});
-
 //#endregion
 
 //#region Delete All
@@ -651,9 +351,9 @@ async function closeEntry(entry: IWorkingCopyHistoryEntry, editorService: IEdito
 	await editorService.closeEditors(editors, { preserveFocus: true });
 }
 
-export function toDiffEditorArguments(entry: IWorkingCopyHistoryEntry, resource: URI, options?: IEditorOptions): unknown[];
-export function toDiffEditorArguments(previousEntry: IWorkingCopyHistoryEntry, entry: IWorkingCopyHistoryEntry, options?: IEditorOptions): unknown[];
-export function toDiffEditorArguments(arg1: IWorkingCopyHistoryEntry, arg2: IWorkingCopyHistoryEntry | URI, options?: IEditorOptions): unknown[] {
+function toDiffEditorArguments(entry: IWorkingCopyHistoryEntry, resource: URI, options?: IEditorOptions): unknown[];
+function toDiffEditorArguments(previousEntry: IWorkingCopyHistoryEntry, entry: IWorkingCopyHistoryEntry, options?: IEditorOptions): unknown[];
+function toDiffEditorArguments(arg1: IWorkingCopyHistoryEntry, arg2: IWorkingCopyHistoryEntry | URI, options?: IEditorOptions): unknown[] {
 
 	// Left hand side is always a working copy history entry
 	const originalResource = LocalHistoryFileSystemProvider.toLocalHistoryFileSystem({ location: arg1.location, associatedResource: arg1.workingCopy.resource });
@@ -690,7 +390,7 @@ export function toDiffEditorArguments(arg1: IWorkingCopyHistoryEntry, arg2: IWor
 	];
 }
 
-export async function findLocalHistoryEntry(workingCopyHistoryService: IWorkingCopyHistoryService, descriptor: ITimelineCommandArgument): Promise<{ entry: IWorkingCopyHistoryEntry | undefined; previous: IWorkingCopyHistoryEntry | undefined }> {
+async function findLocalHistoryEntry(workingCopyHistoryService: IWorkingCopyHistoryService, descriptor: ILocalHistoryEntryDescriptor): Promise<{ entry: IWorkingCopyHistoryEntry | undefined; previous: IWorkingCopyHistoryEntry | undefined }> {
 
 	// When the resource URI uses the `vscode-local-history` scheme (e.g.
 	// when triggered from the diff editor), map it back to the original

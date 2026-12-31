@@ -463,10 +463,6 @@
 			"project": "vscode-workbench"
 		},
 		{
-			"name": "vs/workbench/contrib/timeline",
-			"project": "vscode-workbench"
-		},
-		{
 			"name": "vs/workbench/contrib/localHistory",
 			"project": "vscode-workbench"
 		},

@@ -4,8 +4,21 @@
  *--------------------------------------------------------------------------------------------*/
 
 import './localHistoryCommands.js';
-import { WorkbenchPhase, registerWorkbenchContribution2 } from '../../../common/contributions.js';
-import { LocalHistoryTimeline } from './localHistoryTimeline.js';
+import { Disposable } from '../../../../base/common/lifecycle.js';
+import { IFileService } from '../../../../platform/files/common/files.js';
+import { IWorkbenchContribution, WorkbenchPhase, registerWorkbenchContribution2 } from '../../../common/contributions.js';
+import { LocalHistoryFileSystemProvider } from './localHistoryFileSystemProvider.js';
 
-// Register Local History Timeline
-registerWorkbenchContribution2(LocalHistoryTimeline.ID, LocalHistoryTimeline, WorkbenchPhase.BlockRestore /* registrations only */);
+// Fork: there is no Timeline view, only the file system that shows local history entries in editors
+class LocalHistoryFileSystemContribution extends Disposable implements IWorkbenchContribution {
+
+	static readonly ID = 'workbench.contrib.localHistoryFileSystem';
+
+	constructor(@IFileService fileService: IFileService) {
+		super();
+
+		this._register(fileService.registerProvider(LocalHistoryFileSystemProvider.SCHEMA, new LocalHistoryFileSystemProvider(fileService)));
+	}
+}
+
+registerWorkbenchContribution2(LocalHistoryFileSystemContribution.ID, LocalHistoryFileSystemContribution, WorkbenchPhase.BlockRestore /* registrations only */);
