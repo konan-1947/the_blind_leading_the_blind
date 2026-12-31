@@ -157,9 +157,6 @@ import './contrib/webview/electron-browser/webview.contribution.js';
 // Splash
 import './contrib/splash/electron-browser/splash.contribution.js';
 
-// Local History
-import './contrib/localHistory/electron-browser/localHistory.contribution.js';
-
 // Merge Editor
 import './contrib/mergeEditor/electron-browser/mergeEditor.contribution.js';
 

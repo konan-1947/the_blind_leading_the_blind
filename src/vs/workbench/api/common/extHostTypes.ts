@@ -2688,20 +2688,6 @@ export enum NotebookVariablesRequestKind {
 
 //#endregion
 
-//#region Timeline
-
-@es5ClassCompat
-export class TimelineItem implements vscode.TimelineItem {
-	constructor(public label: string, public timestamp: number) { }
-}
-
-export enum TimelineTriggerKind {
-	Invoke = 1,
-	Automatic = 2
-}
-
-//#endregion Timeline
-
 //#region ExtensionContext
 
 export enum ExtensionMode {

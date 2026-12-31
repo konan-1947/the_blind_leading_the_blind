@@ -14,6 +14,7 @@ import { InstantiationType, registerSingleton } from '../../../../platform/insta
 import { createDecorator } from '../../../../platform/instantiation/common/instantiation.js';
 import { Registry } from '../../../../platform/registry/common/platform.js';
 import { GroupIdentifier, IEditorPartOptions } from '../../../common/editor.js';
+import { OutlineConfigKeys } from '../../../services/outline/browser/outline.js';
 
 export const IBreadcrumbsService = createDecorator<IBreadcrumbsService>('IEditorBreadcrumbsService');
 
@@ -340,3 +341,30 @@ Registry.as<IConfigurationRegistry>(Extensions.Configuration).registerConfigurat
 });
 
 //#endregion
+
+// Fork: there is no Outline view, but the symbols in breadcrumbs also use these settings
+Registry.as<IConfigurationRegistry>(Extensions.Configuration).registerConfiguration({
+	id: 'breadcrumbs',
+	properties: {
+		[OutlineConfigKeys.icons]: {
+			description: localize('outline.showIcons', "Render the symbols in breadcrumbs with icons."),
+			type: 'boolean',
+			default: true
+		},
+		[OutlineConfigKeys.problemsEnabled]: {
+			markdownDescription: localize('outline.showProblem', "Show errors and warnings on the symbols in breadcrumbs. Overwritten by {0} when it is off.", '`#problems.visibility#`'),
+			type: 'boolean',
+			default: true
+		},
+		[OutlineConfigKeys.problemsColors]: {
+			markdownDescription: localize('outline.problem.colors', "Use colors for errors and warnings on the symbols in breadcrumbs. Overwritten by {0} when it is off.", '`#problems.visibility#`'),
+			type: 'boolean',
+			default: true
+		},
+		[OutlineConfigKeys.problemsBadges]: {
+			markdownDescription: localize('outline.problems.badges', "Use badges for errors and warnings on the symbols in breadcrumbs. Overwritten by {0} when it is off.", '`#problems.visibility#`'),
+			type: 'boolean',
+			default: true
+		}
+	}
+});

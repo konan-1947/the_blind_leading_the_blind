@@ -15,7 +15,6 @@ export const enum MarshalledId {
 	CommentThreadReply,
 	CommentNode,
 	CommentThreadNode,
-	TimelineActionContext,
 	NotebookCellActionContext,
 	NotebookActionContext,
 	TerminalContext,

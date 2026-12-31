@@ -372,16 +372,6 @@ const apiMenus: IAPIMenu[] = [
 		description: localize('menus.extensionContext', "The extension context menu")
 	},
 	{
-		key: 'timeline/title',
-		id: MenuId.TimelineTitle,
-		description: localize('view.timelineTitle', "The Timeline view title menu")
-	},
-	{
-		key: 'timeline/item/context',
-		id: MenuId.TimelineItemContext,
-		description: localize('view.timelineContext', "The Timeline view item context menu")
-	},
-	{
 		key: 'ports/item/context',
 		id: MenuId.TunnelContext,
 		description: localize('view.tunnelContext', "The Ports view item context menu")
