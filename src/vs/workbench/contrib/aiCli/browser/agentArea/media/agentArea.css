@@ -210,18 +210,6 @@
 	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.8 3.8h8.4a5 5 0 0 1 5 5v6.4a5 5 0 0 1-5 5h-8.4a5 5 0 0 1-5-5v-6.4a5 5 0 0 1 5-5zM12 3.8v16.4'/%3E%3C/svg%3E") center / 18px 18px no-repeat;
 }
 
-/* The sessions icon */
-.monaco-workbench .codicon.codicon-aicli-tab-sessions::before {
-	content: '';
-	display: block;
-	width: 18px;
-	height: 18px;
-	margin: -1px;
-	background-color: currentColor;
-	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 8a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0zM2.5 20c0-3.5 2.5-5.5 6-5.5s6 2 6 5.5zM15.5 4.8a3.5 3.5 0 0 1 0 6.4M17.5 14.8c2.5.7 4 2.5 4 5.2'/%3E%3C/svg%3E") center / 18px 18px no-repeat;
-	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 8a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0zM2.5 20c0-3.5 2.5-5.5 6-5.5s6 2 6 5.5zM15.5 4.8a3.5 3.5 0 0 1 0 6.4M17.5 14.8c2.5.7 4 2.5 4 5.2'/%3E%3C/svg%3E") center / 18px 18px no-repeat;
-}
-
 /* The pending icon */
 .monaco-workbench .codicon.codicon-aicli-tab-pending::before {
 	content: '';
@@ -232,30 +220,6 @@
 	background-color: currentColor;
 	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7l1.5 1.5L8.5 5.5M4 16l1.5 1.5 3-3M12.5 7H20M12.5 16H20'/%3E%3C/svg%3E") center / 18px 18px no-repeat;
 	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7l1.5 1.5L8.5 5.5M4 16l1.5 1.5 3-3M12.5 7H20M12.5 16H20'/%3E%3C/svg%3E") center / 18px 18px no-repeat;
-}
-
-/* The introduce icon */
-.monaco-workbench .codicon.codicon-aicli-tab-introduce::before {
-	content: '';
-	display: block;
-	width: 18px;
-	height: 18px;
-	margin: -1px;
-	background-color: currentColor;
-	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.3 12a8.7 8.7 0 1 0 17.4 0a8.7 8.7 0 1 0-17.4 0zM12 11.5v4.5M12 8h.01'/%3E%3C/svg%3E") center / 18px 18px no-repeat;
-	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.3 12a8.7 8.7 0 1 0 17.4 0a8.7 8.7 0 1 0-17.4 0zM12 11.5v4.5M12 8h.01'/%3E%3C/svg%3E") center / 18px 18px no-repeat;
-}
-
-/* The settings icon */
-.monaco-workbench .codicon.codicon-aicli-tab-settings::before {
-	content: '';
-	display: block;
-	width: 18px;
-	height: 18px;
-	margin: -1px;
-	background-color: currentColor;
-	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h9M18 8h2M4 16h2M11 16h9M13.2 8a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0-4.6 0zM6.2 16a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0-4.6 0z'/%3E%3C/svg%3E") center / 18px 18px no-repeat;
-	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h9M18 8h2M4 16h2M11 16h9M13.2 8a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0-4.6 0zM6.2 16a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0-4.6 0z'/%3E%3C/svg%3E") center / 18px 18px no-repeat;
 }
 
 /* Session status dot before the title (tabStatus.ts); it pulses in steps, not in 60 pictures a second */

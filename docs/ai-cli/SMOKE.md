@@ -18,14 +18,14 @@ prompt cho Claude.
 | N2 | Nút "+" sau tab cuối | Menu Terminal, Claude UI, (OMP nếu bật), "Start an agent" với các CLI tìm thấy, CLI thiếu ghi "(not installed)" | ✓ 2026-12-10 | | |
 | N3 | "+" → Claude UI | Tab Claude Code có chấm trạng thái, màn chào hiện phiên bản `claude` và model; mermaid tải được (`frame/mermaid.js`, `vendor/mermaid`) | ✓ 2026-12-10 | | |
 | N4 | Reload cửa sổ ("Developer: Reload Window") | Tab terminal và Claude Code còn nguyên | ✓ 2026-12-10 | | |
-| N5 | Các nút bên phải: Sessions, Pending Files, Introduce, Agent Settings | Popup mở/đóng; Sessions liệt kê tab Claude Code; Pending trống có ảnh mèo ngủ; Settings đủ các nhóm | ✓ 2026-12-10 | | |
+| N5 | Bên phải hàng tab: nút Pending Files; Sessions, Agent Settings, Introduce trong menu ⋯ | Popup mở/đóng; Sessions liệt kê tab Claude Code; Pending trống có ảnh mèo ngủ; Settings đủ các nhóm | ✓ 2026-12-31 | | |
 | N6 | Profile của CP13: storage `aiCli.agentTabs` chỉ có terminal, thanh bên phải mở trên container "AI CLI" cũ | Không lỗi; không tab nào mở lại; `aiCli.agentTabs`, `aiCli.agentMode.wasActive`, `aiCli.terminal.movedToRight` bị xoá; thanh bên phải trống được đóng một lần | ✓ 2026-12-10 | | |
 | N7 | Một shell ngoài sửa file đã theo dõi (Watch), mở bằng "AI CLI: Open Pending File" | Dòng thêm tô xanh, dòng xoá hiện đỏ phía trên; header "Changed by Unknown session", "1 of 1", Mark Seen; Mark Seen bỏ tô và hết pending | ✓ 2026-12-10 | | |
 | N8 | Kiểu Review: Accept/Reject trên từng hunk, Ctrl+Y/N, F7/Shift+F7, Ctrl+Shift+Y/Z, Alt+L/H | File trên đĩa đúng theo lựa chọn | | | |
 | N9 | Go to Definition trong file pending | Kết quả mở thành tab mới trong cùng hàng | | | |
 | N10 | Chia pane, kéo tab giữa các group | Như editor của core; mỗi group có hàng tab và "+" riêng | | | |
 | N11 | Icon "Agent" trên activity bar | Cây tiến độ ở thanh bên, mở ra là ở cuối (việc mới nhất); bấm session thì tab của nó lên trước; không có khung Pending Files (chỉ còn popup của N5); badge đếm file pending, cập nhật ngay | | | |
-| N12 | Hai group, reload, rồi bấm vào group bên trái | Các nút Sessions, Pending, Introduce, Settings vẫn ở group trên cùng bên phải và bấm được | ✓ 2026-12-11 | | |
+| N12 | Hai group, reload, rồi bấm vào group bên trái | Nút Pending Files, nút thanh phải và menu ⋯ (Sessions, Agent Settings, Introduce) vẫn ở group trên cùng bên phải và bấm được | ✓ 2026-12-31 | | |
 | N13 | Nút "+": menu, phím 1–9, mũi tên, Esc, bấm "+" lần nữa; nhiều tab tràn hàng | Menu giống extension (icon terminal/Clawd, ô chữ màu của agent, số 1–9, "not installed" mờ bên phải); phím số mở agent; "+" luôn ở mép phải khi tab tràn | ✓ 2026-12-11 | | |
 | N14 | Nhiều tab tràn hàng; chuyển sang tab ở cuối, rồi tab đầu | Hàng tab tự cuộn tới tab đang active | ✓ 2026-12-11 | | |
 | N15 | Chuột phải lên tab; thu hẹp group (≤ 400px khi chia đôi) | Menu như extension (Split Right/Down/Left/Up, Move to Next Group, Join All Groups, Close); group hẹp thì có nút Tabs (số tab, menu tab) thay cho hàng tab, "+" vẫn còn | ✓ 2026-12-11 | | |

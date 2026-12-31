@@ -11,6 +11,7 @@ import { mainWindow } from '../../../../../base/browser/window.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { ILanguageService } from '../../../../../editor/common/languages/language.js';
 import { IModelService } from '../../../../../editor/common/services/model.js';
+import { isIMenuItem, MenuId, MenuRegistry } from '../../../../../platform/actions/common/actions.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { TestConfigurationService } from '../../../../../platform/configuration/test/common/testConfigurationService.js';
@@ -24,12 +25,13 @@ import { IInputOptions, IQuickInputService } from '../../../../../platform/quick
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
 import { IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
 import { testWorkspace } from '../../../../../platform/workspace/test/common/testWorkspace.js';
+import { IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
 import { IWorkbenchLayoutService } from '../../../../services/layout/browser/layoutService.js';
 import { TestContextService, TestStorageService } from '../../../../test/common/workbenchTestServices.js';
 import { XtermTerminal } from '../../../terminal/browser/xterm/xtermTerminal.js';
 import { CLAUDE_UI_APPEARANCE_KEY, AgentSettings, INTRODUCE_SEEN_KEY, TERMINAL_SETTINGS_KEY } from '../../browser/agentArea/agentSettings.js';
-import { AiCliTerminalColors, applySessionsBadge, IAiCliAgentPopups } from '../../browser/agentArea/agentPopups.js';
+import { AGENT_AREA_MENU_GROUP, AiCliAgentPopups, AiCliSessionsBadge, AiCliTerminalColors, applySessionsBadge, IAiCliAgentPopups, registerAgentPopup } from '../../browser/agentArea/agentPopups.js';
 import { AiCliIntroduceStartup, INTRODUCE_SLIDES, IntroducePopup } from '../../browser/agentArea/introducePopup.js';
 import { pendingView, PendingPopup } from '../../browser/agentArea/pendingPopup.js';
 import { SessionsPopup } from '../../browser/agentArea/sessionsPopup.js';
@@ -200,6 +202,43 @@ suite('AiCli agent area popups', () => {
 		assert.ok(!container.classList.contains('aicli-sessions-needs') && !container.classList.contains('aicli-sessions-unseen'));
 		assert.deepStrictEqual([ago(0, 5000), ago(0, 300000), ago(0, 7200000), ago(0, 3 * 86400000)], ['5s', '5m', '2h', '3d']);
 		assert.deepStrictEqual(toolSteps(['Read(a)', 'Edit(b)', 'Edit(b)']), [{ text: 'Edit(b)', n: 2 }, { text: 'Read(a)', n: 1 }]);
+	});
+
+	test('Sessions is in "⋯", its words say how many sessions wait', () => {
+		let rows = [{ state: 'needs' }] as ISessionRow[];
+		const onDidChange = store.add(new Emitter<void>());
+		const container = mainWindow.document.createElement('div');
+		const layout = { containers: [container], onDidAddContainer: Event.None } as unknown as IWorkbenchLayoutService;
+		const badge = store.add(new AiCliSessionsBadge({ onDidChange: onDidChange.event, rows: () => rows } as unknown as IAiCliSessionsService, layout));
+		const items = () => MenuRegistry.getMenuItems(MenuId.EditorTitle).filter(isIMenuItem).filter(item => item.command.id === 'aiCli.agentArea.sessions').map(item => [item.group, item.command.title]);
+		assert.deepStrictEqual(items(), [[AGENT_AREA_MENU_GROUP, 'Sessions: 1 need you']]);
+		assert.ok(container.classList.contains('aicli-sessions-needs'));
+		rows = [];
+		onDidChange.fire();
+		assert.deepStrictEqual(items(), [[AGENT_AREA_MENU_GROUP, 'Sessions']]);
+		badge.dispose();
+		assert.deepStrictEqual(items(), []);
+	});
+
+	test('a menu popup opens under "⋯", at the right end of the tab strip; a click outside closes it', () => {
+		const container = mainWindow.document.createElement('div');
+		const part = mainWindow.document.createElement('div');
+		part.style.cssText = 'position: fixed; left: 0; top: 20px; width: 700px; height: 300px;';
+		container.appendChild(part);
+		mainWindow.document.body.appendChild(container);
+		const element = mainWindow.document.createElement('div');
+		store.add(registerAgentPopup('sessions', () => ({ element, placement: 'anchor', onDidRequestClose: Event.None, focus: () => undefined, dispose: () => undefined })));
+		const layout = { activeContainer: container, onDidLayoutContainer: Event.None, getContainer: () => part } as unknown as IWorkbenchLayoutService;
+		const popups = store.add(new AiCliAgentPopups(store.add(new TestInstantiationService()), layout, {} as IEditorGroupsService, {} as IEditorService));
+		try {
+			popups.show('sessions');
+			const width = Math.min(360, mainWindow.innerWidth - 16);
+			assert.deepStrictEqual([element.style.top, element.style.left], ['58px', `${Math.max(8, Math.min(692 - width, mainWindow.innerWidth - width - 8))}px`]);
+			part.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+			assert.strictEqual(popups.visible, undefined);
+		} finally {
+			container.remove();
+		}
 	});
 
 	function sessionsSetup(rows: ISessionRow[], files: IAiCliDiffStats[], style: 'watch' | 'review' = 'watch') {

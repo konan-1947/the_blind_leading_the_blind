@@ -10,10 +10,12 @@ import { MenuId, MenuRegistry, isIMenuItem } from '../../../../../platform/actio
 import { AGENT_CLIS } from '../../../../../platform/aiCli/common/agentClis.js';
 import { ITerminalInstance } from '../../../terminal/browser/terminal.js';
 import { TerminalEditorInput } from '../../../terminal/browser/terminalEditorInput.js';
+import { registerAgentAreaButtons } from '../../browser/agentArea/agentArea.js';
 import { contextGroup, NEW_CLAUDE_UI_COMMAND_ID, NEW_OMP_COMMAND_ID, NEW_TERMINAL_COMMAND_ID, registerAgentAreaAddTabMenu, START_AGENT_COMMAND_PREFIX } from '../../browser/agentArea/agentTerminals.js';
 import { AiCliTabStatus, registerTerminalTabStatus, sessionStates, TAB_STATUS_CLASS, tabStatusClasses } from '../../browser/agentArea/tabStatus.js';
 import { IAiCliSessionsService } from '../../browser/sessions/aiCliCoreSessions.js';
 import { ISessionRow } from '../../browser/sessions/sessionMonitor.js';
+import { alwaysShownEditorActionIds } from '../../../../browser/parts/editor/editor.js';
 import { IEditorGroup, IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
 
 suite('AiCli agent area', () => {
@@ -91,5 +93,22 @@ suite('AiCli agent area', () => {
 		assert.strictEqual(contextGroup(groups, { groupId: 2 }), other);
 		assert.strictEqual(contextGroup(groups, { groupId: 9 }), active);
 		assert.strictEqual(contextGroup(groups, undefined), active);
+	});
+
+	test('the tab bar: three buttons that never move into "⋯", what is used less in its menu', () => {
+		const buttons = registerAgentAreaButtons();
+		try {
+			const items = MenuRegistry.getMenuItems(MenuId.EditorTitle).filter(isIMenuItem).filter(item => item.command.id.startsWith('aiCli.agentArea.'));
+			const inGroup = (row: boolean) => items.filter(item => (item.group === 'navigation') === row)
+				.sort((a, b) => a.group!.localeCompare(b.group!) || a.order! - b.order!).map(item => item.command.id.replace('aiCli.agentArea.', ''));
+			// Join All Groups shows with several groups only
+			assert.deepStrictEqual(inGroup(true), ['split', 'joinGroups', 'pendingFiles', 'toggleSecondarySideBar']);
+			assert.deepStrictEqual(inGroup(false), ['settings', 'introduce', 'splitDown']);
+			for (const item of items) {
+				assert.strictEqual(alwaysShownEditorActionIds.has(item.command.id), item.group === 'navigation', item.command.id);
+			}
+		} finally {
+			buttons.dispose();
+		}
 	});
 });
