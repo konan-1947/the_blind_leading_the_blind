@@ -14,7 +14,9 @@ import { applyIncrementalClientChanges, mapWithConcurrency, MAX_CONCURRENT_FILE_
 const STATE_SCHEMA = 2;
 const BUILD_RECIPE = 4;
 const LOCK_STALE_AFTER_MS = 30_000;
-const BUILD_SCOPES = ['src', 'extensions', 'build', 'gulpfile.mjs', 'package.json', 'package-lock.json', '.nvmrc'];
+const CODICONS_SOURCE = 'branding/icons/codicon.ttf';
+const CODICONS_OUTPUT = 'src/vs/base/browser/ui/codicons/codicon/codicon.ttf';
+const BUILD_SCOPES = ['src', 'extensions', 'build', CODICONS_SOURCE, 'gulpfile.mjs', 'package.json', 'package-lock.json', '.nvmrc'];
 const API_PROPOSALS_OUTPUT = 'src/vs/platform/extensions/common/extensionsApiProposals.ts';
 const EXTENSION_POINTS_OUTPUT = 'src/vs/workbench/services/extensions/common/extensionPoints.json';
 const EXTENSION_BUILD_ARGS = ['run', 'gulp', 'transpile-extensions', 'compile-extension-media'];
@@ -161,15 +163,18 @@ export async function runBuildFast(repoRoot: string, force: boolean, clientOnly 
 export function createBuildFastPrerequisites(fullBuild: boolean, changedPaths: readonly string[]): BuildFastPrerequisites {
 	const apiProposalsChanged = changedPaths.some(filePath => filePath.startsWith('src/vscode-dts/') || filePath === API_PROPOSALS_OUTPUT);
 	const extensionPointsOutputChanged = changedPaths.includes(EXTENSION_POINTS_OUTPUT);
+	const codiconsChanged = changedPaths.includes(CODICONS_SOURCE);
 	const tasks = fullBuild
 		? ['copy-codicons', 'compile-api-proposal-names', 'compile-extension-point-names']
 		: [
+			...(codiconsChanged ? ['copy-codicons'] : []),
 			...(apiProposalsChanged ? ['compile-api-proposal-names'] : []),
 			...(extensionPointsOutputChanged ? ['compile-extension-point-names'] : []),
 		];
 	const clientChangedPaths = [
 		...new Set([
 			...changedPaths,
+			...(codiconsChanged ? [CODICONS_OUTPUT] : []),
 			...(apiProposalsChanged ? [API_PROPOSALS_OUTPUT] : []),
 			...(extensionPointsOutputChanged ? [EXTENSION_POINTS_OUTPUT] : []),
 		])
@@ -366,7 +371,7 @@ function affectsLane(filePath: string, lane: BuildLane): boolean {
 		return true;
 	}
 	switch (lane) {
-		case 'client': return filePath.startsWith('src/');
+		case 'client': return filePath.startsWith('src/') || filePath === CODICONS_SOURCE;
 		case 'extensions': return filePath.startsWith('extensions/');
 	}
 }

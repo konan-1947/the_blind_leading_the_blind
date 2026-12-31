@@ -367,9 +367,9 @@ export const watchApiProposalNamesTask = task.define('watch-api-proposal-names',
 		.pipe(gulp.dest('src'));
 });
 
-// Codicons
+// Codicons: our own build of the font, see branding/icons/README.md
 const root = path.dirname(path.dirname(import.meta.dirname));
-const codiconSource = path.join(root, 'node_modules', '@vscode', 'codicons', 'dist', 'codicon.ttf');
+const codiconSource = path.join(root, 'branding', 'icons', 'codicon.ttf');
 const codiconDest = path.join(root, 'src', 'vs', 'base', 'browser', 'ui', 'codicons', 'codicon', 'codicon.ttf');
 
 function copyCodiconsImpl() {
@@ -378,7 +378,7 @@ function copyCodiconsImpl() {
 			fs.mkdirSync(path.dirname(codiconDest), { recursive: true });
 			fs.copyFileSync(codiconSource, codiconDest);
 		} else {
-			fancyLog(ansiColors.red('[codicons]'), `codicon.ttf not found in node_modules. Please run 'npm install' to install dependencies.`);
+			fancyLog(ansiColors.red('[codicons]'), `branding/icons/codicon.ttf not found. Please run 'python3 branding/icons/build_font.py' to build it.`);
 		}
 	} catch (e) {
 		fancyLog(ansiColors.red('[codicons]'), `Error copying codicon.ttf: ${e}`);
@@ -393,7 +393,7 @@ task.task(copyCodiconsTask);
 
 export const watchCodiconsTask = task.define('watch-codicons', () => {
 	copyCodiconsImpl();
-	return watch('node_modules/@vscode/codicons/dist/**', { readDelay: 200 })
+	return watch('branding/icons/codicon.ttf', { readDelay: 200 })
 		.on('data', () => copyCodiconsImpl());
 });
 task.task(watchCodiconsTask);

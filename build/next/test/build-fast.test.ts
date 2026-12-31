@@ -195,6 +195,7 @@ suite('build-fast planning', () => {
 			createBuildFastPrerequisites(false, ['src/vscode-dts/vscode.proposed.example.d.ts']),
 			createBuildFastPrerequisites(false, ['src/vs/platform/extensions/common/extensionsApiProposals.ts']),
 			createBuildFastPrerequisites(false, ['src/vs/workbench/services/extensions/common/extensionPoints.json']),
+			createBuildFastPrerequisites(false, ['branding/icons/codicon.ttf']),
 		], [
 			{
 				tasks: ['compile-api-proposal-names'],
@@ -210,6 +211,13 @@ suite('build-fast planning', () => {
 			{
 				tasks: ['compile-extension-point-names'],
 				clientChangedPaths: ['src/vs/workbench/services/extensions/common/extensionPoints.json'],
+			},
+			{
+				tasks: ['copy-codicons'],
+				clientChangedPaths: [
+					'branding/icons/codicon.ttf',
+					'src/vs/base/browser/ui/codicons/codicon/codicon.ttf',
+				],
 			},
 		]);
 	});
