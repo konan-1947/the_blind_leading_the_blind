@@ -141,7 +141,7 @@ export const FRONT_SECTION = '*front';
 export const sessionRowKey = (goal: string) => `${goal}/*session`;
 
 /** Most pressing first */
-const ORDER: readonly WorkMapStatus[] = ['needs_user', 'doing', 'unchecked', 'todo', 'unknown', 'merged', 'confirmed', 'dropped'];
+const ORDER: readonly WorkMapStatus[] = ['needs_user', 'doing', 'unchecked', 'todo', 'unknown', 'merged', 'confirmed', 'answered', 'dropped'];
 const FIRST_FINISHED = ORDER.indexOf('merged');
 /** Finished ones are equal */
 const pressing = (status: WorkMapStatus) => Math.min(ORDER.indexOf(status), FIRST_FINISHED);
@@ -273,9 +273,9 @@ export class WorkMapSessions {
 	}
 
 	/**
-	 * What a card's session works on: the goals of its latest line that has any unfinished ones, and that line.
+	 * What a card's session works on: the goals of its latest line that has any under way, and that line.
 	 * Not the root; of a branch and goals under it only the latter. As in `home`, a line at many goals counts
-	 * only when there is no other. Goals only noted down for later (`todo`) count when it has none under way.
+	 * only when there is no other. Goals only noted down for later (`todo`) never count.
 	 */
 	workOf(card: string, tree: IWorkMapNode): IWorkMapWorkLine | undefined {
 		const lines = this.linesOf(card);
@@ -285,7 +285,7 @@ export class WorkMapSessions {
 			/** Whether one was found in it */
 			const visit = (node: IWorkMapNode): boolean => {
 				const under = node.kids.map(visit).includes(true);
-				if (under || node === tree || node.finished || !goals.has(node.goal.id)) {
+				if (under || node === tree || node.finished || node.status === 'todo' || !goals.has(node.goal.id)) {
 					return under;
 				}
 				found.push(node);
@@ -293,8 +293,7 @@ export class WorkMapSessions {
 			};
 			visit(tree);
 			if (found.length) {
-				const started = found.filter(node => node.status !== 'todo');
-				return { goals: (started.length ? started : found).map(node => node.goal.id), line: this.lines.get(line)!, latest: line === lines[0] };
+				return { goals: found.map(node => node.goal.id), line: this.lines.get(line)!, latest: line === lines[0] };
 			}
 		}
 		return undefined;

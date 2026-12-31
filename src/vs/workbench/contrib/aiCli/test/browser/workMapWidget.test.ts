@@ -638,6 +638,34 @@ suite('AiCli work map widget', () => {
 		});
 	});
 
+	test('questions: a dashed frame with the user\'s words and the conclusion, beside the work; answered only at "all"', async () => {
+		const said = { text: 'nó có nút gì thế', at: Date.parse('2026-12-02T00:00:00.000Z') - 1 };
+		const state = (status: IWorkMapGoal['status']): IWorkMapState => ({
+			projectName: 'p', map: {
+				goals: [goal('root', undefined, 'doing'), { ...goal('why', 'root', status, [2]), kind: 'question' }, { ...goal('work', 'root', 'doing', [1]), from: 'why' }],
+				journal: [line(1, 's1'), line(2, 's1')],
+			}, conversations: new Map([['s1', { ...conversation('s1', 'chat-1')[1], lastSaid: said }]]),
+		});
+		const t = setup({ state: state('doing'), rows: [row('chat-1', { state: 'working' })] });
+		t.widget.element.style.width = '900px';
+		await settle();
+		const text = (key: string, selector: string) => t.mapRow(key).querySelector(selector)?.textContent;
+		assert.deepStrictEqual(t.all('.wm-current').map(el => [el.dataset.row, el.classList.contains('wm-asking'), el.querySelector('.wm-badge')?.textContent]), [['work', false, currentLabel('front', false)], ['why', true, '? Đang hỏi']]);
+		assert.deepStrictEqual([text('why', '.wm-want small'), text('why', '.wm-want b'), text('why', '.wm-answer')], [TEXT.youAsked, '“nó có nút gì thế”', `${TEXT.conclusion} note of why`]);
+		assert.deepStrictEqual([text('work', '.wm-from'), text('why', '.wm-mark text')], ['Từ câu hỏi: “why”', '?']);
+		assert.match(t.mapRow('why').getAttribute('aria-label')!, /^Đang hỏi, why, Đang hỏi, Bạn hỏi: “nó có nút gì thế”, .*, Kết luận: note of why$/);
+		assert.deepStrictEqual(t.all('.wm-live path.live').map(el => [el.dataset.row, el.classList.contains('asking')]), [['why', true], ['work', false]]);
+
+		t.data.state = state('answered');
+		t.onMap.fire();
+		await settle();
+		assert.deepStrictEqual([!!t.mapRow('why'), text('work', '.wm-from')], [false, 'Từ câu hỏi: “why”']);
+		t.click(t.all('[data-level="all"]')[0]);
+		t.click(t.mapRow('*finished'));
+		assert.deepStrictEqual([text('why', '.wm-answer'), t.mapRow('why').querySelectorAll('.wm-now, .wm-mark text').length], [`${TEXT.conclusion} note of why`, 0]);
+		assert.ok(text('why', 'small')?.endsWith(STATUS_WORD.answered));
+	});
+
 	test('hiding the tree and showing it again keeps its place', async () => {
 		const { t, scroller, touch } = await far();
 		touch();
@@ -785,7 +813,7 @@ suite('AiCli work map widget', () => {
 			map: {
 				journal: [at(1, 's1'), at(2, 's3'), at(3, 's2'), at(4, 's5'), at(5, 's4'), at(6, 's2'), at(7, 's5'), at(8, 's4')],
 				goals: [goal('root', undefined, 'doing'), goal('home', 'root', 'doing', [1]), goal('between', 'root', 'merged', [2]), goal('alone', 'root', 'todo', [3]),
-				goal('closed', 'root', 'doing', [4]), goal('own', 'root', 'doing', [5, 6]), goal('far', 'root', 'todo', [7, 8, 3])],
+				goal('closed', 'root', 'doing', [4]), goal('own', 'root', 'doing', [5, 6]), goal('far', 'root', 'doing', [7, 8, 3])],
 			},
 		};
 		const t = setup({ state, rows: [row('main'), row('sub', { parentKey: 'main' }), row('own-chat')], active: 'own-chat' });

@@ -32,6 +32,7 @@
 	--wm-link: color-mix(in srgb, color-mix(in srgb, var(--wm-sand) 45%, var(--wm-fg)) 78%, var(--wm-bg));
 	--wm-link-lit: color-mix(in srgb, var(--wm-sand) 40%, var(--wm-strong));
 	--wm-now: color-mix(in srgb, var(--wm-blue) 72%, var(--wm-strong));
+	--wm-ask: color-mix(in srgb, var(--wm-fg) 78%, var(--wm-bg));
 	--wm-tree-past: color-mix(in srgb, var(--wm-sand) 42%, var(--wm-bg));
 
 	display: flex;
@@ -211,6 +212,9 @@
 .monaco-workbench .aicli-work-map .approach-replaced { --wm-hue: var(--wm-sand); }
 .monaco-workbench .aicli-work-map .approach-agent_dropped { --wm-hue: var(--wm-yellow); }
 
+/* A question: no colour, its bubble tells it */
+.monaco-workbench .aicli-work-map .goal-question { --wm-hue: var(--wm-ask); }
+
 .monaco-workbench .aicli-work-map .wm-row { position: relative; display: flex; cursor: pointer; outline: none; }
 .monaco-workbench .aicli-work-map .wm-row:hover { background: color-mix(in srgb, var(--wm-fg) 4%, transparent); }
 .monaco-workbench .aicli-work-map .wm-row:focus-visible { box-shadow: inset 0 0 0 1px var(--vscode-focusBorder); }
@@ -297,6 +301,14 @@
 .monaco-workbench .aicli-work-map .wm-title .wm-want small { -webkit-line-clamp: 3; }
 .monaco-workbench .aicli-work-map .wm-title .wm-left { margin-top: 3px; -webkit-line-clamp: 4; }
 .monaco-workbench .aicli-work-map .wm-left b { color: var(--wm-strong); }
+/* Being asked: dashed and grey, where work has a plain blue frame */
+.monaco-workbench .aicli-work-map .wm-asking .wm-now { border: 2px dashed var(--wm-ask); background: var(--wm-bg); }
+.monaco-workbench .aicli-work-map .wm-asking .wm-badge { border-style: dashed; }
+.monaco-workbench .aicli-work-map .wm-asking .wm-want { background: color-mix(in srgb, var(--wm-fg) 6%, var(--wm-bg)); }
+.monaco-workbench .aicli-work-map .wm-live path.live.asking { stroke: var(--wm-ask); stroke-dasharray: 4 3; }
+.monaco-workbench .aicli-work-map .wm-live .live-end.asking { fill: var(--wm-ask); }
+.monaco-workbench .aicli-work-map .wm-answer { margin-top: 3px; color: var(--wm-fg); font-size: 12.5px; overflow-wrap: anywhere; }
+.monaco-workbench .aicli-work-map .wm-answer b { color: var(--wm-strong); }
 /* One column */
 .monaco-workbench .aicli-work-map:is(.goals-only, .narrow) .wm-current > .wm-name { position: relative; padding-right: 8px; }
 .monaco-workbench .aicli-work-map:is(.goals-only, .narrow) .wm-current > .wm-name > .wm-line { display: none; }
@@ -359,6 +371,7 @@
 .monaco-workbench .aicli-work-map .wm-mark text.sign { fill: color-mix(in srgb, var(--wm-hue, var(--wm-sand)) 30%, var(--wm-strong)); stroke: none; font-weight: 800; }
 .monaco-workbench .aicli-work-map .wm-mark.goal-needs_user .shape { fill: color-mix(in srgb, #f0b429 55%, var(--wm-bg)); }
 .monaco-workbench .aicli-work-map .wm-mark.goal-merged .shape { fill: color-mix(in srgb, var(--wm-green) 42%, var(--wm-bg)); }
+.monaco-workbench .aicli-work-map .wm-mark.goal-question .shape { fill: var(--wm-bg); }
 .monaco-workbench .aicli-work-map .wm-mark.goal-todo .shape,
 .monaco-workbench .aicli-work-map .wm-mark.approach-idea .shape,
 .monaco-workbench .aicli-work-map .wm-mark.approach-agent_dropped .shape { fill: var(--wm-bg); stroke-dasharray: 2 2; }

@@ -8,8 +8,11 @@
  * `workmap` MCP tools, so the user reads progress there instead of in the chats. Read-only for the user.
  */
 
-/** Where a goal stands. `merged` needs merged code, `confirmed` needs the user's own words. */
-export const WORK_MAP_STATUSES = ['todo', 'doing', 'needs_user', 'unchecked', 'merged', 'confirmed', 'dropped', 'unknown'] as const;
+/**
+ * Where a goal stands. `merged` needs merged code, `confirmed` needs the user's own words. A question
+ * (see `IWorkMapGoal.kind`) is only `doing` (being asked), `answered` (needs a conclusion) or `dropped`.
+ */
+export const WORK_MAP_STATUSES = ['todo', 'doing', 'needs_user', 'unchecked', 'merged', 'confirmed', 'answered', 'dropped', 'unknown'] as const;
 export type WorkMapStatus = typeof WORK_MAP_STATUSES[number];
 
 /**
@@ -64,6 +67,10 @@ export interface IWorkMapOp {
 	readonly id: string;
 	/** add: the parent goal */
 	readonly parent?: string;
+	/** add: something the user wants to know, not a problem to solve; its title is the question, its note the conclusion */
+	readonly kind?: 'question';
+	/** add, attach: the question this goal came from */
+	readonly from?: string;
 	/** add: the goal's title; approach: the approach's name; reword: the new wording of either */
 	readonly title?: string;
 	readonly status?: WorkMapStatus;
@@ -123,6 +130,10 @@ export interface IWorkMapGoal {
 	readonly id: string;
 	readonly parent: string | undefined;
 	readonly title: string;
+	/** A question: `note` is its conclusion, '' before there is one. Nothing is under it. */
+	readonly kind?: 'question';
+	/** The question it came from */
+	readonly from?: string;
 	readonly status: WorkMapStatus;
 	readonly note: string;
 	readonly approaches: readonly IWorkMapApproach[];
