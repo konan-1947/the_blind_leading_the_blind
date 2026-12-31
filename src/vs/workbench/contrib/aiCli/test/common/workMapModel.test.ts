@@ -6,7 +6,7 @@
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { IWorkMapApproach, IWorkMapGoal, IWorkMapLine, IWorkMapSnapshot } from '../../../../../platform/aiCli/common/workMap.js';
-import { closedSessionRows, currentWork, FINISHED_GOALS, isRecentlyClosed, IWorkMapFolding, linkLanes, openSessionRows, wayOf, WorkMapRow, workMapRows, WorkMapSessions, workMapTree } from '../../common/workMapModel.js';
+import { closedSessionRows, currentWork, FINISHED_GOALS, isRecentlyClosed, IWorkMapFolding, linkLanes, openSessionRows, wayOf, workMapBlocks, WorkMapRow, workMapRows, WorkMapSessions, workMapTree } from '../../common/workMapModel.js';
 import { IWorkMapConversation } from '../../common/workMapService.js';
 
 const NOW = Date.parse('2026-12-25T10:00:00.000Z');
@@ -288,6 +288,25 @@ suite('AiCli work map model', () => {
 		assert.deepStrictEqual(outline(rowsOf(work, { only: { goals: new Set(), opened: new Set() }, current })), ['root', '.big', '..big/*others:two', '..one']);
 		const cards = (over: Partial<IWorkMapFolding>) => rowsOf(work, over).flatMap(row => row.type === 'goal' && row.key === 'one' ? [row.cards, row.more] : []);
 		assert.deepStrictEqual([cards({}), cards({ current })], [[['b'], 1], [['a'], 1]]);
+	});
+
+	test('a box around each big goal and all under it; finished ones have theirs in their own branch', () => {
+		const boxes = (over: Partial<IWorkMapFolding>, open: string[] = []) => {
+			const rows = rowsOf(map, over, open);
+			const places = workMapBlocks(rows);
+			return rows.map(row => {
+				const { inset, block } = places.get(row.key)!;
+				return [row.key, inset, ...block ? ['box', ...block.first ? ['first'] : [], ...block.headEnd ? ['head'] : [], ...block.last ? ['last'] : []] : []].join(' ');
+			});
+		};
+		assert.deepStrictEqual(boxes({}), ['root 0', 'big 1 box first head', 'todo 1 box', 'ask 1 box last']);
+		assert.deepStrictEqual(boxes({ level: 'goals' }), ['root 0', `${FINISHED_GOALS} 1`, 'big 1 box first last']);
+		assert.deepStrictEqual(boxes({ level: 'goals', expanded: 'big' }), ['root 0', `${FINISHED_GOALS} 1`, 'big 1 box first', 'big#text 1 box last']);
+		assert.deepStrictEqual(boxes({ level: 'all', folded: new Map([['old', false]]), expanded: 'old' }).slice(0, 6), ['root 0', `${FINISHED_GOALS} 1`, 'old 2 box first', 'old#text 2 box head', 'old1 2 box last', 'big 1 box first head']);
+		// The short tree: what is left out between two boxes is in none; the goals of the chat in front have boxes too, those only named have not
+		assert.deepStrictEqual(boxes({ level: 'all', only: { goals: new Set(['old1']), opened: new Set() } }).at(-1), 'root/*others:big 1');
+		const front = boxes({ level: 'all', only: { goals: new Set(['todo', 'ask']), opened: new Set(), front: 'a' } }, ['a', 'c']);
+		assert.deepStrictEqual(front.filter(row => /^(old1\/|big |ask)/.test(row)), ['old1/*session 1', 'big 1 box first head', 'ask 1 box last']);
 	});
 
 	test('the way to a goal: chosen, else tried; none for one only proposed or a closed goal', () => {
