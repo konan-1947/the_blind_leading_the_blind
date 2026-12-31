@@ -194,7 +194,7 @@ export function visitGoals(node: IWorkMapNode, visit: (node: IWorkMapNode) => vo
 	node.kids.forEach(kid => visitGoals(kid, visit));
 }
 
-function leaves(node: IWorkMapNode): IWorkMapNode[] {
+export function leaves(node: IWorkMapNode): IWorkMapNode[] {
 	return node.kids.length ? node.kids.flatMap(leaves) : [node];
 }
 
@@ -680,6 +680,40 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 	};
 	add(tree, 0, undefined);
 	return linkRepeated(mine.size ? rows : shareCards(rows), homeOf, isOpen, placed);
+}
+
+/** Where a row is in the box around a big goal and all under it */
+export interface IWorkMapBlockPlace {
+	/** The boxes its mark is further in for: 1 below the root, 2 for a finished big goal, whose box is in a branch of its own */
+	readonly inset: number;
+	/** Undefined: in no box */
+	readonly block: { readonly first: boolean; readonly last: boolean; /** The last row of the big goal itself, with others below it */ readonly headEnd: boolean } | undefined;
+}
+
+/** The boxes, by row: each big goal with all that is under it */
+export function workMapBlocks(rows: readonly WorkMapRow[]): Map<string, IWorkMapBlockPlace> {
+	const places = new Map<string, IWorkMapBlockPlace>();
+	const isText = (row: WorkMapRow) => row.type === 'goalText' || row.type === 'approachText';
+	let block: WorkMapRow[] = [], inFinished = false;
+	const blocks: WorkMapRow[][] = [];
+	for (const row of rows) {
+		if (!isText(row) && row.depth <= 1) {
+			inFinished = row.key === FINISHED_GOALS;
+		}
+		places.set(row.key, { inset: row.depth === 0 ? 0 : inFinished && row.key !== FINISHED_GOALS ? 2 : 1, block: undefined });
+		if (row.type === 'goal' && (row.parent === WORK_MAP_ROOT || row.parent === FINISHED_GOALS || row.short?.section === 'front' && !row.short.branch)) {
+			blocks.push(block = [row]);
+		} else if (block.length && (isText(row) || row.depth > block[0].depth)) {
+			block.push(row);
+		} else {
+			block = [];
+		}
+	}
+	for (const block of blocks) {
+		const headEnd = block[1]?.type === 'goalText' ? 1 : 0;
+		block.forEach((row, i) => places.set(row.key, { ...places.get(row.key)!, block: { first: i === 0, last: i === block.length - 1, headEnd: i === headEnd && i < block.length - 1 } }));
+	}
+	return places;
 }
 
 /** An open session has one card, where it belongs (else at the first row that has it); the other rows link to it */

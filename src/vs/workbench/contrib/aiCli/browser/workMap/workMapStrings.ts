@@ -25,9 +25,18 @@ export const STATUS_WORD: Record<WorkMapStatus, string> = {
 	unknown: localize('aiCli.workMap.unknown', "Chưa phân loại"),
 };
 
+/** Beside a goal's name, where there is little room; its hover text and its open text have the whole word */
+export const STATUS_SHORT: Record<WorkMapStatus, string> = {
+	...STATUS_WORD,
+	unchecked: localize('aiCli.workMap.uncheckedShort', "Chờ bạn kiểm"),
+	merged: localize('aiCli.workMap.mergedShort', "Xong"),
+	confirmed: localize('aiCli.workMap.confirmedShort', "Xong"),
+	dropped: localize('aiCli.workMap.droppedShort', "Không làm"),
+};
+
 /** A goal's status in words; a question is not worked on but asked */
-export function statusWord({ kind }: Pick<IWorkMapGoal, 'kind'>, status: WorkMapStatus): string {
-	return kind !== 'question' ? STATUS_WORD[status]
+export function statusWord({ kind }: Pick<IWorkMapGoal, 'kind'>, status: WorkMapStatus, short = false): string {
+	return kind !== 'question' ? (short ? STATUS_SHORT : STATUS_WORD)[status]
 		: status === 'dropped' ? localize('aiCli.workMap.questionDropped', "Đã đóng, không cần trả lời")
 			: isFinished(status) ? STATUS_WORD.answered : localize('aiCli.workMap.asking', "Đang hỏi");
 }
@@ -141,6 +150,7 @@ export const approachLegend = (status: WorkMapApproachStatus) => localize('aiCli
 export const approachesTitle = (open: boolean, approaches: readonly IWorkMapApproach[]) =>
 	[open ? localize('aiCli.workMap.closeApproaches', "Thu các phương án") : localize('aiCli.workMap.openApproaches', "Mở các phương án"), ...approaches.map(approachName)].join('\n');
 
+export const goalCount = (count: number) => localize('aiCli.workMap.goalCount', "{0} việc", count);
 export const doneOf = (counts: IWorkMapCounts) => localize('aiCli.workMap.doneOf', "xong {0}/{1}", counts.done, counts.total);
 export function countsTitle(counts: IWorkMapCounts): string {
 	return [
@@ -204,12 +214,14 @@ export function approachReason(approach: IWorkMapApproach, nameOf: (goalOrApproa
 	return `${by ? localize('aiCli.workMap.replacedBy', "Thay bằng “{0}”. ", by) : ''}${approach.reason ? localize('aiCli.workMap.why', "Vì: {0}", approach.reason) : ''}`.trim();
 }
 
-/** The open text of a goal, below its title */
+/** The open text of a goal, below its title and the way it is reached (`wayOf`): the day of the last work, how it is now, why this way */
 export function goalText(node: IWorkMapNode, approach: IWorkMapApproach | undefined, reason: string): string {
 	const note = conclusionOf(node.goal) || node.goal.note;
+	const day = lastDay(node);
+	const why = approach && approachText(approach, reason);
 	return [
-		`${statusWord(node.goal, node.status)}.${note ? ` ${note}` : ''}`,
-		...approach ? [approachName(approach), approachText(approach, reason)] : [],
+		`${day ? `${day} · ` : ''}${statusWord(node.goal, node.status)}.${note ? ` ${note}` : ''}`,
+		...!approach ? [] : approach !== wayOf(node.goal) ? [approachName(approach), why] : why ? [`${APPROACH_WORD[approach.status]}. ${why}`] : [],
 	].filter(line => line).join('\n');
 }
 
