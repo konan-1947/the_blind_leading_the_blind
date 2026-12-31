@@ -13,6 +13,9 @@ class HtmlPreviewManager implements vscode.CustomReadonlyEditorProvider {
 	/** At most one for each file, as the editor does not support more of them. */
 	private readonly _previews = new Map<string, HtmlPreview>();
 
+	/** Until the window closes or reloads. */
+	private readonly _filesWithScripts = new Set<string>();
+
 	constructor(private readonly extensionUri: vscode.Uri) { }
 
 	dispose(): void {
@@ -28,7 +31,7 @@ class HtmlPreviewManager implements vscode.CustomReadonlyEditorProvider {
 
 	resolveCustomEditor(document: vscode.CustomDocument, panel: vscode.WebviewPanel): void {
 		const key = document.uri.toString();
-		const preview = new HtmlPreview(document.uri, panel, this.extensionUri);
+		const preview = new HtmlPreview(document.uri, panel, this.extensionUri, this._filesWithScripts);
 		this._previews.get(key)?.dispose();
 		this._previews.set(key, preview);
 		panel.onDidDispose(() => {
@@ -56,6 +59,10 @@ function getResource(uri: unknown): vscode.Uri | undefined {
 
 async function showSource(preview: HtmlPreview): Promise<void> {
 	const visible = vscode.window.visibleTextEditors.find(editor => editor.document.uri.toString() === preview.uri.toString() && editor.viewColumn);
+	if (!visible && preview.isActive) {
+		await vscode.commands.executeCommand('reopenActiveEditorWith', 'default'); // In the same tab
+		return;
+	}
 	await vscode.commands.executeCommand('vscode.openWith', preview.uri, 'default', visible?.viewColumn ?? preview.viewColumn);
 }
 

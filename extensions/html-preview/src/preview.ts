@@ -8,7 +8,7 @@ import * as vscode from 'vscode';
 import { DependencyWatcher } from './dependencyWatcher';
 import { DiskFileRoot, FileRoot, FileStat } from './fileRoot';
 import { relativeSegments, toRequestPath } from './paths';
-import { PreviewServer } from './previewServer';
+import { AllowedScripts, PreviewServer } from './previewServer';
 
 /** The folder a preview of `file` may read from. */
 function getRootFolder(file: vscode.Uri): vscode.Uri {
@@ -52,6 +52,8 @@ export class HtmlPreview {
 		readonly uri: vscode.Uri,
 		private readonly panel: vscode.WebviewPanel,
 		private readonly extensionUri: vscode.Uri,
+		/** The files whose scripts the user let run. */
+		private readonly filesWithScripts: Set<string>,
 	) {
 		this._root = getRootFolder(uri);
 		this._watcher.add(uri);
@@ -124,6 +126,10 @@ export class HtmlPreview {
 			case 'reload':
 				this.reload();
 				break;
+			case 'runScripts':
+				this.filesWithScripts.add(this.uri.toString());
+				this.render();
+				break;
 			case 'openLink':
 				if (typeof message.url === 'string') {
 					this.openLink(message.url);
@@ -165,12 +171,18 @@ export class HtmlPreview {
 			return;
 		}
 
-		const scripts = vscode.workspace.isTrusted;
+		// Files open as a preview by default, so the scripts of a page wait until the user asks for them
+		const scripts: AllowedScripts = !vscode.workspace.isTrusted ? 'none' : this.filesWithScripts.has(this.uri.toString()) ? 'all' : 'helper';
 		const helperScript = await vscode.workspace.fs.readFile(vscode.Uri.joinPath(this.extensionUri, 'media', 'pageHelper.js'));
 		const server = await PreviewServer.start({
 			root: this._root.scheme === 'file' ? new DiskFileRoot(this._root.fsPath) : new WorkspaceFileRoot(this._root),
 			scripts,
 			helperScript: new TextDecoder().decode(helperScript),
+			onDidBlockScripts: () => {
+				if (!this._isDisposed) {
+					this.panel.webview.postMessage({ type: 'blockedScripts' });
+				}
+			},
 			onDidRequestFile: segments => {
 				if (!this._isDisposed) {
 					this._watcher.add(vscode.Uri.joinPath(this._root, ...segments));
@@ -195,10 +207,10 @@ export class HtmlPreview {
 		this.updateTitle();
 	}
 
-	private getHtml(origin: string, scripts: boolean, media: vscode.Uri): string {
+	private getHtml(origin: string, scripts: AllowedScripts, media: vscode.Uri): string {
 		const { webview } = this.panel;
 		const nonce = randomBytes(16).toString('hex');
-		const settings = { origin, entry: toRequestPath(relativeSegments(this._root.path, this.uri.path) ?? []), scripts };
+		const settings = { origin, entry: toRequestPath(relativeSegments(this._root.path, this.uri.path) ?? []), scripts: scripts !== 'none' };
 		const t = (message: string) => escapeHtml(message);
 
 		return /* html */`<!DOCTYPE html>
@@ -211,7 +223,12 @@ export class HtmlPreview {
 	<title>${t(vscode.l10n.t("HTML Preview"))}</title>
 </head>
 <body>
-	<div class="bar"${scripts ? ' hidden' : ''}>
+	<div id="blocked" class="bar" role="status" hidden>
+		<span aria-hidden="true">&#x26D4;</span>
+		<span class="text">${t(vscode.l10n.t("Scripts of this page are turned off. Run them only if you trust the page: they can read the files of this folder and use the internet."))}</span>
+		<button data-action="runScripts">${t(vscode.l10n.t("Run Scripts"))}</button>
+	</div>
+	<div class="bar"${scripts === 'none' ? '' : ' hidden'}>
 		<span aria-hidden="true">&#x26D4;</span>
 		<span class="text">${t(vscode.l10n.t("Restricted Mode: scripts of this page are turned off, because this workspace is not trusted."))}</span>
 	</div>

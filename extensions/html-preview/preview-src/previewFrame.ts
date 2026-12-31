@@ -26,6 +26,7 @@ type PageMessage = { readonly [key: string]: unknown } | null | undefined;
 
 	const element = (id: string) => document.getElementById(id)!;
 
+	/** `scripts` is whether pageHelper.ts runs in the page, not whether its own scripts do. */
 	const { origin, entry, scripts }: { origin: string; entry: string; scripts: boolean } = JSON.parse(element('settings').dataset.settings!);
 
 	/** The page that is shown, which is another one than `entry` after following a link, and its scroll position. */
@@ -163,6 +164,9 @@ type PageMessage = { readonly [key: string]: unknown } | null | undefined;
 				break;
 			case 'load':
 				load();
+				break;
+			case 'blockedScripts':
+				element('blocked').hidden = !scripts; // Without workspace trust there is a bar already
 				break;
 			case 'deleted':
 				element('deleted').hidden = !event.data.value;

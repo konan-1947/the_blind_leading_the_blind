@@ -8,19 +8,26 @@ import * as http from 'http';
 import { AddressInfo } from 'net';
 import { pipeline } from 'stream';
 import { FileRoot } from './fileRoot';
-import { contentTypeOf, injectScript, mimeTypeOf, parseRange } from './html';
+import { contentTypeOf, hasScripts, injectScript, mimeTypeOf, parseRange } from './html';
 import { parseRequestPath, toRequestPath } from './paths';
 
 const helperPath = '/__html_preview__/pageHelper.js';
 
+/**
+ * Which scripts run in the pages: all of them, only the one of this extension (for shortcuts, links and the
+ * scroll position), or none at all.
+ */
+export type AllowedScripts = 'all' | 'helper' | 'none';
+
 export interface PreviewServerOptions {
 	readonly root: FileRoot;
+	readonly scripts: AllowedScripts;
 
-	/** Whether scripts of the pages may run. */
-	readonly scripts: boolean;
-
-	/** Added to every page when scripts are on. */
+	/** Added to every page, unless no scripts are allowed. */
 	readonly helperScript: string;
+
+	/** Called for a page whose own scripts do not run. */
+	onDidBlockScripts(): void;
 
 	/** Called for every file that is asked for, also when it does not exist (yet). */
 	onDidRequestFile(segments: readonly string[]): void;
@@ -75,14 +82,32 @@ export class PreviewServer {
 		this._server.closeAllConnections();
 	}
 
+	/**
+	 * For pages that opened without being asked for: a look at them must not run anything, nor send anything
+	 * of the folder elsewhere. Styles, fonts and pictures may come from the internet, but only through https.
+	 */
+	private get staticPolicy(): string {
+		const script = this.options.scripts === 'helper' ? this.origin + helperPath : `'none'`;
+		return [
+			`default-src 'none'`,
+			`script-src ${script}`,
+			`style-src 'self' https: 'unsafe-inline'`,
+			`img-src 'self' https: data:`,
+			`font-src 'self' https: data:`,
+			`media-src 'self' https: data:`,
+			`frame-src 'self'`,
+			`form-action 'none'`,
+		].join('; ');
+	}
+
 	private async handle(request: http.IncomingMessage, response: http.ServerResponse): Promise<void> {
 		if (!this._host || request.headers.host !== this._host) {
 			response.writeHead(403).end();
 			return;
 		}
 
-		if (!this.options.scripts) {
-			response.setHeader('Content-Security-Policy', `script-src 'none'; object-src 'none'`);
+		if (this.options.scripts !== 'all') {
+			response.setHeader('Content-Security-Policy', this.staticPolicy);
 		}
 		response.setHeader('Cache-Control', 'no-store');
 		response.setHeader('Referrer-Policy', 'no-referrer'); // The host name is a secret
@@ -129,7 +154,10 @@ export class PreviewServer {
 		if (mimeTypeOf(name) === 'text/html') {
 			let html = await toBuffer(await this.options.root.read(segments, 0, Math.max(0, stat.size - 1)));
 			response.setHeader('Content-Type', contentTypeOf(name, html));
-			if (this.options.scripts) {
+			if (this.options.scripts !== 'all' && hasScripts(html)) {
+				this.options.onDidBlockScripts();
+			}
+			if (this.options.scripts !== 'none') {
 				html = injectScript(html, helperPath);
 			}
 			response.setHeader('Content-Length', html.length);

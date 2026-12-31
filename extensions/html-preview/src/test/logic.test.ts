@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import * as assert from 'assert';
-import { contentTypeOf, injectScript, mimeTypeOf, parseRange } from '../html';
+import { contentTypeOf, hasScripts, injectScript, mimeTypeOf, parseRange } from '../html';
 import { parseRequestPath, relativeSegments, toRequestPath } from '../paths';
 
 suite('HTML Preview: paths', () => {
@@ -49,6 +49,15 @@ suite('HTML Preview: html', () => {
 	test('is not misled by a doctype in the content', () => {
 		assert.strictEqual(inject('<script>"<!DOCTYPE html>"</script>'), `${tag}<script>"<!DOCTYPE html>"</script>`);
 		assert.strictEqual(inject('<!-- <!DOCTYPE html>'), `${tag}<!-- <!DOCTYPE html>`);
+	});
+
+	test('hasScripts', () => {
+		for (const html of ['<script>1</script>', '<SCRIPT\nsrc=a.js></SCRIPT>', '<body class="a" onload="x()">', '<a href="javascript:x()">', Buffer.from('\uFEFF<script>', 'utf16le')]) {
+			assert.strictEqual(hasScripts(Buffer.from(html as string)), true, String(html));
+		}
+		for (const html of ['', '<p>one = 1</p>', '<style>a { content: "x" }</style>', '<!-- description -->']) {
+			assert.strictEqual(hasScripts(Buffer.from(html)), false, html);
+		}
 	});
 
 	test('charset', () => {
