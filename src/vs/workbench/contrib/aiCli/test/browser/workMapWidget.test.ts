@@ -777,7 +777,7 @@ suite('AiCli work map widget', () => {
 		const t = setup();
 		t.widget.toggleMenu(true);
 		const button = t.all('.wm-menu [data-action="rebuild"]')[0];
-		assert.deepStrictEqual([button.textContent, button.parentElement?.title, t.all('.wm-menu p').at(-1)?.textContent], [TEXT.rebuild, TEXT.rebuildTitle, TEXT.rebuildAbout]);
+		assert.deepStrictEqual([button.textContent, button.title], [TEXT.rebuild + TEXT.rebuildAbout, TEXT.rebuildTitle]);
 		t.click(button);
 		assert.deepStrictEqual([t.calls, t.widget.menuOpen], [['rebuild'], false]);
 

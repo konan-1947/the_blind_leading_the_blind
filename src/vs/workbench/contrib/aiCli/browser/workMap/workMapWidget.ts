@@ -6,8 +6,10 @@
 import * as dom from '../../../../../base/browser/dom.js';
 import { mainWindow } from '../../../../../base/browser/window.js';
 import { IntervalTimer, RunOnceScheduler } from '../../../../../base/common/async.js';
+import { Codicon } from '../../../../../base/common/codicons.js';
 import { Emitter } from '../../../../../base/common/event.js';
 import { Disposable, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
@@ -556,12 +558,15 @@ export class WorkMapWidget extends Disposable {
 			return;
 		}
 		this.drawnMenu = drawn;
-		const button = (action: string, value: string, label: string, pressed: boolean) => dom.$('button', { type: 'button', 'data-action': action, 'data-value': value, 'aria-pressed': String(pressed) }, label);
+		const icon = (codicon: ThemeIcon) => dom.$(`span.icon${ThemeIcon.asCSSSelector(codicon)}`, { 'aria-hidden': 'true' });
+		const toggle = (action: string, label: string, on: boolean) => dom.$('button.wm-item', { type: 'button', 'data-action': action, 'aria-pressed': String(on) }, icon(Codicon.check), label);
 		const focused = this.menu.contains(dom.getActiveElement()) ? [...this.menu.getElementsByTagName('button')].indexOf(dom.getActiveElement() as HTMLButtonElement) : -1;
-		dom.reset(this.menu, dom.$('p', undefined, TEXT.finishedWithin),
-			dom.$('div', undefined, ...WORK_MAP_DAYS.map(days => button('days', String(days), strings.days(days), this.days === days))),
-			dom.$('div', undefined, button('approaches', '', TEXT.allApproaches, this.allApproachesOpen()), button('legend', '', TEXT.legend, !this.legend.hidden)),
-			...this.node?.kids.length ? [dom.$('div', { title: TEXT.rebuildTitle }, dom.$('button', { type: 'button', 'data-action': 'rebuild' }, TEXT.rebuild), dom.$('p', undefined, TEXT.rebuildAbout))] : []);
+		// Choose one; switch on or off; do something
+		dom.reset(this.menu,
+			dom.$('.wm-group', undefined, dom.$('p', undefined, TEXT.finishedWithin), dom.$('.wm-levels', { role: 'group', 'aria-label': TEXT.finishedWithin }, ...WORK_MAP_DAYS.map(days =>
+				dom.$('button', { type: 'button', 'data-action': 'days', 'data-value': String(days), 'aria-pressed': String(this.days === days) }, strings.days(days))))),
+			dom.$('.wm-group', undefined, toggle('approaches', TEXT.allApproaches, this.allApproachesOpen()), toggle('legend', TEXT.legend, !this.legend.hidden)),
+			...this.node?.kids.length ? [dom.$('.wm-group', undefined, dom.$('button.wm-item', { type: 'button', 'data-action': 'rebuild', title: TEXT.rebuildTitle }, icon(Codicon.refresh), dom.$('span', undefined, TEXT.rebuild, dom.$('small', undefined, TEXT.rebuildAbout))))] : []);
 		this.menu.getElementsByTagName('button')[focused]?.focus();
 	}
 
