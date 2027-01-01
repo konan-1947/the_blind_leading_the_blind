@@ -71,6 +71,8 @@ export interface IWorkMapOp {
 	readonly kind?: 'question';
 	/** add, attach: the question this goal came from */
 	readonly from?: string;
+	/** attach: this conversation only splits the goal's work among sub sessions, so it may be at a big goal */
+	readonly coordinating?: boolean;
 	/** add: the goal's title; approach: the approach's name; reword: the new wording of either */
 	readonly title?: string;
 	readonly status?: WorkMapStatus;
