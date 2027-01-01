@@ -54,7 +54,6 @@
 .monaco-workbench .aicli-work-map-header > .title { flex-shrink: 100; text-transform: none !important; }
 .monaco-workbench .aicli-work-map-header .wm-header-buttons { display: flex; flex: 0 1 auto; min-width: 0; gap: 5px; margin-left: auto; padding: 0 8px 0 6px; }
 .monaco-workbench .aicli-work-map-header .wm-header-buttons button,
-.monaco-workbench .aicli-work-map .wm-menu button,
 .monaco-workbench .aicli-work-map .wm-ask button,
 .monaco-workbench .aicli-work-map .wm-bar button {
 	height: 22px;
@@ -74,14 +73,12 @@
 }
 .monaco-workbench .aicli-work-map-header .wm-header-buttons button + button { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .monaco-workbench .aicli-work-map-header .wm-header-buttons button:hover,
-.monaco-workbench .aicli-work-map .wm-menu button:hover,
 .monaco-workbench .aicli-work-map .wm-ask button:hover,
 .monaco-workbench .aicli-work-map .wm-bar button:hover { background: color-mix(in srgb, var(--vscode-foreground) 8%, var(--vscode-editor-background)); }
 .monaco-workbench .aicli-work-map-header .wm-header-buttons button:focus-visible,
 .monaco-workbench .aicli-work-map button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 /* Chosen: also bold, not only another colour */
 .monaco-workbench .aicli-work-map-header .wm-header-buttons button.on,
-.monaco-workbench .aicli-work-map .wm-menu button[aria-pressed="true"],
 .monaco-workbench .aicli-work-map .wm-levels button[aria-pressed="true"] {
 	background: color-mix(in srgb, #cf9a2c 24%, var(--vscode-editor-background));
 	border-color: color-mix(in srgb, #a8987a 70%, var(--vscode-editor-background));
@@ -101,10 +98,23 @@
 .monaco-workbench .aicli-work-map .wm-bar .wm-levels button { height: 23px; padding: 0 9px; border: 0; border-radius: 0; }
 .monaco-workbench .aicli-work-map .wm-bar .wm-levels button + button { border-left: 1px solid var(--wm-control); }
 
-.monaco-workbench .aicli-work-map .wm-menu { position: absolute; z-index: 20; top: 2px; right: 10px; max-width: calc(100% - 20px); padding: 9px 12px; border: 1px solid var(--vscode-menu-border, var(--wm-control)); border-radius: 7px; background: var(--vscode-menu-background, var(--wm-bg)); box-shadow: 0 4px 14px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.2)); font-size: 12px; }
-.monaco-workbench .aicli-work-map .wm-menu p { margin: 0 0 5px; color: var(--wm-muted); }
-.monaco-workbench .aicli-work-map .wm-menu div { display: flex; flex-wrap: wrap; gap: 4px; }
-.monaco-workbench .aicli-work-map .wm-menu div + div { margin-top: 8px; }
+/* The "⋯" menu: groups with a line between them; the text of all its rows starts at the same place */
+.monaco-workbench .aicli-work-map .wm-menu { position: absolute; z-index: 20; top: 2px; right: 10px; width: 250px; max-width: calc(100% - 20px); border: 1px solid var(--vscode-menu-border, var(--wm-control)); border-radius: 7px; background: var(--vscode-menu-background, var(--wm-bg)); box-shadow: 0 4px 14px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.2)); font-size: 12px; }
+.monaco-workbench .aicli-work-map .wm-menu .wm-group { padding: 4px; }
+.monaco-workbench .aicli-work-map .wm-menu .wm-group + .wm-group { border-top: 1px solid var(--wm-border); }
+.monaco-workbench .aicli-work-map .wm-menu p { margin: 0; padding: 0 8px; color: var(--wm-muted); line-height: 26px; }
+.monaco-workbench .aicli-work-map .wm-menu button { border: 0; background: none; color: var(--vscode-foreground); font-family: inherit; font-size: 12px; cursor: pointer; }
+.monaco-workbench .aicli-work-map .wm-menu .wm-item:hover,
+.monaco-workbench .aicli-work-map .wm-menu .wm-levels button[aria-pressed="false"]:hover { background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent); }
+.monaco-workbench .aicli-work-map .wm-menu .wm-levels { flex-wrap: wrap; margin: 0 8px 6px; }
+.monaco-workbench .aicli-work-map .wm-menu .wm-levels button { flex: 1 1 0; min-width: max-content; height: 24px; padding: 0 4px; white-space: nowrap; }
+.monaco-workbench .aicli-work-map .wm-menu .wm-levels button + button { border-left: 1px solid var(--wm-control); }
+.monaco-workbench .aicli-work-map .wm-menu .wm-item { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 5px 8px; border-radius: 4px; line-height: 18px; text-align: left; overflow-wrap: anywhere; }
+.monaco-workbench .aicli-work-map .wm-menu .wm-item .icon { flex: none; width: 14px; height: 14px; margin-top: 2px; font-size: 14px; line-height: 14px; }
+/* A box, with a tick in it when on */
+.monaco-workbench .aicli-work-map .wm-menu .wm-item[aria-pressed] .icon { border: 1px solid var(--wm-muted); border-radius: 3px; font-size: 12px; line-height: 12px; }
+.monaco-workbench .aicli-work-map .wm-menu .wm-item[aria-pressed="false"] .icon::before { content: none; }
+.monaco-workbench .aicli-work-map .wm-menu .wm-item small { display: block; color: var(--wm-muted); font-size: 11px; line-height: 16px; }
 
 .monaco-workbench .aicli-work-map .wm-legend { flex: none; display: flex; flex-wrap: wrap; gap: 4px 12px; max-height: 45%; overflow-y: auto; padding: 7px 12px; border-top: 1px solid var(--wm-border); background: var(--wm-bg); font-size: 11.5px; }
 .monaco-workbench .aicli-work-map .wm-legend span { display: inline-flex; gap: 4px; align-items: center; }
