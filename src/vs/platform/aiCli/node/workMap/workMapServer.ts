@@ -34,17 +34,16 @@ export const WORK_MAP_TOOL_MATCHER = [...TOOLS].join('|');
 export const WORK_MAP_INSTRUCTIONS = `The work map is a tree of this project's goals. The user reads it, instead of the chats, to see where things stand. Keep it correct yourself, unasked.
 
 WHEN: in a turn with work, twice:
-- START: BEFORE you do what the user wants: add its goal, or attach to it, with status doing; outcome unfinished, result empty. Again each time what they want changes, even to a next step of the same goal.
+- START: BEFORE you do what the user wants: add its goal, or attach to it, with status doing; outcome unfinished, result empty. Again each time what they want changes.
 - END: just before your answer: how it stands now, also if left open, waiting for the user or merged.
 Without work, only at the END, if the user chose, rejected or changed an approach, confirmed a result, or named a new goal.
 
 QUESTIONS: record one only if you must find out (read code, try, look up) AND the answer may be reread or lead to a decision, or if the user says so. Else, or in doubt: nothing. START: add, kind question, title = the question, doing. END: note = the conclusion, still doing: they may ask on. They turn to something else: answered. Work that comes of it: its own goal, from = the question.
 
-HOW: ${VIEW_TOOL} (once a turn), then ${UPDATE_TOOL}. Prefer existing goals. Use the user's language, for a reader who FORGOT the chat. No slogans, code names, PR numbers, jargon.
+HOW: ${VIEW_TOOL} (once a turn), then ${UPDATE_TOOL}. Use the user's language, for a reader who FORGOT the chat. No slogans, code names, PR numbers, jargon.
+- Each thing the user wants is a small goal of its own under the big one; reuse it only for that same thing. Only a chat that just splits work among sub sessions is at the big one.
 - Goal title = the user's PROBLEM: "Cannot view PDF in the app", not "Better previews".
 - Approach title = the SOLUTION, short: "a preview pane next to the code". A goal in progress needs one that is trying or chosen. reason = the real why; none given? Say so.
-- work.goal = what the user wants NOW, in full; if they said "yes", what they agreed to.
-- work.remaining = what is left, a short phrase.
 - note = how it is now, one plain sentence. Never guess.
 
 BE HONEST: done and tested by you is still "unchecked". "merged": the code is in the main branch. "confirmed": only when the user said the RESULT is right; "ok, do it" only permits the work. "rejected": only by the user's words; what you gave up is "agent_dropped". Quote the user verbatim: it is checked.
@@ -63,7 +62,7 @@ const VIEW_DESCRIPTION = 'Shows the work map. Without goal: the whole tree in sh
 export const WORK_MAP_UPDATE_DESCRIPTION = `Records in the work map what starts or just happened in this conversation. work: a summary with evidence. ops: changes of the tree based on that work, at least one, applied in order. One mistake and nothing is written. Goals cannot be deleted or moved.
 Fields per op:
 add: id, parent, title, status; kind for a question; from. At most ${WORK_MAP_MAX_DEPTH} levels under "${WORK_MAP_ROOT}", none under "${WORK_MAP_UNSORTED}"
-attach: id, from (only links the work to the goal)
+attach: id, from, coordinating (only links the work to the goal)
 status: id, status. A goal can be merged or confirmed only when all goals under it are finished: put their ops first
 note: id, note
 A question has no approaches and no goals under it. Its note is its conclusion; answered needs one
@@ -105,6 +104,7 @@ export function workMapUpdateSchema(z: Zod) {
 			parent: z.string().optional().describe(`Id of the parent goal; "${WORK_MAP_ROOT}" is the project`),
 			kind: z.enum(['question']).optional().describe('add: only for a question you must find the answer to and the user may need again: the goal is then an answer, not a solved problem. Leave out for work'),
 			from: z.string().optional().describe('add, attach: id of the question this work came from'),
+			coordinating: z.boolean().optional().describe('attach, to a big goal: true only when this chat does none of the work itself, but splits it among sub sessions'),
 			title: z.string().optional().describe(`Goal: ${TITLE_HELP}. Question: the question itself. Approach: ${APPROACH_TITLE_HELP}. In the user's language, at most ${WORK_MAP_TITLE_MAX_WORDS} words. Goal → approach: ${TITLE_EXAMPLES}`),
 			status: z.enum(WORK_MAP_STATUSES).optional().describe(STATUS_HELP),
 			note: z.string().optional().describe(`One plain sentence: how it is now, what is left; of a question: only its conclusion, nothing before there is one. At most ${WORK_MAP_NOTE_MAX_CHARS} characters`),

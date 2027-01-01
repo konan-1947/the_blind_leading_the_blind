@@ -40,7 +40,7 @@ export interface IWorkMapFolding {
 	/** The goal or approach whose text is open */
 	readonly expanded: string | undefined;
 	/** The goals being worked on, in sight at every level and in folded branches, and the card of their session, shown beside them */
-	readonly current?: { readonly card: string; readonly goals: ReadonlyMap<string, unknown> };
+	readonly current?: ReadonlyMap<string, { readonly card: string }>;
 	/**
 	 * The short tree: only these goals and those with an open session, the others behind "n others", but for the `opened` ones.
 	 * `front`: the card of the chat in front, whose goals these are, with those of its family (see `familyOf`). They are then drawn together, still under their branches.
@@ -215,8 +215,10 @@ export class WorkMapSessions {
 	private readonly goalsOfCard = new Map<string, number>();
 	private readonly first = new Map<string, number>();
 	private readonly goalsAtLine = new Map<number, string[]>();
+	private readonly startedAtLine = new Map<number, string[]>();
+	private readonly parentOf: ReadonlyMap<string, string | undefined>;
 
-	constructor(private readonly map: IWorkMapSnapshot, private readonly cardOf: (sessionId: string) => string) {
+	constructor(private readonly map: IWorkMapSnapshot, readonly cardOf: (sessionId: string) => string) {
 		this.lines = new Map(map.journal.map(line => [line.line, line]));
 		for (const line of [...map.journal].sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : a.line - b.line)) {
 			const card = cardOf(line.sessionId);
@@ -224,7 +226,9 @@ export class WorkMapSessions {
 				this.first.set(card, this.first.size);
 			}
 		}
+		this.parentOf = new Map(map.goals.map(goal => [goal.id, goal.parent]));
 		for (const goal of map.goals) {
+			goal.started?.forEach(line => this.startedAtLine.set(line, [...this.startedAtLine.get(line) ?? [], goal.id]));
 			goal.lines.forEach(line => this.goalsOfLine.set(line, (this.goalsOfLine.get(line) ?? 0) + 1));
 			goal.lines.forEach(line => this.goalsAtLine.set(line, [...this.goalsAtLine.get(line) ?? [], goal.id]));
 			new Set(this.cardsAt(goal.lines)).forEach(card => this.goalsOfCard.set(card, (this.goalsOfCard.get(card) ?? 0) + 1));
@@ -293,22 +297,53 @@ export class WorkMapSessions {
 			};
 			visit(tree);
 			if (found.length) {
-				return { goals: found.map(node => node.goal.id), line: this.lines.get(line)!, latest: line === lines[0] };
+				return { goals: found.map(node => node.goal.id), line: this.lines.get(line)! };
 			}
 		}
 		return undefined;
 	}
 
-	/** The other goals a card's session left under way: it was the last to record something about them, and that is not the end */
-	leftOf(card: string, tree: IWorkMapNode): string[] {
-		const found: string[] = [];
-		visitGoals(tree, ({ goal, kids, status }) => {
-			const last = !kids.length && (status === 'doing' || status === 'needs_user') ? this.lastLineOf(goal) : undefined;
-			if (last && this.cardOf(last.sessionId) === card && (this.goalsOfLine.get(last.line) ?? 0) <= FEW_GOALS) {
-				found.push(goal.id);
+	/** The goals a card's session took up after `since` (epoch ms), each with the record of the last time */
+	startedSince(card: string, since: number, isWanted: (goal: string) => boolean): Map<string, IWorkMapLine> {
+		return this.startedAt(this.linesOf(card).filter(line => Date.parse(this.lines.get(line)!.at) > since), isWanted);
+	}
+
+	/** Those it took up in its last turn with work: before the last records of what came of it, and after those of the turn before */
+	startedLast(card: string, isWanted: (goal: string) => boolean): Map<string, IWorkMapLine> {
+		const lines = this.linesOf(card);
+		const isEnd = (line: number) => !!this.lines.get(line)!.result.trim();
+		const first = lines.findIndex(line => !isEnd(line));
+		const before = first < 0 ? -1 : lines.findIndex((line, i) => i > first && isEnd(line));
+		return this.startedAt(before < 0 ? lines : lines.slice(0, before), isWanted);
+	}
+
+	/** @param lines the latest first. One at many goals (a session that tidied the map) takes none of them up. */
+	private startedAt(lines: readonly number[], isWanted: (goal: string) => boolean): Map<string, IWorkMapLine> {
+		const found = new Map<string, IWorkMapLine>();
+		for (const line of lines.filter(line => (this.goalsOfLine.get(line) ?? 0) <= FEW_GOALS)) {
+			const goals = this.startedAtLine.get(line) ?? [];
+			for (const goal of goals) {
+				// Of a branch and goals under it only the latter, also when they are done
+				if (!found.has(goal) && isWanted(goal) && !goals.some(other => this.isUnder(other, goal))) {
+					found.set(goal, this.lines.get(line)!);
+				}
 			}
-		});
+		}
 		return found;
+	}
+
+	isUnder(goal: string, branch: string): boolean {
+		for (let at = this.parentOf.get(goal); at !== undefined; at = this.parentOf.get(at)) {
+			if (at === branch) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** It is the last thing a card's session recorded */
+	isLatest(card: string, line: IWorkMapLine): boolean {
+		return this.linesOf(card)[0] === line.line;
 	}
 
 	/** The last line about a goal, of any session */
@@ -343,54 +378,88 @@ function latestFirst(lines: readonly IWorkMapLine[]): number[] {
 export interface IWorkMapWorkLine {
 	readonly goals: readonly string[];
 	readonly line: IWorkMapLine;
-	/** It is the session's last one */
-	readonly latest: boolean;
 }
 
-/** What is being worked on, and what the user wanted */
+/** A goal being worked on, and what the user wanted of it */
 export interface IWorkMapCurrent {
-	/** `front`: by the chat in front; `latest`: that has no work, this is what was worked on last */
-	readonly kind: 'front' | 'latest';
+	/** `running`: an agent is at it; `waiting`: it is, but waits for an answer; `latest`: no agent is at any, this is what was worked on last */
+	readonly kind: 'running' | 'waiting' | 'latest';
+	/** Of the session */
 	readonly card: string;
 	/** What the user wanted, in the agent's words */
 	readonly intent: string;
 	/** The user's own last words. `newer`: said after `intent` was recorded, so not the words behind it. */
 	readonly said: { readonly text: string; readonly at: number; readonly newer: boolean } | undefined;
-	/** The goals, with what is left of each ('': nothing known): those of `intent`, and what else the chat in front left under way */
-	readonly goals: ReadonlyMap<string, string>;
-	/** Those of `goals` that `intent` and `said` are about */
-	readonly wanted: ReadonlySet<string>;
+	/** What is left of it; '': nothing known */
+	readonly left: string;
 }
 
-/** @param front the card of the chat in front */
-export function currentWork(state: IWorkMapState, tree: IWorkMapNode, sessions: WorkMapSessions, front: string | undefined): IWorkMapCurrent | undefined {
-	const nodes = new Map<string, IWorkMapGoal>();
-	visitGoals(tree, node => nodes.set(node.goal.id, node.goal));
-	const of = (kind: IWorkMapCurrent['kind'], card: string): IWorkMapCurrent | undefined => {
-		const work = sessions.workOf(card, tree);
-		if (!work) {
-			return undefined;
-		}
-		// The words belong to what was done last: a line before that is about something else
-		const said = work.latest ? state.conversations.get(work.line.sessionId)?.lastSaid : undefined;
+/**
+ * The goals being worked on: of each running session what its agent took up since the user's last words.
+ * Not what it only mentioned, finished or left behind. Until it recorded something, what it was at before.
+ * @param running the cards of the sessions whose agent is in a turn, and whether it waits for an answer there
+ * @param parents the card of the session that started it, by the card of each sub session
+ */
+export function currentWork(state: IWorkMapState, tree: IWorkMapNode, sessions: WorkMapSessions, running: ReadonlyMap<string, 'running' | 'waiting'>, parents: ReadonlyMap<string, string> = new Map()): Map<string, IWorkMapCurrent> {
+	const nodes = new Map<string, IWorkMapNode>();
+	visitGoals(tree, node => nodes.set(node.goal.id, node));
+	const isOpen = (goal: string) => goal !== tree.goal.id && nodes.has(goal) && !nodes.get(goal)!.finished && nodes.get(goal)!.status !== 'todo';
+	const isDoing = (goal: string) => isOpen(goal) && nodes.get(goal)!.goal.status === 'doing';
+	const isBranch = (goal: string) => nodes.get(goal)!.kids.some(kid => kid.goal.kind !== 'question');
+	const currentOf = (goal: string, kind: IWorkMapCurrent['kind'], card: string, line: IWorkMapLine): IWorkMapCurrent => {
+		const said = state.conversations.get(line.sessionId)?.lastSaid, newer = !!said && said.at > Date.parse(line.at);
 		return {
-			kind, card, intent: work.line.goal,
-			said: said?.text.trim() ? { text: said.text.trim(), at: said.at, newer: said.at > Date.parse(work.line.at) } : undefined,
-			wanted: new Set(work.goals),
-			goals: new Map([...new Set([...work.goals, ...kind === 'front' ? sessions.leftOf(card, tree) : []])].map(goal => [goal, sessions.lastLineOf(nodes.get(goal)!)?.remaining.trim() ?? ''])),
+			kind, card, intent: line.goal,
+			// A record since then says what they led to: about something else
+			said: said?.text.trim() && (!newer || sessions.isLatest(card, line)) ? { text: said.text.trim(), at: said.at, newer } : undefined,
+			left: sessions.lastLineOf(nodes.get(goal)!.goal)?.remaining.trim() ?? '',
 		};
 	};
-	const here = front !== undefined ? of('front', front) : undefined;
-	if (here) {
-		return here;
-	}
-	for (const card of sessions.latest) {
-		const last = of('latest', card);
-		if (last) {
-			return last;
+	/** What its agent took up for the user's last words; when that is nothing, for those before */
+	const takenUp = (card: string, isWanted: (goal: string) => boolean): Map<string, IWorkMapLine> => {
+		const since = Math.max(...[...state.conversations.values()].map(({ sessionId, lastSaid }) => lastSaid && sessions.cardOf(sessionId) === card ? lastSaid.at : -Infinity));
+		return since > -Infinity && sessions.startedSince(card, since, () => true).size ? sessions.startedSince(card, since, isWanted) : sessions.startedLast(card, isWanted);
+	};
+	/** What it worked on last, also when that is over */
+	const latestOf = (card: string): Map<string, IWorkMapLine> => {
+		const started = takenUp(card, isOpen), work = started.size ? undefined : sessions.workOf(card, tree);
+		return work ? new Map(work.goals.map(goal => [goal, work.line])) : started;
+	};
+
+	const found = new Map<string, IWorkMapCurrent & { readonly since: string }>();
+	const over: [string, Map<string, IWorkMapLine>][] = [];
+	for (const [card, kind] of running) {
+		const goals = takenUp(card, isDoing);
+		if (!goals.size) {
+			over.push([card, latestOf(card)]);
+		}
+		for (const [goal, line] of goals) {
+			const other = found.get(goal);
+			// The one that took it up last; but the chat that started a sub session only records that one's goal
+			if (!other || parents.get(card) === other.card || parents.get(other.card) !== card && other.since < line.at) {
+				found.set(goal, { ...currentOf(goal, kind, card, line), since: line.at });
+			}
 		}
 	}
-	return undefined;
+	// At the end of a turn the agent still writes its answer
+	for (const [card, goals] of over) {
+		for (const [goal, line] of goals) {
+			if (!found.has(goal) && !isBranch(goal) && sessions.cardOf(sessions.lastLineOf(nodes.get(goal)!.goal)!.sessionId) === card) {
+				found.set(goal, { ...currentOf(goal, running.get(card)!, card, line), since: line.at });
+			}
+		}
+	}
+	const result = new Map<string, IWorkMapCurrent>([...found].filter(([goal]) => ![...found.keys()].some(other => sessions.isUnder(other, goal))));
+	if (result.size) {
+		return result;
+	}
+	for (const card of sessions.latest) {
+		const goals = latestOf(card);
+		if (goals.size) {
+			return new Map([...goals].map(([goal, line]) => [goal, currentOf(goal, 'latest', card, line)]));
+		}
+	}
+	return result;
 }
 
 /** A journal line at more goals than this says little about each */
@@ -468,7 +537,7 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 	const holdsExpanded = (node: IWorkMapNode): boolean => folding.expanded === node.goal.id || !!folding.expanded?.startsWith(`${node.goal.id}/`) || node.kids.some(holdsExpanded);
 	const homeOf = homes(tree, folding.level, sessions, isOpen, parents);
 	const { current } = folding;
-	const withOpen = new Set([...homeOf.values(), ...current?.goals.keys() ?? []]);
+	const withOpen = new Set([...homeOf.values(), ...current?.keys() ?? []]);
 	const holdsOpen = (node: IWorkMapNode): boolean => withOpen.has(node.goal.id) || node.kids.some(holdsOpen);
 	const { only } = folding;
 	/** Never shown at this level */
@@ -521,7 +590,8 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 		const started = [...parents.keys()].filter(card => !cards.includes(card));
 		const here = goal === undefined ? [] : underParents([...cards, ...started].filter(card => homeOf.get(card) === goal), parents);
 		// The session its text speaks of, before the one that worked on it most
-		const working = goal !== undefined && current?.goals.has(goal) && !here.includes(current.card) ? [...here, current.card] : here;
+		const at = goal === undefined ? undefined : current?.get(goal)?.card;
+		const working = at !== undefined && !here.includes(at) ? [...here, at] : here;
 		const all = [...working, ...cards.filter(card => !working.includes(card))];
 		const first = Math.max(1, working.length);
 		return { sessions: all, cards: moreOpen ? all : all.slice(0, first), elsewhere: [], more: goal === undefined ? 0 : Math.max(0, all.length - first), moreOpen, sharedWith: undefined };

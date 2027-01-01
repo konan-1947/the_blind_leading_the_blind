@@ -185,10 +185,10 @@ export function goalNow(node: IWorkMapNode, approach: IWorkMapApproach | undefin
 }
 
 /** What the frame of a goal being worked on is headed with */
-export function currentLabel(kind: IWorkMapCurrent['kind'], running: boolean, question = false): string {
+export function currentLabel(kind: IWorkMapCurrent['kind'], question = false): string {
 	return question ? kind === 'latest' ? localize('aiCli.workMap.askedLast', "? Hỏi gần nhất") : localize('aiCli.workMap.askingNow', "? Đang hỏi")
 		: kind === 'latest' ? localize('aiCli.workMap.workedOnLast', "Làm gần nhất")
-		: running ? localize('aiCli.workMap.workingOn', "▶ Đang làm") : localize('aiCli.workMap.leftAt', "▶ Đang làm dở");
+		: kind === 'running' ? localize('aiCli.workMap.workingOn', "▶ Đang làm") : localize('aiCli.workMap.leftAt', "▶ Đang làm dở");
 }
 
 export function timeAgo(at: number, now = Date.now()): string {
@@ -200,11 +200,10 @@ export function timeAgo(at: number, now = Date.now()): string {
 
 export const quoted = (text: string) => `“${text}”`;
 /** The text of a goal being worked on as one sentence, for a screen reader; in the order it is shown */
-export function currentText({ intent, said, goals, wanted: wantedGoals }: IWorkMapCurrent, goal: string, question = false): string {
-	const wanted = !wantedGoals.has(goal) ? [] : question && !said?.newer ? [`${TEXT.youAsked}: ${said ? `${quoted(said.text)}, ${timeAgo(said.at)}` : intent}`]
+export function currentText({ intent, said, left }: IWorkMapCurrent, question = false): string {
+	const wanted = question && !said?.newer ? [`${TEXT.youAsked}: ${said ? `${quoted(said.text)}, ${timeAgo(said.at)}` : intent}`]
 		: said?.newer ? [`${TEXT.youWrote} ${timeAgo(said.at)}: ${quoted(said.text)}`, `${TEXT.before} ${intent}`]
 		: [`${TEXT.youWant}: ${intent}`, ...said ? [`${TEXT.youWrote}: ${quoted(said.text)}, ${timeAgo(said.at)}`] : []];
-	const left = goals.get(goal);
 	return [...wanted, ...left ? [`${TEXT.left} ${left}`] : []].join('. ');
 }
 

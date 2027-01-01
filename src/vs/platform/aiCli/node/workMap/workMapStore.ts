@@ -24,6 +24,12 @@ const LOCK_HELD_CODES = new Set(['ENOTEMPTY', 'EEXIST', 'EPERM', 'EACCES']);
 const DONE: ReadonlySet<WorkMapStatus> = new Set<WorkMapStatus>(['merged', 'confirmed']);
 const CLOSED: ReadonlySet<WorkMapStatus> = new Set<WorkMapStatus>([...DONE, 'answered', 'dropped']);
 const QUESTION_STATUSES: ReadonlySet<WorkMapStatus> = new Set<WorkMapStatus>(['doing', 'answered', 'dropped']);
+/** A goal set to one of these is being worked on, or just was */
+const WORKED_ON: ReadonlySet<WorkMapStatus> = new Set<WorkMapStatus>(['doing', 'needs_user', 'unchecked']);
+/** A goal right under the root that got this many different wishes takes the next one as a goal under it */
+const MAX_WISHES = 3;
+/** Goals named in the refusal; the agent can see all with `view` */
+const MAX_NAMED_GOALS = 8;
 const NEEDS_REASON: ReadonlySet<WorkMapApproachStatus> = new Set<WorkMapApproachStatus>(['chosen', 'rejected', 'agent_dropped', 'replaced']);
 
 const SECRETS = [
@@ -88,6 +94,7 @@ interface IGoal {
 	note: string;
 	readonly approaches: Map<string, IApproach>;
 	readonly lines: number[];
+	started?: number[];
 }
 
 type Goals = Map<string, IGoal>;
@@ -134,9 +141,10 @@ export class WorkMapStore implements IWorkMapStore {
 		const plan = async () => {
 			const state = await this.load();
 			const line: ICheckedLine = { line: state.nextLine, at: session.at ?? new Date().toISOString(), sessionId: session.sessionId, ...work };
+			const misplaced = bigGoalProblems(state, update.ops, line);
 			const planned = planOps(state.goals, update.ops, line);
 			// All at once: agents give up after a few refusals
-			const all = [...problems, ...planned.problems];
+			const all = [...problems, ...misplaced, ...planned.problems];
 			check(!all.length, `Nothing was written. Fix all of this and send it again:\n${all.join('\n')}`);
 			return { line, ...planned };
 		};
@@ -224,10 +232,11 @@ export class WorkMapStore implements IWorkMapStore {
 		addGoal(goals, WORK_MAP_ROOT, undefined, this.projectName, 'doing');
 		addGoal(goals, WORK_MAP_UNSORTED, WORK_MAP_ROOT, 'Unsorted', 'unknown');
 		const written = new Set<number>();
+		const starting = new Set(lines.filter(isStart).map(l => l.line));
 		for (const record of records) {
 			written.add(record.line);
 			for (const op of record.ops) {
-				applyOp(goals, op, record.line);
+				applyOp(goals, op, record.line, starting.has(record.line));
 			}
 		}
 		// Numbers are stored, not counted, so that a broken line does not shift the ones after it
@@ -371,8 +380,16 @@ function addGoal(goals: Goals, id: string, parent: string | undefined, title: st
 	goals.set(id, { id, parent, kind, title, status, note, approaches: new Map(), lines: [] });
 }
 
-/** Applies an op without checking the rules, so that old maps still load after a rule changes. */
-function applyOp(goals: Goals, op: IStoredOp, line: number): void {
+/** The record of work about to be done, not of what came of it */
+function isStart(line: IWorkMapLine): boolean {
+	return !line.result?.trim() && line.outcome === 'unfinished';
+}
+
+/**
+ * Applies an op without checking the rules, so that old maps still load after a rule changes.
+ * @param starts its journal line is the record of work about to be done
+ */
+function applyOp(goals: Goals, op: IStoredOp, line: number, starts: boolean): void {
 	const status = op.answered ? 'answered' : op.status;
 	if (op.op === 'add' && !goals.has(op.id)) {
 		// The parent is only missing when its own line was lost
@@ -414,6 +431,11 @@ function applyOp(goals: Goals, op: IStoredOp, line: number): void {
 	if (!op.automatic && !goal.lines.includes(line)) {
 		goal.lines.push(line);
 	}
+	// A sub session only attaches to its goal, as the chat that started it has added it
+	const takenUp = op.op === 'attach' ? starts && !op.coordinating : (op.op === 'add' || op.op === 'status') && op.status === 'doing';
+	if (takenUp && !op.automatic && !goal.started?.includes(line)) {
+		goal.started = [...goal.started ?? [], line];
+	}
 }
 
 function childrenOf(goals: Goals, id: string): IGoal[] {
@@ -434,6 +456,41 @@ function parentOf(goals: Goals, id: string): IGoal | undefined {
 	return parent === undefined ? undefined : goals.get(parent);
 }
 
+/**
+ * Work belongs to a small goal, so that the tree tells what is being done: a goal that has others
+ * under it, or right under the root has become a heap of different wishes, takes none itself.
+ * A session that only splits the work among sub sessions may be there. Call it before the ops are applied.
+ */
+function bigGoalProblems({ goals, journal }: IState, asked: readonly IWorkMapOp[], line: ICheckedLine): string[] {
+	const starts = isStart(line);
+	const isUnder = (op: IWorkMapOp, id: string) => {
+		for (let at = goals.get(op.id)?.parent ?? op.parent, steps = 0; at !== undefined && steps <= asked.length + WORK_MAP_MAX_DEPTH; steps++) {
+			if (at === id) {
+				return true;
+			}
+			at = goals.get(at)?.parent ?? asked.find(other => other.op === 'add' && other.id === at)?.parent;
+		}
+		return false;
+	};
+	const problems = new Map<string, string>();
+	for (const op of asked) {
+		const goal = goals.get(op.id);
+		const isWork = op.op === 'attach' ? !op.coordinating : op.op === 'status' ? !!op.status && WORKED_ON.has(op.status) : op.op === 'approach' && op.approachStatus === 'trying';
+		if (!goal || !isWork || goal.id === WORK_MAP_ROOT || goal.id === WORK_MAP_UNSORTED || goal.kind === 'question' || asked.some(other => isUnder(other, goal.id))) {
+			continue;
+		}
+		const under = childrenOf(goals, goal.id).filter(child => child.kind !== 'question');
+		const wishes = new Set(journal.filter(l => goal.lines.includes(l.line) && isStart(l)).map(l => l.goal));
+		const why = under.length ? `has goals under it (${under.slice(-MAX_NAMED_GOALS).map(child => child.id).join(', ')})`
+			: starts && goal.parent === WORK_MAP_ROOT && wishes.size >= MAX_WISHES && !wishes.has(line.goal) ? `already holds ${wishes.size} different things the user wanted`
+				: undefined;
+		if (why) {
+			problems.set(goal.id, `"${goal.id}" is a big goal: it ${why}. Put this work on a small goal under it: one that is exactly about this, else add one with parent "${goal.id}", titled with this problem only, and put its approach there. Only if this chat does none of the work itself but splits it among sub sessions: attach with coordinating true`);
+		}
+	}
+	return [...problems.values()];
+}
+
 /** Checks the ops one after the other, each on the tree the ones before it left, and collects what is wrong. Changes `goals`; writes nothing. */
 function planOps(goals: Goals, asked: readonly IWorkMapOp[], line: ICheckedLine): { ops: IStoredOp[]; problems: string[]; advice: string } {
 	const ops: IStoredOp[] = [];
@@ -445,12 +502,12 @@ function planOps(goals: Goals, asked: readonly IWorkMapOp[], line: ICheckedLine)
 		}
 		// Also after a problem: the ops after it would complain about what this one did not do
 		const stored: IStoredOp = op.op === 'reword' ? { ...op, automatic: true } : op.status === 'answered' ? { ...op, status: 'dropped', answered: true } : op;
-		applyOp(goals, stored, line.line);
+		applyOp(goals, stored, line.line, isStart(line));
 		ops.push(stored);
 		if ((op.op === 'add' || op.op === 'status') && op.status && !CLOSED.has(op.status)) {
 			for (const goal of ancestorsOf(goals, op.id).filter(goal => CLOSED.has(goal.status))) {
 				const reopen: IStoredOp = { op: 'status', id: goal.id, status: 'doing', reason: `reopened: "${op.id}" is not finished`, automatic: true };
-				applyOp(goals, reopen, line.line);
+				applyOp(goals, reopen, line.line, false);
 				ops.push(reopen);
 				advice.push(`"${goal.id}" was reopened, because a goal under it is not finished.`);
 			}

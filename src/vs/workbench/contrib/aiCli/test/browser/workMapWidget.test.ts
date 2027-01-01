@@ -266,7 +266,7 @@ suite('AiCli work map widget', () => {
 	test('clicks: a goal opens its text in place, a card its chat', () => {
 		const t = setup();
 		t.click(t.mapRow('one'));
-		assert.strictEqual(t.mapRow('one').nextElementSibling?.textContent, `2/12 · ${STATUS_WORD.todo}. note of one`);
+		assert.strictEqual(t.mapRow('one').nextElementSibling?.textContent, `2/12${new Date().getFullYear() === 2026 ? '' : '/2026'} · ${STATUS_WORD.todo}. note of one`);
 		assert.deepStrictEqual(t.calls, []);
 		t.click(t.card('chat-1'));
 		t.click(t.card('closed:s2'));
@@ -583,19 +583,19 @@ suite('AiCli work map widget', () => {
 				},
 				conversations: new Map([conversation('s1', 'chat-1'), conversation('s3')].map(([id, c]): [string, IWorkMapConversation] => [id, id === 's1' ? { ...c, lastSaid } : c])),
 			};
-			const t = setup({ state, rows: [row('chat-1', { state: options.state ?? 'idle' }), row('new')], active: options.active });
+			const t = setup({ state, rows: [row('chat-1', { state: options.state ?? 'needs' }), row('new')], active: options.active });
 			const css = mainWindow.document.createElement('style');
 			// What the test checks of workMap.css
-			css.textContent = '@keyframes t { 50% { opacity: 0.5; } } .wm-row.wm-current:is(.front, .running) .wm-now .wm-mark, .wm-live .moving { animation: t 2s infinite; }';
+			css.textContent = '@keyframes t { 50% { opacity: 0.5; } } .wm-row.wm-current:is(.waiting, .running) .wm-now .wm-mark, .wm-live .moving { animation: t 2s infinite; }';
 			t.widget.element.append(css);
 			// Lines are drawn once it is laid out
 			t.onMap.fire();
 			return { ...t, framed: () => t.all('.wm-current').map(el => el.dataset.row), text: (selector: string, key = 'one') => [...t.mapRow(key).querySelectorAll(selector)].map(el => el.textContent) };
 		}
 
-		test('each goal has its approach below its name; those of the chat in front are framed, with what the user wanted', () => {
+		test('each goal has its approach below its name; those an agent is at are framed, with what the user wanted', () => {
 			const t = working();
-			assert.deepStrictEqual([t.framed(), t.text('.wm-badge')], [['one', 'two'], [currentLabel('front', false)]]);
+			assert.deepStrictEqual([t.framed(), t.text('.wm-badge')], [['one', 'two'], [currentLabel('waiting')]]);
 			assert.deepStrictEqual([t.text('.wm-way span'), t.text('.wm-way span', 'three'), t.text('.wm-way', 'two')], [['the way'], ['the way'], []]);
 			// The note is in the open text; the frame says itself that it is being worked on
 			assert.deepStrictEqual([t.text('.wm-title > small', 'three'), t.text('.wm-status'), t.text('.wm-status', 'three')], [[], [], [STATUS_SHORT[t.data.state!.map.goals.find(g => g.id === 'three')!.status]]]);
@@ -607,36 +607,42 @@ suite('AiCli work map widget', () => {
 			assert.deepStrictEqual(working({ remaining: '' }).text('.wm-left'), []);
 		});
 
-		test('another goal the chat in front left under way is framed with what is left of it, without the words and not as running', () => {
+		test('each running session has its frames and lines; what one left behind has none', async () => {
 			const at = new Date().toISOString();
-			const t = setup({
-				state: {
-					projectName: 'p',
-					map: {
-						goals: [goal('root', undefined, 'doing'), goal('now', 'root', 'doing', [2]), goal('before', 'root', 'doing', [1])],
-						journal: [{ ...line(1, 's1'), at, goal: 'the first wish', remaining: 'the tests' }, { ...line(2, 's1'), at, goal: 'the wish', remaining: '' }],
-					},
-					conversations: new Map([conversation('s1', 'chat-1')]),
+			const begin = (n: number, sessionId: string) => ({ ...line(n, sessionId), at, goal: `wish ${n}`, outcome: 'unfinished' as const, result: '', remaining: '' });
+			const started = (id: string, n: number): IWorkMapGoal => ({ ...goal(id, 'root', 'doing', [n]), started: [n] });
+			const state: IWorkMapState = {
+				projectName: 'p',
+				map: {
+					goals: [goal('root', undefined, 'doing'), started('left', 1), started('one', 3), started('two', 3), started('other', 4)],
+					journal: [begin(1, 's1'), { ...begin(2, 's1'), result: 'so far' }, begin(3, 's1'), begin(4, 's2')],
 				},
-				rows: [row('chat-1', { state: 'working' })],
-			});
-			const text = (key: string, selector: string) => [...t.mapRow(key).querySelectorAll(selector)].map(el => el.textContent);
-			assert.deepStrictEqual(t.all('.wm-current').map(el => [el.dataset.row, el.classList.contains('running')]), [['now', true], ['before', false]]);
-			assert.deepStrictEqual([text('now', '.wm-badge'), text('before', '.wm-badge')], [[currentLabel('front', true)], [currentLabel('front', false)]]);
-			assert.deepStrictEqual([text('now', '.wm-want b'), text('before', '.wm-want'), text('before', '.wm-left')], [['the wish'], [], [`${TEXT.left} the tests`]]);
-			assert.ok(!t.mapRow('before').getAttribute('aria-label')!.includes('the wish'));
+				conversations: new Map([conversation('s1', 'chat-1'), conversation('s2', 'chat-2')]),
+			};
+			const t = setup({ state, rows: [row('chat-1', { state: 'working' }), row('chat-2', { state: 'needs' })] });
+			t.onMap.fire();
+			const frames = () => t.all('.wm-current').map(el => [el.dataset.row, el.querySelector('.wm-badge')?.textContent, el.querySelector('.wm-want b')?.textContent]).sort();
+			const lines = () => t.all('.wm-live path.live').map(el => [el.dataset.row, el.classList.contains('moving')]).sort();
+			assert.deepStrictEqual(frames(), [['one', currentLabel('running'), 'wish 3'], ['other', currentLabel('waiting'), 'wish 4'], ['two', currentLabel('running'), 'wish 3']]);
+			assert.deepStrictEqual(lines(), [['one', true], ['other', false], ['two', true]]);
+			assert.ok(t.mapRow('left'), 'still a row');
+			// Nobody is at anything: the last one
+			t.data.rows = [row('chat-1'), row('chat-2')];
+			t.onRows.fire();
+			await settle();
+			assert.deepStrictEqual([frames(), lines()], [[['other', currentLabel('latest'), 'wish 4']], [['other', false]]]);
 		});
 
 		test('words said after the last record come first, not as those behind the older intent', () => {
 			const t = working({ after: true, state: 'working' });
 			assert.deepStrictEqual(t.text('.wm-want > *'), [`${TEXT.youWrote} · ${timeAgo(Date.now() - 30 * MINUTE)}`, '“do it”', `${TEXT.before} the wish`]);
-			assert.deepStrictEqual(t.text('.wm-badge'), [currentLabel('front', true)]);
+			assert.deepStrictEqual(t.text('.wm-badge'), [currentLabel('running')]);
 		});
 
-		test('a chat without work in front: what was worked on last, framed, standing still', () => {
-			const t = working({ active: 'new', state: 'working' });
-			assert.deepStrictEqual([t.framed(), t.text('.wm-badge')], [['one', 'two'], [currentLabel('latest', false)]]);
-			assert.strictEqual(t.all('.wm-current').some(el => el.classList.contains('front') || el.classList.contains('running') || el.hasAttribute('aria-current')), false);
+		test('no agent in a turn: what was worked on last, framed, standing still', () => {
+			const t = working({ active: 'new', state: 'idle' });
+			assert.deepStrictEqual([t.framed(), t.text('.wm-badge')], [['one', 'two'], [currentLabel('latest')]]);
+			assert.strictEqual(t.all('.wm-current').some(el => el.classList.contains('waiting') || el.classList.contains('running') || el.hasAttribute('aria-current')), false);
 			assert.strictEqual(t.all('.wm-live .moving').length, 0);
 		});
 
@@ -688,11 +694,11 @@ suite('AiCli work map widget', () => {
 		t.widget.element.style.width = '900px';
 		await settle();
 		const text = (key: string, selector: string) => t.mapRow(key).querySelector(selector)?.textContent;
-		assert.deepStrictEqual(t.all('.wm-current').map(el => [el.dataset.row, el.classList.contains('wm-asking'), el.querySelector('.wm-badge')?.textContent]), [['work', false, currentLabel('front', false)], ['why', true, '? Đang hỏi']]);
+		assert.deepStrictEqual(t.all('.wm-current').map(el => [el.dataset.row, el.classList.contains('wm-asking'), el.querySelector('.wm-badge')?.textContent]), [['why', true, '? Đang hỏi']]);
 		assert.deepStrictEqual([text('why', '.wm-want small'), text('why', '.wm-want b'), text('why', '.wm-answer')], [TEXT.youAsked, '“nó có nút gì thế”', `${TEXT.conclusion} note of why`]);
 		assert.deepStrictEqual([text('work', '.wm-from'), text('why', '.wm-mark text')], ['Từ câu hỏi: “why”', '?']);
 		assert.match(t.mapRow('why').getAttribute('aria-label')!, /^Đang hỏi, why, Đang hỏi, Bạn hỏi: “nó có nút gì thế”, .*, Kết luận: note of why$/);
-		assert.deepStrictEqual(t.all('.wm-live path.live').map(el => [el.dataset.row, el.classList.contains('asking')]), [['why', true], ['work', false]]);
+		assert.deepStrictEqual(t.all('.wm-live path.live').map(el => [el.dataset.row, el.classList.contains('asking')]), [['why', true]]);
 
 		t.data.state = state('answered');
 		t.onMap.fire();

@@ -284,6 +284,45 @@ suite('AiCli WorkMapStore', () => {
 		await write({ evidence, remaining }, add('c', { status: 'confirmed', remainingGoal: 'skip: không cần' }));
 	});
 
+	test('work goes on a small goal: a big one takes none itself, unless the session only splits it', async () => {
+		const start = (goal: string, ...ops: IWorkMapOp[]) => write({ goal, result: '', outcome: 'unfinished' }, ...ops);
+		const doing = (id: string): IWorkMapOp => ({ op: 'status', id, status: 'doing' });
+		await start('Tóc', add('game'));
+		await start('Áo', doing('game'));
+		await start('Giày', { op: 'attach', id: 'game' });
+		await start('Giày', doing('game'));
+		await refused(start('Bóng nắng', doing('game')), /"game" is a big goal: it already holds 3 different things the user wanted\. .*parent "game"/);
+		await write({ goal: 'Giày' }, { op: 'status', id: 'game', status: 'unchecked' });
+		// A goal further down is small, however often the user comes back to it
+		await start('Bóng nắng', doing('game'), add('shadow', { parent: 'game' }), approach('shadow', 'own', 'trying'));
+		for (const wish of ['a', 'b', 'c', 'd']) {
+			await start(wish, doing('shadow'));
+		}
+
+		// Now others are under it: also what came out is told there
+		for (const op of [{ op: 'attach', id: 'game' } as const, doing('game'), approach('game', 'x', 'trying')]) {
+			await refused(write({}, op), /"game" is a big goal: it has goals under it \(shadow\)/);
+		}
+		await write({}, { op: 'attach', id: 'game' }, { op: 'note', id: 'shadow', note: 'Xong.' });
+		await write({}, { op: 'attach', id: 'game', coordinating: true });
+		await write({}, { op: 'note', id: 'game', note: 'Còn áo.' });
+		await write({}, { op: 'status', id: 'game', status: 'dropped', reason: 'thôi' });
+
+		// A question under it makes it no big one
+		await write({}, add('solo'), add('why', { parent: 'solo', kind: 'question' }));
+		await write({}, doing('solo'));
+	});
+
+	test('a goal is told apart where an agent took it up and where it was only mentioned', async () => {
+		const begin = { result: '', outcome: 'unfinished' } as const;
+		await write(begin, add('shoes', { status: 'doing' }), add('lag', { status: 'todo' }));
+		await write(begin, { op: 'status', id: 'lag', status: 'doing' }, approach('shoes', 'x', 'trying'));
+		// A sub session attaches; so does one that only tells what came out
+		await write(begin, { op: 'attach', id: 'shoes' }, { op: 'attach', id: 'lag', coordinating: true });
+		await write({ outcome: 'agent_says_done' }, { op: 'status', id: 'lag', status: 'unchecked' }, { op: 'attach', id: 'shoes' });
+		assert.deepStrictEqual((await store.snapshot()).goals.slice(2).map(g => [g.id, g.lines, g.started]), [['shoes', [1, 2, 3, 4], [1, 3]], ['lag', [1, 2, 3, 4], [2]]]);
+	});
+
 	test('unfinished work under a finished goal reopens it', async () => {
 		await write({ evidence: [ref('#7')] }, add('a', { status: 'merged' }), add('a1', { parent: 'a', status: 'merged' }));
 		assert.match(await write({}, add('a2', { parent: 'a1' })), /"a1" was reopened[\s\S]*"a" was reopened/);
