@@ -266,7 +266,7 @@ suite('AiCli work map widget', () => {
 	test('clicks: a goal opens its text in place, a card its chat', () => {
 		const t = setup();
 		t.click(t.mapRow('one'));
-		assert.strictEqual(t.mapRow('one').nextElementSibling?.textContent, `2/12 · ${STATUS_WORD.todo}. note of one`);
+		assert.strictEqual(t.mapRow('one').nextElementSibling?.textContent, `2/12${new Date().getFullYear() === 2026 ? '' : '/2026'} · ${STATUS_WORD.todo}. note of one`);
 		assert.deepStrictEqual(t.calls, []);
 		t.click(t.card('chat-1'));
 		t.click(t.card('closed:s2'));
