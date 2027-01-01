@@ -46,7 +46,7 @@
 
 .monaco-workbench .aicli-work-map [hidden] { display: none !important; }
 
-/* ---- The view's header: its two buttons ---- */
+/* ---- The view's header: the button of its menu ---- */
 
 /* The app's two people */
 .monaco-workbench .aicli-work-map-header .wm-logo { flex: none; width: 25px; height: 17px; margin: 0 0 0 2px; background: var(--vscode-editor-foreground, var(--vscode-foreground)); mask: var(--wm-logo) center / contain no-repeat; }
@@ -71,7 +71,6 @@
 	white-space: nowrap;
 	cursor: pointer;
 }
-.monaco-workbench .aicli-work-map-header .wm-header-buttons button + button { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .monaco-workbench .aicli-work-map-header .wm-header-buttons button:hover,
 .monaco-workbench .aicli-work-map .wm-ask button:hover,
 .monaco-workbench .aicli-work-map .wm-bar button:hover { background: color-mix(in srgb, var(--vscode-foreground) 8%, var(--vscode-editor-background)); }
@@ -121,12 +120,15 @@
 
 /* ---- The lists of sessions ---- */
 
-.monaco-workbench .aicli-work-map .wm-scroll { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overflow-anchor: none; }
+.monaco-workbench .aicli-work-map { --wm-new-height: 0px; }
+.monaco-workbench .aicli-work-map.has-new { --wm-new-height: 48px; }
+.monaco-workbench .aicli-work-map .wm-scroll { --wm-cards: 41%; --wm-link-room: 0px; display: flex; flex-direction: column; scroll-padding-bottom: var(--wm-new-height); flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overflow-anchor: none; }
 .monaco-workbench .aicli-work-map .wm-scroll::-webkit-scrollbar { width: 8px; }
 .monaco-workbench .aicli-work-map .wm-scroll::-webkit-scrollbar-track { background: transparent; }
 .monaco-workbench .aicli-work-map .wm-scroll::-webkit-scrollbar-thumb { background: var(--vscode-scrollbarSlider-background); border-radius: 4px; }
 .monaco-workbench .aicli-work-map .wm-scroll::-webkit-scrollbar-thumb:hover { background: var(--vscode-scrollbarSlider-hoverBackground); }
-.monaco-workbench .aicli-work-map .wm-list { --ss-bg: var(--wm-bg); --wm-cards: 41%; --wm-link-room: 0px; min-height: 100%; padding-bottom: 20px; }
+.monaco-workbench .aicli-work-map .wm-list { --ss-bg: var(--wm-bg); flex: 1 0 auto; padding-bottom: 20px; }
+.monaco-workbench .aicli-work-map.has-new .wm-list { padding-bottom: 0; }
 .monaco-workbench .aicli-work-map .ss-row[data-kind="closed"] { cursor: pointer; }
 /* Its hover text says why */
 .monaco-workbench .aicli-work-map .ss-row.cannot-open { cursor: default; }
@@ -151,12 +153,15 @@
 /* The chat in front is out of sight: at the edge it is behind */
 .monaco-workbench .aicli-work-map .wm-jump-place { position: relative; flex: none; height: 0; z-index: 10; }
 .monaco-workbench .aicli-work-map .wm-jump { position: absolute; right: 18px; bottom: 8px; height: 26px; padding: 0 12px; border: 1.5px solid var(--wm-sand); border-radius: 13px; background: var(--vscode-editor-background); box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.2)); color: var(--wm-strong); font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+/* Not over the button for a new chat */
+.monaco-workbench .aicli-work-map .wm-jump[data-where="below"] { bottom: calc(8px + var(--wm-new-height)); }
 .monaco-workbench .aicli-work-map .wm-jump[data-where="above"] { top: 8px; bottom: auto; }
 .monaco-workbench .aicli-work-map .wm-jump:hover { border-color: var(--wm-muted); }
 
-/* As wide as the cards above it */
-.monaco-workbench .aicli-work-map .wm-new { display: block; width: calc(100% - 20px); margin: 6px 10px 0; padding: 0 8px; box-sizing: border-box; border: 1px dashed var(--wm-control); border-radius: 6px; background: none; color: var(--wm-muted); font-size: 12px; line-height: 30px; cursor: pointer; }
-.monaco-workbench .aicli-work-map:not(.goals-only):not(.narrow) .wm-new { width: calc(var(--wm-cards) - 34px - var(--wm-link-room)); margin-left: calc(100% - var(--wm-cards) + 24px); }
+/* A new chat: at the bottom of the column of the cards, which scroll by behind it; the column of the goals goes on beside it */
+.monaco-workbench .aicli-work-map .wm-new-place { position: sticky; z-index: 5; bottom: 0; flex: none; box-sizing: border-box; height: var(--wm-new-height); padding: 6px 10px 10px; background: var(--wm-bg); }
+.monaco-workbench .aicli-work-map .wm-new-place.beside { width: calc(var(--wm-cards) - var(--wm-link-room)); margin-right: var(--wm-link-room); margin-left: auto; padding-left: 24px; }
+.monaco-workbench .aicli-work-map .wm-new { display: block; width: 100%; padding: 0 8px; box-sizing: border-box; border: 1px dashed var(--wm-control); border-radius: 6px; background: none; color: var(--wm-muted); font-size: 12px; line-height: 30px; cursor: pointer; }
 .monaco-workbench .aicli-work-map .wm-new:hover { border-color: var(--wm-muted); background: color-mix(in srgb, var(--wm-fg) 5%, transparent); color: var(--wm-fg); }
 .monaco-workbench .aicli-work-map .wm-new:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 
@@ -399,7 +404,7 @@
 .monaco-workbench .aicli-work-map .wm-front-cards .ss-row { flex: none; margin: 3px 0; pointer-events: auto; }
 .monaco-workbench .aicli-work-map .wm-front-cards .ss-row.child { margin-left: 22px; }
 /* In sight while its goals scroll by */
-.monaco-workbench .aicli-work-map .wm-front-cards .ss-row:only-child { position: sticky; top: 8px; bottom: 8px; }
+.monaco-workbench .aicli-work-map .wm-front-cards .ss-row:only-child { position: sticky; top: 8px; bottom: calc(8px + var(--wm-new-height)); }
 .monaco-workbench .aicli-work-map .ss-row.open.counted .ss-doing { padding-right: 112px; }
 .monaco-workbench .aicli-work-map.goals-only .wm-front-cards { display: none; }
 

@@ -8,7 +8,6 @@ import { asCSSUrl } from '../../../../../base/browser/cssValue.js';
 import * as dom from '../../../../../base/browser/dom.js';
 import { MutableDisposable } from '../../../../../base/common/lifecycle.js';
 import { FileAccess } from '../../../../../base/common/network.js';
-import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { IContextKeyService } from '../../../../../platform/contextkey/common/contextkey.js';
 import { IContextMenuService } from '../../../../../platform/contextview/browser/contextView.js';
@@ -23,7 +22,6 @@ import { IViewDescriptorService, ViewContainerLocation } from '../../../../commo
 import { IWorkbenchLayoutService, Parts } from '../../../../services/layout/browser/layoutService.js';
 import { WorkMapColumns } from '../../common/workMapModel.js';
 import { IAiCliWorkMapService } from '../../common/workMapService.js';
-import { NEW_CLAUDE_UI_COMMAND_ID } from '../agentArea/agentTerminals.js';
 import { TEXT } from './workMapStrings.js';
 import { WorkMapWidget } from './workMapWidget.js';
 
@@ -34,7 +32,7 @@ const PREFERRED_WIDTHS: Readonly<Record<WorkMapColumns, number>> = { both: 600, 
 /** The chat beside it keeps this much of the window */
 const MAX_WINDOW_PART = 0.55;
 
-/** The work map in the side bar (workMapWidget.ts), with its two buttons in the view's header */
+/** The work map in the side bar (workMapWidget.ts), with the button of its menu in the view's header */
 export class WorkMapView extends ViewPane {
 	private readonly widget = this._register(new MutableDisposable<WorkMapWidget>());
 	private menuButton: HTMLButtonElement | undefined;
@@ -51,7 +49,6 @@ export class WorkMapView extends ViewPane {
 		@IThemeService themeService: IThemeService,
 		@IHoverService hoverService: IHoverService,
 		@IAiCliWorkMapService private readonly workMapService: IAiCliWorkMapService,
-		@ICommandService private readonly commandService: ICommandService,
 		@IWorkbenchLayoutService private readonly layoutService: IWorkbenchLayoutService,
 		@IStorageService private readonly storageService: IStorageService,
 	) {
@@ -81,7 +78,7 @@ export class WorkMapView extends ViewPane {
 			this.widget.value?.toggleMenu();
 		});
 		this.menuButton.setAttribute('aria-haspopup', 'true');
-		const buttons = dom.append(container, dom.$('.wm-header-buttons', undefined, this.menuButton, button(TEXT.newSession, TEXT.newSessionTitle, () => void this.commandService.executeCommand(NEW_CLAUDE_UI_COMMAND_ID))));
+		const buttons = dom.append(container, dom.$('.wm-header-buttons', undefined, this.menuButton));
 		// The header folds the view on a click or a key: not on these
 		for (const event of [dom.EventType.CLICK, dom.EventType.KEY_DOWN]) {
 			this._register(dom.addDisposableListener(buttons, event, e => e.stopPropagation()));
