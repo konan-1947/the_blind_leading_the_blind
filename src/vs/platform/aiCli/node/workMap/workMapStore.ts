@@ -94,6 +94,7 @@ interface IGoal {
 	note: string;
 	readonly approaches: Map<string, IApproach>;
 	readonly lines: number[];
+	started?: number[];
 }
 
 type Goals = Map<string, IGoal>;
@@ -231,10 +232,11 @@ export class WorkMapStore implements IWorkMapStore {
 		addGoal(goals, WORK_MAP_ROOT, undefined, this.projectName, 'doing');
 		addGoal(goals, WORK_MAP_UNSORTED, WORK_MAP_ROOT, 'Unsorted', 'unknown');
 		const written = new Set<number>();
+		const starting = new Set(lines.filter(isStart).map(l => l.line));
 		for (const record of records) {
 			written.add(record.line);
 			for (const op of record.ops) {
-				applyOp(goals, op, record.line);
+				applyOp(goals, op, record.line, starting.has(record.line));
 			}
 		}
 		// Numbers are stored, not counted, so that a broken line does not shift the ones after it
@@ -378,8 +380,16 @@ function addGoal(goals: Goals, id: string, parent: string | undefined, title: st
 	goals.set(id, { id, parent, kind, title, status, note, approaches: new Map(), lines: [] });
 }
 
-/** Applies an op without checking the rules, so that old maps still load after a rule changes. */
-function applyOp(goals: Goals, op: IStoredOp, line: number): void {
+/** The record of work about to be done, not of what came of it */
+function isStart(line: IWorkMapLine): boolean {
+	return !line.result?.trim() && line.outcome === 'unfinished';
+}
+
+/**
+ * Applies an op without checking the rules, so that old maps still load after a rule changes.
+ * @param starts its journal line is the record of work about to be done
+ */
+function applyOp(goals: Goals, op: IStoredOp, line: number, starts: boolean): void {
 	const status = op.answered ? 'answered' : op.status;
 	if (op.op === 'add' && !goals.has(op.id)) {
 		// The parent is only missing when its own line was lost
@@ -421,6 +431,11 @@ function applyOp(goals: Goals, op: IStoredOp, line: number): void {
 	if (!op.automatic && !goal.lines.includes(line)) {
 		goal.lines.push(line);
 	}
+	// A sub session only attaches to its goal, as the chat that started it has added it
+	const takenUp = op.op === 'attach' ? starts && !op.coordinating : (op.op === 'add' || op.op === 'status') && op.status === 'doing';
+	if (takenUp && !op.automatic && !goal.started?.includes(line)) {
+		goal.started = [...goal.started ?? [], line];
+	}
 }
 
 function childrenOf(goals: Goals, id: string): IGoal[] {
@@ -447,7 +462,7 @@ function parentOf(goals: Goals, id: string): IGoal | undefined {
  * A session that only splits the work among sub sessions may be there. Call it before the ops are applied.
  */
 function bigGoalProblems({ goals, journal }: IState, asked: readonly IWorkMapOp[], line: ICheckedLine): string[] {
-	const starts = !line.result.trim() && line.outcome === 'unfinished';
+	const starts = isStart(line);
 	const isUnder = (op: IWorkMapOp, id: string) => {
 		for (let at = goals.get(op.id)?.parent ?? op.parent, steps = 0; at !== undefined && steps <= asked.length + WORK_MAP_MAX_DEPTH; steps++) {
 			if (at === id) {
@@ -465,7 +480,7 @@ function bigGoalProblems({ goals, journal }: IState, asked: readonly IWorkMapOp[
 			continue;
 		}
 		const under = childrenOf(goals, goal.id).filter(child => child.kind !== 'question');
-		const wishes = new Set(journal.filter(l => goal.lines.includes(l.line) && !l.result.trim() && l.outcome === 'unfinished').map(l => l.goal));
+		const wishes = new Set(journal.filter(l => goal.lines.includes(l.line) && isStart(l)).map(l => l.goal));
 		const why = under.length ? `has goals under it (${under.slice(-MAX_NAMED_GOALS).map(child => child.id).join(', ')})`
 			: starts && goal.parent === WORK_MAP_ROOT && wishes.size >= MAX_WISHES && !wishes.has(line.goal) ? `already holds ${wishes.size} different things the user wanted`
 				: undefined;
@@ -487,12 +502,12 @@ function planOps(goals: Goals, asked: readonly IWorkMapOp[], line: ICheckedLine)
 		}
 		// Also after a problem: the ops after it would complain about what this one did not do
 		const stored: IStoredOp = op.op === 'reword' ? { ...op, automatic: true } : op.status === 'answered' ? { ...op, status: 'dropped', answered: true } : op;
-		applyOp(goals, stored, line.line);
+		applyOp(goals, stored, line.line, isStart(line));
 		ops.push(stored);
 		if ((op.op === 'add' || op.op === 'status') && op.status && !CLOSED.has(op.status)) {
 			for (const goal of ancestorsOf(goals, op.id).filter(goal => CLOSED.has(goal.status))) {
 				const reopen: IStoredOp = { op: 'status', id: goal.id, status: 'doing', reason: `reopened: "${op.id}" is not finished`, automatic: true };
-				applyOp(goals, reopen, line.line);
+				applyOp(goals, reopen, line.line, false);
 				ops.push(reopen);
 				advice.push(`"${goal.id}" was reopened, because a goal under it is not finished.`);
 			}

@@ -358,8 +358,8 @@
 
 /* In steps: a smooth change is a new picture 60 times a second, for as long as the view is open */
 @media (prefers-reduced-motion: no-preference) {
-	.monaco-workbench:not(.monaco-reduce-motion) .aicli-work-map:not(.still) .wm-current.front .wm-now > .wm-mark,
-	.monaco-workbench:not(.monaco-reduce-motion) .aicli-work-map:not(.still) .wm-current.front .wm-now > .wm-twist > .wm-mark { animation: aicli-wm-wait 2.8s steps(5) infinite; }
+	.monaco-workbench:not(.monaco-reduce-motion) .aicli-work-map:not(.still) .wm-current.waiting .wm-now > .wm-mark,
+	.monaco-workbench:not(.monaco-reduce-motion) .aicli-work-map:not(.still) .wm-current.waiting .wm-now > .wm-twist > .wm-mark { animation: aicli-wm-wait 2.8s steps(5) infinite; }
 	.monaco-workbench:not(.monaco-reduce-motion) .aicli-work-map:not(.still) .wm-current.running .wm-now > .wm-mark,
 	.monaco-workbench:not(.monaco-reduce-motion) .aicli-work-map:not(.still) .wm-current.running .wm-now > .wm-twist > .wm-mark { animation: aicli-wm-run 1.6s steps(5) infinite; }
 	.monaco-workbench:not(.monaco-reduce-motion) .aicli-work-map:not(.still) .wm-live path.moving { animation: aicli-wm-flow 1s steps(7) infinite; }

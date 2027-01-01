@@ -140,6 +140,8 @@ export interface IWorkMapGoal {
 	readonly note: string;
 	readonly approaches: readonly IWorkMapApproach[];
 	readonly lines: readonly number[];
+	/** Those of `lines` at which an agent took it up, not only mentioned it; absent: none */
+	readonly started?: readonly number[];
 }
 
 export interface IWorkMapLine extends IWorkMapWork {

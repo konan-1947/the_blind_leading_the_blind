@@ -313,6 +313,16 @@ suite('AiCli WorkMapStore', () => {
 		await write({}, doing('solo'));
 	});
 
+	test('a goal is told apart where an agent took it up and where it was only mentioned', async () => {
+		const begin = { result: '', outcome: 'unfinished' } as const;
+		await write(begin, add('shoes', { status: 'doing' }), add('lag', { status: 'todo' }));
+		await write(begin, { op: 'status', id: 'lag', status: 'doing' }, approach('shoes', 'x', 'trying'));
+		// A sub session attaches; so does one that only tells what came out
+		await write(begin, { op: 'attach', id: 'shoes' }, { op: 'attach', id: 'lag', coordinating: true });
+		await write({ outcome: 'agent_says_done' }, { op: 'status', id: 'lag', status: 'unchecked' }, { op: 'attach', id: 'shoes' });
+		assert.deepStrictEqual((await store.snapshot()).goals.slice(2).map(g => [g.id, g.lines, g.started]), [['shoes', [1, 2, 3, 4], [1, 3]], ['lag', [1, 2, 3, 4], [2]]]);
+	});
+
 	test('unfinished work under a finished goal reopens it', async () => {
 		await write({ evidence: [ref('#7')] }, add('a', { status: 'merged' }), add('a1', { parent: 'a', status: 'merged' }));
 		assert.match(await write({}, add('a2', { parent: 'a1' })), /"a1" was reopened[\s\S]*"a" was reopened/);

@@ -215,11 +215,12 @@ suite('AiCli work map model', () => {
 	});
 
 	const said = (text: string, at: string) => ({ text, at: Date.parse(at) });
-	/** What `front` works on, in short */
-	function currentOf(map: IWorkMapSnapshot, front?: string, words: Record<string, ReturnType<typeof said>> = {}) {
+	/** What is worked on while the agent of `running` is in a turn, in short; that of its first goal */
+	function currentOf(map: IWorkMapSnapshot, running?: string, words: Record<string, ReturnType<typeof said>> = {}) {
 		const conversations = new Map(Object.entries(words).map(([sessionId, lastSaid]): [string, IWorkMapConversation] => [sessionId, { sessionId, title: '', startedAt: 1, lastActivityAt: 1, rowKey: undefined, canOpen: true, lastSaid }]));
-		const now = currentWork({ projectName: 'p', map, conversations }, workMapTree(map)!, new WorkMapSessions(map, id => id), front);
-		return now && [now.kind, now.card, now.intent, [...now.goals.keys()], now.said && [now.said.text, now.said.newer]];
+		const now = currentWork({ projectName: 'p', map, conversations }, workMapTree(map)!, new WorkMapSessions(map, id => id), new Map(running === undefined ? [] : [[running, 'running']]));
+		const [first] = now.values();
+		return first && [first.kind, first.card, first.intent, [...now.keys()], first.said && [first.said.text, first.said.newer]];
 	}
 
 	test('being worked on: the goals of the session\'s last line with unfinished ones, of a branch only those under it', () => {
@@ -232,11 +233,11 @@ suite('AiCli work map model', () => {
 		};
 		const words = { a: said('ok', '2026-12-03T00:00:00.000Z'), b: said(' go on ', '2026-12-04T09:00:00.000Z') };
 		// Its last line is about finished work: an older one, without the words, which are not about that
-		assert.deepStrictEqual(currentOf(work, 'a', words), ['front', 'a', 'goal 2', ['one', 'two', 'alone'], undefined]);
+		assert.deepStrictEqual(currentOf(work, 'a', words), ['running', 'a', 'goal 2', ['one', 'two'], undefined]);
 		// Said before and after the line was recorded
-		assert.deepStrictEqual(currentOf(work, 'b', words), ['front', 'b', 'goal 4', ['other'], ['go on', true]]);
-		assert.deepStrictEqual(currentOf(work, 'b', { b: said('go on', '2026-12-04T01:00:00.000Z') }), ['front', 'b', 'goal 4', ['other'], ['go on', false]]);
-		// No chat in front, or one without work: what was worked on last
+		assert.deepStrictEqual(currentOf(work, 'b', words), ['running', 'b', 'goal 4', ['other'], ['go on', true]]);
+		assert.deepStrictEqual(currentOf(work, 'b', { b: said('go on', '2026-12-04T01:00:00.000Z') }), ['running', 'b', 'goal 4', ['other'], ['go on', false]]);
+		// No agent in a turn, or one without work: what was worked on last
 		assert.deepStrictEqual([undefined, 'new'].map(front => currentOf(work, front)), Array(2).fill(['latest', 'b', 'goal 4', ['other'], undefined]));
 		// The session that worked last has nothing left: the one before it
 		const closed = { ...work, goals: work.goals.map(g => g.id === 'other' ? { ...g, status: 'merged' as const } : g) };
@@ -244,19 +245,54 @@ suite('AiCli work map model', () => {
 		assert.strictEqual(currentOf({ ...work, goals: work.goals.map(g => ({ ...g, status: 'merged' as const })) }), undefined);
 	});
 
-	test('being worked on: also what else the chat in front left under way, but not what it says it wants now', () => {
-		const work: IWorkMapSnapshot = {
-			goals: [
-				goal('root', undefined, 'doing'), goal('now', 'root', 'doing', [5]), goal('before', 'root', 'doing', [1]), goal('waits', 'root', 'needs_user', [2]),
-				// Not under way: not started, given up, waiting for a check; and one another session took over
-				goal('later', 'root', 'todo', [2]), goal('gone', 'root', 'dropped', [2]), goal('check', 'root', 'unchecked', [2]), goal('taken', 'root', 'doing', [2, 4]),
-			],
-			journal: [line(1, 'a', 1), line(2, 'a', 2), line(4, 'b', 4), line(5, 'a', 5)],
-		};
-		const current = (front?: string) => currentWork({ projectName: 'p', map: work, conversations: new Map() }, workMapTree(work)!, new WorkMapSessions(work, id => id), front)!;
-		assert.deepStrictEqual([[...current('a').goals.keys()], [...current('a').wanted]], [['now', 'before', 'waits'], ['now']]);
-		// The last work of no chat in front: only that
-		assert.deepStrictEqual([...current().goals.keys()], ['now']);
+	suite('being worked on: what the agents took up', () => {
+		const started = (id: string, parent: string, status: IWorkMapGoal['status'], lines: number[], at: number[]): IWorkMapGoal => ({ ...goal(id, parent, status, lines), started: at });
+		const begin = (n: number, sessionId: string): IWorkMapLine => ({ ...line(n, sessionId, n), outcome: 'unfinished' });
+		const end = (n: number, sessionId: string): IWorkMapLine => ({ ...begin(n, sessionId), result: 'done' });
+		/** `said`: the day of the user's last words in each session; `parents`: of sub sessions */
+		function goalsOf(goals: IWorkMapGoal[], journal: IWorkMapLine[], running: string[], said: Record<string, number> = {}, parents: [string, string][] = []) {
+			const map = { goals: [goal('root', undefined, 'doing'), goal('big', 'root', 'doing'), ...goals], journal };
+			const conversations = new Map(Object.entries(said).map(([sessionId, day]): [string, IWorkMapConversation] => [sessionId, { sessionId, title: '', startedAt: 1, lastActivityAt: 1, rowKey: undefined, canOpen: true, lastSaid: { text: 'ok', at: Date.UTC(2026, 11, day) } }]));
+			const now = currentWork({ projectName: 'p', map, conversations }, workMapTree(map)!, new WorkMapSessions(map, id => id), new Map(running.map(card => [card, 'running'])), new Map(parents));
+			return [...now].map(([id, { kind, card }]) => `${id} ${kind} ${card}`).sort();
+		}
+
+		test('all it took up since the user\'s last words, in one record or several', () => {
+			assert.deepStrictEqual(goalsOf([started('shoes', 'big', 'doing', [1], [1]), started('lag', 'big', 'doing', [1], [1])], [begin(1, 'a')], ['a'], { a: 1 }), ['lag running a', 'shoes running a']);
+			assert.deepStrictEqual(goalsOf([started('shoes', 'big', 'doing', [1], [1]), started('lag', 'big', 'doing', [2], [2])], [begin(1, 'a'), begin(2, 'a')], ['a'], { a: 1 }), ['lag running a', 'shoes running a']);
+		});
+
+		test('not what it only mentions or left behind unfinished, also not at the end of the turn', () => {
+			const goals = (lag: IWorkMapGoal['status'], lines: number[]) => [started('shoes', 'big', 'doing', lines, [1]), started('lag', 'big', lag, lines, [2])];
+			assert.deepStrictEqual(goalsOf(goals('doing', [1, 2]), [begin(1, 'a'), begin(2, 'a')], ['a'], { a: 2 }), ['lag running a']);
+			assert.deepStrictEqual(goalsOf(goals('unchecked', [1, 2, 3]), [begin(1, 'a'), begin(2, 'a'), end(3, 'a')], ['a'], { a: 2 }), ['lag running a']);
+			assert.deepStrictEqual(goalsOf(goals('unchecked', [1, 2, 3]), [begin(1, 'a'), begin(2, 'a'), end(3, 'a')], [], { a: 2 }), ['lag latest a']);
+		});
+
+		test('not what waits for the user', () => {
+			assert.deepStrictEqual(goalsOf([started('shoes', 'big', 'doing', [1], [1]), started('pants', 'big', 'needs_user', [1, 2], [1])], [begin(1, 'a'), end(2, 'a')], ['a'], { a: 1 }), ['shoes running a']);
+		});
+
+		test('until something is recorded for new words, what it was at before', () => {
+			const goals = [started('shoes', 'big', 'doing', [1], [1]), started('lag', 'big', 'doing', [3], [3])];
+			assert.deepStrictEqual(goalsOf(goals, [begin(1, 'a'), end(2, 'a'), begin(3, 'a')], ['a'], { a: 5 }), ['lag running a']);
+		});
+
+		test('each sub session has its goal; the chat that started them has none, also when it records how they do', () => {
+			const goals = [started('shoes', 'big', 'doing', [1, 3], [1, 3]), started('lag', 'big', 'doing', [2, 4, 5], [2, 4, 5])];
+			const journal = [begin(1, 'main'), begin(2, 'main'), begin(3, 'x'), begin(4, 'y'), begin(5, 'main')];
+			const parents: [string, string][] = [['x', 'main'], ['y', 'main']];
+			assert.deepStrictEqual(goalsOf(goals, journal, ['main', 'x', 'y'], { main: 1 }, parents), ['lag running y', 'shoes running x']);
+			assert.deepStrictEqual(goalsOf(goals, journal, ['y', 'x', 'main'], { main: 1 }, parents), ['lag running y', 'shoes running x']);
+			// One that is through no longer has a frame, while others run
+			assert.deepStrictEqual(goalsOf([{ ...goals[0], status: 'unchecked', lines: [1, 3, 6] }, goals[1]], [...journal, end(6, 'x')], ['main', 'y'], { main: 1 }, parents), ['lag running y']);
+		});
+
+		test('of a big goal and one under it, only that', () => {
+			const big = started('part', 'big', 'doing', [1], [1]), small = started('small', 'part', 'doing', [1], [1]);
+			assert.deepStrictEqual(goalsOf([big, small], [begin(1, 'a')], ['a'], { a: 1 }), ['small running a']);
+			assert.deepStrictEqual(goalsOf([{ ...big, lines: [1, 2], started: [1, 2] }, small], [begin(1, 'a'), begin(2, 'b')], ['a', 'b']), ['small running a']);
+		});
 	});
 
 	test('being worked on: never what is only noted down for later; then an older line, or nothing', () => {
@@ -264,7 +300,7 @@ suite('AiCli work map model', () => {
 			goals: [goal('root', undefined, 'doing'), goal('now', 'root', 'doing', [1]), goal('later', 'root', 'todo', [2, 3])],
 			journal: [line(1, 'a', 1), line(2, 'a', 2), line(3, 'b', 3)],
 		};
-		assert.deepStrictEqual(currentOf(noted, 'a')?.slice(0, 4), ['front', 'a', 'goal 1', ['now']]);
+		assert.deepStrictEqual(currentOf(noted, 'a')?.slice(0, 4), ['running', 'a', 'goal 1', ['now']]);
 		// "b" only noted something down: what was worked on last
 		assert.deepStrictEqual(currentOf(noted, 'b')?.slice(0, 4), ['latest', 'a', 'goal 1', ['now']]);
 		assert.strictEqual(currentOf({ ...noted, goals: noted.goals.filter(g => g.id !== 'now') }, 'b'), undefined);
@@ -275,7 +311,7 @@ suite('AiCli work map model', () => {
 			goals: [goal('root', undefined, 'doing'), goal('big', 'root', 'merged'), { ...goal('why', 'big', status, [2]), kind: 'question', note: 'because' }, goal('work', 'root', 'doing', [1])],
 			journal: [line(1, 'a', 1), line(2, 'a', 2)],
 		});
-		assert.deepStrictEqual(currentOf(asked('doing'), 'a')?.[3], ['why', 'work']);
+		assert.deepStrictEqual(currentOf(asked('doing'), 'a')?.[3], ['why']);
 		assert.deepStrictEqual(outline(rowsOf(asked('doing'))), ['root', '.work', '.big', '..why']);
 		assert.deepStrictEqual(currentOf(asked('answered'), 'a')?.[3], ['work']);
 		assert.deepStrictEqual(outline(rowsOf(asked('answered'))), ['root', '.work']);
@@ -291,11 +327,11 @@ suite('AiCli work map model', () => {
 
 	test('being worked on: what is left is told by the last line about the goal, of any session', () => {
 		const left: IWorkMapSnapshot = {
-			goals: [goal('root', undefined, 'doing'), goal('one', 'root', 'doing', [1, 2]), goal('two', 'root', 'doing', [1])],
+			goals: [goal('root', undefined, 'doing'), { ...goal('one', 'root', 'doing', [1, 2]), started: [1] }, { ...goal('two', 'root', 'doing', [1]), started: [1] }],
 			journal: [{ ...line(1, 'a', 1), remaining: 'both' }, { ...line(2, 'b', 2), remaining: ' tests ' }],
 		};
-		const now = currentWork({ projectName: 'p', map: left, conversations: new Map() }, workMapTree(left)!, new WorkMapSessions(left, id => id), 'a');
-		assert.deepStrictEqual([...now!.goals], [['one', 'tests'], ['two', 'both']]);
+		const now = currentWork({ projectName: 'p', map: left, conversations: new Map() }, workMapTree(left)!, new WorkMapSessions(left, id => id), new Map([['a', 'running']]));
+		assert.deepStrictEqual([...now].map(([id, { left }]) => [id, left]), [['one', 'tests'], ['two', 'both']]);
 	});
 
 	test('being worked on: in sight at every level, in a folded branch and in the short tree, beside its session', () => {
@@ -304,7 +340,7 @@ suite('AiCli work map model', () => {
 			goals: [goal('root', undefined, 'doing'), goal('big', 'root', 'doing'), goal('one', 'big', 'doing', [1, 2, 3]), goal('two', 'big', 'todo')],
 			journal: [line(1, 'b', 1), line(2, 'b', 2), line(3, 'a', 3)],
 		};
-		const current = { card: 'a', goals: new Map([['one', '']]) };
+		const current = new Map([['one', { card: 'a' }]]);
 		assert.deepStrictEqual(outline(rowsOf(work, { level: 'goals' })), ['root', '.big']);
 		assert.deepStrictEqual(outline(rowsOf(work, { level: 'goals', current })), ['root', '.big', '..one']);
 		assert.deepStrictEqual(outline(rowsOf(work, { folded: new Map([['big', true]]), current })), ['root', '.big', '..one']);
