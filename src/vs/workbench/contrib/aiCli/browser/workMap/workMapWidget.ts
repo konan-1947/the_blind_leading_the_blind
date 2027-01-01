@@ -6,8 +6,10 @@
 import * as dom from '../../../../../base/browser/dom.js';
 import { mainWindow } from '../../../../../base/browser/window.js';
 import { IntervalTimer, RunOnceScheduler } from '../../../../../base/common/async.js';
+import { Codicon } from '../../../../../base/common/codicons.js';
 import { Emitter } from '../../../../../base/common/event.js';
 import { Disposable, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
@@ -209,7 +211,7 @@ export class WorkMapWidget extends Disposable {
 	/** Everything with session cards in it: the tree and the list below it, or the lists of all sessions */
 	private readonly list: HTMLElement;
 	private readonly tree: HTMLElement;
-	/** Below everything: where a new chat's card appears */
+	/** The button for a new chat, always in sight at the bottom of the column of the cards; not there where only goals are shown */
 	private readonly newSession: HTMLElement;
 	private readonly legend: HTMLElement;
 	/** "↑ Current chat", while its card is scrolled out of sight; in a holder without a height, at the edge the card is behind */
@@ -320,8 +322,9 @@ export class WorkMapWidget extends Disposable {
 		this.scroller = dom.append(this.element, dom.$('.wm-scroll'));
 		this.list = dom.append(this.scroller, dom.$('.wm-list.ss-list'));
 		this.tree = dom.$('.wm-tree', { role: 'tree', 'aria-label': TEXT.title });
-		this.newSession = dom.$('button.wm-new', { type: 'button', title: TEXT.newSessionTitle }, TEXT.newSession);
-		this._register(dom.addDisposableListener(this.newSession, dom.EventType.CLICK, () => void commandService.executeCommand(NEW_CLAUDE_UI_COMMAND_ID)));
+		const newSession = dom.$('button.wm-new', { type: 'button', title: TEXT.newSessionTitle }, TEXT.newSession);
+		this.newSession = dom.append(this.scroller, dom.$('.wm-new-place', undefined, newSession));
+		this._register(dom.addDisposableListener(newSession, dom.EventType.CLICK, () => void commandService.executeCommand(NEW_CLAUDE_UI_COMMAND_ID)));
 		this.legend = dom.append(this.element, dom.$('.wm-legend', { hidden: 'hidden' },
 			...LEGEND_STATUSES.map(status => dom.$('span', undefined, goalMark(status, 14) as Element as HTMLElement, strings.STATUS_WORD[status])),
 			...(['doing', 'answered'] as const).map(status => dom.$('span', undefined, questionMark(status, 14) as Element as HTMLElement, strings.statusWord({ kind: 'question' }, status))),
@@ -556,12 +559,15 @@ export class WorkMapWidget extends Disposable {
 			return;
 		}
 		this.drawnMenu = drawn;
-		const button = (action: string, value: string, label: string, pressed: boolean) => dom.$('button', { type: 'button', 'data-action': action, 'data-value': value, 'aria-pressed': String(pressed) }, label);
+		const icon = (codicon: ThemeIcon) => dom.$(`span.icon${ThemeIcon.asCSSSelector(codicon)}`, { 'aria-hidden': 'true' });
+		const toggle = (action: string, label: string, on: boolean) => dom.$('button.wm-item', { type: 'button', 'data-action': action, 'aria-pressed': String(on) }, icon(Codicon.check), label);
 		const focused = this.menu.contains(dom.getActiveElement()) ? [...this.menu.getElementsByTagName('button')].indexOf(dom.getActiveElement() as HTMLButtonElement) : -1;
-		dom.reset(this.menu, dom.$('p', undefined, TEXT.finishedWithin),
-			dom.$('div', undefined, ...WORK_MAP_DAYS.map(days => button('days', String(days), strings.days(days), this.days === days))),
-			dom.$('div', undefined, button('approaches', '', TEXT.allApproaches, this.allApproachesOpen()), button('legend', '', TEXT.legend, !this.legend.hidden)),
-			...this.node?.kids.length ? [dom.$('div', { title: TEXT.rebuildTitle }, dom.$('button', { type: 'button', 'data-action': 'rebuild' }, TEXT.rebuild), dom.$('p', undefined, TEXT.rebuildAbout))] : []);
+		// Choose one; switch on or off; do something
+		dom.reset(this.menu,
+			dom.$('.wm-group', undefined, dom.$('p', undefined, TEXT.finishedWithin), dom.$('.wm-levels', { role: 'group', 'aria-label': TEXT.finishedWithin }, ...WORK_MAP_DAYS.map(days =>
+				dom.$('button', { type: 'button', 'data-action': 'days', 'data-value': String(days), 'aria-pressed': String(this.days === days) }, strings.days(days))))),
+			dom.$('.wm-group', undefined, toggle('approaches', TEXT.allApproaches, this.allApproachesOpen()), toggle('legend', TEXT.legend, !this.legend.hidden)),
+			...this.node?.kids.length ? [dom.$('.wm-group', undefined, dom.$('button.wm-item', { type: 'button', 'data-action': 'rebuild', title: TEXT.rebuildTitle }, icon(Codicon.refresh), dom.$('span', undefined, TEXT.rebuild, dom.$('small', undefined, TEXT.rebuildAbout))))] : []);
 		this.menu.getElementsByTagName('button')[focused]?.focus();
 	}
 
@@ -683,14 +689,17 @@ export class WorkMapWidget extends Disposable {
 			this.drawTree();
 		}
 		const linked = new Set(showTree && this.columns === 'both' && !this.narrow ? this.rows.flatMap(row => hasCards(row) ? row.elsewhere.map(link => link.card) : []) : []);
-		this.list.style.setProperty('--wm-link-room', `${linkRoom(linked.size)}px`);
+		this.scroller.style.setProperty('--wm-link-room', `${linkRoom(linked.size)}px`);
 		const loose = showTree ? this.notOnTree(open) : [];
 		const below = [
 			...showTree && this.level === 'open' && this.node?.kids.every(kid => kid.finished) ? [this.note('all-finished', TEXT.allFinished)] : [],
 			...state && showTree && this.columns === 'both' && this.level !== 'open' ? this.otherChats(closedOffTheMap(state, closed)) : [],
 			...this.sessionList('loose', undefined, loose),
 		];
-		place(this.list, [...lists, ...showTree ? [this.tree] : [], ...below, ...showTree ? [this.newSession] : []]);
+		place(this.list, [...lists, ...showTree ? [this.tree] : [], ...below]);
+		this.newSession.hidden = showTree && this.columns === 'goals';
+		this.newSession.classList.toggle('beside', showTree && this.columns === 'both' && !this.narrow);
+		this.element.classList.toggle('has-new', !this.newSession.hidden);
 		this.forgetUnused([...lists, ...below]);
 		this.setCurrent(this.current);
 		this.drawLines();
@@ -1752,11 +1761,17 @@ export class WorkMapWidget extends Disposable {
 
 	// ---- The chat in front
 
+	/** What is seen of the list: without what is behind the button for a new chat */
+	private viewRect(): DOMRect {
+		const { x, y, width, height } = this.scroller.getBoundingClientRect();
+		return new DOMRect(x, y, width, Math.max(0, height - this.newSession.offsetHeight));
+	}
+
 	/** Its card, or its button where only goals are shown */
 	private activeElement(): HTMLElement | undefined {
 		// eslint-disable-next-line no-restricted-syntax
 		const all = [...this.list.querySelectorAll<HTMLElement>('.ss-row.current, .wm-sessions-of.current')];
-		const view = this.scroller.getBoundingClientRect();
+		const view = this.viewRect();
 		return all.find(element => outOfSight(element.getBoundingClientRect(), view) === undefined) ?? all[0];
 	}
 
@@ -1775,7 +1790,7 @@ export class WorkMapWidget extends Disposable {
 			return;
 		}
 		const element = this.following ? this.activeElement() : undefined;
-		const view = this.scroller.getBoundingClientRect();
+		const view = this.viewRect();
 		const kept = this.kept && !element ? this.elementOf(this.kept.key) : undefined;
 		if (kept?.isConnected && view.height > 0) {
 			this.scroller.scrollTop += kept.getBoundingClientRect().top - view.top - this.kept!.offset;
@@ -1792,13 +1807,12 @@ export class WorkMapWidget extends Disposable {
 
 	private updateJump(): void {
 		const element = this.activeElement();
-		const view = this.scroller.getBoundingClientRect();
+		const view = this.viewRect();
 		const where = element && view.height > 0 ? outOfSight(element.getBoundingClientRect(), view) : undefined;
 		this.jump.hidden = !where;
 		if (where && this.jump.dataset.where !== where) {
 			this.jump.dataset.where = where;
 			this.jump.textContent = where === 'above' ? TEXT.chatAbove : TEXT.chatBelow;
-			// Never over the button for a new session, at the very bottom
 			if (where === 'above') {
 				this.scroller.before(this.jumpPlace);
 			} else {
@@ -1818,7 +1832,7 @@ export class WorkMapWidget extends Disposable {
 	private revealText(key: string): void {
 		const text = this.drawnRows.get(`${key}#text`)?.element;
 		if (text) {
-			const view = this.scroller.getBoundingClientRect(), rect = text.getBoundingClientRect();
+			const view = this.viewRect(), rect = text.getBoundingClientRect();
 			const row = this.elementOf(key)!.getBoundingClientRect();
 			// The row itself stays in sight
 			this.scroller.scrollTop += Math.max(0, Math.min(rect.bottom + 8 - view.bottom, row.top - view.top));
@@ -1918,7 +1932,7 @@ export class WorkMapWidget extends Disposable {
 		const element = this.elementOf(id);
 		if (element) {
 			this.markFound(id);
-			const view = this.scroller.getBoundingClientRect(), rect = element.getBoundingClientRect();
+			const view = this.viewRect(), rect = element.getBoundingClientRect();
 			this.scroller.scrollTop += rect.top - view.top - Math.max(0, (view.height - rect.height) / 2);
 			element.focus({ preventScroll: true });
 			this.updateJump();
