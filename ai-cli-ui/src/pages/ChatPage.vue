@@ -7,9 +7,6 @@
         <span class="header-state">● open</span>
       </div>
       <div class="header-right">
-        <button class="header-btn" title="New conversation" @click="createNew">
-          <span class="codicon codicon-add"></span>
-        </button>
         <button class="header-btn" title="Show chat history" @click="$emit('switchToSessions')">
           <span class="codicon codicon-history"></span>
         </button>
@@ -822,11 +819,6 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
   // "Restore checkpoint" on a sent message: Rewind, already on that message
   provide(RestoreCheckpointKey, (message: Message) => chatInputRef.value?.openRewind(message));
 
-  async function createNew(): Promise<void> {
-    // Tabs are managed by the host terminal tab strip, not by this app.
-    runtime?.appContext.startNewConversationTab();
-  }
-
   // "Resume this conversation?" (the CLI's dialog): asked before a message
   // that would re-send a long context whose prompt cache has expired.
   const coldResume = ref<{ info: ColdResumeInfo; content: string; split: boolean } | null>(null);
@@ -1422,7 +1414,6 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
     display: flex;
     flex: none;
     align-items: center;
-    gap: 2px;
     padding: 0 8px;
   }
 
