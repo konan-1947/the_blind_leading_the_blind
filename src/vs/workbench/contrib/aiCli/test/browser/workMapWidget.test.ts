@@ -132,9 +132,47 @@ suite('AiCli work map widget', () => {
 		assert.deepStrictEqual(t.all('.wm-row').map(el => el.dataset.row), ['root', 'big', 'one']);
 		// Neighbours with the same single session share its card
 		assert.ok(t.mapRow('big').contains(t.card('chat-1')));
-		assert.ok(t.all('.wm-list > *').at(-1)!.classList.contains('wm-new'));
 		t.click(t.all('.wm-new')[0]);
 		assert.strictEqual(t.calls.at(-1), 'command aiCli.claudeUi.new');
+	});
+
+	test('a new chat: a button below the sessions, none where only goals are shown', () => {
+		const shown = (t: ReturnType<typeof setup>) => {
+			const place = t.all('.wm-new-place')[0];
+			return [!place.hidden, place.classList.contains('beside'), t.widget.element.classList.contains('has-new')];
+		};
+		const t = setup();
+		const column = (which: string) => t.click(t.all(`[data-column="${which}"]`)[0]);
+		assert.deepStrictEqual(shown(t), [true, true, true]);
+		assert.strictEqual(t.all('.wm-scroll > *').at(-1), t.all('.wm-new-place')[0]);
+		// One column: as wide as that
+		t.widget.layout(200);
+		assert.deepStrictEqual(shown(t), [true, false, true]);
+		t.widget.layout(800);
+		column('goals');
+		assert.deepStrictEqual(shown(t), [true, false, true]);
+		t.click(t.all('.wm-new')[0]);
+		assert.strictEqual(t.calls.at(-1), 'command aiCli.claudeUi.new');
+		column('goals');
+		column('sessions');
+		assert.deepStrictEqual(shown(t), [false, false, false]);
+		// No map yet: its sessions are listed, whatever was chosen
+		assert.deepStrictEqual(shown(setup({ storage: t.storage, enabled: false })), [true, false, true]);
+	});
+
+	test('a card behind the button for a new chat is out of sight', async () => {
+		const { t, scroller, seen, jump, touch } = await far();
+		const place = t.all('.wm-new-place')[0];
+		place.style.cssText = 'position: sticky; bottom: 0; height: 48px; z-index: 5;';
+		touch();
+		const show = (above: number) => {
+			scroller.scrollTop += t.card('chat-1').getBoundingClientRect().top - (scroller.getBoundingClientRect().bottom - above);
+			t.onMap.fire();
+		};
+		show(40);
+		assert.strictEqual(jump(), TEXT.chatBelow);
+		t.click(t.all('.wm-jump')[0]);
+		assert.deepStrictEqual([seen('chat-1'), t.card('chat-1').getBoundingClientRect().bottom <= place.getBoundingClientRect().top, jump()], [true, true, undefined]);
 	});
 
 	const cardGoals = (card: HTMLElement) => [...card.querySelectorAll<HTMLElement>('[data-goal]')].map(el => [el.dataset.goal, el.querySelector('.where')!.textContent]);
@@ -1037,7 +1075,7 @@ suite('AiCli work map widget', () => {
 
 	test('narrow: no lines and no room for them', async () => {
 		const t = await laidOut(400);
-		assert.deepStrictEqual([t.lines('.connector').length, t.all('.wm-list')[0].style.getPropertyValue('--wm-link-room')], [0, '0px']);
+		assert.deepStrictEqual([t.lines('.connector').length, t.all('.wm-scroll')[0].style.getPropertyValue('--wm-link-room')], [0, '0px']);
 	});
 
 	test('neighbours that share a card, and approaches, are lit each on its own', async () => {
