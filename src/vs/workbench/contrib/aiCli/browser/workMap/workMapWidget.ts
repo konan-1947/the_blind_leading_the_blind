@@ -17,13 +17,15 @@ import { IStorageService, StorageScope, StorageTarget } from '../../../../../pla
 import { IWorkspaceContextService, WorkbenchState } from '../../../../../platform/workspace/common/workspace.js';
 import { WORK_MAP_APPROACH_STATUSES, WORK_MAP_ROOT, WORK_MAP_UNSORTED, WorkMapStatus } from '../../../../../platform/aiCli/common/workMap.js';
 import { AiCliSetting } from '../../common/aiCliConfiguration.js';
+import { isFoldedCard, isWaitingForUser, shownState } from '../../common/sessionCardRules.js';
 import { IPageSessionRow } from '../../common/sessionRows.js';
-import { cardOfConversation, closedConversation, closedOffTheMap, closedSessionRows, currentWork, familyOf, FINISHED_GOALS, foldedByLevel, FRONT_SECTION, isPastApproach, isRecentlyClosed, IWorkMapBlockPlace, leaves, linkLanes, openSessionRows, sessionRowKey, IWorkMapApproachRow, IWorkMapCurrent, IWorkMapFolding, IWorkMapGoalRow, IWorkMapHolder, IWorkMapNode, visitGoals, wayOf, WORK_MAP_DAYS, workMapBlocks, WorkMapColumns, WorkMapDays, workMapHolders, WorkMapLevel, WorkMapRow, workMapRows, WorkMapSessions, workMapTree } from '../../common/workMapModel.js';
+import { cardOfConversation, closedConversation, closedOffTheMap, closedSessionRows, currentWork, familyOf, FINISHED_GOALS, foldedByLevel, FRONT_SECTION, isPastApproach, isRecentlyClosed, leaves, linkLanes, openSessionRows, sessionRowKey, IWorkMapApproachRow, IWorkMapCurrent, IWorkMapFolding, IWorkMapGoalRow, IWorkMapHolder, IWorkMapNode, visitGoals, wayOf, WORK_MAP_DAYS, workMapBlocks, WorkMapColumns, WorkMapDays, workMapHolders, WorkMapLevel, WorkMapRow, workMapRows, WorkMapSessions, workMapTree } from '../../common/workMapModel.js';
 import { IAiCliWorkMapService, IWorkMapState } from '../../common/workMapService.js';
 import { NEW_CLAUDE_UI_COMMAND_ID } from '../agentArea/agentTerminals.js';
 import { SessionCards, sessionRowName } from '../agentArea/sessionCards.js';
 import { childOf } from '../agentArea/sessionsPopup.js';
 import { IAiCliSessionsService } from '../sessions/aiCliCoreSessions.js';
+import { soundOf } from '../sessions/soundNotifications.js';
 import { svg } from '../agentArea/popupParts.js';
 import { approachMark, branchMark, columnIcon, goalMark, questionMark } from './workMapMarks.js';
 import * as strings from './workMapStrings.js';
@@ -33,39 +35,27 @@ const { TEXT } = strings;
 /** Columns, level and folding, per workspace */
 const STATE_KEY = 'aiCli.workMap.view';
 /** Below this width the cards go under their goals: two columns would leave nothing readable of either */
-const NARROW_WIDTH = 440;
+const NARROW_WIDTH = 540;
+/** Below this one the names have no room beside anything */
+const TINY_WIDTH = 280;
 
-/** Heights of the name beside a card, so that its line meets the card's middle */
-const OPEN_CARD_HEIGHT = 80;
-const CLOSED_CARD_HEIGHT = 54;
-const SHARED_CARD_HEIGHT = 32;
-const NO_CARD_HEIGHT = 30;
-const GOALS_ONLY_HEIGHT = 32;
-const APPROACH_HEIGHT = 40;
-const SMALL_ROW_HEIGHT = 28;
 /** Of a goal that stays at the top of the view while what is under it scrolls by; also in workMap.css */
 const STUCK_HEIGHT = 28;
-/** Lines to cards at other rows run at the right of the cards: the first lane's distance from them, and that between lanes */
-const LINK_FIRST_LANE = 20;
-const LINK_LANE_WIDTH = 10;
-/** What the cards leave free for them, beside the column's usual edge */
-const linkRoom = (lanes: number) => lanes ? LINK_FIRST_LANE - 4 + (lanes - 1) * LINK_LANE_WIDTH : 0;
-const LINK_BEND = 6;
-/** Half of the gap in a line where it crosses another */
-const LINK_GAP = 4;
-/** From a row with cards of its own the line goes down before them, and to the right below them */
-const LINK_BEFORE_CARDS = 19;
-const LINK_BELOW_CARDS = 9;
-const LINK_DOT_RADIUS = 3;
-/** Before the card of the chat in front, where the lines of its goals come together in the short tree */
-const FRONT_JOINT = 13;
-/** Between the lines to different cards there */
-const FRONT_LANE_GAP = 5;
+/** Lines meet a card at the middle of its first row; one less high than this at its own middle */
+const LOW_CARD = 48;
+/** Between the cards of one row and those of the next */
+const CARD_GAP = 6;
+/** A card that finds its place taken goes down beside the goals below. At most this far, about the height of the card of the chat in front: with many cards after each other the goals then make room, else each would be further from its own. */
+const MAX_CARD_SHIFT = 400;
+/** Where lines turn to a card: the first lane's distance from the cards, that between lanes, and how many there are */
+const LANE_FIRST = 9;
+const LANE_WIDTH = 5;
+const LANES = 5;
+/** Of the corners of all lines */
+const BEND = 3;
+/** Before the cards of the chat in front and its sub sessions in the short tree */
+const FRONT_JOINT = 15;
 
-/** The arrowhead at the card of the session that works on a goal */
-const LIVE_ARROW = 11;
-/** From the left edge of a card below its goal, where there is one column */
-const LIVE_BELOW_X = 16;
 /** "5 minutes ago" is written again this often */
 const AGO_INTERVAL_MS = 30_000;
 
@@ -75,14 +65,11 @@ const CARD_GOALS = 3;
 /** Resting this long on a goal or card shows what belongs to it: passing over the map does not make it flicker */
 const RELATE_DELAY = 80;
 
-/** The middle of a mark, and its radius */
-const markX = (depth: number, inset: number) => 18 + depth * 18 + inset * BLOCK_INSET;
+/** The middle of a mark, by the depth of its row; the line of the project goes down left of the boxes */
+const markX = (depth: number, narrow: boolean) => depth === 0 ? (narrow ? 16 : 20) : narrow ? 20 + depth * 18 : 30 + depth * 28;
 const MARK_RADIUS = 9;
-/** What a box moves its content to the right, so that its edge is clear of the line its big goal hangs on; and from that edge to the middle of the goal's mark */
-const BLOCK_INSET = 9;
-const BLOCK_TO_MARK = 18;
-/** Of the line that marks the row whose text is open; the style sheet draws it as wide */
-const OPEN_MARK_WIDTH = 3;
+/** From the left edge of the box of a big goal to the middle of its mark */
+const blockToMark = (narrow: boolean) => narrow ? 14 : 22;
 
 const LEGEND_STATUSES: readonly WorkMapStatus[] = ['needs_user', 'doing', 'unchecked', 'todo', 'merged', 'confirmed', 'dropped', 'unknown'];
 const LEGEND_APPROACHES = [...WORK_MAP_APPROACH_STATUSES].sort((a, b) => 'chosen rejected agent_dropped replaced trying idea'.indexOf(a) - 'chosen rejected agent_dropped replaced trying idea'.indexOf(b));
@@ -110,6 +97,13 @@ interface IStoredFolding {
 	readonly finished: string[];
 }
 
+/** Of the buttons at the foot of the map: from the right edge, as in workMap.css, and between the two */
+const JUMP_RIGHT = 18;
+const JUMP_GAP = 8;
+
+/** A card that calls the user flashes this long: three times, in workMap.css */
+const CALL_MS = 1800;
+
 /** So little of the element left in sight that it cannot be recognized */
 const MIN_IN_SIGHT = 20;
 
@@ -117,9 +111,10 @@ function outOfSight(rect: DOMRect, view: DOMRect): 'above' | 'below' | undefined
 	return rect.bottom < view.top + MIN_IN_SIGHT ? 'above' : rect.top > view.bottom - MIN_IN_SIGHT ? 'below' : undefined;
 }
 
-/** How the line from its parent to a row is drawn */
-const branchKind = (row: WorkMapRow) => row.type === 'approach' && row.approach.status === 'chosen' ? 'chosen'
-	: row.type === 'goal' && !row.node.finished || row.type === 'approach' && !isPastApproach(row.approach) ? 'left' : 'past';
+/** Approaches are a list at their goal, not branches of it */
+const hasBranch = (row: WorkMapRow) => row.type !== 'approach' && row.type !== 'dropped';
+/** Whether the line from its parent leads to work that is left */
+const branchKind = (row: WorkMapRow) => row.type === 'goal' && !row.node.finished ? 'left' : 'past';
 
 const isQuestion = (node: IWorkMapNode | undefined) => node?.goal.kind === 'question';
 /** Of the hue of a goal; a question has none of its own */
@@ -131,36 +126,43 @@ const hasCards = (row: WorkMapRow): row is CardRow => row.type === 'goal' || row
 /** The cards drawn beside the row itself */
 const ownCards = (row: CardRow): readonly string[] => row.sharedWith ? [] : row.cards.filter(card => !row.elsewhere.some(link => link.card === card));
 
-/** Where a row's lines to cards at other rows begin */
-interface ILinkStart {
-	readonly row: string;
-	readonly dotX: number;
-	readonly dotY: number;
-	/** From the dot to where it runs level to the right, at `y` */
-	readonly d: string;
-	readonly y: number;
-}
-
-/** The lines to the one card of an open session, from the other rows that have it */
-interface ILink {
+/** A card in the column of the cards, and the lines that end at it */
+interface ICardEnd {
 	readonly key: string;
-	readonly from: readonly ILinkStart[];
-	/** Where they run up or down, from `top` to `bottom` */
-	readonly laneX: number;
-	readonly top: number;
-	readonly bottom: number;
-	/** The middle of the card's right edge */
+	readonly element: HTMLElement;
+	/** Of its left edge, where the lines end */
 	readonly x: number;
 	readonly y: number;
+	/** Where its lines turn up or down */
+	joint: number;
+	readonly lines: ICardLine[];
 }
 
-/** From a goal being worked on to the card of its session */
+interface ICardLine {
+	readonly row: string;
+	readonly x: number;
+	readonly y: number;
+	readonly kind: string;
+	/** Pointing at one of these cards lights it */
+	readonly cards: readonly string[];
+	/** To a card at another row: seen only while one of both is pointed at */
+	readonly link: boolean;
+	/** The goal is being worked on in that session: always seen, and drawn apart from the others */
+	readonly live: boolean;
+}
+
 interface ILive {
 	readonly row: string;
 	readonly d: string;
-	/** The arrowhead, its tip at the card */
-	readonly head: string;
-	readonly dot?: { readonly x: number; readonly y: number };
+	/** Its session is the one being read */
+	readonly viewed: boolean;
+}
+
+/** Where a row is joined to others: the middle of its mark; its lines to cards begin at `lineX`, the edge of the box */
+interface IRowPoint {
+	readonly x: number;
+	readonly y: number;
+	readonly lineX: number;
 }
 
 /** What the pointer or the keyboard is at */
@@ -178,6 +180,8 @@ interface IDrawnRow {
 	name?: HTMLElement;
 	/** Holds the cards */
 	cards?: HTMLElement;
+	/** The room made above it, so that the cards are not far below their goals */
+	push: number;
 }
 
 /** Puts `wanted` in the container, leaving what is already in place untouched (its focus, scroll and animations) */
@@ -226,6 +230,16 @@ export class WorkMapWidget extends Disposable {
 	private readonly jump: HTMLElement;
 	private readonly jumpPlace: HTMLElement;
 	private readonly cards: SessionCards;
+	/** "↑ 2 phiên đợi bạn", at the foot of the map: sessions that wait for the user, while none of their cards is in sight */
+	private readonly waitingJump: HTMLElement;
+	/** The sessions that wait for the user, and where they are on the map */
+	private waiting: ReadonlyMap<string, readonly HTMLElement[]> = new Map();
+	/** The one of them out of sight that is nearest */
+	private nearestWaiting: string | undefined;
+	/** The state of each open session at the last drawing; and since when a card flashes, by session */
+	private lastStates: ReadonlyMap<string, string> | undefined;
+	private readonly calls = new Map<string, number>();
+	private readonly callsEnd = this._register(new RunOnceScheduler(() => this.showCalls(), CALL_MS + 50));
 
 	private readonly _onDidChangeColumns = this._register(new Emitter<{ readonly from: WorkMapColumns; readonly to: WorkMapColumns }>());
 	readonly onDidChangeColumns = this._onDidChangeColumns.event;
@@ -265,8 +279,6 @@ export class WorkMapWidget extends Disposable {
 	/** Each goal, with the big goal it is under */
 	private readonly goals = new Map<string, { readonly node: IWorkMapNode; readonly branch: IWorkMapNode }>();
 	private rows: readonly WorkMapRow[] = [];
-	/** The boxes around the big goals, by row */
-	private blocks: ReadonlyMap<string, IWorkMapBlockPlace> = new Map();
 	/** The goals that stay at the top of the view while it is in what is under them */
 	private holders: readonly IWorkMapHolder[] = [];
 	private drawnStuck = '';
@@ -280,8 +292,11 @@ export class WorkMapWidget extends Disposable {
 	private readonly front = dom.$('.wm-front', { role: 'none' }, this.frontRows, this.frontCards);
 	/** Where that card was in the tree when the lines were drawn: it stays in sight while its goals scroll by */
 	private frontCardAt: number | undefined;
-	/** Where the lines to each card there run up or down */
-	private frontJoints = new Map<string, number>();
+	/** The goals being read, and those they are under */
+	private path: ReadonlySet<string> = new Set();
+	/** Redraws the lines when a card gets higher: cards do not change the size of the tree */
+	private cardsObserver: ResizeObserver | undefined;
+	private observedCards = new Set<HTMLElement>();
 	/** The lines between rows and cards, by what they join; one element can join several */
 	private drawnLines: { readonly element: SVGElement; readonly row: string; readonly cards: readonly string[] }[] = [];
 	/** The lines from the goals being worked on to the card of their session. Kept over redraws, over the other lines. */
@@ -346,12 +361,15 @@ export class WorkMapWidget extends Disposable {
 		this.jumpPlace = dom.$('.wm-jump-place', undefined, this.jump);
 		this.scroller.after(this.jumpPlace);
 		this._register(dom.addDisposableListener(this.jump, dom.EventType.CLICK, () => this.showActive()));
+		this.waitingJump = dom.$('button.wm-jump.waiting', { type: 'button', hidden: 'hidden', title: strings.WAITING_TITLE });
+		this.scroller.after(dom.$('.wm-jump-place', undefined, this.waitingJump));
+		this._register(dom.addDisposableListener(this.waitingJump, dom.EventType.CLICK, () => this.showWaiting()));
 		this._register(dom.addDisposableListener(this.scroller, 'scroll', () => {
+			this.updateEdges();
 			if (this.frontCardAt !== undefined && this.frontCardTop() !== this.frontCardAt) {
 				this.drawLines();
 				this.showRelated();
 			}
-			this.updateEdges();
 		}));
 		// The focus stays where it is until the click moves it
 		this._register(dom.addDisposableListener(this.stuck, dom.EventType.MOUSE_DOWN, e => e.preventDefault()));
@@ -378,6 +396,7 @@ export class WorkMapWidget extends Disposable {
 		this.cards = this._register(instantiationService.createInstance(SessionCards, this.list, {
 			role: 'button',
 			scattered: true,
+			text: strings.CARD_TEXT,
 			draw: rows => this.draw(rows),
 			openOther: key => this.openClosed(key),
 		}));
@@ -417,6 +436,8 @@ export class WorkMapWidget extends Disposable {
 			observer.observe(this.tree);
 			observer.observe(this.list);
 			observer.observe(this.scroller);
+			observer.observe(this.frontCards);
+			this.cardsObserver = observer;
 			this._register(toDisposable(() => observer.disconnect()));
 		}
 		this.cards.start();
@@ -437,6 +458,7 @@ export class WorkMapWidget extends Disposable {
 	}
 
 	layout(width: number): void {
+		this.element.classList.toggle('tiny', width < TINY_WIDTH);
 		const narrow = width < NARROW_WIDTH;
 		if (narrow !== this.narrow) {
 			this.narrow = narrow;
@@ -703,8 +725,6 @@ export class WorkMapWidget extends Disposable {
 		if (showTree) {
 			this.drawTree();
 		}
-		const linked = new Set(showTree && this.columns === 'both' && !this.narrow ? this.rows.flatMap(row => hasCards(row) ? row.elsewhere.map(link => link.card) : []) : []);
-		this.scroller.style.setProperty('--wm-link-room', `${linkRoom(linked.size)}px`);
 		const loose = showTree ? this.notOnTree(open) : [];
 		const below = [
 			...showTree && this.level === 'open' && this.node?.kids.every(kid => kid.finished) ? [this.note('all-finished', TEXT.allFinished)] : [],
@@ -713,10 +733,10 @@ export class WorkMapWidget extends Disposable {
 		];
 		place(this.list, [...lists, ...showTree ? [this.tree] : [], ...below]);
 		this.newSession.hidden = showTree && this.columns === 'goals';
-		this.newSession.classList.toggle('beside', showTree && this.columns === 'both' && !this.narrow);
 		this.element.classList.toggle('has-new', !this.newSession.hidden);
 		this.forgetUnused([...lists, ...below]);
 		this.setCurrent(this.current);
+		this.findWaiting(open);
 		this.drawLines();
 		this.showRelated();
 		this.updateAgo();
@@ -854,12 +874,13 @@ export class WorkMapWidget extends Disposable {
 	/** The card of a session at a place; the one drawn before when nothing changed on it */
 	private card(key: string, where: string, child?: 'child' | 'last'): HTMLElement {
 		const id = `${where}\n${key}`;
-		const row = this.cardRows.get(key)!;
+		const shown = this.cardRows.get(key)!, row = { ...shown, state: shownState(shown) };
+		const folded = this.isFolded(key);
 		const goals = this.goalsOnCard(key, where);
 		// Its goals are beside it
 		const count = where === FRONT_SECTION && this.isShown(key) ? this.rows.filter(other => other.type === 'goal' && other.sharedWith === FRONT_SECTION && other.sessions.includes(key)).length : 0;
 		const waits = row.waitsFor?.map(other => this.cardRows.get(other)?.label);
-		const drawn = JSON.stringify([row, child, waits, this.canOpen(key), this.isShown(key), goals, count, this.configurationService.getValue(AiCliSetting.AgentModeStyle)]);
+		const drawn = JSON.stringify([row, folded, child, waits, this.canOpen(key), this.isShown(key), goals, count, this.configurationService.getValue(AiCliSetting.AgentModeStyle)]);
 		let card = this.drawnCards.get(id);
 		if (card?.drawn !== drawn) {
 			card = { drawn, element: this.cards.card(row, { place: where, child }) };
@@ -867,12 +888,19 @@ export class WorkMapWidget extends Disposable {
 				card.element.classList.add('cannot-open');
 				card.element.title = `${sessionRowName(row)}\n${TEXT.cannotOpen}`;
 			}
-			// One outside this window says so itself
-			if (this.isOpenCard(key) && row.kind !== 'external') {
+			card.element.classList.toggle('folded', folded);
+			if (this.isOpenCard(key)) {
 				const current = card.element.classList.contains('current');
 				card.element.classList.add('open');
 				card.element.classList.toggle('counted', count > 0);
-				card.element.append(dom.$('span.wm-tag', undefined, count ? strings.shownSessionGoals(count) : current ? TEXT.shownSession : TEXT.openSession));
+				// One outside this window says so itself
+				const place = count ? strings.shownSessionGoals(count) : current ? TEXT.shownSession : row.kind !== 'external' ? TEXT.openSession : undefined;
+				const state = strings.CARD_TAG[row.state];
+				const tag = state ? [state, ...current && place && row.state !== 'error' ? [place] : []].join(' · ') : place;
+				if (tag) {
+					// What it asks or said last is under the tag
+					card.element.append(dom.$('span.wm-tag', { title: state && row.activity || '' }, tag));
+				}
 			}
 			if (goals) {
 				card.element.append(this.buildCardGoals(goals));
@@ -881,6 +909,18 @@ export class WorkMapWidget extends Disposable {
 		}
 		this.usedCards.add(id);
 		return card.element;
+	}
+
+	/** On the button that stands for an open session's card */
+	private openWord(key: string | undefined): string | undefined {
+		const row = key !== undefined && this.isOpenCard(key) ? this.cardRows.get(key) : undefined;
+		return row && (strings.CARD_TAG[shownState(row)] ?? (this.isShown(row.key) ? TEXT.shownSession : TEXT.openSession));
+	}
+
+	/** All its work is finished and seen: one line */
+	private isFolded(key: string): boolean {
+		const goals = this.sessions?.goalsOf(key).flatMap(id => this.goals.get(id)?.node.finished ?? []) ?? [];
+		return isFoldedCard(this.cardRows.get(key)!, goals, this.isShown(key));
 	}
 
 	/** What an open session's card says of its goals; undefined where the row beside it already says it all */
@@ -951,7 +991,6 @@ export class WorkMapWidget extends Disposable {
 
 	private drawTree(): void {
 		const from = this.rows.findIndex(row => row.key === FRONT_SECTION) + 1;
-		this.blocks = workMapBlocks(this.rows);
 		const { holders, above } = workMapHolders(this.rows);
 		this.holders = holders;
 		const drawn = this.rows.map(row => this.drawRow(row));
@@ -971,22 +1010,22 @@ export class WorkMapWidget extends Disposable {
 	}
 
 	private markX(row: WorkMapRow): number {
-		return markX(row.depth, this.blocks.get(row.key)?.inset ?? 0);
+		return markX(row.depth, this.narrow);
 	}
 
 	/** Each row draws its part of the box it is in: an element around them would have to be moved, with the focus in it, when its rows change */
 	private drawBlocks(): void {
+		const blocks = workMapBlocks(this.rows);
 		let left = '';
 		for (const row of this.rows) {
 			const { element } = this.drawnRows.get(row.key)!;
-			const block = this.blocks.get(row.key)?.block;
+			const block = blocks.get(row.key)?.block;
 			if (block?.first) {
-				left = `${this.markX(row) - BLOCK_TO_MARK}px`;
+				left = `${this.markX(row) - blockToMark(this.narrow)}px`;
 			}
 			element.classList.toggle('wm-block', !!block);
 			element.classList.toggle('wm-block-first', !!block?.first);
 			element.classList.toggle('wm-block-last', !!block?.last);
-			element.classList.toggle('wm-block-head', !!block?.headEnd);
 			element.style.setProperty('--wm-block-left', block ? left : null);
 		}
 	}
@@ -994,7 +1033,7 @@ export class WorkMapWidget extends Disposable {
 	private drawRow(row: WorkMapRow): HTMLElement {
 		let entry = this.drawnRows.get(row.key);
 		if (!entry) {
-			entry = { element: dom.$('div', { 'data-row': row.key }), drawn: '' };
+			entry = { element: dom.$('div', { 'data-row': row.key }), drawn: '', push: 0 };
 			this.drawnRows.set(row.key, entry);
 		}
 		if (row.type === 'goalText' || row.type === 'approachText') {
@@ -1008,7 +1047,7 @@ export class WorkMapWidget extends Disposable {
 			return entry.element;
 		}
 		// The goal's sub tree and texts not shown in the row are left out by naming what is
-		const slot = hasCards(row) ? { main: row.cards[0], name: this.cardName(row.cards[0]), count: row.more + row.cards.length, open: this.isOpenCard(row.cards[0]), current: row.cards.length > 0 && this.isShown(row.cards[0]), shared: !!row.sharedWith, more: row.more, moreOpen: row.moreOpen, own: ownCards(row).map(card => this.isOpenCard(card)) } : undefined;
+		const slot = hasCards(row) ? { main: row.cards[0], name: this.cardName(row.cards[0]), word: this.openWord(row.cards[0]), count: row.more + row.cards.length, open: this.isOpenCard(row.cards[0]), current: row.cards.length > 0 && this.isShown(row.cards[0]), shared: !!row.sharedWith, more: row.more, moreOpen: row.moreOpen, own: ownCards(row).map(card => this.isFolded(card) ? 'folded' : this.isOpenCard(card)) } : undefined;
 		const shown = row.type === 'goal' ? [row.node.goal.title, row.node.status, row.node.finished, row.node.kids.length > 0, leaves(row.node).length, row.folded, row.node.goal.note, isQuestion(row.node), this.questionOf(row), strings.lastDay(row.node), row.approaches, row.approachesOpen, row.approach, wayOf(row.node.goal), row.counts, this.now.get(row.key), row.short && [row.short.section, row.short.again, row.short.branch?.goal.title]]
 			: row.type === 'approach' ? [row.approach, this.reasonOf(row.approach)] : [row.count, row.type === 'others' ? row.branches : row.open];
 		const isExpanded = this.expanded === row.key;
@@ -1023,8 +1062,6 @@ export class WorkMapWidget extends Disposable {
 			const beside = this.columns === 'both' ? own.map((card, i) => this.card(card, row.key, childOf(nested, i))) : [];
 			const more = entry.cards.getElementsByClassName('wm-more')[0];
 			place(entry.cards, [...beside, ...more ? [more] : []]);
-			// Room below them for its line to a card at another row
-			entry.cards.classList.toggle('linked', !this.narrow && row.elsewhere.length > 0 && entry.cards.children.length > 0);
 		}
 		return entry.element;
 	}
@@ -1054,22 +1091,9 @@ export class WorkMapWidget extends Disposable {
 		return active !== undefined && (active === card || active === this.cardRows.get(card)?.tabId);
 	}
 
-	/** The least: a title that wraps makes its row higher */
-	private rowHeight(row: WorkMapRow): number {
-		if (!hasCards(row)) {
-			return row.type === 'finishedGoals' ? NO_CARD_HEIGHT : SMALL_ROW_HEIGHT;
-		}
-		if (this.columns === 'goals' || this.narrow) {
-			return row.type === 'approach' ? APPROACH_HEIGHT : GOALS_ONLY_HEIGHT;
-		}
-		const own = ownCards(row);
-		return !row.cards.length ? (row.type === 'approach' ? APPROACH_HEIGHT : NO_CARD_HEIGHT)
-			: !own.length ? SHARED_CARD_HEIGHT : this.isOpenCard(own[0]) ? OPEN_CARD_HEIGHT : CLOSED_CARD_HEIGHT;
-	}
-
 	private buildRow(row: WorkMapRow, entry: IDrawnRow, isExpanded: boolean): void {
 		const { element } = entry;
-		const name = dom.$('.wm-name', { style: `min-height:${this.rowHeight(row)}px;padding-left:${this.markX(row) - MARK_RADIUS}px` });
+		const name = dom.$('.wm-name', { style: `padding-left:${row.key === WORK_MAP_ROOT ? this.markX(row) - 8 : this.markX(row) - MARK_RADIUS}px` });
 		const attributes: Record<string, string> = { role: 'treeitem', 'aria-level': String(row.depth + 1), 'aria-selected': String(isExpanded) };
 		const classes = ['wm-row', `depth-${row.depth}`];
 		switch (row.type) {
@@ -1097,35 +1121,33 @@ export class WorkMapWidget extends Disposable {
 				// Not where a goal is only named, in the short tree
 				const conclusion = beside === undefined ? strings.conclusionOf(goal) : '', from = beside === undefined ? this.questionOf(row) : undefined;
 				element.title = [title, ...way ? [`→ ${way.title}`] : [], now || strings.statusWord(goal, status), ...conclusion ? [conclusion] : [], ...from ? [from] : []].join('\n');
-				if (!branch) {
+				if (goal.id === WORK_MAP_ROOT) {
+					// Only its name: all lines come from there
+				} else if (!branch) {
 					box.append(markOf(row.node));
-				} else if (goal.id === WORK_MAP_ROOT || row.short) {
+				} else if (row.short) {
 					box.append(branchMark(false, finished));
 				} else {
-					const twist = dom.$('span.wm-twist', { 'data-action': 'fold', title: row.folded ? TEXT.unfold : TEXT.fold });
-					twist.append(branchMark(row.folded, finished));
-					box.append(twist);
+					box.append(dom.$('span.wm-ring', { 'data-action': 'fold', title: row.folded ? TEXT.unfold : TEXT.fold }, branchMark(row.folded, finished) as Element as HTMLElement));
 				}
-				const head = framed && dom.$('.wm-now-head', undefined, dom.$('span.wm-badge', undefined, strings.currentLabel(framed.kind, question)));
-				const state = head ?? dom.$('.wm-state');
-				// Of a finished goal the result: how it was reached, else its note, which its open text has too
-				const result = way?.title ?? (finished && status !== 'dropped' && !question && !isExpanded && beside === undefined ? goal.note : '');
-				const wayLine = result ? dom.$('.wm-way', undefined, dom.$('i', undefined, '→'), dom.$('span', undefined, result)) : undefined;
-				// The day and the note are in its open text
-				box.append(dom.$('.wm-title', undefined, ...head ? [head] : [], dom.$('.wm-head', undefined, dom.$('span.wm-t', undefined, title), ...head ? [] : [state]),
-					...wayLine ? [wayLine] : [],
+				const state = dom.$('.wm-state', undefined, ...framed ? [dom.$('span.wm-badge', undefined, strings.currentLabel(framed.kind, question))] : []);
+				box.append(dom.$('.wm-title', undefined, dom.$('.wm-head', undefined, dom.$('span.wm-t', undefined, title), state),
+					...this.wayLine(row, finished && status !== 'dropped' && !question && !isExpanded && beside === undefined ? goal.note : ''),
 					...beside ? [dom.$('small', undefined, beside)] : [], ...from && (!finished || isExpanded) ? [dom.$('small.wm-from', undefined, from)] : [], ...framed ? this.wanted(framed, question) : [],
 					// Its open text has it in full
 					...conclusion && !isExpanded ? [dom.$('.wm-answer', undefined, dom.$('b', undefined, TEXT.conclusion), ` ${goal.note}`)] : []));
-				// Of a branch the number of goals; that one waits for the user is always said. The frame says itself that an agent is at it.
+				// At the right edge; one that cannot be folded has the room, so that what is before it stays in line
+				if (goal.id !== WORK_MAP_ROOT) {
+					box.append(branch && !row.short
+						? dom.$('span.wm-twist', { 'data-action': 'fold', title: row.folded ? TEXT.unfold : TEXT.fold }, dom.$(`span${ThemeIcon.asCSSSelector(row.folded ? Codicon.chevronRight : Codicon.chevronDown)}`, { 'aria-hidden': 'true' }))
+						: dom.$('span.wm-no-twist'));
+				}
+				// Of a branch the number of goals; that one waits for the user is always said. The label of one being worked on says itself that an agent is at it.
 				if (goal.id !== WORK_MAP_ROOT && (!branch || status === 'needs_user') && !(isAt && status === 'doing')) {
-					state.append(dom.$(`span.wm-status${status === 'needs_user' ? '.needs' : ''}`, undefined, strings.statusWord(goal, status, true)));
+					state.append(dom.$(`span.wm-status${!question && (status === 'needs_user' || status === 'unchecked') ? '.needs' : ''}`, undefined, strings.statusWord(goal, status, true)));
 				}
 				if (branch && !row.counts && goal.id !== WORK_MAP_ROOT) {
 					state.append(dom.$('span.wm-counts', undefined, strings.goalCount(leaves(row.node).length)));
-				}
-				if (row.approaches.length) {
-					(head ?? wayLine ?? state).append(this.approachStrip(row));
 				}
 				if (row.counts) {
 					state.append(dom.$('span.wm-counts', { title: strings.countsTitle(row.counts) }, strings.doneOf(row.counts),
@@ -1140,7 +1162,7 @@ export class WorkMapWidget extends Disposable {
 				classes.push('approach', `approach-${approach.status}`, ...isPastApproach(approach) ? ['past'] : []);
 				attributes['aria-label'] = strings.approachName(approach);
 				element.title = `${strings.approachName(approach)}${reason ? `\n${reason}` : ''}`;
-				name.append(approachMark(approach.status, 18), dom.$('.wm-title', undefined,
+				name.append(approachMark(approach.status, 16), dom.$('.wm-title', undefined,
 					dom.$('span.wm-t', undefined, dom.$('em', undefined, `${strings.APPROACH_WORD[approach.status]}:`), approach.title),
 					...reason ? [dom.$('small', undefined, reason)] : []));
 				break;
@@ -1156,8 +1178,8 @@ export class WorkMapWidget extends Disposable {
 				classes.push('past', row.type === 'finishedGoals' ? 'finished-goals' : 'group');
 				attributes['aria-expanded'] = String(row.open);
 				const label = row.type === 'dropped' ? strings.droppedCount(row.count, row.open) : row.type === 'finished' ? strings.finishedCount(row.count, row.open) : strings.finishedGoals(row.count);
-				name.append(row.type === 'dropped' ? approachMark('rejected', 18) : row.type === 'finished' ? goalMark('merged') : branchMark(!row.open, true),
-					dom.$('.wm-title', undefined, dom.$('span.wm-t', undefined, row.type === 'finishedGoals' ? label : `${label} ${row.open ? '▾' : '▸'}`)));
+				name.append(row.type === 'dropped' ? approachMark('rejected', 16) : row.type === 'finished' ? goalMark('merged') : branchMark(!row.open, true),
+					dom.$('.wm-title', undefined, dom.$('span.wm-t', undefined, `${label} ${row.open ? '▾' : '▸'}`)));
 				break;
 			}
 		}
@@ -1175,13 +1197,11 @@ export class WorkMapWidget extends Disposable {
 		const parts = [name];
 		if (hasCards(row) && row.cards.length) {
 			const own = ownCards(row);
-			// No room for a line to a card at another row
+			// No lines to a card at another row in one column
 			if (this.columns === 'goals' || this.narrow && !own.length) {
 				const open = this.isOpenCard(row.cards[0]);
 				name.append(dom.$(`button.wm-sessions-of${open && this.isShown(row.cards[0]) ? '.current' : ''}`, { type: 'button', 'data-action': 'open', 'data-value': row.cards[0], title: strings.openMainSession(this.cardName(row.cards[0])) },
-					open ? this.isShown(row.cards[0]) ? TEXT.shownSession : TEXT.openSession : strings.sessionCount(row.moreOpen ? row.cards.length : row.more + row.cards.length)));
-			} else {
-				name.append(dom.$('i.wm-line'));
+					open ? this.openWord(row.cards[0]) ?? '' : strings.sessionCount(row.moreOpen ? row.cards.length : row.more + row.cards.length)));
 			}
 			if (this.columns !== 'goals' && (!this.narrow || own.length || row.more)) {
 				const cards = entry.cards = dom.$('.wm-cards');
@@ -1189,12 +1209,11 @@ export class WorkMapWidget extends Disposable {
 					cards.append(dom.$('.wm-more', undefined, dom.$('button', { type: 'button', 'data-action': 'sessions', 'aria-expanded': String(row.moreOpen) }, row.moreOpen ? TEXT.lessSessions : strings.moreSessions(row.more))));
 				}
 				if (this.narrow) {
-					cards.style.paddingLeft = `${this.markX(row) + MARK_RADIUS}px`;
+					// In line with the name
+						cards.style.paddingLeft = `${this.markX(row) + MARK_RADIUS + 7}px`;
 				}
 				parts.push(cards);
 			}
-		} else if (!this.narrow && this.columns === 'both') {
-			parts.push(dom.$('.wm-cards'));
 		}
 		entry.name = name;
 		dom.reset(element, ...parts);
@@ -1260,16 +1279,20 @@ export class WorkMapWidget extends Disposable {
 		}
 	}
 
-	private approachStrip(row: IWorkMapGoalRow): HTMLElement {
-		const past = row.approaches.filter(isPastApproach);
-		const strip = dom.$('button.wm-strip', { type: 'button', 'data-action': 'approaches', 'aria-expanded': String(row.approachesOpen), title: strings.approachesTitle(row.approachesOpen, row.approaches) });
-		if (past.length > 3) {
-			strip.append(approachMark('rejected'), String(past.length));
-		} else {
-			strip.append(...past.map(a => approachMark(a.status)));
+	/** How a goal is reached, in one line; with several approaches it opens them. Of a finished goal without any the result. */
+	private wayLine(row: IWorkMapGoalRow, result: string): HTMLElement[] {
+		const { goal } = row.node, several = row.approaches.length > 0;
+		const way = goal.id === WORK_MAP_ROOT ? undefined : wayOf(goal);
+		// None chosen: what stands of one of them is said with it
+		const first = row.approaches.find(approach => !isPastApproach(approach)) ?? row.approaches.at(0);
+		const text = way?.title ?? (several ? strings.approachName(first!) : result);
+		if (!text) {
+			return [];
 		}
-		strip.append(...row.approaches.filter(a => !isPastApproach(a)).map(a => approachMark(a.status)), row.approachesOpen ? '▾' : '▸');
-		return strip;
+		const parts = [dom.$('i', undefined, '→'), dom.$('span', undefined, text)];
+		return [several
+			? dom.$('button.wm-way', { type: 'button', 'data-action': 'approaches', 'aria-expanded': String(row.approachesOpen), title: strings.approachesTitle(row.approachesOpen, row.approaches) }, ...parts, dom.$('u', undefined, strings.approachCount(row.approaches.length, row.approachesOpen)))
+			: dom.$('.wm-way', undefined, ...parts)];
 	}
 
 	private drawText(row: WorkMapRow & { type: 'goalText' | 'approachText' }, entry: IDrawnRow): void {
@@ -1284,7 +1307,7 @@ export class WorkMapWidget extends Disposable {
 			entry.element.className = `wm-text ${kind}`;
 			entry.element.id = this.textId(row.key.replace(/#text$/, ''));
 			entry.element.setAttribute('role', 'none');
-			entry.element.style.paddingLeft = `${this.markX(row) + 18}px`;
+			entry.element.style.paddingLeft = `${this.markX(row) + MARK_RADIUS}px`;
 			// The row of a goal shows its whole name while this is open
 			dom.reset(entry.element, dom.$('div', undefined, ...row.type === 'goalText' ? [text] : [dom.$('b', undefined, title), `\n${text}`]));
 		}
@@ -1310,30 +1333,32 @@ export class WorkMapWidget extends Disposable {
 		if (!this.rows.length || base.width === 0) {
 			return;
 		}
+		const beside = this.columns === 'both' && !this.narrow;
+		this.observeCards(beside);
+		this.placeCards(base, beside);
 		this.placeFrontCard();
-		const middle = new Map<string, { x: number; y: number; lineX: number | undefined }>();
+		this.path = this.viewedPath();
+		const points = new Map<string, IRowPoint>();
 		for (const row of this.rows) {
 			const name = this.drawnRows.get(row.key)?.name;
 			if (name) {
-				const rect = name.getBoundingClientRect();
-				const line = name.lastElementChild?.classList.contains('wm-line') ? name.lastElementChild.getBoundingClientRect().left - base.left : undefined;
-				// In a frame it is beside the first line, not in the middle
-				const at = this.isNow(row) ? name.getElementsByClassName('wm-mark')[0].getBoundingClientRect() : rect;
-				middle.set(row.key, { x: this.markX(row), y: at.top - base.top + at.height / 2, lineX: line });
+				const rect = name.getBoundingClientRect(), { top, height } = this.markRect(name);
+				points.set(row.key, { x: this.markX(row), y: top - base.top + height / 2, lineX: rect.right - base.left });
 			}
 		}
 		this.drawnLines = [];
-		const lines = svg('svg', { class: 'wm-lines', width: base.width, height: base.height, 'aria-hidden': 'true' });
+		// Room made for cards, or taken back, changed the height
+		const lines = svg('svg', { class: 'wm-lines', width: base.width, height: this.tree.getBoundingClientRect().height, 'aria-hidden': 'true' });
 
-		// Branches; the finished ones first, so that those with work left lie on top
+		// Branches; the finished ones first, so that those with work left lie on top, and on these the way to the goal being read
 		/** By parent: where its line goes on, below the last goals left out; and the last row on it */
 		const goesOn = new Map<string, number>(), last = new Map<string, number>();
 		const branch = (row: WorkMapRow): [string, SVGElement][] => {
-			const from = row.parent !== undefined ? middle.get(row.parent) : undefined, to = middle.get(row.key);
-			if (!from || !to || row.parent === undefined) {
+			const from = row.parent !== undefined ? points.get(row.parent) : undefined, to = points.get(row.key);
+			if (!from || !to || row.parent === undefined || !hasBranch(row)) {
 				return [];
 			}
-			const start = goesOn.get(row.parent) ?? from.y + MARK_RADIUS - 1;
+			const start = goesOn.get(row.parent) ?? from.y + MARK_RADIUS;
 			if (row.type === 'others') {
 				// Dashed: the goals before and after it are not next to each other
 				const top = last.get(row.parent) ?? start, bottom = to.y + MARK_RADIUS;
@@ -1341,136 +1366,105 @@ export class WorkMapWidget extends Disposable {
 				return [['past', svg('path', { class: 'branch past gap', d: `M${from.x} ${top}V${bottom}` })]];
 			}
 			last.set(row.parent, to.y);
-			const kind = branchKind(row);
-			return [[kind, svg('path', { class: `branch ${kind}`, d: `M${from.x} ${start}V${to.y - 9}Q${from.x} ${to.y} ${from.x + 9} ${to.y}H${to.x - MARK_RADIUS + 1}` })]];
+			const kind = this.path.has(row.key) ? 'on' : branchKind(row);
+			return [[kind, svg('path', { class: `branch ${kind}`, d: `M${from.x} ${start}V${to.y - BEND}Q${from.x} ${to.y} ${from.x + BEND} ${to.y}H${to.x - MARK_RADIUS}` })]];
 		};
 		const branches = this.rows.flatMap(branch);
-		for (const kind of ['past', 'left', 'chosen']) {
+		for (const kind of ['past', 'left', 'on']) {
 			lines.append(...branches.filter(([k]) => k === kind).map(([, path]) => path));
 		}
 
-		if (this.columns === 'both' && !this.narrow) {
-			for (const row of this.rows) {
-				if (hasCards(row) && row.cards.length && row.sharedWith !== FRONT_SECTION) {
-					lines.append(...this.connectors(row, middle, base));
-				}
+		this.frontCardAt = beside ? this.frontCardTop() : undefined;
+		const live: ILive[] = [];
+		if (beside) {
+			// Those to the card being read lie on top
+			for (const end of this.cardEnds(points, base).sort((a, b) => Number(this.isShown(a.key)) - Number(this.isShown(b.key)))) {
+				lines.append(...this.linesTo(end, live));
 			}
-			lines.append(...this.frontLines(middle, base));
-			const links = this.layoutLinks(middle, base);
-			lines.append(...this.linkLines(links));
-			this.drawLive(this.liveBeside(links, middle, base), base);
-		} else {
-			this.drawLive(this.columns === 'both' ? this.liveBelow(base) : [], base);
 		}
-		lines.append(...this.openMark(base));
+		this.drawLive(live, lines);
 		this.tree.getElementsByClassName('wm-lines')[0]?.remove();
 		this.tree.prepend(lines);
 		this.keepInStep();
 	}
 
-	// ---- The lines from the goals being worked on to the card of their session, always in sight
-
-	/** The card in the place where the row has it; undefined: at another row, or not shown */
-	private cardOfNow(row: IWorkMapGoalRow): { readonly card: HTMLElement; readonly first: Element } | undefined {
-		const cards = row.sharedWith === FRONT_SECTION ? this.frontCards : this.drawnRows.get(row.sharedWith ?? row.key)?.cards;
-		const card = [...cards?.getElementsByClassName('ss-row') ?? []].find(element => (element as HTMLElement).dataset.key === this.now.get(row.key)!.card) as HTMLElement | undefined;
-		return card && { card, first: cards!.getElementsByClassName('ss-row')[0] };
+	private markRect(name: HTMLElement): DOMRect {
+		return (name.getElementsByClassName('wm-mark')[0] ?? name).getBoundingClientRect();
 	}
 
-	private liveBeside(links: readonly ILink[], middle: Map<string, { y: number; lineX: number | undefined }>, base: DOMRect): ILive[] {
-		const live: ILive[] = [];
-		const beside = new Map<HTMLElement, { row: string; x: number; y: number; joint: number }[]>();
+	/** The goals the chat in front is at, with all they are under: the way there is drawn stronger */
+	private viewedPath(): ReadonlySet<string> {
+		const card = this.shortFor, path = new Set<string>();
+		if (card === undefined) {
+			return path;
+		}
+		const worked = [...this.now].filter(([, now]) => now.card === card).map(([goal]) => goal);
+		const home = this.rows.find(row => hasCards(row) && !row.sharedWith && ownCards(row).includes(card))?.key ?? this.sessions?.goalsOf(card).find(goal => this.rows.some(row => row.key === goal));
+		for (const goal of worked.length ? worked : home !== undefined ? [home] : []) {
+			for (let at: string | undefined = goal; at !== undefined; at = this.goals.get(at)?.node.goal.parent) {
+				path.add(at);
+			}
+		}
+		// A finished big goal hangs on the row that holds them
+		if ([...path].some(goal => this.rows.some(row => row.key === goal && row.parent === FINISHED_GOALS))) {
+			path.add(FINISHED_GOALS);
+		}
+		return path;
+	}
+
+	// ---- The column of the cards: each beside its goal, or below the card before it. They take no room in the tree.
+
+	private observeCards(beside: boolean): void {
+		const wanted = new Set(beside ? [...this.drawnRows.values()].flatMap(({ cards }) => cards ?? []) : []);
+		this.observedCards.forEach(cards => !wanted.has(cards) && this.cardsObserver?.unobserve(cards));
+		wanted.forEach(cards => !this.observedCards.has(cards) && this.cardsObserver?.observe(cards));
+		this.observedCards = wanted;
+	}
+
+	/** Where lines meet a card, from its top */
+	private lineAt(card: HTMLElement): number {
+		const rect = card.getBoundingClientRect(), row = rect.height < LOW_CARD ? undefined : card.getElementsByClassName('ss-top')[0]?.getBoundingClientRect();
+		return row ? row.top - rect.top + row.height / 2 : Math.min(rect.height, LOW_CARD) / 2;
+	}
+
+	private placeCards(base: DOMRect, beside: boolean): void {
+		// Measured first, then moved. `was`: the room made above a row at the last drawing, `push`: now
+		const moves: (() => void)[] = [];
+		let was = 0, push = 0, bottom = 0;
 		for (const row of this.rows) {
-			const { y, lineX } = this.isNow(row) && middle.get(row.key) || {};
-			if (!this.isNow(row) || y === undefined || lineX === undefined) {
-				continue;
+			const entry = this.drawnRows.get(row.key)!, { element, cards, name } = entry;
+			// The room is above the box of a big goal, else inside of the row
+			const outside = element.classList.contains('wm-block-first');
+			const top = element.getBoundingClientRect().top - base.top - was - (outside ? entry.push : 0) + push;
+			let own = 0;
+			if (beside && row.type === 'section' && row.section === 'front') {
+				own = Math.max(0, bottom - top);
+			} else if (beside && cards?.firstElementChild && name) {
+				const box = cards.getBoundingClientRect(), first = cards.firstElementChild as HTMLElement, mark = this.markRect(name);
+				const at = first.getBoundingClientRect().top - box.top + (first.classList.contains('ss-row') ? this.lineAt(first) : first.offsetHeight / 2);
+				const wanted = mark.top + mark.height / 2 - base.top - was - entry.push + push - at;
+				const shift = Math.max(0, bottom + CARD_GAP - wanted);
+				own = Math.ceil(Math.max(0, shift - MAX_CARD_SHIFT));
+				const y = wanted + Math.max(own, shift);
+				bottom = y + box.height;
+				const offset = `${y - top - (outside ? own : 0)}px`;
+				moves.push(() => cards.style.top = offset);
 			}
-			const { card } = this.now.get(row.key)!, at = this.cardOfNow(row);
-			if (at) {
-				beside.set(at.card, [...beside.get(at.card) ?? [], { row: row.key, x: lineX, y, joint: row.sharedWith === FRONT_SECTION && this.frontJoints.get(card) || at.first.getBoundingClientRect().left - base.left - FRONT_JOINT }]);
-				continue;
-			}
-			// Along the line that is there for when it is pointed at
-			const link = links.find(other => other.key === card);
-			const line = this.drawnLines.find(other => other.row === row.key && other.cards.includes(card) && other.element.classList.contains('link'));
-			if (link && line) {
-				line.element.classList.add('under-live');
-				const tip = link.x + 1, dot = link.from.find(start => start.row === row.key)!;
-				live.push({ row: row.key, d: line.element.getAttribute('d')!.replace(/H[-\d.]+$/, `H${tip + LIVE_ARROW - 2}`), head: `M${tip} ${link.y}l${LIVE_ARROW} -6v12z`, dot: { x: dot.dotX, y: dot.dotY } });
-			}
-		}
-		for (const [card, goals] of beside) {
-			const rect = card.getBoundingClientRect(), top = rect.top - base.top, tip = rect.left - base.left;
-			// Straight from the goal beside it, the others join that line
-			const y = goals.map(goal => goal.y).find(at => at > top + LINK_BEND && at < top + rect.height - LINK_BEND) ?? top + Math.min(rect.height / 2, OPEN_CARD_HEIGHT / 2);
-			for (const goal of goals) {
-				for (const line of this.drawnLines) {
-					if (line.row === goal.row && line.cards[0] === card.dataset.key && line.element.classList.contains('connector')) {
-						line.element.classList.add('under-live');
-					}
-				}
-				const bend = Math.min(LINK_BEND, Math.abs(y - goal.y) / 2), down = goal.y < y ? bend : -bend;
-				live.push({
-					row: goal.row, head: `M${tip} ${y}l-${LIVE_ARROW} -6v12z`,
-					d: `M${goal.x} ${goal.y}` + (bend < 1 ? '' : `H${goal.joint - bend}Q${goal.joint} ${goal.y} ${goal.joint} ${goal.y + down}V${y - down}Q${goal.joint} ${y} ${goal.joint + bend} ${y}`) + `H${tip - LIVE_ARROW + 2}`,
-				});
+			was += entry.push;
+			push += own;
+			if (own !== entry.push) {
+				entry.push = own;
+				moves.push(() => element.style.setProperty('--wm-push', `${own}px`));
 			}
 		}
-		return live;
+		moves.forEach(move => move());
+		const height = bottom ? `${Math.ceil(bottom) + 12}px` : '';
+		if (this.tree.style.minHeight !== height) {
+			this.tree.style.minHeight = height;
+		}
 	}
 
-	/** One column: down to the card, where that is right below the goal */
-	private liveBelow(base: DOMRect): ILive[] {
-		return this.rows.flatMap(row => {
-			const at = this.isNow(row) ? this.cardOfNow(row) : undefined;
-			const box = this.drawnRows.get(row.key)?.name?.getElementsByClassName('wm-now')[0]?.getBoundingClientRect(), card = at?.card.getBoundingClientRect();
-			const gap = box && card ? card.top - box.bottom : 0;
-			if (!box || !card || gap < LIVE_ARROW || gap > 2 * LIVE_ARROW) {
-				return [];
-			}
-			const x = card.left - base.left + LIVE_BELOW_X, tip = card.top - base.top;
-			return [{ row: row.key, d: `M${x} ${box.bottom - base.top}V${tip - LIVE_ARROW + 2}`, head: `M${x} ${tip}l-6 -${LIVE_ARROW}h12z` }];
-		});
-	}
-
-	private drawLive(live: readonly ILive[], base: DOMRect): void {
-		const used = new Set<string>();
-		// The line to a question is dashed; below that of a goal where they come together
-		const put = (key: string, tag: 'path' | 'circle', attributes: Record<string, string | number>, asking: boolean) => {
-			used.add(key);
-			let element = this.drawnLive.get(key);
-			if (!element) {
-				this.drawnLive.set(key, element = svg(tag, {}));
-				this.liveLines[asking ? 'prepend' : 'append'](element);
-			}
-			for (const [name, value] of Object.entries(attributes)) {
-				if (element.getAttribute(name) !== String(value)) {
-					element.setAttribute(name, String(value));
-				}
-			}
-			return element as SVGPathElement;
-		};
-		for (const { row, d, head, dot } of live) {
-			const asking = isQuestion(this.goals.get(row)?.node), ask = asking ? ' asking' : '';
-			const line = put(`line:${row}`, 'path', { class: `live${this.now.get(row)?.kind === 'running' ? ' moving' : ''}${ask}`, 'data-row': row, d }, asking);
-			// The dashes are counted from the card, so that those of lines that come together lie on each other
-			line.style.setProperty('--wm-length', String(line.getTotalLength()));
-			put(`head${ask}:${head}`, 'path', { class: `live-end${ask}`, d: head }, asking);
-			if (dot) {
-				put(`dot:${row}`, 'circle', { class: `live-end${ask}`, cx: dot.x, cy: dot.y, r: LINK_DOT_RADIUS + 1 }, asking);
-			}
-		}
-		for (const [key, element] of [...this.drawnLive]) {
-			if (!used.has(key)) {
-				element.remove();
-				this.drawnLive.delete(key);
-			}
-		}
-		this.liveLines.setAttribute('width', String(base.width));
-		this.liveLines.setAttribute('height', String(base.height));
-	}
-
-	/** In the short tree the card is at the end of its only goal's rows; beside a frame, which is high, at its top */
+	/** In the short tree the card is at the end of its only goal's rows; beside one being worked on, which is high, at its top */
 	private placeFrontCard(): void {
 		const row = this.front.classList.contains('single') && !this.narrow ? this.rows.find(row => this.isNow(row) && row.sharedWith === FRONT_SECTION) : undefined;
 		const element = row && this.drawnRows.get(row.key)?.element;
@@ -1486,180 +1480,125 @@ export class WorkMapWidget extends Disposable {
 		return card ? Math.round(card.getBoundingClientRect().top - this.tree.getBoundingClientRect().top) : undefined;
 	}
 
-	/** In the short tree, from each goal of the chat in front and its family to the card of the session that worked on it most: they come together before it */
-	private frontLines(middle: Map<string, { y: number; lineX: number | undefined }>, base: DOMRect): SVGElement[] {
-		this.frontCardAt = this.frontCardTop();
-		this.frontJoints.clear();
-		const cards = new Map(this.frontCards.isConnected ? ([...this.frontCards.children] as HTMLElement[]).map(card => [card.dataset.key!, card]) : []);
-		const [first] = cards.values();
-		if (!first) {
-			return [];
-		}
-		const goals = this.rows.flatMap(row => {
-			const at = hasCards(row) && row.sharedWith === FRONT_SECTION ? middle.get(row.key) : undefined;
-			return at?.lineX !== undefined && hasCards(row) ? [{ row: row.key, x: at.lineX, y: at.y, card: row.sessions.find(key => cards.has(key)) ?? first.dataset.key!, now: this.now.get(row.key)?.card }] : [];
-		});
-		const ends = [...cards].flatMap(([key, card]) => {
-			const own = goals.filter(goal => goal.card === key);
-			// Those being worked on go to the card of their session, also where another session did more
-			const live = goals.filter(goal => goal.now === key);
-			if (!own.length && !live.length) {
-				return [];
-			}
-			const rect = card.getBoundingClientRect(), top = rect.top - base.top;
-			const beside = goals.length === 1 && goals[0].y > top + LINK_BEND && goals[0].y < top + rect.height - LINK_BEND;
-			return [{ key, own, x: rect.left - base.left, y: beside ? goals[0].y : top + Math.min(rect.height / 2, OPEN_CARD_HEIGHT / 2), from: [...own, ...live].map(goal => goal.y) }];
-		});
-		// A lane for each card, all left of the first one: sub sessions' cards are further in, behind it
-		const lanes = linkLanes(ends.map(end => [...end.from, end.y]));
-		const gap = Math.min(FRONT_LANE_GAP, 2 * (FRONT_JOINT - FRONT_LANE_GAP) / Math.max(1, ends.length - 1));
-		const left = first.getBoundingClientRect().left - base.left - FRONT_JOINT;
-		return ends.flatMap(({ key, own, x, y }, i) => {
-			const joint = left - (lanes[i] - (ends.length - 1) / 2) * gap;
-			this.frontJoints.set(key, joint);
-			return own.map(goal => {
-				const bend = Math.min(LINK_BEND, Math.abs(y - goal.y) / 2), down = goal.y < y ? bend : -bend;
-				const path = svg('path', {
-					class: 'connector front', 'data-row': goal.row, 'data-card': key,
-					d: `M${goal.x} ${goal.y}` + (bend < 1 ? `H${joint}` : `H${joint - bend}Q${joint} ${goal.y} ${joint} ${goal.y + down}V${y - down}Q${joint} ${y} ${joint + bend} ${y}`) + `H${x}`,
-				});
-				// A sub session without a goal belongs to its parent's
-				const without = key === first.dataset.key ? [...cards.keys()].filter(other => !goals.some(({ card }) => card === other)) : [];
-				this.drawnLines.push({ element: path, row: goal.row, cards: [...new Set([key, ...without])] });
-				return path;
-			});
-		});
-	}
-
-	/** Of the row whose text is open: along the row's left edge, over to the text and down along it, in the hue of its status */
-	private openMark(base: DOMRect): SVGElement[] {
-		const row = this.rows.find(other => other.key === this.expanded);
-		const from = row && this.drawnRows.get(row.key)?.element, to = row && this.drawnRows.get(`${row.key}#text`)?.element.firstElementChild;
-		if (!row || !hasCards(row) || !from || !to || !this.tree.contains(to)) {
-			return [];
-		}
-		const a = from.getBoundingClientRect(), b = to.getBoundingClientRect(), half = OPEN_MARK_WIDTH / 2;
-		const edge = this.blocks.get(row.key)?.block ? parseFloat(from.style.getPropertyValue('--wm-block-left')) : 0;
-		const x = a.left - base.left + edge + half, textX = b.left - base.left + half, y = a.bottom - base.top;
-		const bend = Math.min(10, (textX - x) / 2);
-		const kind = row.type === 'goal' ? goalClass(row.node) : `approach-${row.approach.status}`;
-		const path = svg('path', {
-			class: `open-mark ${kind}`,
-			d: `M${x} ${a.top - base.top}V${y - bend}Q${x} ${y} ${x + bend} ${y}H${textX - bend}Q${textX} ${y} ${textX} ${y + bend}V${b.bottom - base.top}`,
-		});
-		this.drawnLines.push({ element: path, row: row.key, cards: row.sessions });
-		return [path];
-	}
-
-	/** From a row to each of its cards, or to the one it shares with a row above; a sub session's hangs on its parent's card */
-	private connectors(row: CardRow, middle: Map<string, { y: number; lineX: number | undefined }>, base: DOMRect): SVGElement[] {
-		const from = middle.get(row.key), at = middle.get(row.sharedWith ?? row.key);
-		const cards = [...this.drawnRows.get(row.sharedWith ?? row.key)?.cards?.getElementsByClassName('ss-row') ?? []] as HTMLElement[];
-		if (!cards.length || from?.lineX === undefined || !at) {
-			return [];
-		}
-		const x = cards[0].getBoundingClientRect().left - base.left, joint = x - 12, bend = 6;
-		const isShared = !!row.sharedWith || this.rows.some(other => hasCards(other) && other.sharedWith === row.key);
-		const kind = isShared ? 'shared' : row.type === 'goal' ? goalClass(row.node) : `approach-${row.approach.status}`;
-		const result: SVGElement[] = [];
-		cards.forEach((card, i) => {
-			if (i > 0 && card.classList.contains('child')) {
+	/** The cards with the lines from their goals */
+	private cardEnds(points: ReadonlyMap<string, IRowPoint>, base: DOMRect): ICardEnd[] {
+		const ends = new Map<HTMLElement, ICardEnd>();
+		const add = (element: HTMLElement | undefined, row: CardRow, options: Partial<ICardLine>) => {
+			const point = points.get(row.key);
+			if (!element?.isConnected || !point) {
 				return;
 			}
-			const rect = card.getBoundingClientRect();
-			let d = `M${from.lineX} ${from.y}H${x}`;
-			if (row.sharedWith) {
-				d = `M${from.lineX} ${from.y}H${joint - bend}Q${joint} ${from.y} ${joint} ${from.y - bend}V${at.y + bend}Q${joint} ${at.y} ${joint + bend} ${at.y}H${x}`;
-			} else if (i > 0) {
-				const y = rect.top - base.top + Math.min(rect.height / 2, OPEN_CARD_HEIGHT / 2);
-				d = `M${from.lineX} ${from.y}H${joint}V${y - bend}Q${joint} ${y} ${joint + bend} ${y}H${x}`;
+			const key = element.dataset.key!;
+			let end = ends.get(element);
+			if (!end) {
+				const rect = element.getBoundingClientRect(), x = rect.left - base.left;
+				ends.set(element, end = { key, element, x, y: rect.top - base.top + this.lineAt(element), joint: x - LANE_FIRST, lines: [] });
 			}
-			const path = svg('path', { class: `connector ${kind}`, d });
-			const next = cards.findIndex((other, j) => j > i && !other.classList.contains('child'));
-			this.drawnLines.push({ element: path, row: row.key, cards: cards.slice(i, next < 0 ? undefined : next).map(other => other.dataset.key!) });
-			result.push(path);
-		});
-		return result;
-	}
+			end.lines.push({ row: row.key, x: point.lineX, y: point.y, kind: '', cards: [key], link: false, live: this.now.get(row.key)?.card === key, ...options });
+		};
 
-	/** Where the lines of a row to cards at other rows begin: its name, or its own line before its cards */
-	private linkStart(row: CardRow, middle: Map<string, { y: number; lineX: number | undefined }>, base: DOMRect): ILinkStart | undefined {
-		const { y, lineX } = middle.get(row.key) ?? {};
-		if (y === undefined || lineX === undefined) {
-			return undefined;
-		}
-		const nameX = lineX + LINK_DOT_RADIUS;
-		const content = this.drawnRows.get(row.key)?.cards?.children;
-		if (!content?.length) {
-			// Straight through the empty place of a card
-			return { row: row.key, dotX: nameX, dotY: y, d: `M${nameX} ${y}`, y };
-		}
-		const x = content[0].getBoundingClientRect().left - base.left - LINK_BEFORE_CARDS;
-		const below = content[content.length - 1].getBoundingClientRect().bottom - base.top + LINK_BELOW_CARDS;
-		const down = `V${below - LINK_BEND}Q${x} ${below} ${x + LINK_BEND} ${below}`;
-		return content[0].classList.contains('ss-row')
-			? { row: row.key, dotX: x, dotY: y, d: `M${x} ${y}${down}`, y: below }
-			: { row: row.key, dotX: nameX, dotY: y, d: `M${nameX} ${y}H${x - LINK_BEND}Q${x} ${y} ${x} ${y + LINK_BEND}${down}`, y: below };
-	}
-
-	/** The lines from the rows whose session has its card elsewhere, to that card; the nearest lane first */
-	private layoutLinks(middle: Map<string, { y: number; lineX: number | undefined }>, base: DOMRect): ILink[] {
-		const found = new Map<string, { key: string; x: number; y: number; from: ILinkStart[] }>();
+		const front = new Map(this.frontCards.isConnected ? ([...this.frontCards.children] as HTMLElement[]).map(card => [card.dataset.key!, card]) : []);
+		const [first] = front.keys();
+		/** In the short tree each goal leads to the session that worked on it most */
+		const frontCardOf = (row: CardRow) => row.sessions.find(key => front.has(key)) ?? first;
+		const inFront = this.rows.filter((row): row is CardRow => hasCards(row) && row.sharedWith === FRONT_SECTION);
+		// A sub session without a goal belongs to its parent's
+		const without = [...front.keys()].filter(key => !inFront.some(row => frontCardOf(row) === key));
 		for (const row of this.rows) {
-			if (!hasCards(row) || !row.elsewhere.length) {
+			if (!hasCards(row) || !row.cards.length) {
 				continue;
 			}
-			const start = this.linkStart(row, middle, base);
-			for (const { card: key, row: target } of row.elsewhere) {
-				const element = this.drawnCards.get(`${target}\n${key}`)?.element;
-				if (!start || !element?.isConnected) {
-					continue;
+			if (row.sharedWith === FRONT_SECTION) {
+				const key = frontCardOf(row), now = this.now.get(row.key)?.card;
+				if (key !== undefined) {
+					add(front.get(key), row, { kind: ' front', cards: key === first ? [...new Set([key, ...without])] : [key] });
 				}
-				let link = found.get(key);
-				if (!link) {
-					const card = element.getBoundingClientRect();
-					found.set(key, link = { key, x: card.right - base.left, y: card.top - base.top + Math.min(card.height / 2, OPEN_CARD_HEIGHT / 2), from: [] });
+				if (now !== undefined && now !== key) {
+					add(front.get(now), row, { kind: ' front' });
 				}
-				link.from.push(start);
+				continue;
+			}
+			// A sub session's card hangs on its parent's
+			const cards = [...this.drawnRows.get(row.sharedWith ?? row.key)?.cards?.getElementsByClassName('ss-row') ?? []] as HTMLElement[];
+			cards.forEach((card, i) => {
+				if (i === 0 || !card.classList.contains('child')) {
+					const next = cards.findIndex((other, j) => j > i && !other.classList.contains('child'));
+					const group = cards.slice(i, next < 0 ? undefined : next).map(other => other.dataset.key!);
+					add(card, row, { cards: group, live: group.includes(this.now.get(row.key)?.card ?? '') });
+				}
+			});
+			for (const { card, row: target } of row.elsewhere) {
+				add(this.drawnCards.get(`${target}\n${card}`)?.element, row, { kind: ' link', link: true });
 			}
 		}
-		const links = [...found.values()].map(link => ({ ...link, ys: [link.y, ...link.from.map(start => start.y)] }));
-		const lanes = linkLanes(links.map(link => link.ys));
-		const right = Math.max(...links.map(link => link.x));
-		return links.map(({ ys, ...link }, i) => ({ ...link, laneX: right + LINK_FIRST_LANE + lanes[i] * LINK_LANE_WIDTH, top: Math.min(...ys), bottom: Math.max(...ys) }))
-			.sort((a, b) => a.laneX - b.laneX);
+
+		const all = [...ends.values()];
+		const heights = (end: ICardEnd) => [end.y, ...end.lines.filter(line => !line.link || line.live).map(line => line.y)];
+		const atFront = all.filter(end => front.get(end.key) === end.element);
+		if (atFront.length) {
+			// A lane for each, all left of the first one: sub sessions' cards are further in, behind it
+			const lanes = linkLanes(atFront.map(heights)), left = front.get(first)!.getBoundingClientRect().left - base.left - FRONT_JOINT;
+			const width = Math.min(LANE_WIDTH, 2 * (FRONT_JOINT - LANE_WIDTH) / Math.max(1, atFront.length - 1));
+			atFront.forEach((end, i) => end.joint = left - (lanes[i] - (atFront.length - 1) / 2) * width);
+		}
+		// Cards are at their goals' height or lower: a line that begins below another one's turns left of it, and they do not cross
+		const near: { readonly bottom: number; readonly lane: number }[] = [];
+		const spans = all.filter(end => !atFront.includes(end)).map(end => ({ end, top: Math.min(...heights(end)), bottom: Math.max(...heights(end)) }));
+		for (const { end, top, bottom } of spans.filter(span => span.bottom - span.top >= 1).sort((a, b) => a.top - b.top)) {
+			const beside = near.filter(other => other.bottom > top - 1).map(other => other.lane), after = Math.max(-1, ...beside) + 1;
+			const free = Array.from({ length: LANES }, (_, lane) => lane).find(lane => !beside.includes(lane));
+			const lane = after < LANES ? after : free ?? after % LANES;
+			near.push({ bottom, lane });
+			end.joint -= lane * LANE_WIDTH;
+		}
+		return all;
 	}
 
-	/** @param links the nearest lane first */
-	private linkLines(links: readonly ILink[]): SVGElement[] {
-		const paths: SVGElement[] = [], ends: SVGElement[] = [];
-		const dots = new Map<ILinkStart, string[]>();
-		links.forEach((link, lane) => {
-			const { key, x, y, laneX, from } = link;
-			// Of two that cross, the level one has a gap; not where both come from the same row
-			const crossed = (at: number, row?: string) => links.slice(0, lane).filter(other => other.top < at && other.bottom > at && !other.from.some(start => start.row === row));
-			const back = crossed(y).reverse().map(other => `H${other.laneX + LINK_GAP}M${other.laneX - LINK_GAP} ${y}`).join('');
-			for (const start of from) {
-				const there = crossed(start.y, start.row).map(other => `H${other.laneX - LINK_GAP}M${other.laneX + LINK_GAP} ${start.y}`).join('');
-				const bend = Math.min(LINK_BEND, Math.abs(y - start.y) / 2), down = start.y < y ? bend : -bend;
-				const path = svg('path', {
-					class: 'connector link', 'data-card': key, 'data-row': start.row,
-					d: `${start.d}${there}H${laneX - bend}Q${laneX} ${start.y} ${laneX} ${start.y + down}V${y - down}Q${laneX} ${y} ${laneX - bend} ${y}${back}H${x + 6}`,
-				});
-				this.drawnLines.push({ element: path, row: start.row, cards: [key] });
-				paths.push(path);
-				dots.set(start, [...dots.get(start) ?? [], key]);
+	private linesTo({ key, x, y, joint, lines }: ICardEnd, live: ILive[]): SVGElement[] {
+		const viewed = this.isShown(key);
+		return lines.map(line => {
+			const bend = Math.min(BEND, Math.abs(y - line.y) / 2), down = line.y < y ? bend : -bend;
+			const d = `M${line.x} ${line.y}` + (bend < 0.5 ? '' : `H${joint - bend}Q${joint} ${line.y} ${joint} ${line.y + down}V${y - down}Q${joint} ${y} ${joint + bend} ${y}`) + `H${x}`;
+			const path = svg('path', { class: `connector${line.kind}${viewed ? ' on' : ''}${line.live ? ' under-live' : ''}`, 'data-row': line.row, 'data-card': key, d });
+			this.drawnLines.push({ element: path, row: line.row, cards: line.cards });
+			if (line.live) {
+				live.push({ row: line.row, d, viewed });
 			}
-			const head = svg('path', { class: 'link-end', 'data-card': key, d: `M${x + 1} ${y}l7 -4v8z` });
-			from.forEach(start => this.drawnLines.push({ element: head, row: start.row, cards: [key] }));
-			ends.push(head);
+			return path;
 		});
-		for (const [{ row, dotX, dotY }, cards] of dots) {
-			const dot = svg('circle', { class: 'link-end', 'data-row': row, cx: dotX, cy: dotY, r: LINK_DOT_RADIUS });
-			this.drawnLines.push({ element: dot, row, cards });
-			ends.push(dot);
+	}
+
+	// ---- The lines from the goals being worked on to the card of their session, always in sight
+
+	private drawLive(live: readonly ILive[], lines: SVGElement): void {
+		const used = new Set<string>();
+		for (const { row, d, viewed } of live) {
+			used.add(row);
+			// The line from a question is dashed; below that of a goal where they come together
+			const asking = isQuestion(this.goals.get(row)?.node);
+			let element = this.drawnLive.get(row) as SVGPathElement | undefined;
+			if (!element) {
+				this.drawnLive.set(row, element = svg('path', {}) as SVGPathElement);
+				this.liveLines[asking ? 'prepend' : 'append'](element);
+			}
+			const wanted = { class: `live${this.now.get(row)?.kind === 'running' ? ' moving' : ''}${asking ? ' asking' : ''}${viewed ? ' on' : ''}`, 'data-row': row, d };
+			for (const [name, value] of Object.entries(wanted)) {
+				if (element.getAttribute(name) !== value) {
+					element.setAttribute(name, value);
+				}
+			}
+			// The dashes are counted from the card, so that those of lines that come together lie on each other
+			element.style.setProperty('--wm-length', String(element.getTotalLength()));
 		}
-		return [...paths, ...ends];
+		for (const [row, element] of [...this.drawnLive]) {
+			if (!used.has(row)) {
+				element.remove();
+				this.drawnLive.delete(row);
+			}
+		}
+		for (const size of ['width', 'height']) {
+			this.liveLines.setAttribute(size, lines.getAttribute(size)!);
+		}
 	}
 
 	// ---- What belongs to the goal or card pointed at
@@ -1781,10 +1720,10 @@ export class WorkMapWidget extends Disposable {
 
 	// ---- The chat in front
 
-	/** What is seen of the cards: without what is behind the button for a new chat, and in one column behind the goals at the top */
+	/** What is seen: without what is behind the button for a new chat and the goals at the top */
 	private viewRect(): DOMRect {
 		const { x, y, width, height } = this.scroller.getBoundingClientRect();
-		const top = this.columns === 'goals' || this.narrow ? this.stuckHeight() : 0;
+		const top = this.stuckHeight();
 		return new DOMRect(x, y + top, width, Math.max(0, height - top - this.newSession.offsetHeight));
 	}
 
@@ -1799,6 +1738,7 @@ export class WorkMapWidget extends Disposable {
 	private updateEdges(): void {
 		this.updateStuck();
 		this.updateJump();
+		this.updateWaiting();
 	}
 
 	/** Each goal whose own row went out at the top while rows under it are in sight, one below the other; the end of its branch pushes it out */
@@ -1828,9 +1768,11 @@ export class WorkMapWidget extends Disposable {
 		const end = stuck.length ? stuck.at(-1)!.top + STUCK_HEIGHT : 0;
 		/** The line down from a goal, where it goes on below them */
 		const goesOn = (parent: string | undefined) => {
-			const kids = parent !== undefined ? this.rows.filter(row => row.parent === parent && middle(row) > end) : [];
-			return kids.length ? kids.some(kid => branchKind(kid) !== 'past') ? 'left' : 'past' : undefined;
+			const kids = parent !== undefined ? this.rows.filter(row => row.parent === parent && hasBranch(row) && middle(row) > end) : [];
+			return !kids.length ? undefined : kids.some(kid => this.path.has(kid.key)) ? 'on' : kids.some(kid => branchKind(kid) !== 'past') ? 'left' : 'past';
 		};
+		const kindTo = (row: WorkMapRow) => this.path.has(row.key) ? 'on' : branchKind(row);
+		const rank = (kind: string | undefined) => kind === undefined ? -1 : ['past', 'left', 'on'].indexOf(kind);
 		// The project is not among them, its line is
 		const project = this.rows.find(row => row.key === stuck[0]?.row.parent);
 		const chain = [...project ? [project] : [], ...stuck.map(({ row }) => row)].map(row => ({ row, x: this.markX(row), on: goesOn(row.key) }));
@@ -1839,14 +1781,15 @@ export class WorkMapWidget extends Disposable {
 			const own = chain[first + i], parent = chain[first + i - 1], y = STUCK_HEIGHT / 2;
 			const lines = chain.slice(0, first + i).flatMap(({ x, on }) => on ? [[on, `M${x} 0V${STUCK_HEIGHT}`]] : []);
 			if (parent) {
-				lines.push([branchKind(row) === 'past' ? 'past' : 'left', `M${parent.x} 0V${y - 9}Q${parent.x} ${y} ${parent.x + 9} ${y}H${own.x - MARK_RADIUS + 1}`]);
+				lines.push([kindTo(row), `M${parent.x} 0V${y - BEND}Q${parent.x} ${y} ${parent.x + BEND} ${y}H${own.x - MARK_RADIUS}`]);
 			}
-			const down = i < stuck.length - 1 ? branchKind(stuck[i + 1].row) === 'past' ? own.on ?? 'past' : 'left' : own.on;
+			const next = i < stuck.length - 1 ? kindTo(stuck[i + 1].row) : undefined;
+			const down = [next, own.on].sort((a, b) => rank(b) - rank(a))[0];
 			if (down) {
-				lines.push([down, `M${own.x} ${y + MARK_RADIUS - 1}V${STUCK_HEIGHT}`]);
+				lines.push([down, `M${own.x} ${y + MARK_RADIUS}V${STUCK_HEIGHT}`]);
 			}
-			// Those with work left lie on top
-			lines.sort(([a], [b]) => a === b ? 0 : a === 'past' ? -1 : 1);
+			// The way to the goal being read lies on top, then what has work left
+			lines.sort(([a], [b]) => rank(a) - rank(b));
 			const kids = row.type === 'goal' && row.node.kids.length > 0;
 			return {
 				key: row.key, x: own.x, lines, kids, finished: row.type === 'goal' ? row.node.finished : true,
@@ -1868,7 +1811,9 @@ export class WorkMapWidget extends Disposable {
 		}
 		stuck.forEach(({ top }, i) => (this.stuck.children[i] as HTMLElement).style.top = `${top}px`);
 		// Only there: on an element with the tree in it, each step of scrolling would style all rows anew
-		this.jumpPlace.style.setProperty('--wm-stuck-height', `${Math.max(0, end)}px`);
+		for (const element of [this.jumpPlace, this.frontCards]) {
+			element.style.setProperty('--wm-stuck-height', `${Math.max(0, end)}px`);
+		}
 	}
 
 	/** Goes to the row of a goal at the top, below those it is under */
@@ -1948,6 +1893,128 @@ export class WorkMapWidget extends Disposable {
 		this.atEnd = false;
 		this.follow();
 		this.activeElement()?.focus({ preventScroll: true });
+	}
+
+	// ---- The sessions that wait for the user
+
+	/** After a drawing: who waits and where, and who began to, which makes its card flash. The view stays where it is. */
+	private findWaiting(open: readonly IPageSessionRow[]): void {
+		const waiting = new Map<string, HTMLElement[]>(open.filter(isWaitingForUser).map(row => [row.key, []]));
+		if (waiting.size) {
+			// Where only goals are shown, and for a card at another row in one column: its button
+			// eslint-disable-next-line no-restricted-syntax
+			for (const element of this.list.querySelectorAll<HTMLElement>('.ss-row, .wm-sessions-of')) {
+				waiting.get(element.dataset.key ?? element.dataset.value ?? '')?.push(element);
+			}
+		}
+		this.waiting = waiting;
+
+		const now = Date.now();
+		// The moments of the sounds, but not of a turn that ended before the user's eyes
+		const began = this.lastStates ? open.filter(row => (row.state === 'needs' || row.state === 'doneUnseen') && soundOf(this.lastStates!.get(row.key), row.state)) : [];
+		this.lastStates = new Map(open.map(row => [row.key, row.state]));
+		began.forEach(row => this.calls.set(row.key, now));
+		if (began.length) {
+			this.callsEnd.schedule();
+		}
+		this.showCalls();
+	}
+
+	/** Also on a card that was built anew meanwhile: it goes on where the one before it was */
+	private showCalls(): void {
+		const now = Date.now();
+		for (const [key, since] of [...this.calls]) {
+			if (now - since >= CALL_MS) {
+				this.calls.delete(key);
+			}
+		}
+		for (const { element } of this.drawnCards.values()) {
+			const since = this.calls.get(element.dataset.key!);
+			if (since === undefined) {
+				element.classList.remove('calling');
+			} else if (!element.classList.contains('calling')) {
+				element.style.setProperty('--wm-call-delay', `${since - now}ms`);
+				element.classList.add('calling');
+			}
+		}
+	}
+
+	private updateWaiting(): void {
+		const view = this.waiting.size ? this.viewRect() : undefined;
+		let count = 0, nearest: { readonly key: string; readonly where?: 'above' | 'below'; readonly distance: number } | undefined;
+		for (const [key, elements] of view?.height ? this.waiting : []) {
+			const rects = elements.filter(element => element.isConnected).map(element => element.getBoundingClientRect());
+			if (rects.some(rect => outOfSight(rect, view!) === undefined)) {
+				continue;
+			}
+			count++;
+			const places = [...rects.map(rect => ({ key, where: outOfSight(rect, view!), distance: rect.top < view!.top ? view!.top - rect.bottom : rect.top - view!.bottom })),
+			// Its goal is folded or left out
+			...rects.length ? [] : [{ key, distance: Infinity }]];
+			for (const place of places) {
+				if (!nearest || place.distance < nearest.distance) {
+					nearest = place;
+				}
+			}
+		}
+		this.nearestWaiting = nearest?.key;
+		this.waitingJump.hidden = !nearest;
+		const text = nearest ? strings.waitingOutOfSight(count, nearest.where) : '';
+		if (this.waitingJump.textContent !== text) {
+			this.waitingJump.textContent = text;
+		}
+		// Both at the foot: side by side over the cards, or only this one
+		this.jump.style.right = '';
+		if (nearest && !this.jump.hidden && this.jump.dataset.where === 'below') {
+			const taken = JUMP_RIGHT + this.waitingJump.offsetWidth + JUMP_GAP;
+			const room = this.columns === 'both' && !this.narrow ? this.newSession.offsetWidth : view!.width;
+			this.jump.hidden = taken + this.jump.offsetWidth + JUMP_GAP > room;
+			this.jump.style.right = `${taken}px`;
+		}
+	}
+
+	private showWaiting(): void {
+		const key = this.nearestWaiting;
+		if (key === undefined) {
+			return;
+		}
+		this.following = false;
+		this.atEnd = false;
+		this.kept = undefined;
+		const elements = () => this.waiting.get(key)?.filter(element => element.isConnected) ?? [];
+		if (!elements().length) {
+			this.uncoverSession(key, () => elements().length > 0);
+		}
+		const view = this.viewRect(), middle = (view.top + view.bottom) / 2;
+		const distance = (element: HTMLElement) => Math.abs(element.getBoundingClientRect().top - middle);
+		const element = elements().sort((a, b) => distance(a) - distance(b))[0];
+		if (!element) {
+			// Nowhere on the map: to the chat itself
+			this.cards.focusTab(key);
+			return;
+		}
+		this.markFound(undefined);
+		const rect = element.getBoundingClientRect();
+		this.scroller.scrollTop += rect.top - view.top - Math.max(0, (view.height - rect.height) / 2);
+		element.focus({ preventScroll: true });
+		this.updateEdges();
+	}
+
+	/** Unfolds what hides the card of an open session */
+	private uncoverSession(key: string, isShown: () => boolean): void {
+		if (!this.sessions || this.columns === 'sessions') {
+			this.foldedLists.delete('open');
+			this.changed();
+			return;
+		}
+		const goal = this.sessions.goalsOf(key).find(id => this.goals.has(id));
+		if (goal !== undefined) {
+			this.showGoal(goal);
+		}
+		if (!isShown() && this.level !== 'all') {
+			// Without a goal it is listed only there
+			this.setLevel('all');
+		}
 	}
 
 	/** The text just opened, when it ends below the view */

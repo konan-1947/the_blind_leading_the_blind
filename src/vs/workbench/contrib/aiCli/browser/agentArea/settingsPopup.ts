@@ -485,7 +485,7 @@ export class SettingsPopup extends Disposable implements IAgentPopupContent {
 			help(localize('aiCli.settings.gitignoreHelp', "Files ignored by the repo's `.gitignore` (any folder level, nested repos included) or `.git/info/exclude` are never tracked — no diff. Turn off to review AI edits to ignored files such as `.env.local`.")));
 
 		// ---- Burst detection
-		const burst = this.card(cards, localize('aiCli.settings.burst', "Advanced · Burst detection"), 'danger span-1');
+		const burst = this.card(cards, localize('aiCli.settings.burst', "Advanced · Burst detection"), 'span-1');
 		this.burst = this.checkbox('f-burst-enabled');
 		this.burstWindow = this.number('f-burst-window', 50, 5000, 10);
 		this.burstThreshold = this.number('f-burst-threshold', 2, 500, 1);
@@ -499,7 +499,7 @@ export class SettingsPopup extends Disposable implements IAgentPopupContent {
 			help(localize('aiCli.settings.burstHelp', "When this many files change within the window, files beyond the threshold are held for \"Burst hold\" ms — opened as a diff only if no git branch change is confirmed in time, so a real git checkout never flashes a diff tab.")));
 
 		// ---- Limits
-		const limits = this.card(cards, localize('aiCli.settings.limits', "Advanced · Limits"), 'danger span-2');
+		const limits = this.card(cards, localize('aiCli.settings.limits', "Advanced · Limits"), 'span-2');
 		this.maxAutoOpen = this.number('f-max-auto-open', 0, MAX_AUTO_OPEN_DIFFS_CEILING, 10);
 		this.maxFileLines = this.number('f-max-file-lines', 0, MAX_FILE_LINES_CEILING, 500);
 		limits.append(
@@ -539,7 +539,13 @@ export class SettingsPopup extends Disposable implements IAgentPopupContent {
 		if (id) {
 			labelEl.setAttribute('for', id);
 		}
-		field.append(labelEl, control);
+		if (field.classList.contains('check')) {
+			// The box before its words, as in the app's Settings editor
+			field.append(control, labelEl);
+		} else {
+			// `select-container` draws the arrow the workbench takes off a select (style.css)
+			field.append(labelEl, control.tagName === 'SELECT' ? dom.$('.select-container', undefined, control) : control);
+		}
 		return field;
 	}
 

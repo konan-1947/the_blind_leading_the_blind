@@ -30,7 +30,7 @@ import { IAiCliDiffEditorService } from '../../browser/diff/aiCliDiffEditorServi
 import { IAiCliDiffService } from '../../browser/diff/aiCliDiffService.js';
 import { IAiCliSessionsService } from '../../browser/sessions/aiCliCoreSessions.js';
 import { ISessionRow } from '../../browser/sessions/sessionMonitor.js';
-import { askHistory, currentLabel, goalCount, inBranch, sessionCount, shownSessionGoals, STATUS_SHORT, STATUS_WORD, TEXT, timeAgo } from '../../browser/workMap/workMapStrings.js';
+import { askHistory, CARD_TAG, CARD_TEXT, currentLabel, goalCount, inBranch, sessionCount, shownSessionGoals, STATUS_SHORT, STATUS_WORD, TEXT, timeAgo, waitingOutOfSight } from '../../browser/workMap/workMapStrings.js';
 import { WorkMapWidget } from '../../browser/workMap/workMapWidget.js';
 import { IAiCliWorkMapService, IWorkMapConversation, IWorkMapState } from '../../common/workMapService.js';
 
@@ -139,25 +139,21 @@ suite('AiCli work map widget', () => {
 	test('a new chat: a button below the sessions, none where only goals are shown', () => {
 		const shown = (t: ReturnType<typeof setup>) => {
 			const place = t.all('.wm-new-place')[0];
-			return [!place.hidden, place.classList.contains('beside'), t.widget.element.classList.contains('has-new')];
+			return [!place.hidden, t.widget.element.classList.contains('has-new')];
 		};
 		const t = setup();
 		const column = (which: string) => t.click(t.all(`[data-column="${which}"]`)[0]);
-		assert.deepStrictEqual(shown(t), [true, true, true]);
+		assert.deepStrictEqual(shown(t), [true, true]);
 		assert.strictEqual(t.all('.wm-scroll > *').at(-1), t.all('.wm-new-place')[0]);
-		// One column: as wide as that
-		t.widget.layout(200);
-		assert.deepStrictEqual(shown(t), [true, false, true]);
-		t.widget.layout(800);
 		column('goals');
-		assert.deepStrictEqual(shown(t), [true, false, true]);
+		assert.deepStrictEqual(shown(t), [true, true]);
 		t.click(t.all('.wm-new')[0]);
 		assert.strictEqual(t.calls.at(-1), 'command aiCli.claudeUi.new');
 		column('goals');
 		column('sessions');
-		assert.deepStrictEqual(shown(t), [false, false, false]);
+		assert.deepStrictEqual(shown(t), [false, false]);
 		// No map yet: its sessions are listed, whatever was chosen
-		assert.deepStrictEqual(shown(setup({ storage: t.storage, enabled: false })), [true, false, true]);
+		assert.deepStrictEqual(shown(setup({ storage: t.storage, enabled: false })), [true, true]);
 	});
 
 	test('a card behind the button for a new chat is out of sight', async () => {
@@ -202,6 +198,44 @@ suite('AiCli work map widget', () => {
 		assert.deepStrictEqual(t.calls, []);
 		t.click(t.mapRow('big'));
 		assert.strictEqual(t.all('.wm-found').length, 0);
+	});
+
+	test('a session whose work is all finished is one line, until something is left of it or it is in view', async () => {
+		const state = (two: IWorkMapGoal['status']): IWorkMapState => ({
+			projectName: 'p', conversations: new Map([conversation('s1', 'chat-1'), conversation('s2', 'chat-2'), conversation('s3')]),
+			map: { goals: [goal('root', undefined, 'doing'), goal('left', 'root', 'doing', [1]), goal('one', 'root', 'merged', [3]), goal('two', 'root', two, [2]), goal('three', 'root', 'merged', [2])], journal: [line(1, 's1'), line(2, 's2'), line(3, 's3')] },
+		});
+		const t = setup({ state: state('confirmed'), rows: [row('chat-1'), row('chat-2'), row('new')] });
+		t.click(t.all('[data-level="all"]')[0]);
+		const folded = () => t.all('.ss-row.folded').map(el => el.dataset.key).sort();
+		assert.deepStrictEqual(folded(), ['chat-2', 'closed:s3']);
+		// Agents say it is done, the user has not checked: work left
+		t.data.state = state('unchecked');
+		t.onMap.fire();
+		assert.deepStrictEqual(folded(), ['closed:s3']);
+		t.data.state = state('confirmed');
+		for (const [changed, expected] of [[{ state: 'doneUnseen' }, false], [{ state: 'working' }, false], [{ state: 'idle' }, true]] as const) {
+			t.data.rows = [row('chat-1'), row('chat-2', changed), row('new')];
+			t.onRows.fire();
+			await settle();
+			assert.strictEqual(folded().includes('chat-2'), expected, changed.state);
+		}
+		t.click(t.card('chat-2'));
+		t.data.active = 'chat-2';
+		t.onRows.fire();
+		await settle();
+		assert.deepStrictEqual([t.calls, folded()], [['reveal chat-2'], ['closed:s3']]);
+	});
+
+	test('a card says in words that its session waits for the user, and what it did in Vietnamese', () => {
+		const t = setup({ rows: [row('chat-1', { state: 'needs' }), row('done', { state: 'doneUnseen' }), row('failed', { state: 'error' }), row('ext:1', { kind: 'external', tabId: undefined, state: 'doneUnseen' })] });
+		t.click(t.all('[data-level="all"]')[0]);
+		const tag = (key: string) => t.card(key).querySelector('.wm-tag')?.textContent;
+		assert.deepStrictEqual(['chat-1', 'done', 'failed', 'ext:1'].map(tag), [`${CARD_TAG.needs} · ${TEXT.shownSession}`, CARD_TAG.doneUnseen, CARD_TAG.error, undefined]);
+		assert.deepStrictEqual(['done', 'ext:1'].map(key => t.card(key).querySelector('.ss-changes')!.textContent), [CARD_TEXT.noChanges, CARD_TEXT.outside]);
+		// Only the goals are shown: on the button in place of the card
+		t.click(t.all('[data-column="sessions"]')[0]);
+		assert.strictEqual(t.all('.wm-sessions-of.current')[0].textContent, CARD_TAG.needs);
 	});
 
 	test('the short tree: the goals of the chat in front, the others on a click; it is remembered', () => {
@@ -359,14 +393,14 @@ suite('AiCli work map widget', () => {
 
 	test('the box around a big goal goes on over its open text and follows what is folded', () => {
 		const t = setup();
-		const boxes = () => t.all('.wm-block').map(el => [el.dataset.row, ...['first', 'head', 'last'].filter(part => el.classList.contains(`wm-block-${part}`))].join(' '));
-		assert.deepStrictEqual(boxes(), ['big first head', 'two', 'one', 'three last']);
+		const boxes = () => t.all('.wm-block').map(el => [el.dataset.row, ...['first', 'last'].filter(part => el.classList.contains(`wm-block-${part}`))].join(' '));
+		assert.deepStrictEqual(boxes(), ['big first', 'two', 'one', 'three last']);
 		const kept = t.mapRow('two');
 		t.click(t.mapRow('big'));
 		t.click(t.mapRow('three'));
-		assert.deepStrictEqual(boxes(), ['big first head', 'two', 'one', 'three', 'three#text last']);
+		assert.deepStrictEqual(boxes(), ['big first', 'two', 'one', 'three', 'three#text last']);
 		t.click(t.mapRow('big'));
-		assert.deepStrictEqual(boxes(), ['big first', 'big#text head', 'two', 'one', 'three last']);
+		assert.deepStrictEqual(boxes(), ['big first', 'big#text', 'two', 'one', 'three last']);
 		assert.strictEqual(t.mapRow('two'), kept);
 	});
 
@@ -618,6 +652,57 @@ suite('AiCli work map widget', () => {
 		assert.deepStrictEqual([seen('chat-1'), jump()], [true, undefined]);
 	});
 
+	test('a session that waits for the user out of sight: a button at the foot goes to it; the view never moves by itself', async () => {
+		const { t, scroller, seen, touch } = await far();
+		const jump = t.all('.wm-jump:not(.waiting)')[0];
+		const waiting = () => { const button = t.all('.wm-jump.waiting')[0]; return button.hidden ? undefined : button.textContent; };
+		t.click(jump);
+		touch();
+		const place = () => Math.round(t.card('chat-1').getBoundingClientRect().top - scroller.getBoundingClientRect().top), before = place();
+		const calling = () => t.all('.ss-row.calling').map(el => el.dataset.key);
+		assert.deepStrictEqual([seen('chat-1'), waiting(), calling()], [true, undefined, []]);
+		const change = async (one: ISessionRow['state'], two: ISessionRow['state'], ...more: ISessionRow[]) => {
+			t.data.rows = [row('chat-1', { state: one }), row('chat-2', { state: two }), ...more];
+			t.onRows.fire();
+			await settle();
+		};
+		await change('idle', 'working');
+		assert.deepStrictEqual([waiting(), calling()], [undefined, []]);
+		await change('idle', 'doneUnseen');
+		assert.deepStrictEqual([waiting(), calling(), place()], [waitingOutOfSight(1, 'above'), ['chat-2'], before]);
+		// In sight: nothing to go to
+		await change('needs', 'needs');
+		assert.deepStrictEqual([waiting(), calling().sort()], [waitingOutOfSight(1, 'above'), ['chat-1', 'chat-2']]);
+		t.click(t.all('.wm-jump.waiting')[0]);
+		assert.deepStrictEqual([seen('chat-2'), waiting()], [true, waitingOutOfSight(1, 'below')]);
+		// The way to the chat in front is beside it, where there is room
+		assert.strictEqual(jump.hidden, false);
+		t.widget.element.style.width = '200px';
+		t.onMap.fire();
+		await settle();
+		assert.deepStrictEqual([jump.hidden, waiting()], [true, waitingOutOfSight(1, 'below')]);
+		await change('idle', 'idle');
+		assert.deepStrictEqual([waiting(), jump.hidden], [undefined, false]);
+	});
+
+	test('a session that waits for the user in a folded branch, or at no goal: the button unfolds the way to it', async () => {
+		const { t, seen } = await far();
+		const button = () => t.all('.wm-jump.waiting')[0];
+		t.data.rows = [row('chat-1'), row('chat-2'), row('new', { state: 'needs' })];
+		t.onRows.fire();
+		await settle();
+		assert.deepStrictEqual([button().textContent, t.card('new')], [waitingOutOfSight(1, undefined), undefined]);
+		t.click(button());
+		assert.deepStrictEqual([seen('new'), button().hidden], [true, true]);
+
+		// Only the sessions are shown, and the list of the open ones is folded
+		t.click(t.all('[data-column="goals"]')[0]);
+		t.click(t.all('[data-list="open"]')[0]);
+		assert.deepStrictEqual([t.card('new'), button().hidden], [undefined, false]);
+		t.click(button());
+		assert.deepStrictEqual([seen('new'), button().hidden], [true, true]);
+	});
+
 	suite('being worked on', () => {
 		const MINUTE = 60_000;
 		/** `chat-1` works on `one` and `two`; its last words came `after` its journal line (or before it) */
@@ -699,7 +784,7 @@ suite('AiCli work map widget', () => {
 		test('a line from each to the card is always there, its dashes move while the agent runs; none in one column', async () => {
 			const t = working();
 			const lines = () => t.all('.wm-live path.live').map(el => [el.dataset.row, el.classList.contains('moving')]);
-			assert.deepStrictEqual([lines(), t.all('.wm-live path.live-end').length], [[['one', false], ['two', false]], 1]);
+			assert.deepStrictEqual(lines(), [['one', false], ['two', false]]);
 			t.data.rows = [row('chat-1', { state: 'working' })];
 			t.onRows.fire();
 			await settle();
@@ -937,7 +1022,7 @@ suite('AiCli work map widget', () => {
 	});
 
 	/**
-	 * With the real CSS. "sub" is a sub session of "main" and has its card at "home"; "alone", "own" and
+	 * With the real CSS. "sub" is a sub session of "main" and worked at "home" last, where its card is; "alone", "own" and
 	 * "far" worked on it too: "alone" has no other session, "own" a second one with its card elsewhere, "far" cards of its own.
 	 */
 	async function laidOut(width = 700) {
@@ -945,8 +1030,8 @@ suite('AiCli work map widget', () => {
 		const state: IWorkMapState = {
 			projectName: 'p', conversations: new Map([conversation('s1', 'main'), conversation('s2', 'sub'), conversation('s3'), conversation('s4', 'own-chat'), conversation('s5')]),
 			map: {
-				journal: [at(1, 's1'), at(2, 's3'), at(3, 's2'), at(4, 's5'), at(5, 's4'), at(6, 's2'), at(7, 's5'), at(8, 's4')],
-				goals: [goal('root', undefined, 'doing'), goal('home', 'root', 'doing', [1]), goal('between', 'root', 'merged', [2]), goal('alone', 'root', 'todo', [3]),
+				journal: [at(1, 's1'), at(2, 's3'), at(3, 's2'), at(4, 's5'), at(5, 's4'), at(6, 's2'), at(7, 's5'), at(8, 's4'), at(9, 's2')],
+				goals: [goal('root', undefined, 'doing'), goal('home', 'root', 'doing', [1, 9]), goal('between', 'root', 'merged', [2]), goal('alone', 'root', 'todo', [3]),
 				goal('closed', 'root', 'doing', [4]), goal('own', 'root', 'doing', [5, 6]), goal('far', 'root', 'doing', [7, 8, 3])],
 			},
 		};
@@ -971,87 +1056,95 @@ suite('AiCli work map widget', () => {
 	}
 	const NOTHING = { links: [], own: 0, dimmed: 0 };
 
-	test('the open row is marked by one line in the hue of its status, from its top to the end of its text', async () => {
-		for (const width of [460, 1100]) {
+	test('the open text of a row is right below it, in the same box and in the hue of its status', async () => {
+		for (const width of [400, 560, 1100]) {
 			const t = await laidOut(width);
-			assert.strictEqual(t.lines('.open-mark').length, 0);
 			t.click(t.mapRow('own'));
 			await settle();
-			const [mark, ...others] = t.lines('.open-mark');
-			const text = t.all('.wm-text')[0];
-			const status = [...t.mapRow('own').classList].find(name => name.startsWith('goal-'))!;
-			assert.ok(!others.length && mark.classList.contains(status) && text.classList.contains(status));
-			const base = t.all('.wm-tree')[0].getBoundingClientRect(), row = t.mapRow('own').getBoundingClientRect(), inner = text.firstElementChild!.getBoundingClientRect();
-			const near = (point: DOMPoint, x: number, y: number) => assert.ok(Math.abs(point.x - x) < 0.1 && Math.abs(point.y - y) < 0.1, `${width}: ${point.x},${point.y} is not ${x},${y}`);
-			// At the edge of the box it is in
-			near(mark.getPointAtLength(0), row.left - base.left + parseFloat(t.mapRow('own').style.getPropertyValue('--wm-block-left')) + 1.5, row.top - base.top);
-			near(mark.getPointAtLength(mark.getTotalLength()), inner.left - base.left + 1.5, inner.bottom - base.top);
-			assert.strictEqual(mark.getAttribute('d')!.match(/M/g)!.length, 1);
-			t.click(t.mapRow('own'));
-			assert.strictEqual(t.lines('.open-mark').length, 0);
+			const [text] = t.all('.wm-text'), status = [...t.mapRow('own').classList].find(name => name.startsWith('goal-'))!;
+			assert.ok(text.classList.contains(status));
+			const row = t.mapRow('own').getBoundingClientRect(), box = text.firstElementChild!.getBoundingClientRect(), title = t.mapRow('own').querySelector('.wm-t')!.getBoundingClientRect();
+			assert.ok(box.top >= title.bottom && box.top - row.bottom < 8 && box.width > 100, `${width}: ${box.top} ${row.bottom} ${box.width}`);
 		}
 	});
 
-	test('lines to a card at another row run at the right of the cards, touch none and never turn back', async () => {
-		for (const width of [460, 700, 1100]) {
-			const t = await laidOut(width);
-			const base = t.all('.wm-tree')[0].getBoundingClientRect();
-			const boxes = t.all('.wm-tree .ss-row, .wm-tree .wm-more button').map(el => el.getBoundingClientRect());
-			assert.deepStrictEqual(t.lines('.link').map(el => `${el.dataset.row} ${el.dataset.card}`).sort(), ['alone sub', 'far sub', 'own own-chat', 'own sub']);
-			const card = t.card('sub').getBoundingClientRect();
-			for (const path of t.lines('.link')) {
-				const points = Array.from({ length: Math.ceil(path.getTotalLength()) }, (_, i) => path.getPointAtLength(i));
-				const name = `${width}: ${path.dataset.row} ${path.dataset.card} ${path.getAttribute('d')}`;
-				for (const { x, y } of points) {
-					assert.ok(!boxes.some(box => x > box.left - base.left - 1 && x < box.right - base.left + 1 && y > box.top - base.top - 1 && y < box.bottom - base.top + 1), `${name} at ${x},${y}`);
-					assert.ok(x < base.width, name);
+	test('each line goes from the edge of the box, at the mark of its goal, to the edge of its card, at the first row of that; cards never lie on each other', async () => {
+		for (const width of [560, 700, 1100]) {
+			for (const height of [0, 30, 300]) {
+				const t = await laidOut(width);
+				if (height) {
+					// Whatever cards look like
+					const style = mainWindow.document.createElement('style');
+					style.textContent = `.monaco-workbench .aicli-work-map .ss-row { box-sizing: border-box !important; height: ${height}px !important; overflow: hidden; }`;
+					t.widget.element.append(style);
+					t.onMap.fire();
 				}
-				// To the right as far as its lane, from there to the left
-				const farthest = points.reduce((most, p, i) => p.x > points[most].x ? i : most, 0);
-				assert.ok(points.every((p, i) => i === 0 || (i <= farthest ? p.x >= points[i - 1].x - 0.01 : p.x <= points[i - 1].x + 0.01)), name);
+				const base = t.all('.wm-tree')[0].getBoundingClientRect(), name = `${width}, ${height}`;
+				assert.deepStrictEqual(t.lines('.link').map(el => `${el.dataset.row} ${el.dataset.card}`).sort(), ['alone sub', 'far sub', 'own own-chat', 'own sub'], name);
+				for (const path of t.lines('.connector')) {
+					const card = t.all('.wm-tree .ss-row').filter(el => el.dataset.key === path.dataset.card).map(el => ({ el, rect: el.getBoundingClientRect() }));
+					const start = path.getPointAtLength(0), end = path.getPointAtLength(path.getTotalLength());
+					const mark = t.mapRow(path.dataset.row!).querySelector('.wm-mark')!.getBoundingClientRect(), box = t.mapRow(path.dataset.row!).querySelector('.wm-name')!.getBoundingClientRect();
+					const at = `${name}: ${path.dataset.row} ${path.dataset.card} ${path.getAttribute('d')}`;
+					assert.ok(Math.abs(start.x + base.left - box.right) < 0.5 && Math.abs(start.y + base.top - mark.top - mark.height / 2) < 0.5, at);
+					assert.ok(card.some(({ el, rect }) => {
+						const top = rect.height < 48 ? rect : el.querySelector('.ss-top')!.getBoundingClientRect();
+						return Math.abs(end.x + base.left - rect.left) < 0.5 && Math.abs(end.y + base.top - top.top - top.height / 2) < 0.5;
+					}), at);
+				}
+				const cards = t.all('.wm-tree .ss-row').map(el => el.getBoundingClientRect()).sort((a, b) => a.top - b.top);
+				assert.ok(cards.every((card, i) => i === 0 || card.top >= cards[i - 1].bottom), name);
+				assert.ok(cards.at(-1)!.bottom < base.bottom && base.bottom <= t.all('.wm-list')[0].getBoundingClientRect().bottom, name);
+				// A high card takes its room beside the goals below, and not without end
+				assert.ok(t.all('.wm-row').every(el => el.getBoundingClientRect().height < 400), name);
 			}
-			const end = t.lines('.link[data-row="alone"]')[0];
-			const { x, y } = end.getPointAtLength(end.getTotalLength());
-			assert.ok(x > card.right - base.left && x < card.right - base.left + 10 && y > card.top - base.top && y < card.bottom - base.top);
-			// One lane for each session; an arrowhead for each card, a dot for each goal
-			const lane = (path: SVGPathElement) => Math.round(path.getBBox().x + path.getBBox().width);
-			const lanes = (key: string) => new Set(t.lines(`.link[data-card="${key}"]`).map(lane));
-			assert.deepStrictEqual([lanes('sub').size, lanes('own-chat').size, new Set([...lanes('sub'), ...lanes('own-chat')]).size], [1, 1, 2]);
-			assert.deepStrictEqual([t.lines('path.link-end').length, t.lines('circle.link-end').length], [2, 3]);
-			// The usual ones are straight
-			for (const path of t.lines('.connector:not(.link)').filter(el => !el.getAttribute('d')!.includes('V'))) {
-				assert.match(path.getAttribute('d')!, /^M[\d.]+ [\d.]+H[\d.]+$/);
-			}
-			assert.ok(t.lines('.connector').every(el => !el.getAttribute('d')!.includes('A')));
 		}
 	});
 
-	test('of two lines that must cross one has a gap', async () => {
+	test('a goal with a high card is as high as its own text', async () => {
 		const t = await laidOut();
-		const goals = [goal('root', undefined, 'doing'), goal('a', 'root', 'doing', [3]), goal('b', 'root', 'doing', [5]), goal('c', 'root', 'doing', [6]), goal('d', 'root', 'doing', [8])];
-		t.data.rows = [row('sub'), row('own-chat')];
+		const heights = () => t.all('.wm-row .wm-name').map(el => Math.round(el.getBoundingClientRect().height));
+		const before = heights(), style = mainWindow.document.createElement('style');
+		style.textContent = '.ss-row[data-key="own-chat"] { min-height: 130px; }';
+		t.widget.element.append(style);
+		t.onMap.fire();
+		assert.deepStrictEqual(heights(), before);
+		// Not the last row, which makes room for its cards
+		const row = t.mapRow('far').getBoundingClientRect(), card = t.card('own-chat').getBoundingClientRect();
+		assert.ok(card.height >= 130 && row.height < 60 && card.bottom > row.bottom, `${row.height} ${card.height}`);
+	});
+
+	test('the way from the project to the goal of the chat in front is drawn apart, and its line to the card', async () => {
+		const t = await laidOut();
+		const on = () => [t.lines('.branch.on').length, [...new Set(t.lines('.connector.on').map(el => el.dataset.card))]];
+		assert.deepStrictEqual(on(), [1, ['own-chat']]);
+		t.data.active = 'main';
 		t.onRows.fire();
 		await settle();
-		t.data.state = { ...t.data.state!, map: { ...t.data.state!.map, goals } };
-		t.onMap.fire();
-		const [inner, outer] = t.lines('.link').sort((a, b) => a.getBBox().x + a.getBBox().width - b.getBBox().x - b.getBBox().width);
-		const gaps = (path: SVGPathElement) => path.getAttribute('d')!.split('M').length - 2;
-		assert.deepStrictEqual([gaps(inner), gaps(outer)], [0, 1]);
-		const { x: left, y: top, width, height } = inner.getBBox(), lane = left + width;
-		// Below or above the other it may pass its lane
-		assert.ok(Array.from({ length: Math.ceil(outer.getTotalLength()) }, (_, i) => outer.getPointAtLength(i)).every(({ x, y }) => y < top || y > top + height || Math.abs(x - lane) > 3), `${lane}: ${outer.getAttribute('d')} | ${inner.getAttribute('d')}`);
+		assert.deepStrictEqual(on(), [1, ['main']]);
+		// Also where its goals are drawn together
+		t.click(t.all('[data-short]')[0]);
+		assert.deepStrictEqual(t.lines('.connector.on').map(el => el.dataset.card), ['main']);
+		t.click(t.all('[data-short]')[0]);
+		t.data.active = undefined;
+		t.data.rows = [];
+		t.onRows.fire();
+		await settle();
+		assert.deepStrictEqual(on(), [0, []]);
 	});
 
-	test('the cards leave room at the right only while there are lines', async () => {
-		const t = await laidOut();
-		const room = () => Math.round(t.all('.wm-tree')[0].getBoundingClientRect().right - t.card('own-chat').getBoundingClientRect().right);
-		assert.strictEqual(room(), 36);
-		t.data.state = { ...t.data.state!, map: { ...t.data.state!.map, goals: t.data.state!.map.goals.map(g => g.id === 'far' ? { ...g, lines: [7] } : g) } };
-		t.onMap.fire();
-		assert.strictEqual(room(), 26);
-		t.data.state = { ...t.data.state!, map: { ...t.data.state!.map, goals: t.data.state!.map.goals.filter(g => g.id !== 'alone' && g.id !== 'own') } };
-		t.onMap.fire();
-		assert.deepStrictEqual([room(), t.lines('.link').length], [10, 0]);
+	test('several approaches are behind the line that tells the chosen one; they open as a list, each with its mark', () => {
+		const state = fullState();
+		const approach = (id: string, status: 'chosen' | 'rejected' | 'idea') => ({ id, title: `way ${id}`, status, reason: '', quote: '', replacedBy: '', lines: [] });
+		const t = setup({ state: { ...state, map: { ...state.map, goals: goals.map(g => g.id === 'one' ? { ...g, approaches: [approach('a', 'rejected'), approach('b', 'chosen')] } : g.id === 'two' ? { ...g, approaches: [approach('c', 'rejected'), approach('d', 'idea')] } : g) } } });
+		const way = (key: string) => t.mapRow(key).querySelector<HTMLElement>('button.wm-way')!;
+		assert.deepStrictEqual([way('one').textContent, way('one').getAttribute('aria-expanded')], ['→way b2 phương án ▸', 'false']);
+		// None chosen: what it is is said
+		assert.strictEqual(way('two').textContent, '→Đề xuất: way d2 phương án ▸');
+		way('one').click();
+		assert.deepStrictEqual([way('one').getAttribute('aria-expanded'), ['a', 'b'].map(id => t.mapRow(`one/${id}`).querySelector('.wm-mark')!.classList[1])], ['true', ['approach-rejected', 'approach-chosen']]);
+		way('one').click();
+		assert.strictEqual(t.mapRow('one/a'), undefined);
 	});
 
 	test('pointing at a goal lights the lines to its sessions, at a card those to its goals; nothing is dimmed', async () => {
@@ -1067,7 +1160,6 @@ suite('AiCli work map widget', () => {
 		await t.rest();
 		// Its own goal by the line to the card it hangs on
 		assert.deepStrictEqual(t.lit(), { links: ['alone sub', 'far sub', 'own sub'], own: 1, dimmed: 0 });
-		assert.deepStrictEqual([t.lines('path.link-end.wm-lit').length, t.lines('circle.link-end.wm-lit').length], [1, 3]);
 		// Lines on top of each other: see-through ones would add up to a dark one
 		assert.ok(t.lines('.connector').every(el => mainWindow.getComputedStyle(el).opacity === '1'));
 		// Nothing belongs to the root
@@ -1125,9 +1217,10 @@ suite('AiCli work map widget', () => {
 		assert.deepStrictEqual([t.lit(), t.lines('.link').length], [NOTHING, 0]);
 	});
 
-	test('narrow: no lines and no room for them', async () => {
+	test('narrow: no lines; the cards are below their goals', async () => {
 		const t = await laidOut(400);
-		assert.deepStrictEqual([t.lines('.connector').length, t.all('.wm-scroll')[0].style.getPropertyValue('--wm-link-room')], [0, '0px']);
+		assert.strictEqual(t.lines('.connector').length, 0);
+		assert.ok(t.card('main').getBoundingClientRect().top >= t.mapRow('home').querySelector('.wm-name')!.getBoundingClientRect().bottom);
 	});
 
 	test('neighbours that share a card, and approaches, are lit each on its own', async () => {

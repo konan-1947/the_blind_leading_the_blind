@@ -24,6 +24,13 @@ const LEGACY_HOOKS_REMOVED_KEY = 'aiCli.legacySoundHooksRemoved';
 /** What a session's state change sounds like: its turn ended, or it waits for the user */
 export type SessionSound = 'done' | 'needs';
 
+/** The sound of one session that went from `before` to `after` */
+export function soundOf(before: string | undefined, after: string): SessionSound | undefined {
+	return before === undefined || before === after ? undefined
+		: after === 'needs' ? 'needs'
+			: before === 'working' && (after === 'doneUnseen' || after === 'idle') ? 'done' : undefined;
+}
+
 /**
  * The sounds for going from the states of `before` to those of `after` (session key to state):
  * one per kind at most. A session seen for the first time makes none.
@@ -31,14 +38,9 @@ export type SessionSound = 'done' | 'needs';
 export function sessionSounds(before: ReadonlyMap<string, SessionRowState>, after: ReadonlyMap<string, SessionRowState>): SessionSound[] {
 	const sounds = new Set<SessionSound>();
 	for (const [key, state] of after) {
-		const previous = before.get(key);
-		if (previous === undefined || previous === state) {
-			continue;
-		}
-		if (state === 'needs') {
-			sounds.add('needs');
-		} else if (previous === 'working' && (state === 'doneUnseen' || state === 'idle')) {
-			sounds.add('done');
+		const sound = soundOf(before.get(key), state);
+		if (sound) {
+			sounds.add(sound);
 		}
 	}
 	return [...sounds];
