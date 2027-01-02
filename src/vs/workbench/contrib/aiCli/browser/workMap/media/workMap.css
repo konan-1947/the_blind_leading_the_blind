@@ -391,6 +391,9 @@
 .monaco-workbench .aicli-work-map.narrow .wm-row { flex-wrap: wrap; }
 .monaco-workbench .aicli-work-map.narrow .wm-name { flex-basis: 100%; gap: 7px; }
 .monaco-workbench .aicli-work-map.narrow .wm-sessions-of { order: 0; }
+/* Hardly any room: for the names first, the cards below them tell the sessions */
+.monaco-workbench .aicli-work-map.tiny .wm-sessions-of { display: none; }
+.monaco-workbench .aicli-work-map.tiny .wm-cards { padding-right: 12px; }
 .monaco-workbench .aicli-work-map.narrow .wm-cards { position: relative; width: 100%; padding: 0 22px 8px 0; }
 .monaco-workbench .aicli-work-map.narrow .wm-front { display: block; }
 .monaco-workbench .aicli-work-map.narrow .wm-front-cards { width: 100%; padding-left: 24px; }

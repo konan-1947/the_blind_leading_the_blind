@@ -1105,11 +1105,12 @@ suite('AiCli work map widget', () => {
 		const t = await laidOut();
 		const heights = () => t.all('.wm-row .wm-name').map(el => Math.round(el.getBoundingClientRect().height));
 		const before = heights(), style = mainWindow.document.createElement('style');
-		style.textContent = '.ss-row[data-key="main"] { min-height: 130px; }';
+		style.textContent = '.ss-row[data-key="own-chat"] { min-height: 130px; }';
 		t.widget.element.append(style);
 		t.onMap.fire();
 		assert.deepStrictEqual(heights(), before);
-		const row = t.mapRow('home').getBoundingClientRect(), card = t.card('main').getBoundingClientRect();
+		// Not the last row, which makes room for its cards
+		const row = t.mapRow('far').getBoundingClientRect(), card = t.card('own-chat').getBoundingClientRect();
 		assert.ok(card.height >= 130 && row.height < 60 && card.bottom > row.bottom, `${row.height} ${card.height}`);
 	});
 

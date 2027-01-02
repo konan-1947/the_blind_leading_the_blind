@@ -36,6 +36,8 @@ const { TEXT } = strings;
 const STATE_KEY = 'aiCli.workMap.view';
 /** Below this width the cards go under their goals: two columns would leave nothing readable of either */
 const NARROW_WIDTH = 540;
+/** Below this one the names have no room beside anything */
+const TINY_WIDTH = 280;
 
 /** Of a goal that stays at the top of the view while what is under it scrolls by; also in workMap.css */
 const STUCK_HEIGHT = 28;
@@ -456,6 +458,7 @@ export class WorkMapWidget extends Disposable {
 	}
 
 	layout(width: number): void {
+		this.element.classList.toggle('tiny', width < TINY_WIDTH);
 		const narrow = width < NARROW_WIDTH;
 		if (narrow !== this.narrow) {
 			this.narrow = narrow;
