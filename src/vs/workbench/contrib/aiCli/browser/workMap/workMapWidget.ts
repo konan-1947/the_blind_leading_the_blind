@@ -17,6 +17,7 @@ import { IStorageService, StorageScope, StorageTarget } from '../../../../../pla
 import { IWorkspaceContextService, WorkbenchState } from '../../../../../platform/workspace/common/workspace.js';
 import { WORK_MAP_APPROACH_STATUSES, WORK_MAP_ROOT, WORK_MAP_UNSORTED, WorkMapStatus } from '../../../../../platform/aiCli/common/workMap.js';
 import { AiCliSetting } from '../../common/aiCliConfiguration.js';
+import { isFoldedCard, isWaitingForUser, shownState } from '../../common/sessionCardRules.js';
 import { IPageSessionRow } from '../../common/sessionRows.js';
 import { cardOfConversation, closedConversation, closedOffTheMap, closedSessionRows, currentWork, familyOf, FINISHED_GOALS, foldedByLevel, FRONT_SECTION, isPastApproach, isRecentlyClosed, leaves, linkLanes, openSessionRows, sessionRowKey, IWorkMapApproachRow, IWorkMapCurrent, IWorkMapFolding, IWorkMapGoalRow, IWorkMapHolder, IWorkMapNode, visitGoals, wayOf, WORK_MAP_DAYS, workMapBlocks, WorkMapColumns, WorkMapDays, workMapHolders, WorkMapLevel, WorkMapRow, workMapRows, WorkMapSessions, workMapTree } from '../../common/workMapModel.js';
 import { IAiCliWorkMapService, IWorkMapState } from '../../common/workMapService.js';
@@ -24,6 +25,7 @@ import { NEW_CLAUDE_UI_COMMAND_ID } from '../agentArea/agentTerminals.js';
 import { SessionCards, sessionRowName } from '../agentArea/sessionCards.js';
 import { childOf } from '../agentArea/sessionsPopup.js';
 import { IAiCliSessionsService } from '../sessions/aiCliCoreSessions.js';
+import { soundOf } from '../sessions/soundNotifications.js';
 import { svg } from '../agentArea/popupParts.js';
 import { approachMark, branchMark, columnIcon, goalMark, questionMark } from './workMapMarks.js';
 import * as strings from './workMapStrings.js';
@@ -92,6 +94,13 @@ interface IStoredFolding {
 	readonly approaches: [string, boolean][];
 	readonly finished: string[];
 }
+
+/** Of the buttons at the foot of the map: from the right edge, as in workMap.css, and between the two */
+const JUMP_RIGHT = 18;
+const JUMP_GAP = 8;
+
+/** A card that calls the user flashes this long: three times, in workMap.css */
+const CALL_MS = 1800;
 
 /** So little of the element left in sight that it cannot be recognized */
 const MIN_IN_SIGHT = 20;
@@ -219,6 +228,16 @@ export class WorkMapWidget extends Disposable {
 	private readonly jump: HTMLElement;
 	private readonly jumpPlace: HTMLElement;
 	private readonly cards: SessionCards;
+	/** "↑ 2 phiên đợi bạn", at the foot of the map: sessions that wait for the user, while none of their cards is in sight */
+	private readonly waitingJump: HTMLElement;
+	/** The sessions that wait for the user, and where they are on the map */
+	private waiting: ReadonlyMap<string, readonly HTMLElement[]> = new Map();
+	/** The one of them out of sight that is nearest */
+	private nearestWaiting: string | undefined;
+	/** The state of each open session at the last drawing; and since when a card flashes, by session */
+	private lastStates: ReadonlyMap<string, string> | undefined;
+	private readonly calls = new Map<string, number>();
+	private readonly callsEnd = this._register(new RunOnceScheduler(() => this.showCalls(), CALL_MS + 50));
 
 	private readonly _onDidChangeColumns = this._register(new Emitter<{ readonly from: WorkMapColumns; readonly to: WorkMapColumns }>());
 	readonly onDidChangeColumns = this._onDidChangeColumns.event;
@@ -340,6 +359,9 @@ export class WorkMapWidget extends Disposable {
 		this.jumpPlace = dom.$('.wm-jump-place', undefined, this.jump);
 		this.scroller.after(this.jumpPlace);
 		this._register(dom.addDisposableListener(this.jump, dom.EventType.CLICK, () => this.showActive()));
+		this.waitingJump = dom.$('button.wm-jump.waiting', { type: 'button', hidden: 'hidden', title: strings.WAITING_TITLE });
+		this.scroller.after(dom.$('.wm-jump-place', undefined, this.waitingJump));
+		this._register(dom.addDisposableListener(this.waitingJump, dom.EventType.CLICK, () => this.showWaiting()));
 		this._register(dom.addDisposableListener(this.scroller, 'scroll', () => {
 			this.updateEdges();
 			if (this.frontCardAt !== undefined && this.frontCardTop() !== this.frontCardAt) {
@@ -372,6 +394,7 @@ export class WorkMapWidget extends Disposable {
 		this.cards = this._register(instantiationService.createInstance(SessionCards, this.list, {
 			role: 'button',
 			scattered: true,
+			text: strings.CARD_TEXT,
 			draw: rows => this.draw(rows),
 			openOther: key => this.openClosed(key),
 		}));
@@ -710,6 +733,7 @@ export class WorkMapWidget extends Disposable {
 		this.element.classList.toggle('has-new', !this.newSession.hidden);
 		this.forgetUnused([...lists, ...below]);
 		this.setCurrent(this.current);
+		this.findWaiting(open);
 		this.drawLines();
 		this.showRelated();
 		this.updateAgo();
@@ -847,12 +871,13 @@ export class WorkMapWidget extends Disposable {
 	/** The card of a session at a place; the one drawn before when nothing changed on it */
 	private card(key: string, where: string, child?: 'child' | 'last'): HTMLElement {
 		const id = `${where}\n${key}`;
-		const row = this.cardRows.get(key)!;
+		const shown = this.cardRows.get(key)!, row = { ...shown, state: shownState(shown) };
+		const folded = this.isFolded(key);
 		const goals = this.goalsOnCard(key, where);
 		// Its goals are beside it
 		const count = where === FRONT_SECTION && this.isShown(key) ? this.rows.filter(other => other.type === 'goal' && other.sharedWith === FRONT_SECTION && other.sessions.includes(key)).length : 0;
 		const waits = row.waitsFor?.map(other => this.cardRows.get(other)?.label);
-		const drawn = JSON.stringify([row, child, waits, this.canOpen(key), this.isShown(key), goals, count, this.configurationService.getValue(AiCliSetting.AgentModeStyle)]);
+		const drawn = JSON.stringify([row, folded, child, waits, this.canOpen(key), this.isShown(key), goals, count, this.configurationService.getValue(AiCliSetting.AgentModeStyle)]);
 		let card = this.drawnCards.get(id);
 		if (card?.drawn !== drawn) {
 			card = { drawn, element: this.cards.card(row, { place: where, child }) };
@@ -860,12 +885,19 @@ export class WorkMapWidget extends Disposable {
 				card.element.classList.add('cannot-open');
 				card.element.title = `${sessionRowName(row)}\n${TEXT.cannotOpen}`;
 			}
-			// One outside this window says so itself
-			if (this.isOpenCard(key) && row.kind !== 'external') {
+			card.element.classList.toggle('folded', folded);
+			if (this.isOpenCard(key)) {
 				const current = card.element.classList.contains('current');
 				card.element.classList.add('open');
 				card.element.classList.toggle('counted', count > 0);
-				card.element.append(dom.$('span.wm-tag', undefined, count ? strings.shownSessionGoals(count) : current ? TEXT.shownSession : TEXT.openSession));
+				// One outside this window says so itself
+				const place = count ? strings.shownSessionGoals(count) : current ? TEXT.shownSession : row.kind !== 'external' ? TEXT.openSession : undefined;
+				const state = strings.CARD_TAG[row.state];
+				const tag = state ? [state, ...current && place && row.state !== 'error' ? [place] : []].join(' · ') : place;
+				if (tag) {
+					// What it asks or said last is under the tag
+					card.element.append(dom.$('span.wm-tag', { title: state && row.activity || '' }, tag));
+				}
 			}
 			if (goals) {
 				card.element.append(this.buildCardGoals(goals));
@@ -874,6 +906,18 @@ export class WorkMapWidget extends Disposable {
 		}
 		this.usedCards.add(id);
 		return card.element;
+	}
+
+	/** On the button that stands for an open session's card */
+	private openWord(key: string | undefined): string | undefined {
+		const row = key !== undefined && this.isOpenCard(key) ? this.cardRows.get(key) : undefined;
+		return row && (strings.CARD_TAG[shownState(row)] ?? (this.isShown(row.key) ? TEXT.shownSession : TEXT.openSession));
+	}
+
+	/** All its work is finished and seen: one line */
+	private isFolded(key: string): boolean {
+		const goals = this.sessions?.goalsOf(key).flatMap(id => this.goals.get(id)?.node.finished ?? []) ?? [];
+		return isFoldedCard(this.cardRows.get(key)!, goals, this.isShown(key));
 	}
 
 	/** What an open session's card says of its goals; undefined where the row beside it already says it all */
@@ -1000,7 +1044,7 @@ export class WorkMapWidget extends Disposable {
 			return entry.element;
 		}
 		// The goal's sub tree and texts not shown in the row are left out by naming what is
-		const slot = hasCards(row) ? { main: row.cards[0], name: this.cardName(row.cards[0]), count: row.more + row.cards.length, open: this.isOpenCard(row.cards[0]), current: row.cards.length > 0 && this.isShown(row.cards[0]), shared: !!row.sharedWith, more: row.more, moreOpen: row.moreOpen, own: ownCards(row).map(card => this.isOpenCard(card)) } : undefined;
+		const slot = hasCards(row) ? { main: row.cards[0], name: this.cardName(row.cards[0]), word: this.openWord(row.cards[0]), count: row.more + row.cards.length, open: this.isOpenCard(row.cards[0]), current: row.cards.length > 0 && this.isShown(row.cards[0]), shared: !!row.sharedWith, more: row.more, moreOpen: row.moreOpen, own: ownCards(row).map(card => this.isFolded(card) ? 'folded' : this.isOpenCard(card)) } : undefined;
 		const shown = row.type === 'goal' ? [row.node.goal.title, row.node.status, row.node.finished, row.node.kids.length > 0, leaves(row.node).length, row.folded, row.node.goal.note, isQuestion(row.node), this.questionOf(row), strings.lastDay(row.node), row.approaches, row.approachesOpen, row.approach, wayOf(row.node.goal), row.counts, this.now.get(row.key), row.short && [row.short.section, row.short.again, row.short.branch?.goal.title]]
 			: row.type === 'approach' ? [row.approach, this.reasonOf(row.approach)] : [row.count, row.type === 'others' ? row.branches : row.open];
 		const isExpanded = this.expanded === row.key;
@@ -1154,7 +1198,7 @@ export class WorkMapWidget extends Disposable {
 			if (this.columns === 'goals' || this.narrow && !own.length) {
 				const open = this.isOpenCard(row.cards[0]);
 				name.append(dom.$(`button.wm-sessions-of${open && this.isShown(row.cards[0]) ? '.current' : ''}`, { type: 'button', 'data-action': 'open', 'data-value': row.cards[0], title: strings.openMainSession(this.cardName(row.cards[0])) },
-					open ? this.isShown(row.cards[0]) ? TEXT.shownSession : TEXT.openSession : strings.sessionCount(row.moreOpen ? row.cards.length : row.more + row.cards.length)));
+					open ? this.openWord(row.cards[0]) ?? '' : strings.sessionCount(row.moreOpen ? row.cards.length : row.more + row.cards.length)));
 			}
 			if (this.columns !== 'goals' && (!this.narrow || own.length || row.more)) {
 				const cards = entry.cards = dom.$('.wm-cards');
@@ -1691,6 +1735,7 @@ export class WorkMapWidget extends Disposable {
 	private updateEdges(): void {
 		this.updateStuck();
 		this.updateJump();
+		this.updateWaiting();
 	}
 
 	/** Each goal whose own row went out at the top while rows under it are in sight, one below the other; the end of its branch pushes it out */
@@ -1845,6 +1890,128 @@ export class WorkMapWidget extends Disposable {
 		this.atEnd = false;
 		this.follow();
 		this.activeElement()?.focus({ preventScroll: true });
+	}
+
+	// ---- The sessions that wait for the user
+
+	/** After a drawing: who waits and where, and who began to, which makes its card flash. The view stays where it is. */
+	private findWaiting(open: readonly IPageSessionRow[]): void {
+		const waiting = new Map<string, HTMLElement[]>(open.filter(isWaitingForUser).map(row => [row.key, []]));
+		if (waiting.size) {
+			// Where only goals are shown, and for a card at another row in one column: its button
+			// eslint-disable-next-line no-restricted-syntax
+			for (const element of this.list.querySelectorAll<HTMLElement>('.ss-row, .wm-sessions-of')) {
+				waiting.get(element.dataset.key ?? element.dataset.value ?? '')?.push(element);
+			}
+		}
+		this.waiting = waiting;
+
+		const now = Date.now();
+		// The moments of the sounds, but not of a turn that ended before the user's eyes
+		const began = this.lastStates ? open.filter(row => (row.state === 'needs' || row.state === 'doneUnseen') && soundOf(this.lastStates!.get(row.key), row.state)) : [];
+		this.lastStates = new Map(open.map(row => [row.key, row.state]));
+		began.forEach(row => this.calls.set(row.key, now));
+		if (began.length) {
+			this.callsEnd.schedule();
+		}
+		this.showCalls();
+	}
+
+	/** Also on a card that was built anew meanwhile: it goes on where the one before it was */
+	private showCalls(): void {
+		const now = Date.now();
+		for (const [key, since] of [...this.calls]) {
+			if (now - since >= CALL_MS) {
+				this.calls.delete(key);
+			}
+		}
+		for (const { element } of this.drawnCards.values()) {
+			const since = this.calls.get(element.dataset.key!);
+			if (since === undefined) {
+				element.classList.remove('calling');
+			} else if (!element.classList.contains('calling')) {
+				element.style.setProperty('--wm-call-delay', `${since - now}ms`);
+				element.classList.add('calling');
+			}
+		}
+	}
+
+	private updateWaiting(): void {
+		const view = this.waiting.size ? this.viewRect() : undefined;
+		let count = 0, nearest: { readonly key: string; readonly where?: 'above' | 'below'; readonly distance: number } | undefined;
+		for (const [key, elements] of view?.height ? this.waiting : []) {
+			const rects = elements.filter(element => element.isConnected).map(element => element.getBoundingClientRect());
+			if (rects.some(rect => outOfSight(rect, view!) === undefined)) {
+				continue;
+			}
+			count++;
+			const places = [...rects.map(rect => ({ key, where: outOfSight(rect, view!), distance: rect.top < view!.top ? view!.top - rect.bottom : rect.top - view!.bottom })),
+			// Its goal is folded or left out
+			...rects.length ? [] : [{ key, distance: Infinity }]];
+			for (const place of places) {
+				if (!nearest || place.distance < nearest.distance) {
+					nearest = place;
+				}
+			}
+		}
+		this.nearestWaiting = nearest?.key;
+		this.waitingJump.hidden = !nearest;
+		const text = nearest ? strings.waitingOutOfSight(count, nearest.where) : '';
+		if (this.waitingJump.textContent !== text) {
+			this.waitingJump.textContent = text;
+		}
+		// Both at the foot: side by side over the cards, or only this one
+		this.jump.style.right = '';
+		if (nearest && !this.jump.hidden && this.jump.dataset.where === 'below') {
+			const taken = JUMP_RIGHT + this.waitingJump.offsetWidth + JUMP_GAP;
+			const room = this.columns === 'both' && !this.narrow ? this.newSession.offsetWidth : view!.width;
+			this.jump.hidden = taken + this.jump.offsetWidth + JUMP_GAP > room;
+			this.jump.style.right = `${taken}px`;
+		}
+	}
+
+	private showWaiting(): void {
+		const key = this.nearestWaiting;
+		if (key === undefined) {
+			return;
+		}
+		this.following = false;
+		this.atEnd = false;
+		this.kept = undefined;
+		const elements = () => this.waiting.get(key)?.filter(element => element.isConnected) ?? [];
+		if (!elements().length) {
+			this.uncoverSession(key, () => elements().length > 0);
+		}
+		const view = this.viewRect(), middle = (view.top + view.bottom) / 2;
+		const distance = (element: HTMLElement) => Math.abs(element.getBoundingClientRect().top - middle);
+		const element = elements().sort((a, b) => distance(a) - distance(b))[0];
+		if (!element) {
+			// Nowhere on the map: to the chat itself
+			this.cards.focusTab(key);
+			return;
+		}
+		this.markFound(undefined);
+		const rect = element.getBoundingClientRect();
+		this.scroller.scrollTop += rect.top - view.top - Math.max(0, (view.height - rect.height) / 2);
+		element.focus({ preventScroll: true });
+		this.updateEdges();
+	}
+
+	/** Unfolds what hides the card of an open session */
+	private uncoverSession(key: string, isShown: () => boolean): void {
+		if (!this.sessions || this.columns === 'sessions') {
+			this.foldedLists.delete('open');
+			this.changed();
+			return;
+		}
+		const goal = this.sessions.goalsOf(key).find(id => this.goals.has(id));
+		if (goal !== undefined) {
+			this.showGoal(goal);
+		}
+		if (!isShown() && this.level !== 'all') {
+			// Without a goal it is listed only there
+			this.setLevel('all');
+		}
 	}
 
 	/** The text just opened, when it ends below the view */

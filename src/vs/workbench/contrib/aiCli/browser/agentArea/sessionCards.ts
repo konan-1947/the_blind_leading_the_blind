@@ -47,6 +47,30 @@ const KIND_LABEL: Record<string, string> = {
 	[CLOSED_SESSION_KIND]: localize('aiCli.sessions.kindClosed', "Claude conversation"),
 };
 
+/** The words on a card, with its hover texts. English here; the work map has its own. */
+export const SESSION_CARD_TEXT = {
+	state: STATE_LABEL,
+	kind: KIND_LABEL,
+	subSession: localize('aiCli.sessions.sub', "Sub session"),
+	time: localize('aiCli.sessions.time', "Time in this state"),
+	tools: localize('aiCli.sessions.tools', "Tools this session ran"),
+	stopWaiting: localize('aiCli.sessions.stopWaiting', "Stop waiting"),
+	showFiles: localize('aiCli.sessions.showFiles', "Show the files this session changed"),
+	markSeen: localize('aiCli.sessions.markSeen', "Mark seen"),
+	markSeenTitle: localize('aiCli.sessions.markSeenTitle', "Count this session's changes as seen"),
+	outside: localize('aiCli.sessions.outside', "Outside this window"),
+	noChanges: localize('aiCli.sessions.noChanges', "No changes yet"),
+	subagents: (count: number) => count === 1 ? localize('aiCli.sessions.oneSubagent', "1 subagent running") : localize('aiCli.sessions.subagents', "{0} subagents running", count),
+	subs: (count: number) => count === 1 ? localize('aiCli.sessions.oneSub', "1 running sub session") : localize('aiCli.sessions.subs', "{0} running sub sessions", count),
+	subAsks: (name: string) => localize('aiCli.sessions.subAsks', "\"{0}\" is waiting for your answer", name),
+	freeSubs: (count: number) => count === 1 ? localize('aiCli.sessions.freeOneSub', "Free, 1 sub session is working") : localize('aiCli.sessions.freeSubs', "Free, {0} sub sessions are working", count),
+	waitingSubs: (count: number) => count === 1 ? localize('aiCli.sessions.waitingOneSub', "Waiting for 1 sub session") : localize('aiCli.sessions.waitingSubs', "Waiting for {0} sub sessions", count),
+	waitingFor: (names: string) => localize('aiCli.sessions.waitingFor', "Waiting for {0}", names),
+	waitTitle: (name: string) => localize('aiCli.sessions.waitTitle', "When \"{0}\" finishes, its result is sent here", name),
+	files: (count: number) => count === 1 ? localize('aiCli.sessions.oneFile', "1 file") : localize('aiCli.sessions.files', "{0} files", count),
+};
+export type SessionCardText = typeof SESSION_CARD_TEXT;
+
 const OMP_ICON = 'vs/workbench/contrib/aiCli/browser/claudeUi/media/omp.svg';
 
 /** A row's name: its label, else what kind of session it is (sub sessions lose their "\u21b3 ") */
@@ -99,6 +123,8 @@ export interface ISessionCardsOptions {
 	readonly role: string;
 	/** Lines between waiting cards run beside the cards, wherever they are, instead of at the list's edge */
 	readonly scattered?: boolean;
+	/** In place of `SESSION_CARD_TEXT` */
+	readonly text?: SessionCardText;
 	/** Draws the list: the rows changed, or `redraw` was called */
 	draw(rows: readonly IPageSessionRow[]): void;
 	/** A card whose session is not among the rows (a closed one) was clicked */
@@ -118,6 +144,7 @@ let spriteId = 0;
  * held: after its release).
  */
 export class SessionCards extends Disposable {
+	private readonly text: SessionCardText;
 	private readonly _onDidOpen = this._register(new Emitter<void>());
 	/** A tab, a file or a dialog opens: a popup closes */
 	readonly onDidOpen = this._onDidOpen.event;
@@ -180,6 +207,7 @@ export class SessionCards extends Disposable {
 		@IDialogService private readonly dialogService: IDialogService,
 	) {
 		super();
+		this.text = options.text ?? SESSION_CARD_TEXT;
 		this._register(sessionsService.onDidChange(() => this.renderSoon.schedule()));
 		this._register(diffService.onDidChangeDiffs(() => this.renderSoon.schedule()));
 		this._register(diffService.onDidChangeAttribution(() => this.renderSoon.schedule()));
@@ -294,6 +322,7 @@ export class SessionCards extends Disposable {
 	card(row: IPageSessionRow, options: ISessionCardOptions = {}): HTMLElement {
 		const name = sessionRowName(row);
 		const labels = this.labels;
+		const text = this.text;
 		const active = this.sessionsService.activeKey;
 		const id = options.place ? `${options.place}\n${row.key}` : row.key;
 		const el = dom.$('.ss-row', {
@@ -302,7 +331,7 @@ export class SessionCards extends Disposable {
 			'data-kind': row.kind,
 			tabindex: options.tabIndex ?? 0,
 			role: this.options.role,
-			title: `${name}\n${row.parentKey ? localize('aiCli.sessions.sub', "Sub session") : KIND_LABEL[row.kind] ?? row.kind}\n${STATE_LABEL[row.state] ?? row.state}`,
+			title: `${name}\n${row.parentKey ? text.subSession : text.kind[row.kind] ?? row.kind}\n${text.state[row.state] ?? row.state}`,
 		});
 		el.classList.add(`state-${row.state}`);
 		el.classList.toggle('child', !!options.child);
@@ -333,7 +362,7 @@ export class SessionCards extends Disposable {
 		}
 		const n = row.subagents.length;
 		if (n) {
-			icon.append(dom.$('span.ss-badge', { title: `${n === 1 ? localize('aiCli.sessions.oneSubagent', "1 subagent running") : localize('aiCli.sessions.subagents', "{0} subagents running", n)}\n${row.subagents.join('\n')}` }, n > 99 ? '99+' : String(n)));
+			icon.append(dom.$('span.ss-badge', { title: `${text.subagents(n)}\n${row.subagents.join('\n')}` }, n > 99 ? '99+' : String(n)));
 		}
 		icon.append(dom.$('span.ss-dot'));
 		const doing = dom.$('.ss-doing');
@@ -344,14 +373,13 @@ export class SessionCards extends Disposable {
 		const top = dom.$('.ss-top', undefined, icon, dom.$('.ss-main', undefined, dom.$('.ss-name', undefined, name), doing));
 		if (row.subSessions?.length) {
 			const count = row.subSessions.length;
-			top.append(dom.$('span.ss-subs', { title: `${count === 1 ? localize('aiCli.sessions.oneSub', "1 running sub session") : localize('aiCli.sessions.subs', "{0} running sub sessions", count)}\n${row.subSessions.join('\n')}` }, `\u21b3 ${count}`));
+			top.append(dom.$('span.ss-subs', { title: `${text.subs(count)}\n${row.subSessions.join('\n')}` }, `\u21b3 ${count}`));
 		}
-		top.append(dom.$('span.ss-time', { 'data-since': row.since, title: localize('aiCli.sessions.time', "Time in this state") }, ago(row.since, Date.now())));
+		top.append(dom.$('span.ss-time', { 'data-since': row.since, title: text.time }, ago(row.since, Date.now())));
 		// Tools only while the turn runs (or waits on the user mid-turn)
 		const tools = row.state === 'working' || row.state === 'needs' ? toolSteps(row.history) : [];
 		if (tools.length) {
-			const label = localize('aiCli.sessions.tools', "Tools this session ran");
-			const toggle = dom.$('button.ss-tools-btn', { type: 'button', 'data-open-tools': row.key, title: label, 'aria-label': label });
+			const toggle = dom.$('button.ss-tools-btn', { type: 'button', 'data-open-tools': row.key, title: text.tools, 'aria-label': text.tools });
 			toggle.append(chevron());
 			top.append(toggle);
 		}
@@ -361,8 +389,7 @@ export class SessionCards extends Disposable {
 			el.append(dom.$('.ss-tools', undefined, ...tools.map((tool, i) => {
 				const line = dom.$('.ss-tool');
 				line.classList.toggle('now', i === 0 && row.state === 'working');
-				const text = dom.append(line, dom.$('span.ss-ttext'));
-				toolLine(text, tool.text);
+				toolLine(dom.append(line, dom.$('span.ss-ttext')), tool.text);
 				if (tool.n > 1) {
 					line.append(dom.$('span.ss-tn', undefined, `×${tool.n}`));
 				}
@@ -374,25 +401,24 @@ export class SessionCards extends Disposable {
 		if (row.waitsFor?.length && row.tabId) {
 			el.append(dom.$('.ss-waits', undefined, ...row.waitsFor.map(key => {
 				const other = labels.get(key) ?? key;
-				const stop = localize('aiCli.sessions.stopWaiting', "Stop waiting");
-				return dom.$('span.ss-wait', { title: localize('aiCli.sessions.waitTitle', "When \"{0}\" finishes, its result is sent here", other) },
+				return dom.$('span.ss-wait', { title: text.waitTitle(other) },
 					'→ ', dom.$('span.ss-wait-name', undefined, other),
-					dom.$('button', { type: 'button', 'data-unwait': key, 'data-target': row.tabId!, title: stop, 'aria-label': stop }, '×'));
+					dom.$('button', { type: 'button', 'data-unwait': key, 'data-target': row.tabId!, title: text.stopWaiting, 'aria-label': text.stopWaiting }, '×'));
 			})));
 		}
 
 		// The files it changed
 		if (row.files) {
-			const files = dom.$('button.ss-files', { type: 'button', 'data-open-files': row.key, title: localize('aiCli.sessions.showFiles', "Show the files this session changed") });
-			files.append(chevron(), row.files === 1 ? localize('aiCli.sessions.oneFile', "1 file") : localize('aiCli.sessions.files', "{0} files", row.files),
+			const files = dom.$('button.ss-files', { type: 'button', 'data-open-files': row.key, title: text.showFiles });
+			files.append(chevron(), text.files(row.files),
 				dom.$('span.ss-add', undefined, `+${row.additions ?? 0}`), dom.$('span.ss-del', undefined, `\u2212${row.deletions ?? 0}`));
 			const changes = dom.$('.ss-changes', undefined, files);
 			if (isWatch(this.configurationService)) {
-				changes.append(dom.$('button.ss-seen', { type: 'button', 'data-seen-session': row.key, title: localize('aiCli.sessions.markSeenTitle', "Count this session's changes as seen") }, localize('aiCli.sessions.markSeen', "Mark seen")));
+				changes.append(dom.$('button.ss-seen', { type: 'button', 'data-seen-session': row.key, title: text.markSeenTitle }, text.markSeen));
 			}
 			el.append(changes);
 		} else if (row.kind !== CLOSED_SESSION_KIND) {
-			el.append(dom.$('.ss-changes.empty', undefined, row.kind === 'external' ? localize('aiCli.sessions.outside', "Outside this window") : localize('aiCli.sessions.noChanges', "No changes yet")));
+			el.append(dom.$('.ss-changes.empty', undefined, row.kind === 'external' ? text.outside : text.noChanges));
 		}
 		if (row.fileList?.length) {
 			const tree = pendingFileTree(row.fileList, file => this.labelService.getUriLabel(URI.file(file.filePath), { relative: true }).split(/[\\/]/).filter(Boolean), false);
@@ -405,26 +431,24 @@ export class SessionCards extends Disposable {
 	private renderDoing(parent: HTMLElement, row: IPageSessionRow, labels: Map<string, string>): void {
 		if (row.waitsFor?.length && (row.state === 'idle' || row.state === 'doneUnseen')) {
 			const names = row.waitsFor.map(key => labels.get(key) ?? key);
-			parent.append(dom.$('span.ss-muted', undefined, localize('aiCli.sessions.waitingFor', "Waiting for {0}", names.join(', '))));
+			parent.append(dom.$('span.ss-muted', undefined, this.text.waitingFor(names.join(', '))));
 			return;
 		}
 		if (row.subSessions?.length && (row.state === 'idle' || row.state === 'doneUnseen')) {
 			// Free, but not at the end of its work: their answers come to it
-			const count = row.subSessions.length;
-			parent.append(dom.$('span.ss-muted', undefined, row.subSessionsAsking?.length ? localize('aiCli.sessions.subAsks', "\"{0}\" is waiting for your answer", row.subSessionsAsking[0])
-				: count === 1 ? localize('aiCli.sessions.freeOneSub', "Free, 1 sub session is working") : localize('aiCli.sessions.freeSubs', "Free, {0} sub sessions are working", count)));
+			parent.append(dom.$('span.ss-muted', undefined, row.subSessionsAsking?.length ? this.text.subAsks(row.subSessionsAsking[0]) : this.text.freeSubs(row.subSessions.length)));
 			return;
 		}
 		if (!row.activity) {
 			return;
 		}
 		if (row.state === 'working' && row.subSessionsAsking?.length) {
-			parent.append(localize('aiCli.sessions.subAsks', "\"{0}\" is waiting for your answer", row.subSessionsAsking[0]));
+			parent.append(this.text.subAsks(row.subSessionsAsking[0]));
 			return;
 		}
 		const subs = row.subSessions?.length ?? 0;
 		if (row.state === 'working' && subs && row.activity.startsWith('Sub session(')) {
-			parent.append(subs === 1 ? localize('aiCli.sessions.waitingOneSub', "Waiting for 1 sub session") : localize('aiCli.sessions.waitingSubs', "Waiting for {0} sub sessions", subs));
+			parent.append(this.text.waitingSubs(subs));
 			return;
 		}
 		if (row.state === 'working') {

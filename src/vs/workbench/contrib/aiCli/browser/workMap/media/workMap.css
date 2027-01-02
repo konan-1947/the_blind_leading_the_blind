@@ -180,7 +180,7 @@
 /* An open session: a thin edge all around and a word, the one being read stronger */
 .monaco-workbench .aicli-work-map .ss-row.open { box-shadow: inset 0 0 0 1px var(--wm-control); }
 .monaco-workbench .aicli-work-map .ss-row.open.current { box-shadow: inset 0 0 0 1.5px var(--wm-strong); }
-.monaco-workbench .aicli-work-map .ss-row.open .ss-doing { padding-right: 68px; }
+.monaco-workbench .aicli-work-map .ss-row.open .ss-doing { margin-right: 68px; }
 .monaco-workbench .aicli-work-map .wm-tag { position: absolute; top: 26px; right: 8px; color: var(--wm-muted); font-size: 11px; line-height: 16px; white-space: nowrap; }
 .monaco-workbench .aicli-work-map .ss-row.current > .wm-tag { color: var(--wm-strong); font-weight: 600; }
 
@@ -384,7 +384,7 @@
 .monaco-workbench .aicli-work-map .wm-front-cards .ss-row.child { margin-left: 22px; }
 /* In sight while its goals scroll by */
 .monaco-workbench .aicli-work-map .wm-front-cards .ss-row:only-child { position: sticky; top: calc(8px + var(--wm-stuck-height, 0px)); bottom: calc(8px + var(--wm-new-height)); }
-.monaco-workbench .aicli-work-map .ss-row.open.counted .ss-doing { padding-right: 112px; }
+.monaco-workbench .aicli-work-map .ss-row.open.counted .ss-doing { margin-right: 112px; }
 .monaco-workbench .aicli-work-map.goals-only .wm-front-cards { display: none; }
 
 /* Too narrow for two columns: the cards under their goals */
@@ -420,3 +420,72 @@
 .monaco-workbench .aicli-work-map .wm-mark.branch .shape { fill: var(--wm-bg); stroke: color-mix(in srgb, var(--wm-sand) 45%, var(--wm-strong)); stroke-width: 2.5; }
 .monaco-workbench .aicli-work-map .wm-mark.branch .sign { stroke: var(--wm-strong); }
 .monaco-workbench .aicli-work-map .wm-mark.branch.finished .shape { fill: color-mix(in srgb, var(--wm-green) 16%, var(--wm-bg)); stroke: var(--wm-green); }
+
+/*
+ * ---- The session cards: the agent in a ring that tells its state (sessionCards.ts, sessionCardRules.ts) ----
+ * Waiting for the user: it jumps, an outline around the card, a tag in words. Told apart by shape: asks = a square
+ * ring, finished = a round one, working = a pale one that stands still, an error = a dashed one.
+ */
+.monaco-workbench .aicli-work-map { --wm-asks: #b07500; --wm-done: #2f81d6; }
+.monaco-workbench:is(.vs-dark, .hc-black) .aicli-work-map { --wm-asks: #ffcf5c; --wm-done: #6cb2ff; }
+
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row { --wm-ring: 32px; --wm-ring-width: 2.5px; --wm-call: var(--wm-done); }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row.state-needs { --wm-call: var(--wm-asks); }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row .ss-top { gap: 10px; }
+/* On its own: a part of the mascot that moves is laid out anew, and without all of this the whole tree with it, several times a second */
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row .ss-icon { flex-basis: var(--wm-ring); width: var(--wm-ring); height: 36px; display: block; contain: strict; overflow: clip; overflow-clip-margin: 16px; }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row .ss-icon > :is(svg, img, .codicon) { position: absolute; z-index: 1; inset: 0; margin: auto; }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row .ss-icon > svg.cw { width: 20px; height: 17px; }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row .ss-icon > :is(img, .codicon) { width: 18px; height: 18px; font-size: 18px; line-height: 18px; }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row .ss-badge { top: -2px; right: -5px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; font-size: 10px; line-height: 14px; }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row .ss-dot { z-index: 0; top: calc(50% - var(--wm-ring) / 2); right: auto; bottom: auto; left: 0; width: var(--wm-ring); height: var(--wm-ring); border: var(--wm-ring-width) solid transparent; border-radius: 50%; background: none; box-shadow: none; animation: none; }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row:is(.state-idle, .state-ended) .ss-dot { display: none; }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row.state-working .ss-dot { border-color: color-mix(in srgb, var(--wm-agent) 55%, transparent); }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row.state-error .ss-dot { border-style: dashed; border-color: var(--ss-err); }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row:is(.state-needs, .state-doneUnseen) .ss-dot { border-color: var(--wm-call); }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row.state-needs .ss-dot { border-radius: 22%; }
+
+/* One family: an edge around each, fainter where the chat is closed */
+.monaco-workbench .aicli-work-map .ss-row { box-shadow: inset 0 0 0 1px var(--wm-border); }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row:is(.state-needs, .state-doneUnseen):not(.drop-target) { box-shadow: inset 0 0 0 2px var(--wm-call); }
+.monaco-workbench .aicli-work-map .ss-row.open:not(:has(> .wm-tag)) .ss-doing { margin-right: 0; }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row:is(.state-needs, .state-doneUnseen) .ss-name { color: var(--wm-strong); font-weight: 600; }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row:is(.state-needs, .state-doneUnseen) .ss-doing { visibility: hidden; }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row:is(.state-needs, .state-doneUnseen) > .wm-tag { right: 8px; left: 50px; overflow: hidden; color: var(--wm-strong); font-size: 12px; font-weight: 700; text-overflow: ellipsis; }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row.state-error > .wm-tag { color: var(--wm-strong); font-weight: 700; }
+
+/* All its work is finished and seen: one line */
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row.folded { --wm-tint: 7%; padding: 3px 8px; }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row.folded:hover { --wm-tint: 20%; }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row.folded > :not(.ss-top),
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row.folded .ss-doing { display: none; }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row.folded .ss-icon { flex-basis: 20px; width: 20px; height: 20px; }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row.folded .ss-icon > svg.cw { width: 16px; height: 13px; opacity: 0.75; }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row.folded .ss-icon > :is(img, .codicon) { width: 14px; height: 14px; font-size: 14px; line-height: 14px; opacity: 0.75; }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row.folded .ss-name { color: var(--ss-fg-66); }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row.folded:hover .ss-name { color: var(--ss-fg); }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row.folded.child::after { top: 13px; }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row.folded.child.last::before { height: 19px; }
+/* Its line comes from the middle of the name, which can be higher than it */
+.monaco-workbench .aicli-work-map:not(.narrow) .wm-row > .wm-cards:has(> .ss-row.folded:only-child) { align-self: center; }
+
+/* In steps, as what blinks above. The picture is moved as a whole, not the parts of its drawing: only that costs no layout. */
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row .ss-icon > svg.cw { transform-origin: 50% 100%; }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row.state-working :is(.cw-eyes, .cw-arm),
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row.state-needs :is(.cw-jump, .cw-top, .cw-legs) { animation: none; }
+@media (prefers-reduced-motion: no-preference) {
+	.monaco-workbench .aicli-popup.aicli-work-map .ss-row.state-working .ss-icon > :is(svg, img, .codicon) { animation: aicli-wm-bob 2s steps(4) infinite; }
+	.monaco-workbench .aicli-popup.aicli-work-map .ss-row:is(.state-needs, .state-doneUnseen) .ss-icon > :is(svg, img, .codicon) { animation: aicli-wm-jump 0.9s steps(5) infinite; }
+	.monaco-workbench .aicli-popup.aicli-work-map .ss-row:is(.state-needs, .state-doneUnseen) .ss-dot { animation: aicli-wm-wave 0.9s steps(6) infinite; }
+	.monaco-workbench .aicli-popup.aicli-work-map .ss-row.calling { animation: aicli-wm-call 0.6s steps(8) var(--wm-call-delay, 0ms) 3; }
+}
+.monaco-workbench.monaco-reduce-motion .aicli-popup.aicli-work-map .ss-row,
+.monaco-workbench.monaco-reduce-motion .aicli-popup.aicli-work-map .ss-row * { animation: none !important; }
+@keyframes aicli-wm-bob { 0%, 50%, 74%, 94%, 100% { transform: none; } 62% { transform: translateY(-4px); } 84% { transform: translateY(-2px); } }
+@keyframes aicli-wm-jump { 0%, 50%, 100% { transform: translateY(2px) rotate(0); } 25% { transform: translateY(-9px) rotate(-7deg); } 75% { transform: translateY(-9px) rotate(7deg); } }
+@keyframes aicli-wm-wave { 0% { box-shadow: 0 0 0 0 var(--wm-call); } 80%, 100% { box-shadow: 0 0 0 calc(var(--wm-ring-width) * 2.5) transparent; } }
+@keyframes aicli-wm-call { 0% { outline: 3px solid var(--wm-call); outline-offset: 0; } 100% { outline: 3px solid transparent; outline-offset: 8px; } }
+
+/* Sessions that wait for the user are out of sight: at the foot of the map */
+.monaco-workbench .aicli-work-map .wm-jump.waiting { bottom: calc(8px + var(--wm-new-height)); border-color: #b07500; background: #ffe9a8; color: #3d2c00; }
+.monaco-workbench .aicli-work-map .wm-jump.waiting:hover { border-color: #3d2c00; }

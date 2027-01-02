@@ -5,6 +5,7 @@
 
 import { localize } from '../../../../../nls.js';
 import { IWorkMapApproach, IWorkMapGoal, WorkMapApproachStatus, WorkMapStatus } from '../../../../../platform/aiCli/common/workMap.js';
+import type { SessionCardText } from '../agentArea/sessionCards.js';
 import { isFinished, IWorkMapCounts, IWorkMapCurrent, IWorkMapNode, wayOf, WorkMapColumns, WorkMapDays, WorkMapLevel } from '../../common/workMapModel.js';
 
 /**
@@ -232,3 +233,51 @@ export function approachText(approach: IWorkMapApproach, reason: string): string
 		...approach.quote ? [localize('aiCli.workMap.youSaid', "Bạn nói: “{0}”", approach.quote)] : [],
 	].join('\n');
 }
+
+// ---- The cards of the sessions
+
+/** What a card says of itself, in place of the English of the Sessions menu */
+export const CARD_TEXT: SessionCardText = {
+	state: {
+		needs: localize('aiCli.workMap.card.needs', "Đang đợi bạn trả lời"),
+		working: localize('aiCli.workMap.card.working', "Đang làm"),
+		doneUnseen: localize('aiCli.workMap.card.doneUnseen', "Vừa làm xong, bạn chưa xem"),
+		idle: localize('aiCli.workMap.card.idle', "Đang rảnh, chờ tin nhắn của bạn"),
+		error: localize('aiCli.workMap.card.error', "Dừng lại vì lỗi"),
+		ended: localize('aiCli.workMap.card.ended', "Đã đóng"),
+	},
+	kind: {
+		claude: localize('aiCli.workMap.card.claude', "Phiên chat Claude"),
+		omp: localize('aiCli.workMap.card.omp', "Phiên OMP"),
+		terminal: localize('aiCli.workMap.card.terminal', "Claude Code trong terminal của app"),
+		external: localize('aiCli.workMap.card.external', "Claude Code chạy ngoài cửa sổ này"),
+		closed: localize('aiCli.workMap.card.closed', "Phiên chat Claude"),
+	},
+	subSession: localize('aiCli.workMap.card.subSession', "Phiên phụ"),
+	time: localize('aiCli.workMap.card.time', "Ở trạng thái này được bao lâu"),
+	tools: localize('aiCli.workMap.card.tools', "Các công cụ phiên này đã chạy"),
+	stopWaiting: localize('aiCli.workMap.card.stopWaiting', "Thôi chờ"),
+	showFiles: localize('aiCli.workMap.card.showFiles', "Hiện các file phiên này đã sửa"),
+	markSeen: localize('aiCli.workMap.card.markSeen', "Đã xem"),
+	markSeenTitle: localize('aiCli.workMap.card.markSeenTitle', "Đánh dấu là bạn đã xem các thay đổi của phiên này"),
+	outside: localize('aiCli.workMap.card.outside', "Ở ngoài cửa sổ này"),
+	noChanges: localize('aiCli.workMap.card.noChanges', "Chưa sửa file nào"),
+	subagents: count => localize('aiCli.workMap.card.subagents', "{0} agent phụ đang chạy", count),
+	subs: count => localize('aiCli.workMap.card.subs', "{0} phiên phụ đang chạy", count),
+	subAsks: name => localize('aiCli.workMap.card.subAsks', "“{0}” đang đợi bạn trả lời", name),
+	freeSubs: count => localize('aiCli.workMap.card.freeSubs', "Rảnh, {0} phiên phụ đang làm", count),
+	waitingSubs: count => localize('aiCli.workMap.card.waitingSubs', "Đang chờ {0} phiên phụ", count),
+	waitingFor: names => localize('aiCli.workMap.card.waitingFor', "Đang chờ {0}", names),
+	waitTitle: name => localize('aiCli.workMap.card.waitTitle', "Khi “{0}” xong, kết quả được gửi vào đây", name),
+	files: count => localize('aiCli.workMap.card.files', "{0} file", count),
+};
+
+/** The word in place of what the session does, by its state */
+export const CARD_TAG: { readonly [state: string]: string | undefined } = {
+	needs: localize('aiCli.workMap.card.needsTag', "! đợi bạn"),
+	doneUnseen: localize('aiCli.workMap.card.doneTag', "✓ vừa xong"),
+	error: localize('aiCli.workMap.card.errorTag', "✕ lỗi"),
+};
+export const waitingOutOfSight = (count: number, where: 'above' | 'below' | undefined) =>
+	`${where === 'above' ? '↑ ' : where === 'below' ? '↓ ' : ''}${localize('aiCli.workMap.waitingOutOfSight', "{0} phiên đợi bạn", count)}`;
+export const WAITING_TITLE = localize('aiCli.workMap.waitingTitle', "Cuộn tới phiên đang đợi bạn gần nhất");
