@@ -6,7 +6,7 @@
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { IWorkMapApproach, IWorkMapGoal, IWorkMapLine, IWorkMapSnapshot } from '../../../../../platform/aiCli/common/workMap.js';
-import { closedSessionRows, currentWork, FINISHED_GOALS, isRecentlyClosed, IWorkMapFolding, linkLanes, openSessionRows, wayOf, workMapBlocks, workMapHolders, WorkMapRow, workMapRows, WorkMapSessions, workMapTree } from '../../common/workMapModel.js';
+import { closedSessionRows, currentWork, FINISHED_GOALS, isRecentlyClosed, IWorkMapFolding, linkLanes, openSessionRows, wayOf, workMapBlocks, workMapCells, workMapHolders, WorkMapRow, workMapRows, WorkMapSessions, workMapTree } from '../../common/workMapModel.js';
 import { IWorkMapConversation } from '../../common/workMapService.js';
 
 const NOW = Date.parse('2026-12-25T10:00:00.000Z');
@@ -395,6 +395,19 @@ suite('AiCli work map model', () => {
 		assert.deepStrictEqual(boxes({ level: 'all', only: { goals: new Set(['old1']), opened: new Set() } }).at(-1), 'root/*others:big 1');
 		const front = boxes({ level: 'all', only: { goals: new Set(['todo', 'ask']), opened: new Set(), front: 'a' } }, ['a', 'c']);
 		assert.deepStrictEqual(front.filter(row => /^(old1\/|big |ask)/.test(row)), ['old1/*session 1', 'big 1 box first head', 'ask 1 box last']);
+	});
+
+	test('a cell for each goal in the box of a big one, with its text and approaches; not for the big one, nor around goals under it', () => {
+		const tree: IWorkMapSnapshot = {
+			goals: [goal('root', undefined, 'doing'), goal('big', 'root', 'doing'), goal('one', 'big', 'doing', [1], [approach('x', 'chosen'), approach('y', 'idea')]), goal('two', 'big', 'doing', [2]), goal('sub', 'two', 'todo', [3])],
+			journal: [line(1, 'a', 1), line(2, 'a', 2), line(3, 'a', 3)],
+		};
+		const cellsOf = (over: Partial<IWorkMapFolding>) => {
+			const rows = rowsOf(tree, { level: 'all', ...over });
+			return [...workMapCells(rows, workMapBlocks(rows))].map(([key, cell]) => [key, cell.goal.key, cell.first ? 'first' : '', cell.last ? 'last' : ''].join(' ').trim());
+		};
+		assert.deepStrictEqual(cellsOf({}), ['one one first last', 'two two first last', 'sub sub first last']);
+		assert.deepStrictEqual(cellsOf({ expanded: 'one', approaches: new Map([['one', true]]) }).slice(0, 4).map(cell => cell.replace(/ +/g, ' ')), ['one one first', 'one#text one', 'one/x one', 'one/y one last']);
 	});
 
 	test('what stays at the top: goals with rows under them, to the last of those; not the project', () => {

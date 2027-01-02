@@ -19,7 +19,7 @@ import { WORK_MAP_APPROACH_STATUSES, WORK_MAP_ROOT, WORK_MAP_UNSORTED, WorkMapSt
 import { AiCliSetting } from '../../common/aiCliConfiguration.js';
 import { isFoldedCard, isWaitingForUser, shownState } from '../../common/sessionCardRules.js';
 import { IPageSessionRow } from '../../common/sessionRows.js';
-import { cardOfConversation, closedConversation, closedOffTheMap, closedSessionRows, currentWork, familyOf, FINISHED_GOALS, foldedByLevel, FRONT_SECTION, isPastApproach, isRecentlyClosed, leaves, linkLanes, openSessionRows, sessionRowKey, IWorkMapApproachRow, IWorkMapCurrent, IWorkMapFolding, IWorkMapGoalRow, IWorkMapHolder, IWorkMapNode, visitGoals, wayOf, WORK_MAP_DAYS, workMapBlocks, WorkMapColumns, WorkMapDays, workMapHolders, WorkMapLevel, WorkMapRow, workMapRows, WorkMapSessions, workMapTree } from '../../common/workMapModel.js';
+import { cardOfConversation, closedConversation, closedOffTheMap, closedSessionRows, currentWork, familyOf, FINISHED_GOALS, foldedByLevel, FRONT_SECTION, isPastApproach, isRecentlyClosed, leaves, linkLanes, openSessionRows, sessionRowKey, IWorkMapApproachRow, IWorkMapCurrent, IWorkMapFolding, IWorkMapGoalRow, IWorkMapHolder, IWorkMapNode, visitGoals, wayOf, WORK_MAP_DAYS, workMapBlocks, workMapCells, WorkMapColumns, WorkMapDays, workMapHolders, WorkMapLevel, WorkMapRow, workMapRows, WorkMapSessions, workMapTree } from '../../common/workMapModel.js';
 import { IAiCliWorkMapService, IWorkMapState } from '../../common/workMapService.js';
 import { NEW_CLAUDE_UI_COMMAND_ID } from '../agentArea/agentTerminals.js';
 import { SessionCards, sessionRowName } from '../agentArea/sessionCards.js';
@@ -45,12 +45,14 @@ const STUCK_HEIGHT = 28;
 const LOW_CARD = 48;
 /** Between the cards of one row and those of the next */
 const CARD_GAP = 6;
-/** A card that finds its place taken goes down beside the goals below. At most this far, about the height of the card of the chat in front: with many cards after each other the goals then make room, else each would be further from its own. */
-const MAX_CARD_SHIFT = 400;
+/** A card that finds its place taken goes down beside the goals below. At most this far, about two goals: then the goals make room, else each card would be further from its own and the lines run side by side. */
+const MAX_CARD_SHIFT = 90;
 /** Where lines turn to a card: the first lane's distance from the cards, that between lanes, and how many there are */
 const LANE_FIRST = 9;
 const LANE_WIDTH = 5;
-const LANES = 5;
+/** With more lines beside each other the lanes are closer, down to this */
+const MIN_LANE_WIDTH = 2;
+const LANES_WIDTH = 24;
 /** Of the corners of all lines */
 const BEND = 3;
 /** Before the cards of the chat in front and its sub sessions in the short tree */
@@ -70,6 +72,8 @@ const markX = (depth: number, narrow: boolean) => depth === 0 ? (narrow ? 16 : 2
 const MARK_RADIUS = 9;
 /** From the left edge of the box of a big goal to the middle of its mark */
 const blockToMark = (narrow: boolean) => narrow ? 14 : 22;
+/** The same for the cell of a goal in it */
+const CELL_TO_MARK = 13;
 
 const LEGEND_STATUSES: readonly WorkMapStatus[] = ['needs_user', 'doing', 'unchecked', 'todo', 'merged', 'confirmed', 'dropped', 'unknown'];
 const LEGEND_APPROACHES = [...WORK_MAP_APPROACH_STATUSES].sort((a, b) => 'chosen rejected agent_dropped replaced trying idea'.indexOf(a) - 'chosen rejected agent_dropped replaced trying idea'.indexOf(b));
@@ -1048,7 +1052,7 @@ export class WorkMapWidget extends Disposable {
 
 	/** Each row draws its part of the box it is in: an element around them would have to be moved, with the focus in it, when its rows change */
 	private drawBlocks(): void {
-		const blocks = workMapBlocks(this.rows);
+		const blocks = workMapBlocks(this.rows), cells = workMapCells(this.rows, blocks);
 		let left = '';
 		for (const row of this.rows) {
 			const { element } = this.drawnRows.get(row.key)!;
@@ -1060,6 +1064,11 @@ export class WorkMapWidget extends Disposable {
 			element.classList.toggle('wm-block-first', !!block?.first);
 			element.classList.toggle('wm-block-last', !!block?.last);
 			element.style.setProperty('--wm-block-left', block ? left : null);
+			const cell = cells.get(row.key);
+			element.classList.toggle('wm-cell', !!cell);
+			element.classList.toggle('wm-cell-first', !!cell?.first);
+			element.classList.toggle('wm-cell-last', !!cell?.last);
+			element.style.setProperty('--wm-cell-left', cell ? `${this.markX(cell.goal) - CELL_TO_MARK}px` : null);
 		}
 	}
 
@@ -1239,7 +1248,9 @@ export class WorkMapWidget extends Disposable {
 			if (this.columns !== 'goals' && (!this.narrow || own.length || row.more)) {
 				const cards = entry.cards = dom.$('.wm-cards');
 				if (row.more > 0 && row.type === 'goal') {
-					cards.append(dom.$('.wm-more', undefined, dom.$('button', { type: 'button', 'data-action': 'sessions', 'aria-expanded': String(row.moreOpen) }, row.moreOpen ? TEXT.lessSessions : strings.moreSessions(row.more))));
+					// On the card, not below it: cards then are no higher than their goals, and stay beside them
+					cards.classList.toggle('more-on-card', own.length > 0 && !row.moreOpen);
+					cards.append(dom.$('.wm-more', undefined, dom.$('button', { type: 'button', 'data-action': 'sessions', 'aria-expanded': String(row.moreOpen), title: row.moreOpen ? TEXT.lessSessions : strings.moreSessionsTitle(row.more) }, row.moreOpen ? TEXT.lessSessions : own.length ? strings.moreOnCard(row.more) : strings.moreSessions(row.more))));
 				}
 				if (this.narrow) {
 					// In line with the name
@@ -1587,15 +1598,25 @@ export class WorkMapWidget extends Disposable {
 			atFront.forEach((end, i) => end.joint = left - (lanes[i] - (atFront.length - 1) / 2) * width);
 		}
 		// Cards are at their goals' height or lower: a line that begins below another one's turns left of it, and they do not cross
-		const near: { readonly bottom: number; readonly lane: number }[] = [];
 		const spans = all.filter(end => !atFront.includes(end)).map(end => ({ end, top: Math.min(...heights(end)), bottom: Math.max(...heights(end)) }));
+		// Those beside each other, directly or through others, share the room
+		let group: { readonly end: ICardEnd; readonly bottom: number; readonly lane: number }[] = [];
+		const most = Math.floor(LANES_WIDTH / MIN_LANE_WIDTH);
+		const placeGroup = () => {
+			const width = Math.min(LANE_WIDTH, LANES_WIDTH / Math.max(1, ...group.map(({ lane }) => lane)));
+			group.forEach(({ end, lane }) => end.joint -= lane * width);
+			group = [];
+		};
 		for (const { end, top, bottom } of spans.filter(span => span.bottom - span.top >= 1).sort((a, b) => a.top - b.top)) {
-			const beside = near.filter(other => other.bottom > top - 1).map(other => other.lane), after = Math.max(-1, ...beside) + 1;
-			const free = Array.from({ length: LANES }, (_, lane) => lane).find(lane => !beside.includes(lane));
-			const lane = after < LANES ? after : free ?? after % LANES;
-			near.push({ bottom, lane });
-			end.joint -= lane * LANE_WIDTH;
+			const beside = group.filter(other => other.bottom > top - 1).map(other => other.lane);
+			if (!beside.length) {
+				placeGroup();
+			}
+			const after = Math.max(-1, ...beside) + 1;
+			const free = Array.from({ length: most }, (_, lane) => lane).find(lane => !beside.includes(lane));
+			group.push({ end, bottom, lane: after <= most ? after : free ?? after % most });
 		}
+		placeGroup();
 		return all;
 	}
 

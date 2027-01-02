@@ -31,7 +31,7 @@ export interface IWorkMapFolding {
 	readonly folded: ReadonlyMap<string, boolean>;
 	/** Branches the user unfolded: also open where a folded one shows them because of an open session */
 	readonly unfolded?: ReadonlySet<string>;
-	/** Goals whose approaches are shown (true) or not; the others: only at level `all` */
+	/** Goals whose approaches are shown (true) or not, as the others */
 	readonly approaches: ReadonlyMap<string, boolean>;
 	/** Goals whose finished sub goals, older dropped approaches, further sessions are shown */
 	readonly finished: ReadonlySet<string>;
@@ -709,7 +709,7 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 		const isRoot = goal.id === WORK_MAP_ROOT;
 		const folded = !front && (isFolded(node) || inFolded && node.kids.length > 0 && !folding.unfolded?.has(goal.id));
 		const several = goal.approaches.length > 1;
-		const approachesOpen = several && !folded && (folding.approaches.get(goal.id) ?? (!front && folding.level === 'all'));
+		const approachesOpen = several && !folded && (folding.approaches.get(goal.id) ?? false);
 		const all = leaves(node);
 		rows.push({
 			type: 'goal', key: goal.id, depth, parent, node, folded, approachesOpen,
@@ -834,6 +834,30 @@ export function workMapBlocks(rows: readonly WorkMapRow[]): Map<string, IWorkMap
 		block.forEach((row, i) => places.set(row.key, { ...places.get(row.key)!, block: { first: i === 0, last: i === block.length - 1, headEnd: i === headEnd && i < block.length - 1 } }));
 	}
 	return places;
+}
+
+/** The cells inside the boxes: each goal under a big one with its text and approaches, not the goals under it. By row, its goal. */
+export function workMapCells(rows: readonly WorkMapRow[], blocks: ReadonlyMap<string, IWorkMapBlockPlace>): Map<string, { readonly goal: WorkMapRow; readonly first: boolean; readonly last: boolean }> {
+	const cells = new Map<string, { goal: WorkMapRow; first: boolean; last: boolean }>();
+	let goal: WorkMapRow | undefined, last: { last: boolean } | undefined;
+	for (const row of rows) {
+		const block = blocks.get(row.key)?.block;
+		const first = row.type === 'goal' && !!block && !block.first;
+		if (first) {
+			goal = row;
+		} else if (!block || row.type !== 'goalText' && row.type !== 'approachText' && row.type !== 'approach' && row.type !== 'dropped' || block.first) {
+			goal = undefined;
+		}
+		if (goal) {
+			if (!first && last) {
+				last.last = false;
+			}
+			const cell = { goal, first, last: true };
+			cells.set(row.key, cell);
+			last = cell;
+		}
+	}
+	return cells;
 }
 
 /** An open session has one card, where it belongs (else at the first row that has it); the other rows link to it */

@@ -1088,6 +1088,9 @@ suite('AiCli work map widget', () => {
 					style.textContent = `.monaco-workbench .aicli-work-map .ss-row { box-sizing: border-box !important; height: ${height}px !important; overflow: hidden; }`;
 					t.widget.element.append(style);
 					t.onMap.fire();
+					// The scroll bar may come or go with them, which makes the tree narrower or wider
+					await settle();
+					t.onMap.fire();
 				}
 				const base = t.all('.wm-tree')[0].getBoundingClientRect(), name = `${width}, ${height}`;
 				assert.deepStrictEqual(t.lines('.link').map(el => `${el.dataset.row} ${el.dataset.card}`).sort(), ['alone sub', 'far sub', 'own own-chat', 'own sub'], name);
@@ -1304,6 +1307,7 @@ suite('AiCli work map widget', () => {
 		t.point(t.mapRow('x2'));
 		await t.rest();
 		assert.deepStrictEqual(t.lit(), { links: [], own: 1, dimmed: 0 });
+		t.click(t.mapRow('y').querySelector<HTMLElement>('[data-action="approaches"]')!);
 		t.point(t.mapRow('y/other'));
 		await t.rest();
 		assert.deepStrictEqual(t.lit(), { links: ['y/other sub'], own: 0, dimmed: 0 });

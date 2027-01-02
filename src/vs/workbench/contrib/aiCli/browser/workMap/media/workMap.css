@@ -253,6 +253,19 @@
 .monaco-workbench .aicli-work-map .wm-block-last::before { bottom: -6px; border-bottom-width: 1px; border-radius: 0 0 var(--wm-radius) var(--wm-radius); }
 .monaco-workbench .aicli-work-map .wm-block-first.wm-block-last::before { border-radius: var(--wm-radius); }
 
+/* ---- In it a cell for each goal, with its text and approaches: lighter than the ground, with an edge and a gap to the next. Each row draws its part. ---- */
+.monaco-workbench .aicli-work-map .wm-cell { --wm-row-left: var(--wm-cell-left); --wm-cell-edge: color-mix(in srgb, var(--wm-fg) 20%, var(--wm-bg)); }
+.monaco-workbench .aicli-work-map .wm-cell::after { top: 0; box-sizing: border-box; border: solid var(--wm-cell-edge); border-width: 0 1px; border-radius: 0; background: color-mix(in srgb, var(--wm-bg) 72%, var(--wm-block)); }
+.monaco-workbench .aicli-work-map .wm-cell-first { margin-top: 7px; }
+/* The ground goes on in the gap */
+.monaco-workbench .aicli-work-map .wm-cell-first::before { top: -7px; }
+.monaco-workbench .aicli-work-map .wm-cell-first::after { top: var(--wm-push, 0px); border-top-width: 1px; border-top-left-radius: 5px; border-top-right-radius: 5px; }
+.monaco-workbench .aicli-work-map .wm-cell-last::after { border-bottom-width: 1px; border-bottom-left-radius: 5px; border-bottom-right-radius: 5px; }
+.monaco-workbench .aicli-work-map .wm-cell.past .wm-name { padding-top: 5px; padding-bottom: 5px; }
+.monaco-workbench .aicli-work-map .wm-cell:not(.wm-cell-last) > .wm-name { padding-bottom: 4px; }
+/* The blue frame is its cell */
+.monaco-workbench .aicli-work-map .wm-cell.wm-current::after { border-color: transparent; background: none; }
+
 /* ---- The goals above what is in sight, over the top of the whole view ---- */
 .monaco-workbench .aicli-work-map .wm-stuck { position: sticky; z-index: 6; top: 0; flex: none; height: 0; }
 .monaco-workbench .aicli-work-map .wm-stuck-goal { position: absolute; left: 0; right: 0; box-sizing: border-box; height: 28px; display: flex; align-items: center; gap: 8px; padding-right: 20px; background: var(--wm-bg); cursor: pointer; }
@@ -323,6 +336,9 @@
 .monaco-workbench .aicli-work-map .wm-cards .ss-row + .ss-row { margin-top: 6px; }
 .monaco-workbench .aicli-work-map .wm-cards .ss-row.child { margin-left: 22px; }
 .monaco-workbench .aicli-work-map .wm-more { display: flex; align-items: center; height: 20px; padding-left: 4px; }
+.monaco-workbench .aicli-work-map .more-on-card > .wm-more { position: absolute; z-index: 2; top: 3px; right: 14px; padding: 0; }
+.monaco-workbench .aicli-work-map .more-on-card:has(> .ss-row:first-child:not(.folded)) > .wm-more { top: 6px; }
+.monaco-workbench .aicli-work-map .more-on-card > .ss-row:first-child .ss-top { padding-right: 32px; }
 .monaco-workbench .aicli-work-map .wm-more button { padding: 0 6px; border: 0; border-radius: var(--wm-radius); background: none; color: var(--wm-muted); font-family: inherit; font-size: 11.5px; line-height: 18px; cursor: pointer; }
 .monaco-workbench .aicli-work-map .wm-more button:hover { background: var(--wm-hover); color: var(--wm-fg); }
 .monaco-workbench .aicli-work-map .wm-sessions-of { flex: none; order: 1; margin: 0; padding: 0 7px; border: 1px solid var(--vscode-contrastBorder, transparent); border-radius: var(--aicli-btn-radius); background: var(--aicli-btn-quiet); color: var(--wm-fg); font-family: inherit; font-size: 11.5px; line-height: 17px; white-space: nowrap; cursor: pointer; }
@@ -409,6 +425,7 @@
 .monaco-workbench .aicli-work-map.tiny .wm-sessions-of { display: none; }
 .monaco-workbench .aicli-work-map.tiny .wm-cards { padding-right: 12px; }
 .monaco-workbench .aicli-work-map.narrow .wm-cards { position: relative; width: 100%; padding: 0 22px 8px 0; }
+.monaco-workbench .aicli-work-map.narrow .more-on-card > .wm-more { right: 24px; }
 .monaco-workbench .aicli-work-map.narrow .wm-front { display: block; }
 .monaco-workbench .aicli-work-map.narrow .wm-front-cards { width: 100%; padding-left: 24px; }
 .monaco-workbench .aicli-work-map.narrow .wm-levels { flex-wrap: wrap; margin-left: 0; }
