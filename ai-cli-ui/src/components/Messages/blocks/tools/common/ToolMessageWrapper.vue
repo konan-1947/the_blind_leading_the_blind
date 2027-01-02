@@ -261,8 +261,9 @@ function toggleExpand() {
 .btn-reject,
 .btn-accept {
   padding: 4px 12px;
-  border-radius: 4px;
-  font-size: 0.9em;
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 16px;
   cursor: pointer;
   border: 1px solid var(--vscode-button-border);
 }
@@ -277,11 +278,11 @@ function toggleExpand() {
 }
 
 .btn-accept {
-  background: var(--vscode-button-background);
-  color: var(--vscode-button-foreground);
+  background: #2f6fb5;
+  color: #fff;
 }
 
 .btn-accept:hover {
-  background: var(--vscode-button-hoverBackground);
+  background: #265d99;
 }
 </style>

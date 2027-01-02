@@ -141,12 +141,15 @@ suite('AiCli work map widget', () => {
 			const place = t.all('.wm-new-place')[0];
 			return [!place.hidden, t.widget.element.classList.contains('has-new')];
 		};
+		const beside = (t: ReturnType<typeof setup>) => t.all('.wm-new-place')[0].classList.contains('beside');
 		const t = setup();
 		const column = (which: string) => t.click(t.all(`[data-column="${which}"]`)[0]);
 		assert.deepStrictEqual(shown(t), [true, true]);
 		assert.strictEqual(t.all('.wm-scroll > *').at(-1), t.all('.wm-new-place')[0]);
+		// In the column of the sessions, not below the goals too
+		assert.strictEqual(beside(t), true);
 		column('goals');
-		assert.deepStrictEqual(shown(t), [true, true]);
+		assert.deepStrictEqual([shown(t), beside(t)], [[true, true], false]);
 		t.click(t.all('.wm-new')[0]);
 		assert.strictEqual(t.calls.at(-1), 'command aiCli.claudeUi.new');
 		column('goals');
@@ -1068,7 +1071,7 @@ suite('AiCli work map widget', () => {
 		}
 	});
 
-	test('each line goes from the edge of the box, at the mark of its goal, to the edge of its card, at the first row of that; cards never lie on each other', async () => {
+	test('each line goes from the edge of the box or frame, at the mark of its goal, to the edge of its card, at the first row of that; cards never lie on each other', async () => {
 		for (const width of [560, 700, 1100]) {
 			for (const height of [0, 30, 300]) {
 				const t = await laidOut(width);
@@ -1084,7 +1087,9 @@ suite('AiCli work map widget', () => {
 				for (const path of t.lines('.connector')) {
 					const card = t.all('.wm-tree .ss-row').filter(el => el.dataset.key === path.dataset.card).map(el => ({ el, rect: el.getBoundingClientRect() }));
 					const start = path.getPointAtLength(0), end = path.getPointAtLength(path.getTotalLength());
-					const mark = t.mapRow(path.dataset.row!).querySelector('.wm-mark')!.getBoundingClientRect(), box = t.mapRow(path.dataset.row!).querySelector('.wm-name')!.getBoundingClientRect();
+					const mark = t.mapRow(path.dataset.row!).querySelector('.wm-mark')!.getBoundingClientRect(), row = t.mapRow(path.dataset.row!);
+					// One being worked on has a frame in the box
+					const box = (row.querySelector('.wm-now') ?? row.querySelector('.wm-name'))!.getBoundingClientRect();
 					const at = `${name}: ${path.dataset.row} ${path.dataset.card} ${path.getAttribute('d')}`;
 					assert.ok(Math.abs(start.x + base.left - box.right) < 0.5 && Math.abs(start.y + base.top - mark.top - mark.height / 2) < 0.5, at);
 					assert.ok(card.some(({ el, rect }) => {

@@ -4,6 +4,21 @@
  *--------------------------------------------------------------------------------------------*/
 
 /*
+ * Buttons with a text, all over the AI parts: pills like the one in the chat's input that splits the work
+ * (ai-cli-ui: ButtonArea.vue, Common/Button.vue). The main one is blue in every theme, the others quiet.
+ */
+.monaco-workbench {
+	--aicli-btn-height: 24px;
+	--aicli-btn-padding: 12px;
+	--aicli-btn-radius: 12px;
+	--aicli-btn-primary: #2f6fb5;
+	--aicli-btn-primary-hover: #265d99;
+	--aicli-btn-primary-foreground: #fff;
+	--aicli-btn-quiet: color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
+	--aicli-btn-quiet-hover: color-mix(in srgb, var(--vscode-foreground) 24%, transparent);
+}
+
+/*
  * The agent area's popups (agentPopups.ts): the Sessions menu, Pending files, Settings and
  * Introduce of the AI CLI Diff View extension's page (its terminal/terminalHtml.ts,
  * sessions/sessionRowsHtml.ts, views/pendingTree.ts), same sizes and colours, drawn natively.
@@ -55,41 +70,33 @@
 }
 
 .monaco-workbench .aicli-popup .btn {
-	height: 28px;
-	padding: 0 14px;
-	border: 1px solid transparent;
-	border-radius: 7px;
+	box-sizing: border-box;
+	height: var(--aicli-btn-height);
+	padding: 0 var(--aicli-btn-padding);
+	border: 1px solid var(--vscode-contrastBorder, transparent);
+	border-radius: var(--aicli-btn-radius);
+	background: var(--aicli-btn-quiet);
+	color: var(--vscode-foreground);
+	font-family: inherit;
 	font-size: 12px;
-	font-weight: 500;
+	font-weight: 400;
+	white-space: nowrap;
 	cursor: pointer;
-	transition: filter 0.12s;
 }
+
+.monaco-workbench .aicli-popup .btn:hover:not([disabled]) { background: var(--aicli-btn-quiet-hover); }
 
 .monaco-workbench .aicli-popup .btn-primary {
-	color: var(--vscode-button-foreground);
-	background: var(--vscode-button-background);
+	background: var(--aicli-btn-primary);
+	color: var(--aicli-btn-primary-foreground);
+	font-weight: 500;
 }
 
-.monaco-workbench .aicli-popup .btn-secondary {
-	color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
-	background: var(--vscode-button-secondaryBackground, transparent);
-	border: 1px solid var(--vscode-button-secondaryBorder, rgba(128, 128, 128, 0.35));
-}
-
-.monaco-workbench .aicli-popup .btn:hover {
-	filter: brightness(1.1);
-}
-
-.monaco-workbench .aicli-popup .btn:active {
-	filter: brightness(0.95);
-	transform: translateY(1px);
-}
+.monaco-workbench .aicli-popup .btn-primary:hover:not([disabled]) { background: var(--aicli-btn-primary-hover); }
 
 .monaco-workbench .aicli-popup .btn[disabled] {
 	opacity: 0.5;
 	cursor: default;
-	filter: none;
-	transform: none;
 }
 
 /*
@@ -346,8 +353,8 @@ change is a new picture 60 times a second for as long as a card is shown, also b
 .monaco-workbench .aicli-popup .ss-files:hover { background: var(--ss-fg-12); }
 .monaco-workbench .aicli-popup .ss-files .ss-chevron { flex: 0 0 auto; color: var(--ss-fg-66); }
 .monaco-workbench .aicli-popup .ss-row.files-open .ss-files .ss-chevron { transform: rotate(90deg); }
-.monaco-workbench .aicli-popup .ss-seen { flex: 0 0 auto; height: 22px; padding: 0 8px; border: 0; border-radius: 0; background: var(--vscode-button-background, #0e639c); color: var(--vscode-button-foreground, #fff); font-size: 12px; font-weight: 600; cursor: pointer; transition: background-color 100ms ease; }
-.monaco-workbench .aicli-popup .ss-seen:hover { background: var(--vscode-button-hoverBackground, #1177bb); }
+.monaco-workbench .aicli-popup .ss-seen { flex: 0 0 auto; height: 22px; padding: 0 10px; border: 0; border-radius: 11px; background: var(--aicli-btn-primary); color: var(--aicli-btn-primary-foreground); font-size: 12px; font-weight: 500; cursor: pointer; transition: background-color 100ms ease; }
+.monaco-workbench .aicli-popup .ss-seen:hover { background: var(--aicli-btn-primary-hover); }
 .monaco-workbench .aicli-popup .ss-seen:focus-visible,
 .monaco-workbench .aicli-popup .ss-files:focus-visible,
 .monaco-workbench .aicli-popup .ss-trow:focus-visible { outline: 1px solid var(--vscode-focusBorder, #007fd4); outline-offset: -1px; }
@@ -427,16 +434,15 @@ change is a new picture 60 times a second for as long as a card is shown, also b
 .monaco-workbench .aicli-popup .pending-tree .session-group { position: relative; }
 .monaco-workbench .aicli-popup .pending-tree .session-group > .folder { font-weight: 600; padding-right: 84px; }
 .monaco-workbench .aicli-popup .pending-tree .session-count { margin-left: 6px; font-weight: 400; color: var(--vscode-descriptionForeground); }
-.monaco-workbench .aicli-popup .pending-tree .session-seen { position: absolute; top: 2px; right: 8px; height: 20px; padding: 0 8px; border-radius: 5px; border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35)); background: transparent; color: inherit; font-size: 11px; cursor: pointer; opacity: 0.8; }
-.monaco-workbench .aicli-popup .pending-tree .session-seen:hover { background: var(--vscode-toolbar-hoverBackground); opacity: 1; }
+.monaco-workbench .aicli-popup .pending-tree .session-seen { position: absolute; top: 2px; right: 8px; height: 20px; padding: 0 8px; border-radius: 10px; border: 1px solid var(--vscode-contrastBorder, transparent); background: var(--aicli-btn-quiet); color: inherit; font-size: 11px; cursor: pointer; }
+.monaco-workbench .aicli-popup .pending-tree .session-seen:hover { background: var(--aicli-btn-quiet-hover); }
 
 /* Fixed-height footer: the cat and Accept All stay put whether or not files are pending */
 .monaco-workbench .aicli-popup .pending-foot { flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 10px; border-top: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.25)); }
 .monaco-workbench .aicli-popup .pending-cat { height: 84px; background: var(--pending-cat) center / contain no-repeat; opacity: 0.65; pointer-events: none; }
 .monaco-workbench .aicli-popup.aicli-pending.no-pending .pending-cat { opacity: 1; }
-.monaco-workbench .aicli-popup .pending-accept-all { height: 30px; padding: 0 12px; border-radius: 7px; cursor: pointer; font-size: 12px; color: var(--vscode-foreground); background: color-mix(in srgb, var(--vscode-button-background, #0e639c) 8%, transparent); border: 1px solid color-mix(in srgb, var(--vscode-foreground) 22%, transparent); transition: background 0.12s, border-color 0.12s; }
-.monaco-workbench .aicli-popup .pending-accept-all:hover:not(:disabled) { background: color-mix(in srgb, var(--vscode-button-background, #0e639c) 18%, transparent); border-color: color-mix(in srgb, var(--vscode-button-background, #0e639c) 55%, transparent); }
-.monaco-workbench .aicli-popup .pending-accept-all:active:not(:disabled) { opacity: 0.7; }
+.monaco-workbench .aicli-popup .pending-accept-all { align-self: center; box-sizing: border-box; height: var(--aicli-btn-height); padding: 0 var(--aicli-btn-padding); border: 1px solid var(--vscode-contrastBorder, transparent); border-radius: var(--aicli-btn-radius); background: var(--aicli-btn-primary); color: var(--aicli-btn-primary-foreground); font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.monaco-workbench .aicli-popup .pending-accept-all:hover:not(:disabled) { background: var(--aicli-btn-primary-hover); }
 .monaco-workbench .aicli-popup .pending-accept-all:disabled { opacity: 0.45; cursor: default; }
 .monaco-workbench .aicli-popup .pending-accept-all:focus-visible { outline: 1px solid var(--vscode-focusBorder, #007fd4); outline-offset: 1px; }
 .monaco-workbench .aicli-popup .pending-accept-all[hidden] { display: none; }

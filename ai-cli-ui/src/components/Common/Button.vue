@@ -37,9 +37,10 @@ const handleClick = (event: MouseEvent) => {
 </script>
 
 <style>
+/* Pills, as the button that splits the work (ButtonArea.vue) and those outside of the chat (agentPopups.css) */
 .cursor-button {
     align-items: center;
-    border-radius: 5px;
+    border-radius: 12px;
     color: var(--vscode-foreground);
     cursor: pointer;
     display: flex;
@@ -47,7 +48,7 @@ const handleClick = (event: MouseEvent) => {
     gap: 4px;
     justify-content: center;
     line-height: 16px;
-    padding: 4px 8px;
+    padding: 4px 12px;
     border: none;
     background: transparent;
     font-family: inherit;
@@ -55,20 +56,19 @@ const handleClick = (event: MouseEvent) => {
 
 .cursor-button-small {
     font-size: 12px;
-    padding: 3px 6px
+    padding: 3px 10px
 }
 
 .cursor-button-primary {
-    background-color: var(--vscode-button-background)
+    background-color: #2f6fb5
 }
 
 .cursor-button-primary, .cursor-button-primary .codicon {
-    color: var(--vscode-button-foreground)
+    color: #fff
 }
 
 .cursor-button-tertiary {
-    border: 1px solid var(--cursor-stroke-primary);
-    border-radius: 5px;
+    background-color: color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
     color: var(--cursor-text-primary)
 }
 
@@ -78,7 +78,7 @@ const handleClick = (event: MouseEvent) => {
 }
 
 .cursor-button-primary-clickable:not(.disabled):hover {
-    opacity: .8
+    background-color: #265d99
 }
 
 .cursor-button-tertiary-clickable {
@@ -86,20 +86,16 @@ const handleClick = (event: MouseEvent) => {
 }
 
 .cursor-button-tertiary-clickable:not(.disabled):hover {
-    opacity: .8
-}
-
-.cursor-button-secondary-clickable:not(.disabled):hover {
-    background-color: var(--vscode-input-background)
+    background-color: color-mix(in srgb, var(--vscode-foreground) 24%, transparent)
 }
 
 .cursor-button-secondary {
-    background-color: var(--vscode-button-secondaryBackground);
-    color: var(--vscode-button-secondaryForeground)
+    background-color: color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
+    color: var(--vscode-foreground)
 }
 
 .cursor-button-secondary-clickable:not(.disabled):hover {
-    background-color: var(--vscode-button-secondaryHoverBackground)
+    background-color: color-mix(in srgb, var(--vscode-foreground) 24%, transparent)
 }
 
 .cursor-button-not-clickable {

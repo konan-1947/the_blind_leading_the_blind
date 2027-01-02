@@ -55,25 +55,6 @@
 .monaco-workbench .aicli-settings .settings-head-actions { display: flex; align-items: center; gap: 6px; }
 .monaco-workbench .aicli-popup.aicli-settings .aicli-popup-close { width: 26px; height: 26px; }
 
-/* One button: quiet, as the work map's; Apply alone is filled */
-.monaco-workbench .aicli-popup.aicli-settings .btn {
-	height: 26px;
-	padding: 0 12px;
-	border: 1px solid var(--as-control);
-	border-radius: var(--as-radius);
-	background: var(--vscode-editor-background);
-	color: var(--vscode-foreground);
-	font-size: 12px;
-	font-weight: 400;
-	line-height: 1;
-	white-space: nowrap;
-	transition: none;
-}
-.monaco-workbench .aicli-popup.aicli-settings .btn:hover:not([disabled]) { background: color-mix(in srgb, var(--vscode-foreground) 8%, var(--vscode-editor-background)); filter: none; }
-.monaco-workbench .aicli-popup.aicli-settings .btn:active { filter: none; transform: none; }
-.monaco-workbench .aicli-popup.aicli-settings .btn-primary { border-color: var(--vscode-button-border, transparent); background: var(--vscode-button-background); color: var(--vscode-button-foreground); font-weight: 600; }
-.monaco-workbench .aicli-popup.aicli-settings .btn-primary:hover:not([disabled]) { background: var(--vscode-button-hoverBackground); }
-
 /* ---- Panels: in columns when there is room, stacked when narrow (container queries on the popup) ---- */
 
 .monaco-workbench .aicli-settings .settings-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: stretch; }

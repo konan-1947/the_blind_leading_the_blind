@@ -463,18 +463,19 @@ function updateEnvVar(key: string, value: string) {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 8px;
-  border-radius: 4px;
-  font-size: 11px;
-  color: var(--cursor-text-secondary);
+  padding: 3px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 16px;
+  background-color: color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
+  color: var(--cursor-text-primary);
   cursor: pointer;
   transition: color 0.15s, background-color 0.15s;
   user-select: none;
 }
 
 .mcp-action-btn:hover:not(:disabled) {
-  background-color: var(--cursor-bg-secondary);
-  color: var(--cursor-text-primary);
+  background-color: color-mix(in srgb, var(--vscode-foreground) 24%, transparent);
 }
 
 .mcp-action-btn:disabled {
