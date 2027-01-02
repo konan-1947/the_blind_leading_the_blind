@@ -141,6 +141,9 @@ export const goalsOfSession = (count: number, open: boolean) => `${open ? '▾' 
 export const moreGoals = (count: number) => localize('aiCli.workMap.moreGoals', "+{0} việc", count);
 export const inBranch = (branch: string) => localize('aiCli.workMap.inBranch', "trong: {0}", branch);
 export const moreSessions = (count: number) => localize('aiCli.workMap.moreSessions', "▾ thêm {0}", count);
+/** The same on a card, where there is little room */
+export const moreOnCard = (count: number) => localize('aiCli.workMap.moreOnCard', "+{0} ▾", count);
+export const moreSessionsTitle = (count: number) => localize('aiCli.workMap.moreSessionsTitle', "Hiện thêm {0} phiên đã làm việc này", count);
 export const sessionCount = (count: number) => localize('aiCli.workMap.sessionCount', "{0} phiên", count);
 export const openMainSession = (name: string) => localize('aiCli.workMap.openMainSession', "Mở phiên chính của việc này: {0}", name);
 export const groupTitle = (title: string, count: number) => `${title} (${count})`;
