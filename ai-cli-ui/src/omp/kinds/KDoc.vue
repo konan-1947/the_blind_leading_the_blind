@@ -272,10 +272,11 @@ function uncomment(id: string): void {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 8px;
-  border: 1px solid var(--cs-fg-20);
-  border-radius: 4px;
-  background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+  padding: 3px 12px;
+  border: none;
+  border-radius: 12px;
+  /* Over the text: not seen through */
+  background: color-mix(in srgb, var(--cs-fg) 14%, var(--vscode-editor-background));
   color: var(--cs-fg);
   font: inherit;
   font-size: 12px;

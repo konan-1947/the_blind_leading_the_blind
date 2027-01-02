@@ -733,6 +733,7 @@ export class WorkMapWidget extends Disposable {
 		];
 		place(this.list, [...lists, ...showTree ? [this.tree] : [], ...below]);
 		this.newSession.hidden = showTree && this.columns === 'goals';
+		this.newSession.classList.toggle('beside', showTree && this.columns === 'both' && !this.narrow);
 		this.element.classList.toggle('has-new', !this.newSession.hidden);
 		this.forgetUnused([...lists, ...below]);
 		this.setCurrent(this.current);
@@ -1342,7 +1343,8 @@ export class WorkMapWidget extends Disposable {
 		for (const row of this.rows) {
 			const name = this.drawnRows.get(row.key)?.name;
 			if (name) {
-				const rect = name.getBoundingClientRect(), { top, height } = this.markRect(name);
+				// From the edge of its frame where it has one
+				const rect = (name.getElementsByClassName('wm-now')[0] ?? name).getBoundingClientRect(), { top, height } = this.markRect(name);
 				points.set(row.key, { x: this.markX(row), y: top - base.top + height / 2, lineX: rect.right - base.left });
 			}
 		}
