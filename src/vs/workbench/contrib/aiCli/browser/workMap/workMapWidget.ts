@@ -171,6 +171,13 @@ interface IPointed {
 	readonly row?: string;
 }
 
+/** What belongs to that: the rows with lines to these cards, and all rows on the way from the project to them */
+interface IRelated {
+	readonly rows: ReadonlySet<string>;
+	readonly cards: ReadonlySet<string>;
+	readonly path: ReadonlySet<string>;
+}
+
 /** A line of the tree (or its open text), kept over redraws */
 interface IDrawnRow {
 	readonly element: HTMLElement;
@@ -298,6 +305,9 @@ export class WorkMapWidget extends Disposable {
 	private cardsObserver: ResizeObserver | undefined;
 	private observedCards = new Set<HTMLElement>();
 	/** The lines between rows and cards, by what they join; one element can join several */
+	/** The lines of the tree; `kind` without the way to what is read */
+	private drawnBranches: { readonly element: SVGElement; readonly row: string; readonly kind: string }[] = [];
+	private branches: SVGElement | undefined;
 	private drawnLines: { readonly element: SVGElement; readonly row: string; readonly cards: readonly string[] }[] = [];
 	/** The lines from the goals being worked on to the card of their session. Kept over redraws, over the other lines. */
 	private readonly liveLines = svg('svg', { class: 'wm-live', 'aria-hidden': 'true' });
@@ -325,10 +335,12 @@ export class WorkMapWidget extends Disposable {
 	/** What the pointer is over; and what the map was last lit for, kept over redraws */
 	private hovered: IPointed | undefined;
 	private pointed: IPointed | undefined;
-	private readonly pointSoon = this._register(new RunOnceScheduler(() => {
-		this.pointed = this.hovered ?? this.focusedByKeyboard();
-		this.showRelated();
-	}, RELATE_DELAY));
+	/** Clicked: its lines stay when the pointer leaves, until it is clicked again */
+	private held: IPointed | undefined;
+	private pointerAt = '';
+	/** By Escape: what has the focus is not lit until that goes elsewhere */
+	private letGo = false;
+	private readonly pointSoon = this._register(new RunOnceScheduler(() => this.point(), RELATE_DELAY));
 	/** Where the next drawing keeps the view: the clicked row, else the first one in sight */
 	private anchor: string | undefined;
 
@@ -386,12 +398,20 @@ export class WorkMapWidget extends Disposable {
 		this._register(dom.addDisposableListener(this.list, dom.EventType.KEY_DOWN, e => this.onKeyDown(e), true));
 		this._register(dom.addDisposableListener(this.list, dom.EventType.FOCUS_IN, e => this.setCurrent((e.target as Element).closest<HTMLElement>('.wm-row')?.dataset.row)));
 		for (const event of [dom.EventType.MOUSE_OVER, dom.EventType.MOUSE_MOVE]) {
-			this._register(dom.addDisposableListener(this.list, event, (e: MouseEvent) => this.hover(this.pointedBy(e.target as Element))));
+			this._register(dom.addDisposableListener(this.list, event, (e: MouseEvent) => {
+				// Something is held and the map was scrolled under a pointer that rests: not pointed at
+				const at = `${e.clientX} ${e.clientY}`, rests = this.held !== undefined && at === this.pointerAt;
+				this.pointerAt = at;
+				this.hover(rests ? undefined : this.pointedBy(e.target as Element));
+			}));
 		}
 		this._register(dom.addDisposableListener(this.list, dom.EventType.MOUSE_LEAVE, () => this.hover(undefined)));
 		// A pointer that jumps into a chat's frame may leave without an event: not lit any more once that is used
 		this._register(dom.addDisposableListener(mainWindow, dom.EventType.BLUR, () => this.hover(undefined)));
-		this._register(dom.addDisposableListener(this.list, dom.EventType.FOCUS_IN, () => this.pointSoon.schedule()));
+		this._register(dom.addDisposableListener(this.list, dom.EventType.FOCUS_IN, () => {
+			this.letGo = false;
+			this.pointSoon.schedule();
+		}));
 		this._register(dom.addDisposableListener(this.list, dom.EventType.FOCUS_OUT, () => this.pointSoon.schedule()));
 		this.cards = this._register(instantiationService.createInstance(SessionCards, this.list, {
 			role: 'button',
@@ -409,6 +429,10 @@ export class WorkMapWidget extends Disposable {
 			if (e.key === 'Escape' && !this.menu.hidden) {
 				e.stopPropagation();
 				this.toggleMenu(false);
+			} else if (e.key === 'Escape' && this.held) {
+				e.stopPropagation();
+				this.letGo = true;
+				this.hold(undefined);
 			}
 		}));
 		this._register(workMapService.onDidChange(() => this.cards.redraw()));
@@ -692,6 +716,7 @@ export class WorkMapWidget extends Disposable {
 		this.rows = [];
 		if (state && this.node) {
 			const sessions = this.sessions = new WorkMapSessions(state.map, cardOfConversation(state, openKeys));
+			this.followHeld(state, sessions);
 			this.node.kids.forEach(branch => visitGoals(branch, node => this.goals.set(node.goal.id, { node, branch })));
 			// A file in front for a while does not change the short tree
 			const front = this.sessionsService.activeKey ?? this.lastActive;
@@ -1338,7 +1363,7 @@ export class WorkMapWidget extends Disposable {
 		this.observeCards(beside);
 		this.placeCards(base, beside);
 		this.placeFrontCard();
-		this.path = this.viewedPath();
+		this.path = this.shownPath();
 		const points = new Map<string, IRowPoint>();
 		for (const row of this.rows) {
 			const name = this.drawnRows.get(row.key)?.name;
@@ -1352,10 +1377,10 @@ export class WorkMapWidget extends Disposable {
 		// Room made for cards, or taken back, changed the height
 		const lines = svg('svg', { class: 'wm-lines', width: base.width, height: this.tree.getBoundingClientRect().height, 'aria-hidden': 'true' });
 
-		// Branches; the finished ones first, so that those with work left lie on top, and on these the way to the goal being read
+		// Branches
 		/** By parent: where its line goes on, below the last goals left out; and the last row on it */
 		const goesOn = new Map<string, number>(), last = new Map<string, number>();
-		const branch = (row: WorkMapRow): [string, SVGElement][] => {
+		const branch = (row: WorkMapRow): typeof this.drawnBranches => {
 			const from = row.parent !== undefined ? points.get(row.parent) : undefined, to = points.get(row.key);
 			if (!from || !to || row.parent === undefined || !hasBranch(row)) {
 				return [];
@@ -1365,16 +1390,14 @@ export class WorkMapWidget extends Disposable {
 				// Dashed: the goals before and after it are not next to each other
 				const top = last.get(row.parent) ?? start, bottom = to.y + MARK_RADIUS;
 				goesOn.set(row.parent, bottom);
-				return [['past', svg('path', { class: 'branch past gap', d: `M${from.x} ${top}V${bottom}` })]];
+				return [{ row: row.key, kind: 'past gap', element: svg('path', { d: `M${from.x} ${top}V${bottom}` }) }];
 			}
 			last.set(row.parent, to.y);
-			const kind = this.path.has(row.key) ? 'on' : branchKind(row);
-			return [[kind, svg('path', { class: `branch ${kind}`, d: `M${from.x} ${start}V${to.y - BEND}Q${from.x} ${to.y} ${from.x + BEND} ${to.y}H${to.x - MARK_RADIUS}` })]];
+			return [{ row: row.key, kind: branchKind(row), element: svg('path', { d: `M${from.x} ${start}V${to.y - BEND}Q${from.x} ${to.y} ${from.x + BEND} ${to.y}H${to.x - MARK_RADIUS}` }) }];
 		};
-		const branches = this.rows.flatMap(branch);
-		for (const kind of ['past', 'left', 'on']) {
-			lines.append(...branches.filter(([k]) => k === kind).map(([, path]) => path));
-		}
+		this.drawnBranches = this.rows.flatMap(branch);
+		lines.append(this.branches = svg('g', {}));
+		this.showPath();
 
 		this.frontCardAt = beside ? this.frontCardTop() : undefined;
 		const live: ILive[] = [];
@@ -1390,8 +1413,21 @@ export class WorkMapWidget extends Disposable {
 		this.keepInStep();
 	}
 
+	/** The finished ones first, so that those with work left lie on top, and on these the way to what is read */
+	private showPath(): void {
+		const kinds = ['past gap', 'past', 'left', 'on'];
+		const drawn = this.drawnBranches.map(({ element, row, kind }) => ({ element, kind: this.path.has(row) ? 'on' : kind }));
+		drawn.forEach(({ element, kind }) => element.setAttribute('class', `branch ${kind}`));
+		this.branches?.replaceChildren(...drawn.sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind)).map(({ element }) => element));
+	}
+
 	private markRect(name: HTMLElement): DOMRect {
 		return (name.getElementsByClassName('wm-mark')[0] ?? name).getBoundingClientRect();
+	}
+
+	/** The way drawn stronger: to what is pointed at or held, else to the chat in front */
+	private shownPath(): ReadonlySet<string> {
+		return this.related(this.pointed)?.path ?? this.viewedPath();
 	}
 
 	/** The goals the chat in front is at, with all they are under: the way there is drawn stronger */
@@ -1621,28 +1657,83 @@ export class WorkMapWidget extends Disposable {
 	/** Not after a click: what it focused would stay lit when the pointer has left */
 	private focusedByKeyboard(): IPointed | undefined {
 		const active = dom.getActiveElement();
-		return active && this.list.contains(active) && active.matches(':focus-visible') ? this.pointedBy(active) : undefined;
+		return active && !this.letGo && this.list.contains(active) && active.matches(':focus-visible') ? this.pointedBy(active) : undefined;
 	}
 
-	/** The rows and cards that belong to what is pointed at; undefined: nothing does */
-	private related(): { readonly rows: ReadonlySet<string>; readonly cards: ReadonlySet<string> } | undefined {
-		const at = this.columns === 'both' ? this.pointed : undefined;
-		const rows = at ? this.rows.filter(hasCards).filter(row => at.card !== undefined ? row.sessions.includes(at.card) : row.key === at.row && row.sessions.length > 0) : [];
-		return rows.length ? { rows: new Set(rows.map(row => row.key)), cards: new Set(at?.card !== undefined ? [at.card] : rows[0].sessions) } : undefined;
+	private point(): void {
+		this.pointed = this.hovered ?? this.focusedByKeyboard() ?? this.held;
+		this.showRelated();
+	}
+
+	/** One at a time; the same again lets it go */
+	private hold(at: IPointed | undefined): void {
+		const same = at?.card === this.held?.card && at?.row === this.held?.row;
+		this.held = same || !this.related(at) ? undefined : at;
+		this.point();
+	}
+
+	/** The card of a chat has another key once that is opened or closed */
+	private followHeld(state: IWorkMapState, sessions: WorkMapSessions): void {
+		const held = this.held, key = held?.card;
+		if (key === undefined) {
+			return;
+		}
+		const conversation = closedConversation(key) ?? [...state.conversations.values()].find(({ rowKey }) => rowKey === key)?.sessionId;
+		const card = conversation !== undefined ? sessions.cardOf(conversation) : key;
+		if (card !== key) {
+			this.held = { card };
+			this.pointed = this.pointed === held ? this.held : this.pointed;
+		}
+	}
+
+	/** What belongs to what is pointed at; undefined: nothing does */
+	private related(at: IPointed | undefined): IRelated | undefined {
+		const rows = at ? this.rows.filter(hasCards).filter(row => at.card !== undefined ? row.sessions.includes(at.card) : row.key === at.row && row.key !== WORK_MAP_ROOT) : [];
+		if (!at || !rows.length) {
+			return undefined;
+		}
+		const parents = new Map(this.rows.map(row => [row.key, row.parent])), path = new Set<string>();
+		for (const { key } of rows) {
+			for (let on: string | undefined = key; on !== undefined && !path.has(on); on = parents.get(on)) {
+				path.add(on);
+			}
+		}
+		return { rows: new Set(rows.map(row => row.key)), cards: new Set(at.card !== undefined ? [at.card] : rows[0].sessions), path };
 	}
 
 	/** Lights the lines between them; also after a drawing, which may have replaced any of them */
 	private showRelated(): void {
-		const related = this.related();
+		if (this.held && !this.related(this.held)) {
+			// Gone from the map
+			this.pointed = this.pointed === this.held ? undefined : this.pointed;
+			this.held = undefined;
+		}
+		const related = this.related(this.pointed), held = this.held;
 		for (const [key, { element }] of this.drawnRows) {
 			element.classList.toggle('wm-found', key === this.found);
+			element.classList.toggle('wm-held', held !== undefined && key === held.row);
 		}
-		const lit = new Set(related ? this.drawnLines.filter(line => related.rows.has(line.row) && line.cards.some(card => related.cards.has(card))).map(line => line.element) : []);
+		// eslint-disable-next-line no-restricted-syntax
+		for (const card of this.list.querySelectorAll<HTMLElement>('.ss-row')) {
+			card.classList.toggle('wm-held', held?.card !== undefined && card.dataset.key === held.card);
+		}
+		this.element.classList.toggle('pointing', !!related);
+		const isLit = (row: string, cards: readonly string[]) => !!related?.rows.has(row) && cards.some(card => related.cards.has(card));
+		const lit = new Set(this.drawnLines.filter(line => isLit(line.row, line.cards)).map(line => line.element));
 		for (const { element } of this.drawnLines) {
 			element.classList.toggle('wm-lit', lit.has(element));
 		}
 		// Over the others
 		lit.forEach(element => element.parentNode?.appendChild(element));
+		for (const [row, element] of this.drawnLive) {
+			element.classList.toggle('wm-lit', isLit(row, [this.now.get(row)?.card ?? '']));
+		}
+		const path = this.shownPath();
+		if (path.size !== this.path.size || [...path].some(key => !this.path.has(key))) {
+			this.path = path;
+			this.showPath();
+			this.updateStuck();
+		}
 	}
 
 	// ---- Scroll position and focus over a redraw
@@ -2036,7 +2127,11 @@ export class WorkMapWidget extends Disposable {
 		const target = e.target as Element;
 		this.markFound(undefined);
 		// A card and its buttons: sessionCards.ts
-		if (target.closest('.ss-row')) {
+		const card = target.closest<HTMLElement>('.ss-row')?.dataset.key;
+		if (card !== undefined) {
+			if (!target.closest('button, .ss-tools, .ss-flist, .ss-wait')) {
+				this.hold({ card });
+			}
 			return;
 		}
 		const history = target.closest<HTMLElement>('[data-history]')?.dataset.history;
@@ -2052,6 +2147,9 @@ export class WorkMapWidget extends Disposable {
 		}
 		const row = this.rowOf(target);
 		if (!row) {
+			if (!target.closest('.wm-text, button')) {
+				this.hold(undefined);
+			}
 			return;
 		}
 		const button = target.closest<HTMLElement>('[data-action]');
@@ -2069,7 +2167,11 @@ export class WorkMapWidget extends Disposable {
 					this.showActive();
 				}
 				break;
-			default: this.activate(row);
+			default:
+				if (hasCards(row)) {
+					this.hold({ row: row.key });
+				}
+				this.activate(row);
 		}
 	}
 

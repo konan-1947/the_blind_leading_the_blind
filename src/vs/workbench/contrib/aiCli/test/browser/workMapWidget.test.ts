@@ -1187,6 +1187,64 @@ suite('AiCli work map widget', () => {
 		assert.deepStrictEqual(t.lit().links, ['alone sub', 'far sub', 'own sub']);
 	});
 
+	test('a click holds the lines: they stay when the pointer leaves, until the same is clicked again, an empty place or Escape', async () => {
+		const t = await laidOut();
+		let x = 0;
+		const point = (element: Element, moved = true) => element.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: moved ? ++x : x }));
+		const leave = async () => { t.all('.wm-list')[0].dispatchEvent(new MouseEvent('mouseleave')); await t.rest(); };
+		const held = () => t.all('.wm-held').map(el => el.dataset.key ?? el.dataset.row);
+		const way = () => t.lines('.branch.on').length;
+		const own = { links: ['own own-chat', 'own sub'], own: 0, dimmed: 0 }, sub = { links: ['alone sub', 'far sub', 'own sub'], own: 1, dimmed: 0 };
+
+		point(t.mapRow('own'));
+		t.click(t.mapRow('own').querySelector<HTMLElement>('.wm-t')!);
+		await leave();
+		assert.deepStrictEqual([t.lit(), held(), way()], [own, ['own'], 1]);
+		// The chat in front is at another goal: its line is as the others meanwhile
+		assert.ok(t.lines('.connector.on:not(.wm-lit)').every(el => mainWindow.getComputedStyle(el).strokeWidth === '1.5px'));
+		t.onMap.fire();
+		assert.deepStrictEqual([t.lit(), held()], [own, ['own']]);
+		// Another is only looked at; not one that was scrolled under the pointer
+		point(t.card('sub'));
+		await t.rest();
+		assert.deepStrictEqual([t.lit(), held(), way()], [sub, ['own'], 4]);
+		point(t.mapRow('alone'), false);
+		await t.rest();
+		assert.deepStrictEqual(t.lit(), own);
+		// Moves to another one
+		t.click(t.card('sub').querySelector<HTMLElement>('.ss-name')!);
+		await leave();
+		assert.deepStrictEqual([t.lit(), held(), way()], [sub, ['sub'], 4]);
+		t.click(t.card('sub'));
+		await leave();
+		assert.deepStrictEqual([t.lit(), held(), way()], [NOTHING, [], 1]);
+
+		for (const release of [() => t.click(t.all('.wm-list')[0]), () => t.mapRow('alone').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))]) {
+			t.click(t.mapRow('alone'));
+			await leave();
+			assert.deepStrictEqual([t.lit().links, held()], [['alone sub'], ['alone']]);
+			release();
+			await leave();
+			assert.deepStrictEqual([t.lit(), held()], [NOTHING, []]);
+		}
+		// Nothing belongs to the project
+		t.click(t.mapRow('root'));
+		assert.deepStrictEqual(held(), []);
+		// Its chat is closed: another card, of the same session
+		t.click(t.card('sub'));
+		await leave();
+		const rows = t.data.rows;
+		t.data.rows = rows.filter(r => r.key !== 'sub');
+		t.onRows.fire();
+		await settle();
+		// A closed one may have one at several goals
+		assert.deepStrictEqual([...new Set(held())], ['closed:s2']);
+		t.data.rows = rows;
+		t.onRows.fire();
+		await settle();
+		assert.deepStrictEqual([t.lit(), held()], [sub, ['sub']]);
+	});
+
 	test('what is lit stays lit over a redraw, and not when it is gone', async () => {
 		const t = await laidOut();
 		t.point(t.mapRow('alone'));
