@@ -349,6 +349,35 @@ suite('AiCli work map model', () => {
 		assert.deepStrictEqual([cards({}), cards({ current })], [[['b'], 1], [['a'], 1]]);
 	});
 
+	test('the whole tree: the running session at the end, also when other branches were worked on later', () => {
+		const tree: IWorkMapSnapshot = {
+			goals: [
+				goal('root', undefined, 'doing'),
+				goal('app', 'root', 'doing'), goal('app1', 'app', 'doing', [2]), goal('app2', 'app', 'needs_user', [3]),
+				goal('tree', 'root', 'doing'), goal('tree1', 'tree', 'doing', [4]),
+				goal('old', 'root', 'merged'), goal('old1', 'old', 'merged', [1]),
+			],
+			journal: [line(1, 'c', 1), line(2, 'a', 2), line(3, 'b', 3), line(4, 'b', 4)],
+		};
+		const order = (over: Partial<IWorkMapFolding>, open: string[] = ['a', 'b', 'c'], parents?: ReadonlyMap<string, string>) =>
+			rowsOf(tree, { level: 'all', ...over }, open, parents).flatMap(row => row.type === 'goal' && row.key !== 'root' ? [row.key] : []);
+		const unfolded = { folded: new Map([[FINISHED_GOALS, false]]) };
+		const byDate = ['old', 'old1', 'app', 'app1', 'app2', 'tree', 'tree1'];
+		const aAtEnd = ['old', 'old1', 'tree', 'tree1', 'app', 'app2', 'app1'];
+		assert.deepStrictEqual(order(unfolded), byDate);
+		assert.deepStrictEqual(order({ ...unfolded, running: new Set(['a']), current: new Map([['app1', { card: 'a' }]]) }), aAtEnd);
+		// Nothing it is at is known: where its card is
+		assert.deepStrictEqual(order({ ...unfolded, running: new Set(['a']) }), aAtEnd);
+		// None runs: what was worked on last, also when another branch has the same date
+		assert.deepStrictEqual(order({ ...unfolded, current: new Map([['app1', { card: 'a' }]]) }), aAtEnd);
+		// A finished goal is not kept at the top, among the finished ones
+		assert.deepStrictEqual(order({ ...unfolded, running: new Set(['c']) }), ['app', 'app1', 'app2', 'tree', 'tree1', 'old', 'old1']);
+		// Sub sessions stay in the order of their tabs, whichever of them runs
+		const parents = new Map([['a', 'p'], ['b', 'p']]);
+		const ofSubs = (card: string) => order({ ...unfolded, running: new Set([card]) }, ['a', 'b', 'p'], parents).filter(key => key.startsWith('app'));
+		assert.deepStrictEqual([ofSubs('a'), ofSubs('b')], [['app', 'app1', 'app2'], ['app', 'app1', 'app2']]);
+	});
+
 	test('a box around each big goal and all under it; finished ones have theirs in their own branch', () => {
 		const boxes = (over: Partial<IWorkMapFolding>, open: string[] = []) => {
 			const rows = rowsOf(map, over, open);

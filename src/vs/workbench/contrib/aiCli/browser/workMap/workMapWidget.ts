@@ -291,6 +291,8 @@ export class WorkMapWidget extends Disposable {
 	private drawnStuck = '';
 	/** The goals being worked on, framed */
 	private now: ReadonlyMap<string, IWorkMapCurrent> = new Map();
+	/** The cards of the sessions whose agent is in a turn */
+	private running: ReadonlySet<string> = new Set();
 	private readonly agoTimer = this._register(new IntervalTimer());
 	private readonly drawnRows = new Map<string, IDrawnRow>();
 	/** In the short tree: the goals of the chat in front, and over their right side the column of its card */
@@ -538,7 +540,7 @@ export class WorkMapWidget extends Disposable {
 			only: this.short ? { goals: new Set(this.shortFamily.flatMap(card => sessions.goalsOf(card))), opened: this.shortOpened, front: this.shortFor } : undefined,
 			level: this.level, days: this.days, folded: new Map([...this.foldedAtFirst, ...this.folded]),
 			unfolded: new Set([...this.folded].flatMap(([goal, folded]) => folded ? [] : [goal])), approaches: this.approaches,
-			finished: this.finished, dropped: this.dropped, sessions: this.moreSessions, expanded: this.expanded, current: this.now,
+			finished: this.finished, dropped: this.dropped, sessions: this.moreSessions, expanded: this.expanded, current: this.now, running: this.running,
 		};
 	}
 
@@ -714,6 +716,7 @@ export class WorkMapWidget extends Disposable {
 		this.now = new Map();
 		this.goals.clear();
 		this.rows = [];
+		let frontStarted = false;
 		if (state && this.node) {
 			const sessions = this.sessions = new WorkMapSessions(state.map, cardOfConversation(state, openKeys));
 			this.followHeld(state, sessions);
@@ -729,6 +732,9 @@ export class WorkMapWidget extends Disposable {
 			this.shortFor = shortFor;
 			this.shortFamily = family;
 			const running = new Map(open.flatMap(({ key, state }): [string, 'running' | 'waiting'][] => state === 'working' ? [[key, 'running']] : state === 'needs' ? [[key, 'waiting']] : []));
+			// Its branch goes to the end of the tree: the card the user was looking at stays in sight
+			frontStarted = shortFor !== undefined && !this.short && running.has(shortFor) && !this.running.has(shortFor) && this.isActiveInSight();
+			this.running = new Set(running.keys());
 			this.now = currentWork(state, this.node, sessions, running, parents);
 			visitGoals(this.node, node => {
 				if (node.kids.length && !this.foldedAtFirst.has(node.goal.id)) {
@@ -775,6 +781,7 @@ export class WorkMapWidget extends Disposable {
 			this.lastActive = active;
 			this.following = true;
 		}
+		this.following ||= frontStarted;
 		this.follow();
 	}
 
@@ -1963,6 +1970,12 @@ export class WorkMapWidget extends Disposable {
 			}
 		}
 		this.updateEdges();
+	}
+
+	private isActiveInSight(): boolean {
+		const element = this.activeElement();
+		const view = this.viewRect();
+		return !!element && view.height > 0 && !outOfSight(element.getBoundingClientRect(), view);
 	}
 
 	private updateJump(): void {

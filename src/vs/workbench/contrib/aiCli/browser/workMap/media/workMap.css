@@ -164,14 +164,13 @@
 .monaco-workbench .aicli-work-map .wm-jump[data-where="above"] { top: calc(8px + var(--wm-stuck-height, 0px)); bottom: auto; }
 .monaco-workbench .aicli-work-map .wm-jump:hover { border-color: var(--wm-muted); }
 
-/* A new chat: at the bottom of the column of the cards, which scroll by behind it; the column of the goals goes on beside it.
-   In one column only the button is over the rows. */
+/* A new chat: floats over the rows, which scroll by behind it; nothing but the button itself is over them.
+   Its place is as wide as the column of the cards, and at the end of the list there is nothing behind it. */
 .monaco-workbench .aicli-work-map .wm-new-place { position: sticky; z-index: 5; bottom: 0; flex: none; box-sizing: border-box; height: var(--wm-new-height); display: flex; align-items: center; justify-content: flex-end; padding: 0 12px; pointer-events: none; }
-.monaco-workbench .aicli-work-map .wm-new-place.beside { width: calc(var(--wm-cards) - 24px); margin-left: auto; background: var(--wm-bg); pointer-events: auto; }
+.monaco-workbench .aicli-work-map .wm-new-place.beside { width: calc(var(--wm-cards) - 24px); margin-left: auto; }
 .monaco-workbench .aicli-work-map .wm-new-place[hidden] { display: none; }
-.monaco-workbench .aicli-work-map .wm-new { box-sizing: border-box; height: var(--aicli-btn-height); padding: 0 var(--aicli-btn-padding); border: 1px solid var(--vscode-contrastBorder, transparent); border-radius: var(--aicli-btn-radius); background: var(--aicli-btn-primary); color: var(--aicli-btn-primary-foreground); font-family: inherit; font-size: 12px; font-weight: 500; white-space: nowrap; pointer-events: auto; cursor: pointer; }
-.monaco-workbench .aicli-work-map .wm-new-place:not(.beside) .wm-new { box-shadow: 0 0 0 2px var(--wm-bg), 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.2)); }
-.monaco-workbench .aicli-work-map .wm-new:hover { background: var(--aicli-btn-primary-hover); }
+.monaco-workbench .aicli-work-map .wm-new { box-sizing: border-box; height: var(--aicli-btn-height); padding: 0 var(--aicli-btn-padding); border: 1px dashed var(--wm-muted); border-radius: var(--aicli-btn-radius); background: var(--wm-bg); box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.2)); color: var(--wm-fg); font-family: inherit; font-size: 12px; font-weight: 500; white-space: nowrap; pointer-events: auto; cursor: pointer; }
+.monaco-workbench .aicli-work-map .wm-new:hover { border-color: var(--wm-fg); background: color-mix(in srgb, var(--wm-fg) 6%, var(--wm-bg)); color: var(--wm-strong); }
 .monaco-workbench .aicli-work-map .wm-new:focus-visible { outline: 2px solid var(--vscode-focusBorder); outline-offset: 2px; }
 
 /* The agent of a session: a pale, paper like ground, stronger for an open one and for the one being read. The mascot tells it too. */

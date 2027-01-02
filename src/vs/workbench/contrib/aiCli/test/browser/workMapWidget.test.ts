@@ -673,17 +673,24 @@ suite('AiCli work map widget', () => {
 		assert.deepStrictEqual([waiting(), calling()], [undefined, []]);
 		await change('idle', 'doneUnseen');
 		assert.deepStrictEqual([waiting(), calling(), place()], [waitingOutOfSight(1, 'above'), ['chat-2'], before]);
-		// In sight: nothing to go to
+		// Both go to the end of the tree, and the view with the chat in front, which was in sight: nothing to go to
 		await change('needs', 'needs');
-		assert.deepStrictEqual([waiting(), calling().sort()], [waitingOutOfSight(1, 'above'), ['chat-1', 'chat-2']]);
+		assert.deepStrictEqual([seen('chat-1'), seen('chat-2'), waiting(), calling().sort()], [true, true, undefined, ['chat-1', 'chat-2']]);
+		touch();
+		scroller.scrollTop = 0;
+		t.onMap.fire();
+		assert.deepStrictEqual([scroller.scrollTop, waiting()], [0, waitingOutOfSight(2, 'below')]);
 		t.click(t.all('.wm-jump.waiting')[0]);
-		assert.deepStrictEqual([seen('chat-2'), waiting()], [true, waitingOutOfSight(1, 'below')]);
+		assert.deepStrictEqual([seen('chat-2'), waiting()], [true, undefined]);
+		touch();
+		scroller.scrollTop = 0;
+		t.onMap.fire();
 		// The way to the chat in front is beside it, where there is room
 		assert.strictEqual(jump.hidden, false);
 		t.widget.element.style.width = '200px';
 		t.onMap.fire();
 		await settle();
-		assert.deepStrictEqual([jump.hidden, waiting()], [true, waitingOutOfSight(1, 'below')]);
+		assert.deepStrictEqual([jump.hidden, waiting()], [true, waitingOutOfSight(2, 'below')]);
 		await change('idle', 'idle');
 		assert.deepStrictEqual([waiting(), jump.hidden], [undefined, false]);
 	});
@@ -1292,7 +1299,7 @@ suite('AiCli work map widget', () => {
 		t.data.rows = [row('main'), row('sub')];
 		t.onRows.fire();
 		await settle();
-		t.data.state = { ...t.data.state!, map: { ...t.data.state!.map, goals: [goal('root', undefined, 'doing'), goal('x', 'root', 'doing', [1]), goal('x2', 'root', 'todo', [1]), { ...goal('y', 'root', 'todo', [3]), approaches: [approach, { ...approach, id: 'other', status: 'idea', lines: [3] }] }] } };
+		t.data.state = { ...t.data.state!, map: { ...t.data.state!.map, goals: [goal('root', undefined, 'doing'), goal('x', 'root', 'doing', [1]), goal('x2', 'root', 'doing', [1]), { ...goal('y', 'root', 'todo', [3]), approaches: [approach, { ...approach, id: 'other', status: 'idea', lines: [3] }] }] } };
 		t.onMap.fire();
 		t.point(t.mapRow('x2'));
 		await t.rest();

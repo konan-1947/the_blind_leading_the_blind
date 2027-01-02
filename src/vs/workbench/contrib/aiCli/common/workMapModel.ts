@@ -41,6 +41,8 @@ export interface IWorkMapFolding {
 	readonly expanded: string | undefined;
 	/** The goals being worked on, in sight at every level and in folded branches, and the card of their session, shown beside them */
 	readonly current?: ReadonlyMap<string, { readonly card: string }>;
+	/** The cards of the sessions whose agent is in a turn: in the whole tree the branches they are in come last */
+	readonly running?: ReadonlySet<string>;
 	/**
 	 * The short tree: only these goals and those with an open session, the others behind "n others", but for the `opened` ones.
 	 * `front`: the card of the chat in front, whose goals these are, with those of its family (see `familyOf`). They are then drawn together, still under their branches.
@@ -543,6 +545,16 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 	const withOpen = new Set([...homeOf.values(), ...current?.keys() ?? []]);
 	const holdsOpen = (node: IWorkMapNode): boolean => withOpen.has(node.goal.id) || node.kids.some(holdsOpen);
 	const { only } = folding;
+	/** The goals at the end of the whole tree: those of the running sessions; while none runs, what was worked on last */
+	const atEnd = new Set<string>();
+	if (!only) {
+		const goalsOfRunning = [...folding.running ?? []].flatMap(card => {
+			const taken = [...current ?? []].flatMap(([goal, at]) => at.card === card ? [goal] : []);
+			return taken.length ? taken : homeOf.get(card) ?? [];
+		});
+		(goalsOfRunning.length ? goalsOfRunning : [...current?.keys() ?? []]).forEach(goal => atEnd.add(goal));
+	}
+	const holdsEnd = (node: IWorkMapNode): boolean => atEnd.has(node.goal.id) || node.kids.some(holdsEnd);
 	/** Never shown at this level */
 	const left = (node: IWorkMapNode) => folding.level === 'open' && node.finished;
 	/** The goals the short tree shows, with the way to them */
@@ -577,7 +589,11 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 	const ordered = (kids: readonly IWorkMapNode[]) => {
 		const sorted = byTime(kids);
 		const subs = sorted.filter(kid => subOrder(kid) !== undefined).sort((a, b) => subOrder(a)! - subOrder(b)! || kids.indexOf(a) - kids.indexOf(b));
-		return sorted.map(kid => subOrder(kid) !== undefined ? subs.shift()! : kid);
+		const inOrder = sorted.map(kid => subOrder(kid) !== undefined ? subs.shift()! : kid);
+		// Sub sessions go to the end together: one that starts or stops must not change their order
+		const subsLast = inOrder.some(kid => subOrder(kid) !== undefined && holdsEnd(kid));
+		const isLast = (kid: IWorkMapNode) => holdsEnd(kid) || subsLast && subOrder(kid) !== undefined;
+		return [...inOrder.filter(kid => !isLast(kid)), ...inOrder.filter(isLast)];
 	};
 	const isFolded = (node: IWorkMapNode) => node.kids.length > 0 && node.goal.id !== WORK_MAP_ROOT && (folding.folded.get(node.goal.id) ?? foldedByLevel(node, folding.level));
 	/** Set while the goals of the chat in front are added: the cards beside them, and the big goal */
@@ -730,7 +746,8 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 			const finished = node.kids.filter(kid => kid.finished);
 			const open = !(folding.folded.get(FINISHED_GOALS) ?? folding.level !== 'all');
 			// The goal being read stays when it is finished meanwhile
-			const read = open ? [] : finished.filter(holdsExpanded);
+			// So does one a running session is at: among the finished ones it would be at the top
+			const read = finished.filter(kid => holdsEnd(kid) || !open && holdsExpanded(kid));
 			const rest = finished.filter(kid => !read.includes(kid));
 			if (rest.length && folding.level !== 'open') {
 				rows.push({ type: 'finishedGoals', key: FINISHED_GOALS, depth: depth + 1, parent: goal.id, count: rest.length, open });
@@ -741,7 +758,7 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 		}
 		const kids = ordered(node.kids);
 		const open = folding.level !== 'open' && folding.finished.has(goal.id);
-		const finished = kids.filter(kid => kid.finished && (open || !holdsExpanded(kid) && !holdsShown(kid)));
+		const finished = kids.filter(kid => kid.finished && !holdsEnd(kid) && (open || !holdsExpanded(kid) && !holdsShown(kid)));
 		const group = !node.finished && (folding.level === 'open' || folding.level === 'goals' && finished.length > 1);
 		if (group && folding.level !== 'open') {
 			rows.push({ type: 'finished', key: `${goal.id}/*finished`, depth: depth + 1, parent: goal.id, goal: goal.id, count: finished.length, open });
