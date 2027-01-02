@@ -30,7 +30,7 @@ import { IAiCliDiffEditorService } from '../../browser/diff/aiCliDiffEditorServi
 import { IAiCliDiffService } from '../../browser/diff/aiCliDiffService.js';
 import { IAiCliSessionsService } from '../../browser/sessions/aiCliCoreSessions.js';
 import { ISessionRow } from '../../browser/sessions/sessionMonitor.js';
-import { askHistory, currentLabel, goalCount, inBranch, sessionCount, shownSessionGoals, STATUS_SHORT, STATUS_WORD, TEXT, timeAgo } from '../../browser/workMap/workMapStrings.js';
+import { askHistory, CARD_TAG, CARD_TEXT, currentLabel, goalCount, inBranch, sessionCount, shownSessionGoals, STATUS_SHORT, STATUS_WORD, TEXT, timeAgo, waitingOutOfSight } from '../../browser/workMap/workMapStrings.js';
 import { WorkMapWidget } from '../../browser/workMap/workMapWidget.js';
 import { IAiCliWorkMapService, IWorkMapConversation, IWorkMapState } from '../../common/workMapService.js';
 
@@ -202,6 +202,44 @@ suite('AiCli work map widget', () => {
 		assert.deepStrictEqual(t.calls, []);
 		t.click(t.mapRow('big'));
 		assert.strictEqual(t.all('.wm-found').length, 0);
+	});
+
+	test('a session whose work is all finished is one line, until something is left of it or it is in view', async () => {
+		const state = (two: IWorkMapGoal['status']): IWorkMapState => ({
+			projectName: 'p', conversations: new Map([conversation('s1', 'chat-1'), conversation('s2', 'chat-2'), conversation('s3')]),
+			map: { goals: [goal('root', undefined, 'doing'), goal('left', 'root', 'doing', [1]), goal('one', 'root', 'merged', [3]), goal('two', 'root', two, [2]), goal('three', 'root', 'merged', [2])], journal: [line(1, 's1'), line(2, 's2'), line(3, 's3')] },
+		});
+		const t = setup({ state: state('confirmed'), rows: [row('chat-1'), row('chat-2'), row('new')] });
+		t.click(t.all('[data-level="all"]')[0]);
+		const folded = () => t.all('.ss-row.folded').map(el => el.dataset.key).sort();
+		assert.deepStrictEqual(folded(), ['chat-2', 'closed:s3']);
+		// Agents say it is done, the user has not checked: work left
+		t.data.state = state('unchecked');
+		t.onMap.fire();
+		assert.deepStrictEqual(folded(), ['closed:s3']);
+		t.data.state = state('confirmed');
+		for (const [changed, expected] of [[{ state: 'doneUnseen' }, false], [{ state: 'working' }, false], [{ state: 'idle' }, true]] as const) {
+			t.data.rows = [row('chat-1'), row('chat-2', changed), row('new')];
+			t.onRows.fire();
+			await settle();
+			assert.strictEqual(folded().includes('chat-2'), expected, changed.state);
+		}
+		t.click(t.card('chat-2'));
+		t.data.active = 'chat-2';
+		t.onRows.fire();
+		await settle();
+		assert.deepStrictEqual([t.calls, folded()], [['reveal chat-2'], ['closed:s3']]);
+	});
+
+	test('a card says in words that its session waits for the user, and what it did in Vietnamese', () => {
+		const t = setup({ rows: [row('chat-1', { state: 'needs' }), row('done', { state: 'doneUnseen' }), row('failed', { state: 'error' }), row('ext:1', { kind: 'external', tabId: undefined, state: 'doneUnseen' })] });
+		t.click(t.all('[data-level="all"]')[0]);
+		const tag = (key: string) => t.card(key).querySelector('.wm-tag')?.textContent;
+		assert.deepStrictEqual(['chat-1', 'done', 'failed', 'ext:1'].map(tag), [`${CARD_TAG.needs} · ${TEXT.shownSession}`, CARD_TAG.doneUnseen, CARD_TAG.error, undefined]);
+		assert.deepStrictEqual(['done', 'ext:1'].map(key => t.card(key).querySelector('.ss-changes')!.textContent), [CARD_TEXT.noChanges, CARD_TEXT.outside]);
+		// Only the goals are shown: on the button in place of the card
+		t.click(t.all('[data-column="sessions"]')[0]);
+		assert.strictEqual(t.all('.wm-sessions-of.current')[0].textContent, CARD_TAG.needs);
 	});
 
 	test('the short tree: the goals of the chat in front, the others on a click; it is remembered', () => {
@@ -616,6 +654,57 @@ suite('AiCli work map widget', () => {
 		assert.strictEqual(jump(), TEXT.chatAbove);
 		t.click(t.all('.wm-jump')[0]);
 		assert.deepStrictEqual([seen('chat-1'), jump()], [true, undefined]);
+	});
+
+	test('a session that waits for the user out of sight: a button at the foot goes to it; the view never moves by itself', async () => {
+		const { t, scroller, seen, touch } = await far();
+		const jump = t.all('.wm-jump:not(.waiting)')[0];
+		const waiting = () => { const button = t.all('.wm-jump.waiting')[0]; return button.hidden ? undefined : button.textContent; };
+		t.click(jump);
+		touch();
+		const place = () => Math.round(t.card('chat-1').getBoundingClientRect().top - scroller.getBoundingClientRect().top), before = place();
+		const calling = () => t.all('.ss-row.calling').map(el => el.dataset.key);
+		assert.deepStrictEqual([seen('chat-1'), waiting(), calling()], [true, undefined, []]);
+		const change = async (one: ISessionRow['state'], two: ISessionRow['state'], ...more: ISessionRow[]) => {
+			t.data.rows = [row('chat-1', { state: one }), row('chat-2', { state: two }), ...more];
+			t.onRows.fire();
+			await settle();
+		};
+		await change('idle', 'working');
+		assert.deepStrictEqual([waiting(), calling()], [undefined, []]);
+		await change('idle', 'doneUnseen');
+		assert.deepStrictEqual([waiting(), calling(), place()], [waitingOutOfSight(1, 'above'), ['chat-2'], before]);
+		// In sight: nothing to go to
+		await change('needs', 'needs');
+		assert.deepStrictEqual([waiting(), calling().sort()], [waitingOutOfSight(1, 'above'), ['chat-1', 'chat-2']]);
+		t.click(t.all('.wm-jump.waiting')[0]);
+		assert.deepStrictEqual([seen('chat-2'), waiting()], [true, waitingOutOfSight(1, 'below')]);
+		// The way to the chat in front is beside it, where there is room
+		assert.strictEqual(jump.hidden, false);
+		t.widget.element.style.width = '200px';
+		t.onMap.fire();
+		await settle();
+		assert.deepStrictEqual([jump.hidden, waiting()], [true, waitingOutOfSight(1, 'below')]);
+		await change('idle', 'idle');
+		assert.deepStrictEqual([waiting(), jump.hidden], [undefined, false]);
+	});
+
+	test('a session that waits for the user in a folded branch, or at no goal: the button unfolds the way to it', async () => {
+		const { t, seen } = await far();
+		const button = () => t.all('.wm-jump.waiting')[0];
+		t.data.rows = [row('chat-1'), row('chat-2'), row('new', { state: 'needs' })];
+		t.onRows.fire();
+		await settle();
+		assert.deepStrictEqual([button().textContent, t.card('new')], [waitingOutOfSight(1, undefined), undefined]);
+		t.click(button());
+		assert.deepStrictEqual([seen('new'), button().hidden], [true, true]);
+
+		// Only the sessions are shown, and the list of the open ones is folded
+		t.click(t.all('[data-column="goals"]')[0]);
+		t.click(t.all('[data-list="open"]')[0]);
+		assert.deepStrictEqual([t.card('new'), button().hidden], [undefined, false]);
+		t.click(button());
+		assert.deepStrictEqual([seen('new'), button().hidden], [true, true]);
 	});
 
 	suite('being worked on', () => {
