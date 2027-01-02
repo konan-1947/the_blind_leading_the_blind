@@ -133,23 +133,23 @@ suite('AiCli work map model', () => {
 		assert.deepStrictEqual(new WorkMapSessions({ ...map, journal: [line(3, 'b', 3)] }, id => id).goalsOf('b'), wide);
 	});
 
-	test('a sub session is under the session that started it', () => {
+	test('a sub session is at its own goal, before it has one under the session that started it', () => {
 		const goals = [goal('root', undefined, 'doing'), goal('x', 'root', 'todo', [1]), goal('y', 'root', 'todo', [2])];
 		const map = { goals, journal: [line(1, 'parent'), line(2, 'kid2')] };
 		const cards = (open: string[], parents: [string, string][]) => workMapRows(workMapTree(map)!, folding(), new WorkMapSessions(map, id => id), card => open.includes(card), NOW, new Map(parents))
 			.flatMap(row => row.type === 'goal' && row.cards.length ? [[row.key, row.cards.join(), row.elsewhere.map(link => `${link.card}@${link.row}`).join()]] : []);
-		// "kid" worked on no goal yet; "kid2" on another one, from which a line goes to its card
-		assert.deepStrictEqual(cards(['parent', 'kid', 'kid2'], [['kid', 'parent'], ['kid2', 'parent']]), [['x', 'parent,kid,kid2', ''], ['y', 'kid2', 'kid2@x']]);
+		// "kid" worked on no goal yet; "kid2" on another one
+		assert.deepStrictEqual(cards(['parent', 'kid', 'kid2'], [['kid', 'parent'], ['kid2', 'parent']]), [['x', 'parent,kid', ''], ['y', 'kid2', '']]);
 		// The parent is at no goal: each as any session
 		assert.deepStrictEqual(cards(['other', 'kid', 'kid2'], [['kid', 'other'], ['kid2', 'other']]), [['x', 'parent', ''], ['y', 'kid2', '']]);
 	});
 
-	test('goals of sub sessions are rows of their own; the cards stay together at the goal above', () => {
+	test('goals of sub sessions are rows of their own, each with its card; the one that started them is at the goal above', () => {
 		const goals = [goal('root', undefined, 'doing'), goal('big', 'root', 'doing', [1, 2]), goal('part1', 'big', 'doing', [1, 3]), goal('part2', 'big', 'doing', [2, 4])];
 		const map = { goals, journal: [line(1, 'parent', 1), line(2, 'parent', 2), line(3, 'kid1', 3), line(4, 'kid2', 4)] };
 		const rows = workMapRows(workMapTree(map)!, folding(), new WorkMapSessions(map, id => id), () => true, NOW, new Map([['kid1', 'parent'], ['kid2', 'parent']]));
 		assert.deepStrictEqual(rows.flatMap(row => row.type === 'goal' ? [[row.key, row.cards.join(), row.elsewhere.map(link => `${link.card}@${link.row}`).join()]] : []).slice(1),
-			[['big', 'parent,kid1,kid2', ''], ['part1', 'kid1', 'kid1@big'], ['part2', 'kid2', 'kid2@big']]);
+			[['big', 'parent', ''], ['part1', 'kid1', ''], ['part2', 'kid2', '']]);
 	});
 
 	test('each line to a card at another row has its own lane, in the order with the fewest crossings', () => {

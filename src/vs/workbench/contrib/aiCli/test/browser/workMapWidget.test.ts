@@ -1022,7 +1022,7 @@ suite('AiCli work map widget', () => {
 	});
 
 	/**
-	 * With the real CSS. "sub" is a sub session of "main" and has its card at "home"; "alone", "own" and
+	 * With the real CSS. "sub" is a sub session of "main" and worked at "home" last, where its card is; "alone", "own" and
 	 * "far" worked on it too: "alone" has no other session, "own" a second one with its card elsewhere, "far" cards of its own.
 	 */
 	async function laidOut(width = 700) {
@@ -1030,8 +1030,8 @@ suite('AiCli work map widget', () => {
 		const state: IWorkMapState = {
 			projectName: 'p', conversations: new Map([conversation('s1', 'main'), conversation('s2', 'sub'), conversation('s3'), conversation('s4', 'own-chat'), conversation('s5')]),
 			map: {
-				journal: [at(1, 's1'), at(2, 's3'), at(3, 's2'), at(4, 's5'), at(5, 's4'), at(6, 's2'), at(7, 's5'), at(8, 's4')],
-				goals: [goal('root', undefined, 'doing'), goal('home', 'root', 'doing', [1]), goal('between', 'root', 'merged', [2]), goal('alone', 'root', 'todo', [3]),
+				journal: [at(1, 's1'), at(2, 's3'), at(3, 's2'), at(4, 's5'), at(5, 's4'), at(6, 's2'), at(7, 's5'), at(8, 's4'), at(9, 's2')],
+				goals: [goal('root', undefined, 'doing'), goal('home', 'root', 'doing', [1, 9]), goal('between', 'root', 'merged', [2]), goal('alone', 'root', 'todo', [3]),
 				goal('closed', 'root', 'doing', [4]), goal('own', 'root', 'doing', [5, 6]), goal('far', 'root', 'doing', [7, 8, 3])],
 			},
 		};

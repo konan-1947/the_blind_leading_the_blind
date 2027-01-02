@@ -468,8 +468,11 @@ const FEW_GOALS = 5;
 /** Older dropped approaches shown behind one row, beyond this many */
 const MAX_PAST_APPROACHES = 3;
 
-/** Where the card of each open session is: at the goal it worked on last, if this level shows that one */
-function homes(tree: IWorkMapNode, level: WorkMapLevel, sessions: WorkMapSessions, isOpen: (card: string) => boolean, parents: ReadonlyMap<string, string>): Map<string, string> {
+/**
+ * Where the card of each open session is: at the goal it worked on last, if this level shows that one
+ * @param together whether a sub session is beside the session that started it, not at its own goal (the short tree)
+ */
+function homes(tree: IWorkMapNode, level: WorkMapLevel, sessions: WorkMapSessions, isOpen: (card: string) => boolean, parents: ReadonlyMap<string, string>, together: boolean): Map<string, string> {
 	const ranks = new Map<string, number>();
 	const visit = (node: IWorkMapNode, depth: number) => {
 		// What is left to do, then what was done, then what was dropped; of those the most specific
@@ -497,9 +500,9 @@ function homes(tree: IWorkMapNode, level: WorkMapLevel, sessions: WorkMapSession
 			result.set(parent, above.id);
 		}
 	}
-	// A sub session is where the session that started it is, also before it worked on a goal itself
+	// A sub session is at its own goal, which may be far below that of the session that started it. Before it worked on one, beside that session
 	for (const [card, parent] of parents) {
-		const home = isOpen(card) && card !== parent ? result.get(parent) : undefined;
+		const home = isOpen(card) && card !== parent && (together || !own.has(card)) ? result.get(parent) : undefined;
 		if (home !== undefined) {
 			result.set(card, home);
 		}
@@ -535,7 +538,7 @@ export function workMapRows(tree: IWorkMapNode, folding: IWorkMapFolding, sessio
 	const since = folding.days === 0 ? '' : new Date(new Date(now).setHours(0, 0, 0, 0) - folding.days * 86_400_000).toISOString();
 	/** The open text is in this branch: folding it away on an update would close it */
 	const holdsExpanded = (node: IWorkMapNode): boolean => folding.expanded === node.goal.id || !!folding.expanded?.startsWith(`${node.goal.id}/`) || node.kids.some(holdsExpanded);
-	const homeOf = homes(tree, folding.level, sessions, isOpen, parents);
+	const homeOf = homes(tree, folding.level, sessions, isOpen, parents, folding.only !== undefined);
 	const { current } = folding;
 	const withOpen = new Set([...homeOf.values(), ...current?.keys() ?? []]);
 	const holdsOpen = (node: IWorkMapNode): boolean => withOpen.has(node.goal.id) || node.kids.some(holdsOpen);
