@@ -151,6 +151,7 @@ export const approachLegend = (status: WorkMapApproachStatus) => localize('aiCli
 export const approachesTitle = (open: boolean, approaches: readonly IWorkMapApproach[]) =>
 	[open ? localize('aiCli.workMap.closeApproaches', "Thu các phương án") : localize('aiCli.workMap.openApproaches', "Mở các phương án"), ...approaches.map(approachName)].join('\n');
 
+export const approachCount = (count: number, open: boolean) => `${localize('aiCli.workMap.approachCount', "{0} phương án", count)} ${open ? '▾' : '▸'}`;
 export const goalCount = (count: number) => localize('aiCli.workMap.goalCount', "{0} việc", count);
 export const doneOf = (counts: IWorkMapCounts) => localize('aiCli.workMap.doneOf', "xong {0}/{1}", counts.done, counts.total);
 export function countsTitle(counts: IWorkMapCounts): string {
