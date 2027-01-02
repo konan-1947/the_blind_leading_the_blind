@@ -83,7 +83,7 @@ suite('AiCli work map widget', () => {
 		// The view's CSS is not in effect in this test: without these rules the lines would push the tree they are
 		// drawn over, and the mascot would make a card higher than the view
 		const style = mainWindow.document.createElement('style');
-		style.textContent = '.wm-lines, .wm-live { position: absolute; } .ss-icon svg { width: 20px; height: 20px; }';
+		style.textContent = '.wm-lines, .wm-live { position: absolute; } .wm-stuck { position: sticky; z-index: 6; top: 0; height: 0; } .wm-stuck-goal { position: absolute; height: 28px; } .ss-icon svg { width: 20px; height: 20px; }';
 		host.append(style);
 		mainWindow.document.body.append(host);
 		store.add(toDisposable(() => host.remove()));
@@ -335,7 +335,7 @@ suite('AiCli work map widget', () => {
 		assert.deepStrictEqual(text('big', '.wm-status'), [STATUS_WORD.needs_user]);
 		t.click(t.mapRow('big').querySelector<HTMLElement>('.wm-twist')!);
 
-		assert.deepStrictEqual([text('three', '.wm-way'), t.mapRow('three').getAttribute('aria-expanded'), t.mapRow('three').textContent!.includes('note of')], [[], 'false', false]);
+		assert.deepStrictEqual([text('three', '.wm-way span'), t.mapRow('three').getAttribute('aria-expanded'), t.mapRow('three').textContent!.includes('note of')], [['the way'], 'false', false]);
 		const press = () => { t.mapRow('three').focus(); t.mapRow('three').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); };
 		press();
 		assert.deepStrictEqual([text('three', '.wm-way span'), t.mapRow('three').getAttribute('aria-expanded')], [['the way'], 'true']);
@@ -343,6 +343,18 @@ suite('AiCli work map widget', () => {
 		assert.ok(open.id === t.mapRow('three').getAttribute('aria-describedby') && ['3/12', STATUS_WORD.merged, 'note of three', 'it is short'].every(part => open.textContent!.includes(part)), open.textContent!);
 		press();
 		assert.deepStrictEqual([t.all('.wm-text').length, t.mapRow('three').getAttribute('aria-expanded')], [0, 'false']);
+	});
+
+	test('a finished goal tells its result: how it was reached, else its note; not one that was dropped', () => {
+		const state = fullState();
+		const status = { one: 'merged', two: 'dropped', three: 'todo' } as Record<string, IWorkMapGoal['status']>;
+		const t = setup({ state: { ...state, map: { ...state.map, goals: goals.map(g => ({ ...g, status: status[g.id] ?? g.status })) } } });
+		t.click(t.all('[data-level="all"]')[0]);
+		const result = (key: string) => t.mapRow(key).querySelector('.wm-way span')?.textContent;
+		assert.deepStrictEqual(['one', 'two', 'three'].map(result), ['note of one', undefined, undefined]);
+		// Open, its text says it
+		t.click(t.mapRow('one'));
+		assert.strictEqual(result('one'), undefined);
 	});
 
 	test('the box around a big goal goes on over its open text and follows what is folded', () => {
@@ -746,6 +758,46 @@ suite('AiCli work map widget', () => {
 		t.click(t.mapRow('*finished'));
 		assert.deepStrictEqual([text('why', '.wm-answer'), t.mapRow('why').querySelectorAll('.wm-now, .wm-mark text').length], [`${TEXT.conclusion} note of why`, 0]);
 		assert.ok(text('why', '.wm-status') === STATUS_WORD.answered);
+	});
+
+	test('the goals above what is in sight stay at the top, until the end of their branch; a click goes to them', async () => {
+		const goals = [goal('root', undefined, 'doing'), ...['a', 'b'].flatMap(big => [goal(big, 'root', 'doing'), goal(`${big}0`, big, 'doing'), ...Array.from({ length: 12 }, (_, i) => goal(`${big}0-${i}`, `${big}0`, 'todo')), goal(`${big}1`, big, 'todo'), goal(`${big}2`, big, 'todo')])];
+		const t = setup({ state: { projectName: 'p', map: { goals, journal: [] }, conversations: new Map() }, rows: [] });
+		const style = mainWindow.document.createElement('style');
+		// A mark is in the middle of its row, as in workMap.css
+		style.textContent = '.wm-name { display: flex; align-items: center; }';
+		t.widget.element.append(style);
+		const scroller = t.all('.wm-scroll')[0];
+		scroller.style.height = '300px';
+		scroller.style.overflow = 'auto';
+		await settle();
+		scroller.dispatchEvent(new WheelEvent('wheel', { bubbles: true }));
+		const stuck = () => t.all('.wm-stuck-goal').map(el => el.dataset.stuck);
+		const at = (key: string) => Math.round(t.mapRow(key).getBoundingClientRect().top - scroller.getBoundingClientRect().top);
+		/** The row's top at this height of the view */
+		const scrollTo = (key: string, top: number) => {
+			scroller.scrollTop += at(key) - top;
+			// Told with the next frame, which a hidden test window may draw a second later
+			scroller.dispatchEvent(new UIEvent('scroll'));
+		};
+		scrollTo('root', 0);
+		assert.deepStrictEqual(stuck(), []);
+		scrollTo('a0-5', 56);
+		assert.deepStrictEqual([stuck(), t.all('.wm-stuck-goal').map(el => el.style.top)], [['a', 'a0'], ['0px', '28px']]);
+		// The lines go on to what is below: of the project, `a` and `a0`; and an elbow to each
+		assert.deepStrictEqual(t.all('.wm-stuck-goal').map(el => el.querySelectorAll('path').length), [3, 4]);
+		// The end of a branch pushes its goal out, below the one it is under
+		scrollTo('a1', 46);
+		assert.deepStrictEqual([stuck(), t.all('.wm-stuck-goal').map(el => el.style.top)], [['a', 'a0'], ['0px', '18px']]);
+		scrollTo('a1', 28);
+		assert.deepStrictEqual(stuck(), ['a']);
+		scrollTo('b0-5', 56);
+		assert.deepStrictEqual(stuck(), ['b', 'b0']);
+		t.click(t.all('.wm-stuck-goal')[1]);
+		assert.deepStrictEqual([at('b0'), stuck(), mainWindow.document.activeElement === t.mapRow('b0')], [28, ['b'], true]);
+		scrollTo('b0-5', 56);
+		t.click(t.all('[data-column="goals"]')[0]);
+		assert.deepStrictEqual(stuck(), []);
 	});
 
 	test('hiding the tree and showing it again keeps its place', async () => {

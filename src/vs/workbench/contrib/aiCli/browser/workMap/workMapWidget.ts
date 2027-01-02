@@ -18,7 +18,7 @@ import { IWorkspaceContextService, WorkbenchState } from '../../../../../platfor
 import { WORK_MAP_APPROACH_STATUSES, WORK_MAP_ROOT, WORK_MAP_UNSORTED, WorkMapStatus } from '../../../../../platform/aiCli/common/workMap.js';
 import { AiCliSetting } from '../../common/aiCliConfiguration.js';
 import { IPageSessionRow } from '../../common/sessionRows.js';
-import { cardOfConversation, closedConversation, closedOffTheMap, closedSessionRows, currentWork, familyOf, FINISHED_GOALS, foldedByLevel, FRONT_SECTION, isPastApproach, isRecentlyClosed, IWorkMapBlockPlace, leaves, linkLanes, openSessionRows, sessionRowKey, IWorkMapApproachRow, IWorkMapCurrent, IWorkMapFolding, IWorkMapGoalRow, IWorkMapNode, visitGoals, wayOf, WORK_MAP_DAYS, workMapBlocks, WorkMapColumns, WorkMapDays, WorkMapLevel, WorkMapRow, workMapRows, WorkMapSessions, workMapTree } from '../../common/workMapModel.js';
+import { cardOfConversation, closedConversation, closedOffTheMap, closedSessionRows, currentWork, familyOf, FINISHED_GOALS, foldedByLevel, FRONT_SECTION, isPastApproach, isRecentlyClosed, IWorkMapBlockPlace, leaves, linkLanes, openSessionRows, sessionRowKey, IWorkMapApproachRow, IWorkMapCurrent, IWorkMapFolding, IWorkMapGoalRow, IWorkMapHolder, IWorkMapNode, visitGoals, wayOf, WORK_MAP_DAYS, workMapBlocks, WorkMapColumns, WorkMapDays, workMapHolders, WorkMapLevel, WorkMapRow, workMapRows, WorkMapSessions, workMapTree } from '../../common/workMapModel.js';
 import { IAiCliWorkMapService, IWorkMapState } from '../../common/workMapService.js';
 import { NEW_CLAUDE_UI_COMMAND_ID } from '../agentArea/agentTerminals.js';
 import { SessionCards, sessionRowName } from '../agentArea/sessionCards.js';
@@ -43,6 +43,8 @@ const NO_CARD_HEIGHT = 30;
 const GOALS_ONLY_HEIGHT = 32;
 const APPROACH_HEIGHT = 40;
 const SMALL_ROW_HEIGHT = 28;
+/** Of a goal that stays at the top of the view while what is under it scrolls by; also in workMap.css */
+const STUCK_HEIGHT = 28;
 /** Lines to cards at other rows run at the right of the cards: the first lane's distance from them, and that between lanes */
 const LINK_FIRST_LANE = 20;
 const LINK_LANE_WIDTH = 10;
@@ -114,6 +116,10 @@ const MIN_IN_SIGHT = 20;
 function outOfSight(rect: DOMRect, view: DOMRect): 'above' | 'below' | undefined {
 	return rect.bottom < view.top + MIN_IN_SIGHT ? 'above' : rect.top > view.bottom - MIN_IN_SIGHT ? 'below' : undefined;
 }
+
+/** How the line from its parent to a row is drawn */
+const branchKind = (row: WorkMapRow) => row.type === 'approach' && row.approach.status === 'chosen' ? 'chosen'
+	: row.type === 'goal' && !row.node.finished || row.type === 'approach' && !isPastApproach(row.approach) ? 'left' : 'past';
 
 const isQuestion = (node: IWorkMapNode | undefined) => node?.goal.kind === 'question';
 /** Of the hue of a goal; a question has none of its own */
@@ -211,6 +217,8 @@ export class WorkMapWidget extends Disposable {
 	/** Everything with session cards in it: the tree and the list below it, or the lists of all sessions */
 	private readonly list: HTMLElement;
 	private readonly tree: HTMLElement;
+	/** The goals above what is in sight, over the top of the tree. Without a height, and only for the pointer: their rows are in the tree. */
+	private readonly stuck: HTMLElement;
 	/** The button for a new chat, always in sight at the bottom of the column of the cards; not there where only goals are shown */
 	private readonly newSession: HTMLElement;
 	private readonly legend: HTMLElement;
@@ -259,6 +267,9 @@ export class WorkMapWidget extends Disposable {
 	private rows: readonly WorkMapRow[] = [];
 	/** The boxes around the big goals, by row */
 	private blocks: ReadonlyMap<string, IWorkMapBlockPlace> = new Map();
+	/** The goals that stay at the top of the view while it is in what is under them */
+	private holders: readonly IWorkMapHolder[] = [];
+	private drawnStuck = '';
 	/** The goals being worked on, framed */
 	private now: ReadonlyMap<string, IWorkMapCurrent> = new Map();
 	private readonly agoTimer = this._register(new IntervalTimer());
@@ -320,6 +331,7 @@ export class WorkMapWidget extends Disposable {
 		this.element = dom.$('.aicli-work-map.show-file-icons', { role: 'region', 'aria-label': TEXT.title });
 		this.bar = dom.append(this.element, dom.$('.wm-bar'));
 		this.scroller = dom.append(this.element, dom.$('.wm-scroll'));
+		this.stuck = dom.append(this.scroller, dom.$('.wm-stuck', { 'aria-hidden': 'true' }));
 		this.list = dom.append(this.scroller, dom.$('.wm-list.ss-list'));
 		this.tree = dom.$('.wm-tree', { role: 'tree', 'aria-label': TEXT.title });
 		const newSession = dom.$('button.wm-new', { type: 'button', title: TEXT.newSessionTitle }, TEXT.newSession);
@@ -339,8 +351,11 @@ export class WorkMapWidget extends Disposable {
 				this.drawLines();
 				this.showRelated();
 			}
-			this.updateJump();
+			this.updateEdges();
 		}));
+		// The focus stays where it is until the click moves it
+		this._register(dom.addDisposableListener(this.stuck, dom.EventType.MOUSE_DOWN, e => e.preventDefault()));
+		this._register(dom.addDisposableListener(this.stuck, dom.EventType.CLICK, e => this.showStuck((e.target as Element).closest<HTMLElement>('[data-stuck]')?.dataset.stuck)));
 		for (const touch of [dom.EventType.POINTER_DOWN, dom.EventType.WHEEL, dom.EventType.KEY_DOWN]) {
 			this._register(dom.addDisposableListener(this.scroller, touch, () => {
 				this.following = false;
@@ -937,8 +952,12 @@ export class WorkMapWidget extends Disposable {
 	private drawTree(): void {
 		const from = this.rows.findIndex(row => row.key === FRONT_SECTION) + 1;
 		this.blocks = workMapBlocks(this.rows);
+		const { holders, above } = workMapHolders(this.rows);
+		this.holders = holders;
 		const drawn = this.rows.map(row => this.drawRow(row));
 		this.drawBlocks();
+		// Brought in sight by the keyboard: below the goals that stay at the top
+		this.rows.forEach((row, i) => drawn[i].style.setProperty('--wm-stuck-above', `${above.get(row.key)! * STUCK_HEIGHT}px`));
 		const section = from ? this.rows[from - 1] : undefined;
 		if (section?.type === 'section') {
 			const beside = this.columns === 'both' ? section.cards : [];
@@ -1089,7 +1108,9 @@ export class WorkMapWidget extends Disposable {
 				}
 				const head = framed && dom.$('.wm-now-head', undefined, dom.$('span.wm-badge', undefined, strings.currentLabel(framed.kind, question)));
 				const state = head ?? dom.$('.wm-state');
-				const wayLine = way && (!finished || isExpanded) ? dom.$('.wm-way', undefined, dom.$('i', undefined, '→'), dom.$('span', undefined, way.title)) : undefined;
+				// Of a finished goal the result: how it was reached, else its note, which its open text has too
+				const result = way?.title ?? (finished && status !== 'dropped' && !question && !isExpanded && beside === undefined ? goal.note : '');
+				const wayLine = result ? dom.$('.wm-way', undefined, dom.$('i', undefined, '→'), dom.$('span', undefined, result)) : undefined;
 				// The day and the note are in its open text
 				box.append(dom.$('.wm-title', undefined, ...head ? [head] : [], dom.$('.wm-head', undefined, dom.$('span.wm-t', undefined, title), ...head ? [] : [state]),
 					...wayLine ? [wayLine] : [],
@@ -1320,8 +1341,7 @@ export class WorkMapWidget extends Disposable {
 				return [['past', svg('path', { class: 'branch past gap', d: `M${from.x} ${top}V${bottom}` })]];
 			}
 			last.set(row.parent, to.y);
-			const kind = row.type === 'approach' && row.approach.status === 'chosen' ? 'chosen'
-				: row.type === 'goal' && !row.node.finished || row.type === 'approach' && !isPastApproach(row.approach) ? 'left' : 'past';
+			const kind = branchKind(row);
 			return [[kind, svg('path', { class: `branch ${kind}`, d: `M${from.x} ${start}V${to.y - 9}Q${from.x} ${to.y} ${from.x + 9} ${to.y}H${to.x - MARK_RADIUS + 1}` })]];
 		};
 		const branches = this.rows.flatMap(branch);
@@ -1761,10 +1781,111 @@ export class WorkMapWidget extends Disposable {
 
 	// ---- The chat in front
 
-	/** What is seen of the list: without what is behind the button for a new chat */
+	/** What is seen of the cards: without what is behind the button for a new chat, and in one column behind the goals at the top */
 	private viewRect(): DOMRect {
 		const { x, y, width, height } = this.scroller.getBoundingClientRect();
-		return new DOMRect(x, y, width, Math.max(0, height - this.newSession.offsetHeight));
+		const top = this.columns === 'goals' || this.narrow ? this.stuckHeight() : 0;
+		return new DOMRect(x, y + top, width, Math.max(0, height - top - this.newSession.offsetHeight));
+	}
+
+	private stuckHeight(): number {
+		const last = this.stuck.lastElementChild as HTMLElement | null;
+		return last ? Math.max(0, last.offsetTop + STUCK_HEIGHT) : 0;
+	}
+
+	// ---- The goals above what is in sight
+
+	/** After anything that moved the list */
+	private updateEdges(): void {
+		this.updateStuck();
+		this.updateJump();
+	}
+
+	/** Each goal whose own row went out at the top while rows under it are in sight, one below the other; the end of its branch pushes it out */
+	private updateStuck(): void {
+		const view = this.scroller.getBoundingClientRect();
+		const middle = (row: WorkMapRow) => {
+			const rect = this.drawnRows.get(row.key)?.name?.getElementsByClassName('wm-mark')[0]?.getBoundingClientRect();
+			return rect ? rect.top + rect.height / 2 - view.top : 0;
+		};
+		const stuck: { readonly row: WorkMapRow; readonly top: number }[] = [];
+		// Hidden, or only the sessions are shown: none. Half of the view at most.
+		while (this.tree.isConnected && view.height > 0 && (stuck.length + 1) * STUCK_HEIGHT <= view.height / 2) {
+			const at = stuck.length * STUCK_HEIGHT, under = stuck.at(-1)?.row.key;
+			const bottom = (holder: IWorkMapHolder) => this.drawnRows.get(holder.last)!.element.getBoundingClientRect().bottom - view.top;
+			// From where its mark is just where it is in its row
+			const next = this.holders.find(holder => holder.under === under && middle(holder.row) < at + STUCK_HEIGHT / 2 && bottom(holder) > at);
+			if (!next) {
+				break;
+			}
+			const top = Math.min(at, bottom(next) - STUCK_HEIGHT);
+			stuck.push({ row: next.row, top });
+			if (top < at) {
+				break;
+			}
+		}
+
+		const end = stuck.length ? stuck.at(-1)!.top + STUCK_HEIGHT : 0;
+		/** The line down from a goal, where it goes on below them */
+		const goesOn = (parent: string | undefined) => {
+			const kids = parent !== undefined ? this.rows.filter(row => row.parent === parent && middle(row) > end) : [];
+			return kids.length ? kids.some(kid => branchKind(kid) !== 'past') ? 'left' : 'past' : undefined;
+		};
+		// The project is not among them, its line is
+		const project = this.rows.find(row => row.key === stuck[0]?.row.parent);
+		const chain = [...project ? [project] : [], ...stuck.map(({ row }) => row)].map(row => ({ row, x: this.markX(row), on: goesOn(row.key) }));
+		const first = project ? 1 : 0;
+		const parts = stuck.map(({ row }, i) => {
+			const own = chain[first + i], parent = chain[first + i - 1], y = STUCK_HEIGHT / 2;
+			const lines = chain.slice(0, first + i).flatMap(({ x, on }) => on ? [[on, `M${x} 0V${STUCK_HEIGHT}`]] : []);
+			if (parent) {
+				lines.push([branchKind(row) === 'past' ? 'past' : 'left', `M${parent.x} 0V${y - 9}Q${parent.x} ${y} ${parent.x + 9} ${y}H${own.x - MARK_RADIUS + 1}`]);
+			}
+			const down = i < stuck.length - 1 ? branchKind(stuck[i + 1].row) === 'past' ? own.on ?? 'past' : 'left' : own.on;
+			if (down) {
+				lines.push([down, `M${own.x} ${y + MARK_RADIUS - 1}V${STUCK_HEIGHT}`]);
+			}
+			// Those with work left lie on top
+			lines.sort(([a], [b]) => a === b ? 0 : a === 'past' ? -1 : 1);
+			const kids = row.type === 'goal' && row.node.kids.length > 0;
+			return {
+				key: row.key, x: own.x, lines, kids, finished: row.type === 'goal' ? row.node.finished : true,
+				title: row.type === 'goal' ? this.goalTitle(row.node) : row.type === 'finishedGoals' ? strings.finishedGoals(row.count) : '',
+				count: row.type === 'goal' && kids ? strings.goalCount(leaves(row.node).length) : '',
+				status: row.type === 'goal' ? row.node.status : undefined,
+			};
+		});
+		const drawn = JSON.stringify(parts);
+		if (drawn !== this.drawnStuck) {
+			this.drawnStuck = drawn;
+			this.stuck.replaceChildren(...parts.map(({ key, x, lines, kids, finished, title, count }, i) => {
+				const { row } = stuck[i];
+				return dom.$(`.wm-stuck-goal${finished ? '.past' : ''}`, { 'data-stuck': key, title: `${title}\n${TEXT.toStuckGoal}`, style: `z-index:${stuck.length - i};padding-left:${x - MARK_RADIUS}px` },
+					svg('svg', { class: 'wm-stuck-lines', width: x + MARK_RADIUS, height: STUCK_HEIGHT }, ...lines.map(([kind, d]) => svg('path', { class: `branch ${kind}`, d }))) as Element as HTMLElement,
+					(row.type === 'goal' && !kids ? markOf(row.node) : branchMark(false, finished)) as Element as HTMLElement,
+					dom.$('span.wm-t', undefined, title), dom.$('span.wm-counts', undefined, count));
+			}));
+		}
+		stuck.forEach(({ top }, i) => (this.stuck.children[i] as HTMLElement).style.top = `${top}px`);
+		// Only there: on an element with the tree in it, each step of scrolling would style all rows anew
+		this.jumpPlace.style.setProperty('--wm-stuck-height', `${Math.max(0, end)}px`);
+	}
+
+	/** Goes to the row of a goal at the top, below those it is under */
+	private showStuck(key: string | undefined): void {
+		const element = key !== undefined ? this.elementOf(key) : undefined;
+		if (key === undefined || !element) {
+			return;
+		}
+		this.markFound(key);
+		this.scroller.scrollTop += element.getBoundingClientRect().top - this.scroller.getBoundingClientRect().top - this.roomAbove(element);
+		element.focus({ preventScroll: true });
+		this.updateEdges();
+	}
+
+	/** Of the goals that stay at the top when it is the first row in sight */
+	private roomAbove(row: HTMLElement): number {
+		return parseFloat(row.style.getPropertyValue('--wm-stuck-above')) || 0;
 	}
 
 	/** Its card, or its button where only goals are shown */
@@ -1786,14 +1907,15 @@ export class WorkMapWidget extends Disposable {
 	private follow(): void {
 		if (this.atEnd && this.tree.isConnected) {
 			this.scroller.scrollTop = this.scroller.scrollHeight;
-			this.updateJump();
+			this.updateEdges();
 			return;
 		}
+		this.updateStuck();
 		const element = this.following ? this.activeElement() : undefined;
 		const view = this.viewRect();
 		const kept = this.kept && !element ? this.elementOf(this.kept.key) : undefined;
 		if (kept?.isConnected && view.height > 0) {
-			this.scroller.scrollTop += kept.getBoundingClientRect().top - view.top - this.kept!.offset;
+			this.scroller.scrollTop += kept.getBoundingClientRect().top - this.scroller.getBoundingClientRect().top - this.kept!.offset;
 		} else if (element && view.height > 0) {
 			// With the whole frame of the goal beside it, where there is room for that
 			const framed = element.closest('.wm-current')?.getBoundingClientRect();
@@ -1802,7 +1924,7 @@ export class WorkMapWidget extends Disposable {
 				this.scroller.scrollTop += rect.top - view.top - Math.max(0, (view.height - rect.height) / 2);
 			}
 		}
-		this.updateJump();
+		this.updateEdges();
 	}
 
 	private updateJump(): void {
@@ -1833,9 +1955,9 @@ export class WorkMapWidget extends Disposable {
 		const text = this.drawnRows.get(`${key}#text`)?.element;
 		if (text) {
 			const view = this.viewRect(), rect = text.getBoundingClientRect();
-			const row = this.elementOf(key)!.getBoundingClientRect();
+			const element = this.elementOf(key)!, top = element.getBoundingClientRect().top - this.scroller.getBoundingClientRect().top - this.roomAbove(element);
 			// The row itself stays in sight
-			this.scroller.scrollTop += Math.max(0, Math.min(rect.bottom + 8 - view.bottom, row.top - view.top));
+			this.scroller.scrollTop += Math.max(0, Math.min(rect.bottom + 8 - view.bottom, top));
 		}
 	}
 
@@ -1935,7 +2057,7 @@ export class WorkMapWidget extends Disposable {
 			const view = this.viewRect(), rect = element.getBoundingClientRect();
 			this.scroller.scrollTop += rect.top - view.top - Math.max(0, (view.height - rect.height) / 2);
 			element.focus({ preventScroll: true });
-			this.updateJump();
+			this.updateEdges();
 		}
 	}
 
