@@ -156,6 +156,7 @@
 /* Not over the button for a new chat */
 .monaco-workbench .aicli-work-map .wm-jump[data-where="below"] { bottom: calc(8px + var(--wm-new-height)); }
 .monaco-workbench .aicli-work-map .wm-jump[data-where="above"] { top: 8px; bottom: auto; }
+.monaco-workbench .aicli-work-map:is(.goals-only, .narrow) .wm-jump[data-where="above"] { top: calc(8px + var(--wm-stuck-height, 0px)); }
 .monaco-workbench .aicli-work-map .wm-jump:hover { border-color: var(--wm-muted); }
 
 /* A new chat: at the bottom of the column of the cards, which scroll by behind it; the column of the goals goes on beside it */
@@ -233,6 +234,21 @@
 .monaco-workbench .aicli-work-map .wm-row:focus-visible { box-shadow: inset 0 0 0 1px var(--vscode-focusBorder); }
 /* Its text is open: the line at its edge is .open-mark */
 .monaco-workbench .aicli-work-map .wm-row.expanded { background: color-mix(in srgb, var(--wm-hue, var(--wm-sand)) 14%, transparent); }
+/* ---- The goals above what is in sight, over the top of the tree; beside the cards only over the column of the goals ---- */
+.monaco-workbench .aicli-work-map .wm-stuck { position: sticky; z-index: 6; top: 0; flex: none; height: 0; margin-right: calc(var(--wm-cards) + 8px); }
+.monaco-workbench .aicli-work-map:is(.goals-only, .narrow) .wm-stuck { margin-right: 0; }
+.monaco-workbench .aicli-work-map .wm-stuck-goal { position: absolute; left: 0; right: 0; box-sizing: border-box; height: 28px; display: flex; align-items: center; gap: 7px; padding-right: 10px; background: var(--wm-bg); cursor: pointer; }
+.monaco-workbench .aicli-work-map .wm-stuck-goal:hover { background: color-mix(in srgb, var(--wm-fg) 8%, var(--wm-bg)); }
+.monaco-workbench .aicli-work-map .wm-stuck-goal:last-child { box-shadow: inset 0 -1.5px var(--wm-muted), 0 4px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.16)); }
+.monaco-workbench .aicli-work-map .wm-stuck-goal > .wm-mark { position: relative; }
+.monaco-workbench .aicli-work-map .wm-stuck-goal > .wm-t { flex: 1 1 0; min-width: 0; display: block; overflow: hidden; color: var(--wm-strong); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.monaco-workbench .aicli-work-map .wm-stuck-goal > .wm-counts { flex: none; }
+.monaco-workbench .aicli-work-map .wm-stuck-lines { position: absolute; left: 0; top: 0; pointer-events: none; }
+.monaco-workbench .aicli-work-map .wm-stuck-lines path { fill: none; stroke-width: 2.5; stroke: var(--wm-tree); }
+.monaco-workbench .aicli-work-map .wm-stuck-lines .past { stroke: var(--wm-tree-past); }
+.monaco-workbench .aicli-work-map .wm-row,
+.monaco-workbench .aicli-work-map.narrow .wm-row .ss-row { scroll-margin-top: var(--wm-stuck-above, 0px); }
+
 /* ---- The box around a big goal and all under it: each row draws its part, behind everything in the tree ---- */
 .monaco-workbench .aicli-work-map .wm-tree { isolation: isolate; --wm-block-right: calc(var(--wm-cards) + 8px); }
 .monaco-workbench .aicli-work-map:is(.goals-only, .narrow) .wm-tree { --wm-block-right: 8px; }
@@ -264,7 +280,7 @@
 .monaco-workbench .aicli-work-map .wm-t,
 .monaco-workbench .aicli-work-map .wm-title small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
 .monaco-workbench .aicli-work-map .wm-title small { -webkit-line-clamp: 2; }
-/* A finished goal is one line, one with work left two and the way it is reached; whole while its text is open */
+/* The name of a finished goal is one line, of one with work left two; below it the way it is reached, of a finished one the result. Whole while its text is open. */
 .monaco-workbench .aicli-work-map .wm-row:not(.approach) .wm-t { -webkit-line-clamp: 2; }
 .monaco-workbench .aicli-work-map .wm-row.past:not(.approach) .wm-t { -webkit-line-clamp: 1; }
 .monaco-workbench .aicli-work-map .wm-t { color: var(--wm-fg); }

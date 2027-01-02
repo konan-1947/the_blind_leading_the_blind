@@ -87,6 +87,7 @@ export const TEXT = {
 	chatAbove: localize('aiCli.workMap.chatAbove', "↑ Phiên đang xem"),
 	chatBelow: localize('aiCli.workMap.chatBelow', "↓ Phiên đang xem"),
 	chatOutOfSight: localize('aiCli.workMap.chatOutOfSight', "Cuộn tới phiên bạn đang xem"),
+	toStuckGoal: localize('aiCli.workMap.toStuckGoal', "Bấm để về đúng chỗ của nó trên cây"),
 	openSessions: localize('aiCli.workMap.openSessions', "Đang mở"),
 	closedRecently: localize('aiCli.workMap.closedRecently', "Đã đóng, 7 ngày qua"),
 	closedBefore: localize('aiCli.workMap.closedBefore', "Đã đóng, cũ hơn"),

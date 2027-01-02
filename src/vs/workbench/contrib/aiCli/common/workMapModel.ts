@@ -760,10 +760,40 @@ export interface IWorkMapBlockPlace {
 	readonly block: { readonly first: boolean; readonly last: boolean; /** The last row of the big goal itself, with others below it */ readonly headEnd: boolean } | undefined;
 }
 
+const isText = (row: WorkMapRow) => row.type === 'goalText' || row.type === 'approachText';
+
+/** A row with others under it, which stays at the top of the view while those are read */
+export interface IWorkMapHolder {
+	readonly row: WorkMapRow;
+	/** The holder it is under itself */
+	readonly under: string | undefined;
+	/** The last row under it, an open text included */
+	readonly last: string;
+}
+
+/** The goals with rows under them, in order, without the project itself: all is under that. And by row, how many of them it is under. */
+export function workMapHolders(rows: readonly WorkMapRow[]): { readonly holders: readonly IWorkMapHolder[]; readonly above: ReadonlyMap<string, number> } {
+	const parents = new Set(rows.map(row => row.parent));
+	const holders: { row: WorkMapRow; under: string | undefined; last: string }[] = [], above = new Map<string, number>();
+	let open: typeof holders = [];
+	for (const row of rows) {
+		if (!isText(row)) {
+			open = open.filter(holder => holder.row.depth < row.depth);
+		}
+		above.set(row.key, open.length);
+		open.forEach(holder => holder.last = row.key);
+		if ((row.type === 'goal' || row.type === 'finishedGoals') && row.key !== WORK_MAP_ROOT && parents.has(row.key)) {
+			const holder = { row, under: open.at(-1)?.row.key, last: row.key };
+			holders.push(holder);
+			open = [...open, holder];
+		}
+	}
+	return { holders, above };
+}
+
 /** The boxes, by row: each big goal with all that is under it */
 export function workMapBlocks(rows: readonly WorkMapRow[]): Map<string, IWorkMapBlockPlace> {
 	const places = new Map<string, IWorkMapBlockPlace>();
-	const isText = (row: WorkMapRow) => row.type === 'goalText' || row.type === 'approachText';
 	let block: WorkMapRow[] = [], inFinished = false;
 	const blocks: WorkMapRow[][] = [];
 	for (const row of rows) {

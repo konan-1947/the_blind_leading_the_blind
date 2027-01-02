@@ -6,7 +6,7 @@
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { IWorkMapApproach, IWorkMapGoal, IWorkMapLine, IWorkMapSnapshot } from '../../../../../platform/aiCli/common/workMap.js';
-import { closedSessionRows, currentWork, FINISHED_GOALS, isRecentlyClosed, IWorkMapFolding, linkLanes, openSessionRows, wayOf, workMapBlocks, WorkMapRow, workMapRows, WorkMapSessions, workMapTree } from '../../common/workMapModel.js';
+import { closedSessionRows, currentWork, FINISHED_GOALS, isRecentlyClosed, IWorkMapFolding, linkLanes, openSessionRows, wayOf, workMapBlocks, workMapHolders, WorkMapRow, workMapRows, WorkMapSessions, workMapTree } from '../../common/workMapModel.js';
 import { IWorkMapConversation } from '../../common/workMapService.js';
 
 const NOW = Date.parse('2026-12-25T10:00:00.000Z');
@@ -366,6 +366,15 @@ suite('AiCli work map model', () => {
 		assert.deepStrictEqual(boxes({ level: 'all', only: { goals: new Set(['old1']), opened: new Set() } }).at(-1), 'root/*others:big 1');
 		const front = boxes({ level: 'all', only: { goals: new Set(['todo', 'ask']), opened: new Set(), front: 'a' } }, ['a', 'c']);
 		assert.deepStrictEqual(front.filter(row => /^(old1\/|big |ask)/.test(row)), ['old1/*session 1', 'big 1 box first head', 'ask 1 box last']);
+	});
+
+	test('what stays at the top: goals with rows under them, to the last of those; not the project', () => {
+		const held = (over: Partial<IWorkMapFolding>) => {
+			const { holders, above } = workMapHolders(rowsOf(map, over));
+			return [holders.map(({ row, under, last }) => [row.key, under, last]), [...above].map(([key, n]) => `${key} ${n}`)];
+		};
+		assert.deepStrictEqual(held({ expanded: 'ask' }), [[['big', undefined, 'ask#text']], ['root 0', 'big 0', 'todo 1', 'ask 1', 'ask#text 1']]);
+		assert.deepStrictEqual(held({ level: 'all', folded: new Map([['old', false], ['big', true]]) }), [[[FINISHED_GOALS, undefined, 'old1'], ['old', FINISHED_GOALS, 'old1']], ['root 0', `${FINISHED_GOALS} 0`, 'old 1', 'old1 2', 'big 0']]);
 	});
 
 	test('the way to a goal: chosen, else tried; none for one only proposed or a closed goal', () => {
