@@ -375,10 +375,16 @@
 /* One dash and one gap */
 @keyframes aicli-wm-flow { to { stroke-dashoffset: calc(var(--wm-length) * -1px - 14px); } }
 
-/* ---- Pointing at a goal or a card: only the lines between them stand out, nothing is dimmed ---- */
+/* ---- Pointing at a goal or a card, or one held by a click: only the way from the project to it and its lines stand out; the way to the chat in front is as the others meanwhile ---- */
 
-.monaco-workbench .aicli-work-map .wm-lines > * { transition: stroke 120ms ease, fill 120ms ease; }
+.monaco-workbench .aicli-work-map .wm-lines path { transition: stroke 120ms ease, fill 120ms ease; }
 .monaco-workbench .aicli-work-map .wm-lines .connector.wm-lit { stroke-width: 2.5; stroke: var(--wm-path); }
+.monaco-workbench .aicli-work-map.pointing .wm-lines .connector.on:not(.wm-lit) { stroke: var(--wm-tree); stroke-width: 1.5; }
+.monaco-workbench .aicli-work-map.pointing .wm-live path.on:not(.wm-lit) { stroke-width: 2; }
+.monaco-workbench .aicli-work-map .wm-live path.wm-lit { stroke-width: 3; }
+/* Held */
+.monaco-workbench .aicli-work-map .wm-row.wm-held::after { box-shadow: inset 0 0 0 2px var(--wm-path); }
+.monaco-workbench .aicli-popup.aicli-work-map .ss-row.wm-held { outline: 2px solid var(--wm-path); outline-offset: 1px; }
 
 /* ---- The short tree: the goals of the chat in front together, its card beside them ---- */
 
